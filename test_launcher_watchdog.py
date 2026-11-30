@@ -7,7 +7,7 @@ import io
 import subprocess
 import os
 
-from launcher_watchdog import stalled, stop_child, mirror_output
+from launcher_watchdog import stalled, stop_child, mirror_output, listening_pids
 
 
 class LauncherWatchdogTests(unittest.TestCase):
@@ -50,6 +50,21 @@ class LauncherWatchdogTests(unittest.TestCase):
         stop_child(child)
         child.terminate.assert_called_once()
         child.kill.assert_called_once()
+
+    def test_old_launcher_found_by_port(self):
+        out = """
+Connexions actives
+
+  Proto  Adresse locale         Adresse distante       Etat
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1100
+  TCP    0.0.0.0:7420           0.0.0.0:0              LISTENING       5120
+  TCP    127.0.0.1:7422         0.0.0.0:0              ECOUTE          5004
+  TCP    127.0.0.1:7420         127.0.0.1:53211        ESTABLISHED     5120
+  TCP    127.0.0.1:53211        127.0.0.1:7420         ESTABLISHED     9999
+  TCP    [::]:7420              [::]:0                 LISTENING       5120
+  TCP    0.0.0.0:17420          0.0.0.0:0              LISTENING       7777
+"""
+        self.assertEqual(listening_pids(out, (7422, 7420)), {5120, 5004})
 
 
 if __name__ == '__main__':

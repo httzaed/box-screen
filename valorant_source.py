@@ -23,9 +23,14 @@ API du module :
     set_panel(mode)    "after_lyrics" | "priority" | "off" (persisté)
     refresh_now()      force un rafraîchissement HenrikDev
 
+Récap immédiat (option riot_recap, activée par défaut, demande aussi live_agent) :
+    À la fin d'un match, lit le détail complet du match et ton gain de RR sur les serveurs
+    de Riot (pd), avec le jeton du client local. Le récap s'ouvre sans attendre HenrikDev.
+
 Agent en direct (option live_agent, activée par défaut) :
     Pendant la sélection d'agent et la partie, lit l'agent choisi via les serveurs de
-    partie de Riot (glz), avec le jeton du client local. Lecture seule, deux requêtes GET.
+    partie de Riot (glz), avec le jeton du client local. Lecture seule : deux requêtes GET
+    toutes les 2 s en sélection, puis le match une fois et son ID une fois par minute en partie.
     Ces endpoints ne sont pas officiels : live_agent=false dans valorant_config.json coupe tout.
     Les artworks ASCII sont lus dans agents_ascii/<agent>.txt (route GET /agents/<agent>.txt).
 """
@@ -51,6 +56,7 @@ _HERE = Path(__file__).parent
 CONFIG_PATH = _HERE / "valorant_config.json"
 CACHE_PATH = _HERE / "valorant_cache.json"
 HISTORY_PATH = _HERE / "valorant_history.json"     # tous les matchs vus, pour les stats (voir VALORANT.md)
+MODEL_PATH = _HERE / "valorant_model.json"         # réglage des chances de victoire (valorant_calibrate.py)
 
 HENRIK_BASE = "https://api.henrikdev.xyz"
 PANEL_MODES = ("after_lyrics", "priority", "off")
@@ -64,6 +70,9 @@ _DEFAULT_CONFIG = {
     "platform": "pc",
     "panel": "after_lyrics",
     "live_agent": True,
+    "riot_recap": True,
+    "screen_read": True,     # lecture de l'écran en partie (valo_hud.py), voir VALORANT_ECRAN_DESIGN.md
+    "screen_log": True,      # journal des événements lus à l'écran (valorant_screen_log.jsonl)
 }
 
 # ── Tables de traduction ────────────────────────────────────────────────────
@@ -94,6 +103,19 @@ def tier_info(tier_id) -> tuple[str, str]:
         name, color = _TIER_FAMILIES[(tid - 3) // 3]
         return f"{name} {(tid - 3) % 3 + 1}", color
     return "Non classé", _UNRANKED_COLOR
+
+
+_TIER_SHORT = {"Fer": "FER", "Bronze": "BRZ", "Argent": "ARG", "Or": "OR", "Platine": "PLAT",
+               "Diamant": "DIA", "Ascendant": "ASC", "Immortel": "IMM"}
+
+
+def tier_short(tier_id) -> str:
+    """id de rang → abrégé pour le tableau des scores : « OR 2 », « IMM 1 », « RAD ». Vide si non classé."""
+    name, _ = tier_info(tier_id)
+    if name == "Radiant":
+        return "RAD"
+    fam, _, div = name.partition(" ")
+    return f"{_TIER_SHORT[fam]} {div}" if fam in _TIER_SHORT else ""
 
 
 # Noms internes des maps (chemin /Game/Maps/<Code>/...) → nom affiché
@@ -509,11 +531,15 @@ def parse_match_recap(m: dict, puuid: str) -> dict | None:
 
     # Par joueur et par manche : first blood / first death, KAST, multi-kills, clutchs
     pids = [p.get("puuid") for p in players]
-    acc = {pu: {"fb": 0, "fd": 0, "kast": 0, "multi_pts": 0.0, "clutch_pts": 0.0,
+    acc = {pu: {"fb": 0, "fd": 0, "kast": 0, "multi_pts": 0.0, "clutch_pts": 0.0, "plants": 0, "defuses": 0,
                 "multis": {"3K": 0, "4K": 0, "ACE": 0}, "clutches": [], "rk": {}} for pu in pids}
     for i, r in enumerate(rounds):
         rid = r.get("id", i)
         ks = by_round.get(rid, [])
+        for key, ev in (("plants", "plant"), ("defuses", "defuse")):
+            who = _pu((r.get(ev) or {}).get("player"))
+            if who in acc:
+                acc[who][key] += 1
         real = [k for k in ks if is_real_kill(k, team_of)]
         if real and _pu(real[0].get("killer")) in acc:
             acc[_pu(real[0].get("killer"))]["fb"] += 1
@@ -579,7 +605,9 @@ def parse_match_recap(m: dict, puuid: str) -> dict | None:
                            "adr": adr, "kast": a.get("kast", 0), "fb": a.get("fb", 0), "fd": a.get("fd", 0),
                            "multi_pts": a.get("multi_pts", 0), "clutch_pts": a.get("clutch_pts", 0)},
                           n_rounds, (tw / n_rounds) if tw is not None and rounds else None)
+        tier = (p.get("tier") or {}).get("id") if isinstance(p.get("tier"), dict) else p.get("tier")
         rows.append({
+            "_pu": p.get("puuid"), "_party": p.get("party_id"),
             "team": "ally" if ally else "enemy",
             "agent": (p.get("agent") or {}).get("name") or "",
             "name": (p.get("name") or "") if show else "", "tag": (p.get("tag") or "") if show else "",
@@ -587,13 +615,28 @@ def parse_match_recap(m: dict, puuid: str) -> dict | None:
             "kills": st.get("kills"), "deaths": st.get("deaths"), "assists": st.get("assists"),
             "acs": round(score / n_rounds), "adr": adr,
             "hs": round(100 * int(st.get("headshots") or 0) / shots) if shots else None,
-            "fb": a.get("fb", 0), "score": score,
+            "fb": a.get("fb", 0), "fd": a.get("fd", 0), "score": score, "dmg": dmg,
+            "plants": a.get("plants", 0), "defuses": a.get("defuses", 0),
+            "tier_id": tier, "rank": tier_short(tier), "rank_color": tier_info(tier)[1] if tier_short(tier) else "",
             "kast": round(100 * a.get("kast", 0) / n_rounds) if rounds else None,
             "perf": perf["score"], "grade": perf["grade"], "_parts": perf["parts"],
         })
     for i, r_ in enumerate(sorted(rows, key=lambda r_: -r_["perf"])):
         r_["perf_rank"] = i + 1
     rows.sort(key=lambda r: (r["team"] != "ally", -r["acs"]))
+    # Groupes (2 joueurs ou plus) : numérotés, ton groupe d'abord. Aucun pseudo, juste un numéro.
+    sizes: dict = {}
+    for r_ in rows:
+        if r_["_party"]:
+            sizes[r_["_party"]] = sizes.get(r_["_party"], 0) + 1
+    order = [my_party] if sizes.get(my_party, 0) >= 2 else []
+    order += [r_["_party"] for r_ in rows if sizes.get(r_["_party"], 0) >= 2 and r_["_party"] not in order]
+    order = list(dict.fromkeys(order))
+    idx_of: dict = {}
+    for i, r_ in enumerate(rows):
+        r_["group"] = order.index(r_["_party"]) + 1 if r_["_party"] in order else None
+        idx_of[r_.pop("_pu")] = i
+        r_.pop("_party")
     for key, pool in (("mvp_match", rows), ("mvp_team", [r for r in rows if r["team"] == "ally"])):
         if pool:
             max(pool, key=lambda r: r["score"])[key] = True
@@ -612,6 +655,7 @@ def parse_match_recap(m: dict, puuid: str) -> dict | None:
         win = r.get("winning_team") == my_team
         ally_val = enemy_val = 0
         my_weapon = ""
+        pl = [None] * len(rows)          # équipement et chiffres de chaque joueur, dans l'ordre du tableau
         for s_ in r.get("stats") or []:
             pu = _pu(s_.get("player"))
             eco = s_.get("economy") or {}
@@ -622,10 +666,42 @@ def parse_match_recap(m: dict, puuid: str) -> dict | None:
                 enemy_val += val
             if pu == puuid:
                 my_weapon = (eco.get("weapon") or {}).get("name") or ""
+            if pu in idx_of:
+                dmg_r = sum(int(e.get("damage") or 0) for e in s_.get("damage_events") or [] if isinstance(e, dict))
+                pl[idx_of[pu]] = {"w": (eco.get("weapon") or {}).get("name") or "",
+                                  "ar": (eco.get("armor") or {}).get("name") or "",
+                                  "val": val, "rem": eco.get("remaining"), "dmg": dmg_r}
+        ks = by_round.get(rid, [])
+        dead = {_pu(k.get("victim")) for k in ks}
+        kc_r: dict = {}
+        kf = []
+        for k in ks:
+            kp, vp = _pu(k.get("killer")), _pu(k.get("victim"))
+            real = is_real_kill(k, team_of)
+            if real:
+                kc_r[kp] = kc_r.get(kp, 0) + 1
+            kf.append({"t": k.get("time_in_round_in_ms") or 0,
+                       "k": idx_of.get(kp) if kp and kp != vp else None, "v": idx_of.get(vp),
+                       "w": (k.get("weapon") or {}).get("name") or ("Spike" if kp == vp else "Capacité"),
+                       "a": [idx_of[_pu(x)] for x in k.get("assistants") or [] if _pu(x) in idx_of],
+                       "tk": bool(kp and kp != vp and not real)})
+        for pu, j in idx_of.items():
+            if pl[j] is None:
+                pl[j] = {"w": "", "ar": "", "val": None, "rem": None, "dmg": None}
+            pl[j]["k"] = kc_r.get(pu, 0)
+            pl[j]["dead"] = pu in dead
+
+        def ev(name):
+            e = r.get(name) or {}
+            who = _pu(e.get("player"))
+            if not who:
+                return None
+            return {"p": idx_of.get(who), "t": e.get("round_time_in_ms"), "site": e.get("site") or ""}
         rr.append({"n": i + 1, "win": win, "kind": _round_kind(r.get("result")),
                    "ceremony": _CEREMONIES.get(str(r.get("ceremony") or "").lower(), ""),
                    "my_kills": my_kills_by_round.get(rid, 0), "weapon": my_weapon,
-                   "eco_ally": ally_val, "eco_enemy": enemy_val})
+                   "eco_ally": ally_val, "eco_enemy": enemy_val,
+                   "kf": kf, "pl": pl, "plant": ev("plant"), "defuse": ev("defuse")})
 
     best = max(rr, key=lambda x: (x["my_kills"], -x["n"])) if rr else None
     myrow = next(r for r in rows if r["self"])
@@ -675,13 +751,16 @@ _state: dict = {
     "recap_comp": None,
     "stats": None,
     "henrik": {"ok": False, "error": None, "updated": 0.0, "next": 0.0},
+    # Lecture de l'écran (valo_hud) : rien n'est affiché, les données sont publiées pour la suite.
+    "screen": {"active": False, "updated": 0.0, "error": None, "hud": None,
+               "scoreboard": None, "match": None, "rounds": {}},
 }
 
 _LIVE_STALE_S = 12.0
 
 
 def _atomic_write_json(path: Path, data: dict) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp = path.with_suffix(path.suffix + f".{threading.get_ident()}.tmp")   # un fichier par thread
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, path)
 
@@ -741,7 +820,7 @@ def _load_cache() -> None:
 
 def _save_cache() -> None:
     with _lock:
-        data = {
+        data = copy.deepcopy({
             "account": _state["account"],
             "rank": _state["rank"],
             "matches": _state["matches"],
@@ -750,7 +829,7 @@ def _save_cache() -> None:
             "recap_comp": _state["recap_comp"],
             "stats": _state["stats"],
             "updated": _state["henrik"]["updated"],
-        }
+        })
     try:
         _atomic_write_json(CACHE_PATH, data)
     except Exception as e:
@@ -812,6 +891,18 @@ def _local_get(port: int, auth: str, path: str):
         return json.loads(r.read().decode("utf-8"))
 
 
+def _reset_account_data() -> None:
+    """Changement de compte (_lock tenu) : rang, matchs, récaps, stats et caches de l'ancien compte."""
+    global _stored_rows, _stored_loaded
+    _state.update({"rank": None, "matches": [], "matches_comp": [], "recap": None,
+                   "recap_comp": None, "stats": None})
+    _state["account"].update({"name": "", "tag": "", "region": "", "level": None})
+    _stored_rows, _stored_loaded = [], False
+    _riot_rank.clear()
+    _select_cache.update(key=None, data=None, ctx=None)
+    _tips_cache.update(key=None, data=[])
+
+
 def _set_live_off() -> None:
     with _lock:
         live = _state["live"]
@@ -820,6 +911,7 @@ def _set_live_off() -> None:
                      "agent": "", "agent_slug": "", "agent_state": "", "party": []})
         live.update(_MATCH_EMPTY)
         live["updated"] = time.time()
+    _glz["core_match"], _glz["core_full"] = None, None     # last_match reste, pour le récap
 
 
 def _poll_local() -> str | None:
@@ -842,8 +934,8 @@ def _poll_local() -> str | None:
                 with _lock:
                     acc = _state["account"]
                     if acc.get("puuid") and acc["puuid"] != sess["puuid"]:
-                        # Autre compte connecté : on jette les stats de l'ancien
-                        _state["rank"], _state["matches"] = None, []
+                        # Autre compte connecté : on jette tout ce qui concerne l'ancien
+                        _reset_account_data()
                         _henrik_reschedule(5)
                     acc["puuid"] = sess["puuid"]
                     if sess.get("game_name"):
@@ -883,7 +975,8 @@ _PLATFORM_B64 = base64.b64encode(json.dumps({
 }).encode()).decode()
 
 _glz: dict = {"region": None, "shard": None, "version": None, "access": None, "ent": None,
-              "token_at": 0.0, "info_at": 0.0, "core_match": None, "core_full": None, "next": 0.0}
+              "token_at": 0.0, "info_at": 0.0, "core_match": None, "core_full": None, "next": 0.0,
+              "last_match": None, "core_checked": 0.0}
 _MATCH_EMPTY = {"team": [], "players": [], "side": "", "phase_end": None,
                 "enemy_locks": None, "enemy_size": None, "ranked": None, "match_id": ""}
 _agents: dict = {}          # uuid → nom affiché
@@ -1012,7 +1105,15 @@ def _glz_prepare(port: int, auth: str) -> bool:
 
 
 def _glz_get(path: str):
-    url = f"https://glz-{_glz['region']}-1.{_glz['shard']}.a.pvp.net{path}"
+    return _riot_get(f"https://glz-{_glz['region']}-1.{_glz['shard']}.a.pvp.net{path}")
+
+
+def _pd_get(path: str, timeout: float = 8):
+    """Serveurs « pd » de Riot (détail des matchs, RR) : mêmes jetons que glz."""
+    return _riot_get(f"https://pd.{_glz['shard']}.a.pvp.net{path}", timeout)
+
+
+def _riot_get(url: str, timeout: float = 4):
     headers = {"Authorization": "Bearer " + _glz["access"], "X-Riot-Entitlements-JWT": _glz["ent"],
                "X-Riot-ClientPlatform": _PLATFORM_B64,
                # Les serveurs de partie refusent souvent l'agent par défaut de Python (Python-urllib)
@@ -1020,7 +1121,7 @@ def _glz_get(path: str):
     if _glz["version"]:
         headers["X-Riot-ClientVersion"] = _glz["version"]
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=4) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -1085,10 +1186,20 @@ def _poll_agent(port: int, auth: str, puuid: str, loop: str | None, party: set |
             else:
                 _note("sélection : joueur absent de la réponse pregame")
         else:
-            mid = _glz_get(f"/core-game/v1/players/{puuid}").get("MatchID")
-            if mid and mid != _glz["core_match"]:
-                _glz["core_match"] = mid
-                _glz["core_full"] = parse_coregame_full(_glz_get(f"/core-game/v1/matches/{mid}"), puuid, party)
+            # Une fois le match lu, on ne revérifie son ID qu'une fois par minute (au lieu de toutes les 2 s).
+            # Le match n'est retenu qu'après une lecture réussie : un échec est retenté au tour suivant.
+            now = time.time()
+            if not (_glz["core_match"] and _glz["core_full"]) or now - _glz["core_checked"] > 60:
+                mid = _glz_get(f"/core-game/v1/players/{puuid}").get("MatchID")
+                _glz["core_checked"] = now
+                if mid and not (mid == _glz["core_match"] and _glz["core_full"]):
+                    _glz["core_match"], _glz["core_full"] = None, None
+                    _glz["last_match"] = mid          # gardé après la partie, pour le récap immédiat
+                    full = parse_coregame_full(_glz_get(f"/core-game/v1/matches/{mid}"), puuid, party)
+                    if full["players"]:
+                        _glz["core_match"], _glz["core_full"] = mid, full
+                    else:
+                        _note("partie : liste des joueurs vide, nouvel essai dans 2 s")
             full = _glz["core_full"] or {"players": [], "side": "", "ranked": None}
             me = next((r for r in full["players"] if r["self"]), None)
             _set_agent(me["cid"] if me else "", "ingame")
@@ -1121,7 +1232,29 @@ class _HenrikError(Exception):
         self.retry_after = retry_after
 
 
+# Clé Basic : 30 requêtes / min. Rafraîchissements et rattrapage partagent ce compteur,
+# avec une marge, pour ne jamais se faire refuser.
+HENRIK_PER_MIN = 25
+_henrik_calls: list[float] = []
+_henrik_rate_lock = threading.Lock()
+
+
+def _henrik_slot() -> None:
+    """Attend qu'une requête HenrikDev soit permise (fenêtre glissante de 60 s)."""
+    while True:
+        with _henrik_rate_lock:
+            now = time.monotonic()
+            while _henrik_calls and now - _henrik_calls[0] >= 60:
+                _henrik_calls.pop(0)
+            if len(_henrik_calls) < HENRIK_PER_MIN:
+                _henrik_calls.append(now)
+                return
+            wait = 60 - (now - _henrik_calls[0]) + 0.05
+        time.sleep(wait)
+
+
 def _henrik_get(path: str, params: dict | None = None) -> dict:
+    _henrik_slot()
     url = HENRIK_BASE + path
     if params:
         url += "?" + urllib.parse.urlencode(params)
@@ -1256,13 +1389,14 @@ def detail_from_v4(m: dict, puuid: str) -> dict | None:
         half = _HALF.get(str((meta.get("queue") or {}).get("id") or "").lower())
 
         fb = fd = kast = plants = defuses = 0
-        clutch = {}
+        clutch, clutch_try = {}, {}                     # clutchs gagnés / tentés (dernier en vie), par nombre d'adversaires
         multis = {"3K": 0, "4K": 0, "ACE": 0}
         sides = {"atk": [0, 0], "def": [0, 0]}          # [gagnées, jouées]
         pistol = [0, 0]
         eco = {"eco": [0, 0, 0], "force": [0, 0, 0], "full": [0, 0, 0]}   # [gagnées, jouées, tes kills]
         weapons: dict = {}
         seq, ends, eco_us, eco_them = [], [], [], []      # manche par manche (pour régler les chances de victoire)
+        tl, rem_us, rem_them = [], [], []                 # chronologie de chaque manche, crédits restants après achat
         for i, r in enumerate(rounds):
             rid = r.get("id", i)
             win = str(r.get("winning_team") or "") == my_team
@@ -1277,6 +1411,16 @@ def detail_from_v4(m: dict, puuid: str) -> dict | None:
                     them += v_
             eco_us.append(round(us / 100))                    # équipement total de l'équipe, en centaines de crédits
             eco_them.append(round(them / 100))
+            ru = rt = 0
+            for s_ in r.get("stats") or []:
+                v_ = int(((s_.get("economy") or {}).get("remaining")) or 0)
+                if team_of.get((s_.get("player") or {}).get("puuid")) == my_team:
+                    ru += v_
+                else:
+                    rt += v_
+            rem_us.append(round(ru / 100))
+            rem_them.append(round(rt / 100))
+            tl.append(_round_timeline(r, by_round.get(rid, []), team_of, my_team))
             ks = sorted(by_round.get(rid, []), key=lambda k: k.get("time_in_round_in_ms") or 0)
             pu = lambda x: (x or {}).get("puuid")
             real = [k for k in ks if is_real_kill(k, team_of)]
@@ -1316,6 +1460,8 @@ def detail_from_v4(m: dict, puuid: str) -> dict | None:
                 enemies.discard(v)
                 if vs is None and alive == {puuid} and enemies:
                     vs = len(enemies)
+            if vs:
+                clutch_try[str(vs)] = clutch_try.get(str(vs), 0) + 1
             if win and vs:
                 clutch[str(vs)] = clutch.get(str(vs), 0) + 1
             if pu((r.get("plant") or {}).get("player")) == puuid:
@@ -1340,13 +1486,33 @@ def detail_from_v4(m: dict, puuid: str) -> dict | None:
         party = me.get("party_id")
         mates = sorted((p.get("name") or "") for p in players
                        if p.get("puuid") != puuid and party and p.get("party_id") == party and p.get("name"))
-        return {"v": DETAIL_VERSION, "rounds": len(rounds), "fb": fb, "fd": fd, "kast": kast, "clutch": clutch, "multis": multis,
+        return {"v": DETAIL_VERSION, "rounds": len(rounds), "fb": fb, "fd": fd, "kast": kast, "clutch": clutch,
+                "clutch_try": clutch_try, "multis": multis,
                 "sides": sides if half else None, "pistol": pistol if half else None, "eco": eco,
                 "weapons": weapons, "plants": plants, "defuses": defuses, "mates": mates,
                 "seq": "".join(seq), "ends": "".join(ends), "start": _side(my_team, 0, half) if half else None,
-                "eco_us": eco_us, "eco_them": eco_them}
+                "eco_us": eco_us, "eco_them": eco_them, "tl": tl, "rem_us": rem_us, "rem_them": rem_them}
     except Exception:
         return None
+
+
+def _round_timeline(r: dict, ks: list, team_of: dict, my_team: str) -> str:
+    """Chronologie compacte d'une manche, de ton point de vue, en dixièmes de seconde :
+    k = un adversaire meurt, d = un allié meurt, p = spike posée, f = spike désamorcée.
+    Exemple : « k123d200p350 ». Toutes les morts comptent (chute, spike), car elles changent le nombre de vivants."""
+    ev = []
+    for k in ks:
+        t = k.get("time_in_round_in_ms")
+        vic = (k.get("victim") or {}).get("puuid")
+        if t is None or vic not in team_of:
+            continue
+        ev.append((int(t), "d" if team_of[vic] == my_team else "k"))
+    for key, code in (("plant", "p"), ("defuse", "f")):
+        t = (r.get(key) or {}).get("round_time_in_ms")
+        if t is not None:
+            ev.append((int(t), code))
+    ev.sort()
+    return "".join(f"{c}{t // 100}" for t, c in ev)
 
 
 def merge_rows(*sources) -> list[dict]:
@@ -1367,14 +1533,37 @@ def merge_rows(*sources) -> list[dict]:
 # ── Historique local (valorant_history.json) ────────────────────────────────
 
 _hist_lock = threading.Lock()
-HISTORY_VERSION = 4              # 2 : détail complet par match ; 3 : morts à la spike / chute plus comptées en kills
+HISTORY_VERSION = 6              # 2 : détail complet par match ; 3 : morts à la spike / chute plus comptées en kills
                                  # 4 : suite des manches (gagnée / perdue, fin, économie des deux équipes)
-DETAIL_VERSION = 4
-_history: dict = {"puuid": None, "rows": {}, "backfill_at": 0.0, "v": HISTORY_VERSION}
+                                 # 5 : clutchs tentés (pas seulement gagnés)
+                                 # 6 : chronologie de chaque manche (morts, spike) et crédits restants des deux équipes
+DETAIL_VERSION = 6
+_history: dict = {"puuid": None, "rows": {}, "backfill_at": 0.0, "v": HISTORY_VERSION, "elo": {}, "elo_at": 0.0}
+_hist_file: tuple | None = None   # (HISTORY_PATH, puuid, fichier du compte), voir _hist_target
 _hist_loaded = False
 _stored_rows: list = []
 _stored_loaded = False          # l'historique HenrikDev a-t-il été lu depuis le lancement ?
 _backfill_running = False
+
+
+def _hist_path(puuid: str) -> Path:
+    """Un fichier par compte. valorant_history.json reste au compte qui l'occupe déjà ;
+    un autre compte va dans valorant_history.<début du puuid>.json, sans rien écraser."""
+    try:
+        owner = json.loads(HISTORY_PATH.read_text(encoding="utf-8")).get("puuid")
+    except Exception:
+        owner = None
+    if not owner or owner == puuid:
+        return HISTORY_PATH
+    return HISTORY_PATH.with_name(f"valorant_history.{str(puuid)[:8]}.json")
+
+
+def _hist_target(puuid: str) -> Path:
+    """Fichier du compte, choisi une fois puis gardé (recalculé si le compte change)."""
+    global _hist_file
+    if not (_hist_file and _hist_file[0] == HISTORY_PATH and _hist_file[1] == puuid):
+        _hist_file = (HISTORY_PATH, puuid, _hist_path(puuid))
+    return _hist_file[2]
 
 
 def _hist_load(puuid: str) -> None:
@@ -1382,15 +1571,20 @@ def _hist_load(puuid: str) -> None:
     if _hist_loaded and _history.get("puuid") == puuid:
         return
     try:
-        data = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+        data = json.loads(_hist_target(puuid).read_text(encoding="utf-8"))
         if data.get("puuid") == puuid and isinstance(data.get("rows"), dict):
+            _history.clear()
             _history.update(data)
             if data.get("v") != HISTORY_VERSION:          # ancien format : on refait le rattrapage pour le détail
                 _history.update({"v": HISTORY_VERSION, "backfill_at": 0.0})
         else:
+            _history.clear()                              # rien de l'ancien compte (ni sa courbe Elo)
             _history.update({"puuid": puuid, "rows": {}, "backfill_at": 0.0, "v": HISTORY_VERSION})
     except Exception:
+        _history.clear()
         _history.update({"puuid": puuid, "rows": {}, "backfill_at": 0.0, "v": HISTORY_VERSION})
+    if _history.get("puuid") != puuid or not isinstance(_history.get("elo"), dict):
+        _history.update({"elo": {}, "elo_at": 0.0})
     _hist_loaded = True
 
 
@@ -1404,10 +1598,108 @@ def _hist_add(rows, puuid: str) -> int:
         return len(_history["rows"]) - before
 
 
+def elo_of(tier, rr) -> int | None:
+    """Elo à la HenrikDev : 100 points par palier à partir de Fer 1 (palier 3), plus les RR."""
+    try:
+        t, r = int(tier), int(rr)
+    except (TypeError, ValueError):
+        return None
+    return (t - 3) * 100 + r if t >= 3 else None
+
+
+def parse_comp_updates(payload) -> list[dict]:
+    """pd /mmr/v1/players/<puuid>/competitiveupdates → [{id, at, elo, earned}] (matchs classés, hors placement)."""
+    out = []
+    for x in (payload or {}).get("Matches") or []:
+        if not isinstance(x, dict) or not x.get("MatchID"):
+            continue
+        elo = elo_of(x.get("TierAfterUpdate"), x.get("RankedRatingAfterUpdate"))
+        if elo is None:
+            continue
+        at = _iso_ms(x.get("MatchStartTime"))
+        out.append({"id": x["MatchID"], "at": at, "elo": elo, "earned": x.get("RankedRatingEarned")})
+    return out
+
+
+def parse_mmr_history(payload) -> list[dict]:
+    """HenrikDev /v1/by-puuid/mmr-history → même forme que parse_comp_updates."""
+    out = []
+    for x in (payload or {}).get("data") or []:
+        if not isinstance(x, dict) or not x.get("match_id"):
+            continue
+        elo = x.get("elo")
+        if not isinstance(elo, (int, float)):
+            elo = elo_of(x.get("currenttier"), x.get("ranking_in_tier"))
+        if elo is None:
+            continue
+        at = None
+        if isinstance(x.get("date_raw"), (int, float)):
+            at = _iso_ms(x["date_raw"] * 1000)
+        out.append({"id": x["match_id"], "at": at, "elo": int(elo), "earned": x.get("mmr_change_to_last_game")})
+    return out
+
+
+def _elo_add(entries, puuid: str) -> int:
+    """Ajoute des points de la courbe Elo à l'historique local ; renvoie le nombre de nouveaux."""
+    n = 0
+    with _hist_lock:
+        _hist_load(puuid)
+        elo = _history["elo"]
+        for e in entries or []:
+            if not e or not e.get("id") or e.get("elo") is None:
+                continue
+            old = elo.get(e["id"])
+            if old is None:
+                n += 1
+            elo[e["id"]] = {"at": e.get("at") or (old or {}).get("at"), "elo": int(e["elo"]),
+                            "earned": e.get("earned") if e.get("earned") is not None else (old or {}).get("earned")}
+    return n
+
+
+def _elo_rows() -> list[dict]:
+    with _hist_lock:
+        return sorted(({"id": k, **v} for k, v in (_history.get("elo") or {}).items() if v.get("at")),
+                      key=lambda e: e["at"])
+
+
+def _elo_backfill(puuid: str) -> None:
+    """Courbe Elo : remonte l'historique de RR chez Riot (20 matchs par requête, 10 pages au plus). Ne lève jamais."""
+    try:
+        total = 0
+        for page in range(10):
+            if not _riot_ready():
+                break
+            try:
+                res = _pd_get(f"/mmr/v1/players/{puuid}/competitiveupdates"
+                              f"?startIndex={page * 20}&endIndex={page * 20 + 20}&queue=competitive")
+            except Exception:
+                break
+            got = parse_comp_updates(res)
+            total += _elo_add(got, puuid)
+            if len((res or {}).get("Matches") or []) < 20:
+                break
+            if _stop.wait(1.5):
+                return
+        with _hist_lock:
+            _history["elo_at"] = time.time()
+        _hist_save()
+        _recompute_stats()
+        print(f"[VALORANT] Courbe Elo : {total} points ajoutés, {len(_elo_rows())} en tout")
+    except Exception as e:
+        print(f"[VALORANT] Courbe Elo impossible : {e}")
+    finally:
+        _elo_job["running"] = False
+
+
+_elo_job = {"running": False}
+
+
 def _hist_save() -> None:
     with _hist_lock:
+        if not _history.get("puuid"):
+            return
         try:
-            _atomic_write_json(HISTORY_PATH, _history)
+            _atomic_write_json(_hist_target(_history["puuid"]), _history)
         except Exception as e:
             print(f"[VALORANT] Historique local non enregistré : {e}")
 
@@ -1423,7 +1715,7 @@ def _recompute_stats(newest=None) -> None:
         _load_agents()
     except Exception:
         pass
-    stats = build_stats(rows, _current_act(), _roles)
+    stats = build_stats(rows, _current_act(), _roles, _elo_rows())
     with _lock:
         prev = _state.get("stats") or {}
         stats.update({"updated": time.time(), "newest": newest if newest is not None else prev.get("newest"),
@@ -1437,18 +1729,22 @@ def _backfill(affinity: str, platform: str, puuid: str) -> None:
     try:
         total_new = 0
         for mode, max_pages in (("competitive", 30), (None, 15)):
-            for page in range(max_pages):
+            page, retries = 0, 0
+            while page < max_pages:
                 params = {"size": 10, "start": page * 10}
                 if mode:
                     params["mode"] = mode
                 try:
                     res = _henrik_get(f"/valorant/v4/by-puuid/matches/{affinity}/{platform}/{puuid}", params)
                 except _HenrikError as e:
-                    if getattr(e, "retry_after", None):
+                    if getattr(e, "retry_after", None) and retries < 3:
+                        retries += 1
                         time.sleep(min(90, float(e.retry_after)))
-                        continue
+                        continue                # même page
                     print(f"[VALORANT] Rattrapage interrompu : {e}")
                     break
+                retries = 0
+                page += 1
                 data = (res or {}).get("data") or []
                 rows = [r for r in (row_from_v4(m, puuid) for m in data) if r]
                 new = _hist_add(rows, puuid)
@@ -1476,26 +1772,73 @@ def _local_slot(iso: str) -> str | None:
     return "matin" if 6 <= h < 12 else "après-midi" if 12 <= h < 18 else "soir" if 18 <= h < 24 else "nuit"
 
 
-def aggregate_stats(rows: list[dict], min_games: int | None = None, roles: dict | None = None) -> dict:
-    """Lignes de parse_stored → mains, meilleurs agents, meilleures / pires maps, records, habitudes."""
+SIG_GAP = 10                     # écart (en points de %) à partir duquel une différence est affichée comme un fait
+SIG_MIN = 40                     # … avec au moins autant de matchs de chaque côté
+FORM_N = 20                      # forme récente : les N derniers matchs
+TEAM_ECO = (75, 195)             # équipement total de l'équipe, en centaines de crédits : éco < 7 500 ≤ force < 19 500 ≤ full
+
+
+def _wr(w: int, l: int):
+    """% de victoires sur les matchs décidés (les nuls et les modes sans vainqueur ne comptent pas)."""
+    return round(100 * w / (w + l)) if w + l else None
+
+
+def _prudent(w: int, l: int) -> int:
+    """Score prudent : le % de victoires tiré vers 50 % quand il y a peu de matchs ((V + 5) / (matchs + 10))."""
+    return round(100 * (w + 5) / (w + l + 10))
+
+
+def _margin(w: int, l: int):
+    """Marge d'erreur à 95 %, en points de % (± …)."""
+    n = w + l
+    if not n:
+        return None
+    p = min(0.9, max(0.1, w / n))
+    return round(196 * (p * (1 - p) / n) ** 0.5)
+
+
+def _gap(a: list, b: list) -> dict:
+    """Écart de % de victoires entre deux groupes [V, D] ; sig = assez grand et assez de matchs pour être un fait."""
+    wa, wb = _wr(*a), _wr(*b)
+    if wa is None or wb is None:
+        return {"diff": None, "sig": False}
+    diff = wa - wb
+    return {"diff": diff, "sig": abs(diff) >= SIG_GAP and sum(a) >= SIG_MIN and sum(b) >= SIG_MIN}
+
+
+def _res(r) -> str:
+    return "win" if r["rw"] > r["rl"] else "loss" if r["rw"] < r["rl"] else "draw"
+
+
+def _wl(rs) -> list:
+    return [sum(1 for r in rs if _res(r) == "win"), sum(1 for r in rs if _res(r) == "loss")]
+
+
+def aggregate_stats(rows: list[dict], min_games: int | None = None, roles: dict | None = None,
+                    elo: list[dict] | None = None) -> dict:
+    """Lignes de parse_stored → mains, meilleurs agents, meilleures / pires maps, records, habitudes.
+
+    Seuls les matchs à manches comptent (pas de deathmatch, d'escarmouche 2v2, de Gauntlet…) : leurs
+    scores ne veulent pas dire la même chose (un deathmatch n'a qu'une manche, donc chaque 5 kills = un Ace).
+    """
+    others = sum(1 for r in rows if not is_standard(r))
+    rows = [r for r in rows if is_standard(r)]
     n = len(rows)
     if not n:
-        return {"games": 0}
+        return {"games": 0, "other_games": others}
     if min_games is None:
         min_games = 3 if n < 60 else 5
 
-    def res(r):
-        return "win" if r["rw"] > r["rl"] else "loss" if r["rw"] < r["rl"] else "draw"
-
     def summary(rs):
         g = len(rs)
-        w = sum(1 for r in rs if res(r) == "win")
+        w, l = _wl(rs)
         k, d, a = (sum(r[x] for r in rs) for x in ("k", "d", "a"))
         rounds = sum(r["rw"] + r["rl"] for r in rs) or 1
         shots = sum(r["head"] + r["body"] + r["leg"] for r in rs)
         dmg = [r for r in rs if r["dmg"] is not None]
-        return {"games": g, "wins": w, "losses": sum(1 for r in rs if res(r) == "loss"),
-                "winrate": round(100 * w / g), "kd": round(k / max(1, d), 2), "kda": round((k + a) / max(1, d), 2),
+        return {"games": g, "wins": w, "losses": l,
+                "winrate": _wr(w, l), "score": _prudent(w, l), "margin": _margin(w, l),
+                "kd": round(k / max(1, d), 2), "kda": round((k + a) / max(1, d), 2),
                 "acs": round(sum(r["score"] for r in rs) / rounds),
                 "adr": round(sum(r["dmg"] for r in dmg) / (sum(r["rw"] + r["rl"] for r in dmg) or 1)) if dmg else None,
                 "hs": round(100 * sum(r["head"] for r in rs) / shots) if shots else None,
@@ -1510,11 +1853,11 @@ def aggregate_stats(rows: list[dict], min_games: int | None = None, roles: dict 
 
     agents, maps = group("agent"), group("map")
     qual = lambda lst: [x for x in lst if x["games"] >= min_games]
-    by_wr = lambda x: (x["winrate"], x["kd"], x["games"])
-    agents.sort(key=lambda x: (-x["games"], -x["winrate"]))
-    maps.sort(key=lambda x: (-x["games"], -x["winrate"]))
-    best_maps = sorted(qual(maps), key=by_wr, reverse=True)[:3]
-    worst_maps = sorted(qual(maps), key=by_wr)[:3]
+    by_score = lambda x: (x["score"], x["kd"], x["games"])          # classement prudent (petits échantillons)
+    agents.sort(key=lambda x: (-x["games"], -x["score"]))
+    maps.sort(key=lambda x: (-x["games"], -x["score"]))
+    best_maps = sorted(qual(maps), key=by_score, reverse=True)[:3]
+    worst_maps = sorted(qual(maps), key=by_score)[:3]
     if len(qual(maps)) < 6:                          # pas assez de maps : pas de doublon entre meilleures et pires
         worst_maps = [m for m in worst_maps if m not in best_maps]
 
@@ -1523,7 +1866,7 @@ def aggregate_stats(rows: list[dict], min_games: int | None = None, roles: dict 
     streak = {"win": 0, "loss": 0}
     cur, run = None, 0
     for r in rows:
-        x = res(r)
+        x = _res(r)
         run = run + 1 if x == cur else 1
         cur = x
         if x in streak:
@@ -1534,14 +1877,30 @@ def aggregate_stats(rows: list[dict], min_games: int | None = None, roles: dict 
         if sl:
             slots.setdefault(sl, []).append(r)
     order = ["matin", "après-midi", "soir", "nuit"]
-    hours = [{"slot": sl, **{k: v for k, v in summary(slots[sl]).items() if k in ("games", "winrate", "kd")}}
-             for sl in order if sl in slots]
+    hours = []
+    for sl in order:
+        if sl not in slots:
+            continue
+        rest = [r for s, rs in slots.items() if s != sl for r in rs]
+        hours.append({"slot": sl, **{k: v for k, v in summary(slots[sl]).items() if k in ("games", "winrate", "margin", "kd")},
+                      **_gap(_wl(slots[sl]), _wl(rest))})
     ranked = [r for r in rows if r["mode"] == "competitive" and r.get("tier")]
+    tot = summary(rows)
+    # Forme du moment : les derniers matchs comparés à ta moyenne
+    form = None
+    if n >= 2 * FORM_N:
+        f = summary(rows[-FORM_N:])
+        form = {"games": FORM_N, "wins": f["wins"], "losses": f["losses"], "winrate": f["winrate"], "kd": f["kd"],
+                "acs": f["acs"], "margin": f["margin"],
+                "diff_wr": None if f["winrate"] is None or tot["winrate"] is None else f["winrate"] - tot["winrate"],
+                "diff_kd": round(f["kd"] - tot["kd"], 2), "diff_acs": f["acs"] - tot["acs"]}
+    # Courbe Elo (RR) sur la même période que les matchs de la vue
+    pts = [e for e in (elo or []) if e.get("at") and e["at"] >= (rows[0]["at"] or "")][-80:]
     return {
-        **summary(rows), "min_games": min_games,
+        **tot, "min_games": min_games, "other_games": others,
         "first": rows[0]["at"], "last": rows[-1]["at"],
         "mains": agents[:3],
-        "best_agents": sorted(qual(agents), key=by_wr, reverse=True)[:3],
+        "best_agents": sorted(qual(agents), key=by_score, reverse=True)[:3],
         "best_maps": best_maps, "worst_maps": worst_maps,
         "agents_count": len(agents), "maps_count": len(maps),
         "records": {
@@ -1551,36 +1910,45 @@ def aggregate_stats(rows: list[dict], min_games: int | None = None, roles: dict 
             "win_streak": streak["win"], "loss_streak": streak["loss"],
         },
         "hours": hours,
+        "form": form,
         "rank_history": [r["tier"] for r in ranked][-60:],
+        "elo_history": [e["elo"] for e in pts] if len(pts) >= 2 else [],
+        "elo_first": pts[0]["at"] if len(pts) >= 2 else None,
         **extra_stats(rows, min_games, roles or {}),
     }
 
 
-STATS_VERSION = 3
+STATS_VERSION = 4
+
+
+def team_buy(v) -> str:
+    """Type d'achat d'une équipe d'après son équipement total (en centaines de crédits)."""
+    return "eco" if v < TEAM_ECO[0] else "force" if v < TEAM_ECO[1] else "full"
 
 
 def extra_stats(rows: list[dict], min_games: int, roles: dict) -> dict:
     """Combos agent × map, rôles, type de partie, dégâts, et tout ce qui vient du détail des matchs."""
-    def res(r):
-        return "win" if r["rw"] > r["rl"] else "loss" if r["rw"] < r["rl"] else "draw"
-
     def wr(rs):
-        return round(100 * sum(1 for r in rs if res(r) == "win") / len(rs)) if rs else None
+        return _wr(*_wl(rs)) if rs else None
 
     def kd(rs):
         return round(sum(r["k"] for r in rs) / max(1, sum(r["d"] for r in rs)), 2) if rs else None
 
     out: dict = {}
-    # Combos agent × map
+    # Combos agent × map (classement prudent)
     combos: dict = {}
     for r in rows:
         if r["agent"] and r["map"]:
             combos.setdefault((r["agent"], r["map"]), []).append(r)
     cmin = max(2, min_games - 1)
-    cl = [{"agent": a, "map": m, "games": len(rs), "winrate": wr(rs), "kd": kd(rs)}
-          for (a, m), rs in combos.items() if len(rs) >= cmin]
-    best = sorted(cl, key=lambda x: (x["winrate"], x["kd"], x["games"]), reverse=True)[:5]
-    worst = [x for x in sorted(cl, key=lambda x: (x["winrate"], x["kd"], -x["games"]))[:3] if x not in best]
+    cl = []
+    for (a, m), rs in combos.items():
+        if len(rs) >= cmin:
+            w, l = _wl(rs)
+            cl.append({"agent": a, "map": m, "games": len(rs), "winrate": _wr(w, l), "score": _prudent(w, l),
+                       "margin": _margin(w, l), "kd": kd(rs)})
+    best = sorted(cl, key=lambda x: (x["score"], x["kd"], x["games"]), reverse=True)[:5]
+    worst = [x for x in sorted(cl, key=lambda x: (x["score"], x["kd"], -x["games"]))[:3] if x not in best]
     out["combos"] = {"best": best, "worst": worst, "min_games": cmin}
     # Rôles
     rl: dict = {}
@@ -1588,16 +1956,17 @@ def extra_stats(rows: list[dict], min_games: int, roles: dict) -> dict:
         role = roles.get(r["agent"]) or ""
         if role:
             rl.setdefault(role, []).append(r)
-    out["roles"] = sorted([{"role": k, "games": len(v), "winrate": wr(v), "kd": kd(v),
+    out["roles"] = sorted([{"role": k, "games": len(v), "winrate": wr(v), "margin": _margin(*_wl(v)), "kd": kd(v),
                             "share": round(100 * len(v) / len(rows))} for k, v in rl.items()], key=lambda x: -x["games"])
     # Type de partie
     ot = [r for r in rows if r["rw"] + r["rl"] > 24]
     close = [r for r in rows if abs(r["rw"] - r["rl"]) <= 2 and max(r["rw"], r["rl"]) >= 13]
     stomp = [r for r in rows if abs(r["rw"] - r["rl"]) >= 7]
+    otw, otl = _wl(ot)
     out["game_types"] = {
-        "close": {"games": len(close), "winrate": wr(close)},
-        "stomp_won": sum(1 for r in stomp if res(r) == "win"), "stomp_lost": sum(1 for r in stomp if res(r) == "loss"),
-        "overtime": {"games": len(ot), "wins": sum(1 for r in ot if res(r) == "win"), "winrate": wr(ot)},
+        "close": {"games": len(close), "winrate": wr(close), "margin": _margin(*_wl(close))},
+        "stomp_won": sum(1 for r in stomp if _res(r) == "win"), "stomp_lost": sum(1 for r in stomp if _res(r) == "loss"),
+        "overtime": {"games": len(ot), "wins": otw, "losses": otl, "winrate": _wr(otw, otl), "margin": _margin(otw, otl)},
         "flawless_13_0": sum(1 for r in rows if r["rw"] == 13 and r["rl"] == 0),
         "avg_rounds": round(sum(r["rw"] + r["rl"] for r in rows) / len(rows), 1),
     }
@@ -1620,9 +1989,15 @@ def extra_stats(rows: list[dict], min_games: int, roles: dict) -> dict:
     sides = {"atk": [0, 0], "def": [0, 0]}
     pistol = [0, 0]
     eco = {"eco": [0, 0, 0], "force": [0, 0, 0], "full": [0, 0, 0]}
+    tries: dict = {}                                   # clutchs gagnés / tentés (matchs au format 5 seulement)
     for d in D:
         for k, v in (d.get("clutch") or {}).items():
             clutch[k] = clutch.get(k, 0) + v
+        if isinstance(d.get("clutch_try"), dict):
+            for k, v in d["clutch_try"].items():
+                t = tries.setdefault(k, [0, 0])
+                t[1] += v
+                t[0] += (d.get("clutch") or {}).get(k, 0)
         for k in multis:
             multis[k] += (d.get("multis") or {}).get(k, 0)
         for k, v in (d.get("weapons") or {}).items():
@@ -1643,9 +2018,28 @@ def extra_stats(rows: list[dict], min_games: int, roles: dict) -> dict:
     fb, fd = sum(d.get("fb", 0) for d in D), sum(d.get("fd", 0) for d in D)
     total_k = sum(weapons.values()) or 1
     pct = lambda a, b: round(100 * a / b) if b else None
+    pct1 = lambda a, b: round(100 * a / b, 1) if b else None
+    try_games = sum(1 for d in D if isinstance(d.get("clutch_try"), dict))
     out["duels"] = {"fb": fb, "fd": fd, "fb_per_game": round(fb / len(D), 1), "fd_per_game": round(fd / len(D), 1),
+                    "fb_pct": pct1(fb, rnd), "fd_pct": pct1(fd, rnd), "rounds": rnd,
                     "fb_ratio": round(fb / max(1, fd), 2), "clutch": clutch, "clutches": sum(clutch.values()),
-                    "multis": multis}
+                    "clutch_try": {k: {"won": v[0], "tried": v[1], "rate": pct(v[0], v[1])} for k, v in sorted(tries.items())}
+                    if try_games else None,
+                    "clutch_try_games": try_games, "multis": multis}
+    # Duels par agent, en % des manches (un match peut faire 15 ou 26 manches)
+    by_ag: dict = {}
+    for r in det:
+        if r["agent"]:
+            by_ag.setdefault(r["agent"], []).append(r)
+    ags = []
+    for a, rs in by_ag.items():
+        if len(rs) < min_games:
+            continue
+        ar = sum(r["detail"].get("rounds") or 0 for r in rs)
+        afb, afd = sum(r["detail"].get("fb", 0) for r in rs), sum(r["detail"].get("fd", 0) for r in rs)
+        ags.append({"name": a, "games": len(rs), "rounds": ar, "fb_pct": pct1(afb, ar), "fd_pct": pct1(afd, ar),
+                    "winrate": wr(rs)})
+    out["duels_agents"] = sorted(ags, key=lambda x: -x["games"])[:4]
     out["kast"] = pct(sum(d.get("kast", 0) for d in D), rnd)
     out["sides"] = {"atk": pct(*sides["atk"]), "def": pct(*sides["def"]), "atk_rounds": sides["atk"][1],
                     "def_rounds": sides["def"][1], "pistol": pct(*pistol), "pistol_rounds": pistol[1]}
@@ -1653,6 +2047,39 @@ def extra_stats(rows: list[dict], min_games: int, roles: dict) -> dict:
                       for k, v in sorted(weapons.items(), key=lambda x: -x[1])[:5]]
     out["economy"] = {t: {"rounds": eco[t][1], "winrate": pct(eco[t][0], eco[t][1]),
                           "kpr": round(eco[t][2] / eco[t][1], 2) if eco[t][1] else None} for t in eco}
+    # Économie par équipe (format 4 : équipement des deux équipes à chaque manche), et la manche après le pistolet
+    te = {"eco": [0, 0], "force": [0, 0], "full": [0, 0]}
+    vs_ = {"full_full": [0, 0], "force_full": [0, 0], "anti_eco": [0, 0]}
+    after = {"won": [0, 0], "lost": [0, 0]}
+    te_games = 0
+    for d in D:
+        seq, us, them = d.get("seq") or "", d.get("eco_us") or [], d.get("eco_them") or []
+        if not d.get("start") or not seq or len(us) != len(seq) or len(them) != len(seq):
+            continue                                    # mode sans mi-temps, ou détail d'avant le format 4
+        te_games += 1
+        half = 12
+        for i, c in enumerate(seq):
+            w = int(c == "V")
+            if i in (0, half):
+                if i + 1 < len(seq):
+                    k = "won" if w else "lost"
+                    after[k][1] += 1
+                    after[k][0] += int(seq[i + 1] == "V")
+                continue
+            a, b = team_buy(us[i]), team_buy(them[i])
+            te[a][0] += w
+            te[a][1] += 1
+            key = "full_full" if a == b == "full" else "force_full" if a == "force" and b == "full" else \
+                "anti_eco" if b == "eco" and a != "eco" else None
+            if key:
+                vs_[key][0] += w
+                vs_[key][1] += 1
+    out["team_economy"] = {
+        "games": te_games,
+        **{t: {"rounds": v[1], "winrate": pct(*v)} for t, v in te.items()},
+        "vs": {k: {"rounds": v[1], "winrate": pct(*v)} for k, v in vs_.items()},
+        "after_pistol": {k: {"rounds": v[1], "winrate": pct(*v)} for k, v in after.items()},
+    } if te_games else None
     out["spike"] = {"plants": sum(d.get("plants", 0) for d in D), "defuses": sum(d.get("defuses", 0) for d in D),
                     "plants_per_game": round(sum(d.get("plants", 0) for d in D) / len(D), 2)}
     solo = [r for r in det if not r["detail"].get("mates")]
@@ -1661,18 +2088,20 @@ def extra_stats(rows: list[dict], min_games: int, roles: dict) -> dict:
     for r in group:
         for nm in r["detail"]["mates"]:
             mates.setdefault(nm, []).append(r)
-    out["party"] = {"solo": {"games": len(solo), "winrate": wr(solo), "kd": kd(solo)},
-                    "group": {"games": len(group), "winrate": wr(group), "kd": kd(group)},
-                    "mates": sorted([{"name": k, "games": len(v), "winrate": wr(v)} for k, v in mates.items()],
-                                    key=lambda x: -x["games"])[:5]}
+    out["party"] = {"solo": {"games": len(solo), "winrate": wr(solo), "margin": _margin(*_wl(solo)), "kd": kd(solo)},
+                    "group": {"games": len(group), "winrate": wr(group), "margin": _margin(*_wl(group)), "kd": kd(group)},
+                    **_gap(_wl(solo), _wl(group)),
+                    "mates": sorted([{"name": k, "games": len(v), "winrate": wr(v), "margin": _margin(*_wl(v))}
+                                     for k, v in mates.items()], key=lambda x: -x["games"])[:5]}
     return out
 
 
-def build_stats(rows: list[dict], act: dict | None = None, roles: dict | None = None) -> dict:
+def build_stats(rows: list[dict], act: dict | None = None, roles: dict | None = None,
+                elo: list[dict] | None = None) -> dict:
     """Les 4 vues de l'écran Stats : tout l'historique / saison en cours, tous modes / compétition.
 
     Saison en cours : l'acte en cours d'après valorant-api.com (act = {"id", "start", "label"}),
-    sinon la saison du match le plus récent.
+    sinon la saison du match le plus récent. elo : points de la courbe Elo ({at, elo}), triés par date.
     """
     label = ""
     if act and act.get("id") and any(r.get("season_id") == act["id"] for r in rows):
@@ -1691,8 +2120,10 @@ def build_stats(rows: list[dict], act: dict | None = None, roles: dict | None = 
     short = next((r["season"] for r in reversed(cur) if r["season"] and len(r["season"]) <= 12), "")
     comp = lambda rs: [r for r in rs if r["mode"] == "competitive"]
     return {"v": STATS_VERSION, "season": short, "season_label": label,
-            "all": aggregate_stats(rows, roles=roles), "competitive": aggregate_stats(comp(rows), roles=roles),
-            "season_all": aggregate_stats(cur, roles=roles), "season_competitive": aggregate_stats(comp(cur), roles=roles)}
+            "all": aggregate_stats(rows, roles=roles, elo=elo),
+            "competitive": aggregate_stats(comp(rows), roles=roles, elo=elo),
+            "season_all": aggregate_stats(cur, roles=roles, elo=elo),
+            "season_competitive": aggregate_stats(comp(cur), roles=roles, elo=elo)}
 
 
 # ── Écran de sélection d'agent : ton bilan sur la map de la partie qui commence ──
@@ -1805,6 +2236,114 @@ def map_report(rows: list[dict], map_name: str, roles: dict | None = None, compe
                    "today": {"games": len(tod), "wins": sum(1 for r in tod if res(r) == "V"),
                              "losses": sum(1 for r in tod if res(r) == "D")}}
     return out
+
+
+# ── Ta journée (panneau 03 du dashboard) : matchs du jour et RR gagnés ou perdus ──
+
+def day_summary(rs: list[dict]) -> dict:
+    """Bilan d'une liste de matchs à manches (lignes de l'historique)."""
+    g = len(rs)
+    if not g:
+        return {"games": 0}
+    w, l = _wl(rs)
+    k, d, a = (sum(r["k"] for r in rs), sum(r["d"] for r in rs), sum(r["a"] for r in rs))
+    rw, rl = sum(r["rw"] for r in rs), sum(r["rl"] for r in rs)
+    shots = sum(r["head"] + r["body"] + r["leg"] for r in rs)
+    return {"games": g, "wins": w, "losses": l, "draws": g - w - l, "winrate": _wr(w, l),
+            "kd": round(k / max(1, d), 2), "kda": round((k + a) / max(1, d), 2),
+            "acs": round(sum(r["score"] for r in rs) / (rw + rl or 1)), "kpm": round(k / g, 1),
+            "rounds_won": rw, "rounds_lost": rl, "rwr": _pctv(rw, rw + rl),
+            "hs": round(100 * sum(r["head"] for r in rs) / shots) if shots else None}
+
+
+def tier_of_elo(elo: int) -> tuple[int, int]:
+    """Elo → (palier, RR). Au-delà d'Immortel 1, les RR ne repartent plus de 0 à chaque palier."""
+    t = 3 + int(elo) // 100
+    if t >= 24:
+        return 24, int(elo) - 2100
+    return max(3, t), int(elo) % 100
+
+
+DAY_START_HOUR = 8               # la journée de jeu va de 8 h du matin à 8 h le lendemain
+
+
+def game_day(iso):
+    """Journée de jeu d'un horodatage (heure locale) : une partie à 2 h du matin compte pour la veille."""
+    try:
+        t = _dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone()
+    except (ValueError, TypeError):
+        return None
+    return (t - _dt.timedelta(hours=DAY_START_HOUR)).date()
+
+
+def today_game_day():
+    return (_dt.datetime.now() - _dt.timedelta(hours=DAY_START_HOUR)).date()
+
+
+def today_report(rows: list[dict], elo: list[dict] | None = None, day=None) -> dict:
+    """Ta journée (de 8 h à 8 h, heure locale) : bilan des matchs à manches, tous modes et compétition, et RR du jour.
+
+    Deathmatch, escarmouches et autres modes sans manches sont comptés à part (« others »), comme dans l'écran Stats.
+    rr : Elo avant le premier match classé du jour, Elo maintenant, écart, et le gain de chaque match classé.
+    """
+    day = day or today_game_day()
+    tod = [r for r in rows if game_day(r.get("at")) == day]
+    std = [r for r in tod if is_standard(r)]
+    comp = [r for r in std if r.get("mode") == "competitive"]
+    pts = [e for e in elo or [] if e.get("at") and e.get("elo") is not None]
+    pts.sort(key=lambda e: e["at"])
+    before = [e for e in pts if (game_day(e["at"]) or day) < day]
+    now = [e for e in pts if game_day(e["at"]) == day]
+    earned: dict = {}
+    rr = None
+    if now:
+        first = now[0]
+        start = before[-1]["elo"] if before else first["elo"] - (first.get("earned") or 0)
+        prev = start
+        for e in now:
+            earned[e["id"]] = e["earned"] if e.get("earned") is not None else e["elo"] - prev
+            prev = e["elo"]
+        st, nw = tier_of_elo(start), tier_of_elo(now[-1]["elo"])
+        rr = {"start": start, "now": now[-1]["elo"], "delta": now[-1]["elo"] - start, "games": len(now),
+              "list": [earned[e["id"]] for e in now],
+              "start_tier": st[0], "start_rr": st[1], "now_tier": nw[0], "now_rr": nw[1]}
+
+    perfs = {r["id"]: row_perf(r) for r in std}
+
+    def matches(rs):
+        return [{"id": r["id"], "at": r.get("at"), "res": _res(r), "agent": r.get("agent") or "", "map": r.get("map") or "",
+                 "mode": r.get("mode") or "", "score": f"{r['rw']}-{r['rl']}", "rr": earned.get(r["id"]),
+                 "perf": perfs.get(r["id"])} for r in rs]
+
+    def note(rs):
+        """Note du jour : moyenne des notes de perf des games (comme la liste des games du récap)."""
+        ps = [perfs[r["id"]] for r in rs if perfs.get(r["id"]) is not None]
+        if not ps:
+            return {"perf": None, "grade": None, "perf_games": 0}
+        s = round(sum(ps) / len(ps))
+        return {"perf": s, "grade": perf_grade(s), "perf_games": len(ps)}
+
+    return {"date": day.isoformat(),
+            "all": {**day_summary(std), **note(std), "matches": matches(std), "others": len(tod) - len(std)},
+            "competitive": {**day_summary(comp), **note(comp), "matches": matches(comp), "others": len(tod) - len(comp)},
+            "rr": rr}
+
+
+_today_cache: dict = {}
+
+
+def _today() -> dict | None:
+    """Ta journée, recalculée seulement quand un match ou un RR arrive, ou qu'une nouvelle journée commence (8 h)."""
+    day = today_game_day()
+    with _hist_lock:
+        elo = _history.get("elo") or {}
+        key = (day, _history.get("puuid"), len(_history.get("rows") or {}), len(elo),
+               sum(int(v.get("elo") or 0) + (v.get("earned") or 0) for v in elo.values()),
+               id(_stored_rows), len(_stored_rows))
+    if _today_cache.get("key") != key:
+        val = today_report(merge_rows(_stored_rows, _hist_rows()), _elo_rows(), day)
+        _today_cache.update(key=key, val=val)
+    return copy.deepcopy(_today_cache["val"])
 
 
 # ── Conseils de l'écran de sélection : ce que ton historique dit de CETTE partie ──
@@ -2082,7 +2621,7 @@ def pregame_tips(rep: dict, ctx: dict, live: dict, now: float | None = None) -> 
                 break
             ls += 1
         nxt = len(cur) + 1
-        k = next((j for j in range(min(ls, 3), 0, -1) if sum(1 for x in seq if x["before_losses"] >= j) >= 8), 0)
+        k = next((j for j in range(min(ls, 3), 0, -1) if sum(1 for x in seq if x["before_losses"] >= j) >= 20), 0)
         if ls >= 2 and k:
             after = [x for x in seq if x["before_losses"] >= k]
             w = _pctv(sum(1 for x in after if x["res"] == "V"), len(after))
@@ -2096,7 +2635,7 @@ def pregame_tips(rep: dict, ctx: dict, live: dict, now: float | None = None) -> 
         if not any(o["k"] == "Session" for o in out) and nxt >= 4:
             late = [x for x in seq if x["idx"] >= nxt]
             early = [x for x in seq if x["idx"] <= 3]
-            if len(late) >= 10 and len(early) >= 10:
+            if len(late) >= 20 and len(early) >= 20:
                 lw = _pctv(sum(1 for x in late if x["res"] == "V"), len(late))
                 ew = _pctv(sum(1 for x in early if x["res"] == "V"), len(early))
                 if ew - lw >= 8:
@@ -2106,9 +2645,9 @@ def pregame_tips(rep: dict, ctx: dict, live: dict, now: float | None = None) -> 
     # 7. L'heure
     sl = _local_slot(_dt.datetime.fromtimestamp(now, _dt.timezone.utc).isoformat())
     x = (ctx.get("slots") or {}).get(sl)
-    if x and x[1] >= 15 and allwr is not None:
+    if x and x[1] >= 30 and allwr is not None:
         w = _pctv(*x)
-        if w <= allwr - 7:
+        if w <= allwr - SIG_GAP:
             add(35, "Horaire", f"{_SLOT_FR.get(sl, sl)} tu gagnes <b>{w} %</b> de tes matchs ({x[1]}), ta moyenne est à {allwr} %.", "bad")
 
     # 8. Seul ou en groupe
@@ -2116,12 +2655,12 @@ def pregame_tips(rep: dict, ctx: dict, live: dict, now: float | None = None) -> 
     so, gr = pt.get("solo") or [0, 0], pt.get("group") or [0, 0]
     if team or live.get("players"):
         grouped = any(t.get("party") for t in (team or live.get("players") or []) if not t.get("self"))
-        if so[1] >= 10 and gr[1] >= 10:
+        if so[1] >= 30 and gr[1] >= 30:
             sw, gw = _pctv(*so), _pctv(*gr)
-            if grouped and sw - gw >= 8:
+            if grouped and sw - gw >= SIG_GAP:
                 add(30, "Groupe", f"En groupe tu gagnes <b>{gw} %</b> ({gr[1]} matchs), seul {sw} %. "
                     "Parle aussi aux deux autres, pas seulement à ton groupe.", "bad")
-            elif not grouped and gw - sw >= 8:
+            elif not grouped and gw - sw >= SIG_GAP:
                 add(30, "Seul", f"Seul tu gagnes <b>{sw} %</b> ({so[1]} matchs), en groupe {gw} %. Parle tôt à ton équipe.", "bad")
 
     # 9. La map, seulement si elle sort vraiment de ta moyenne
@@ -2271,14 +2810,12 @@ def _henrik_refresh() -> None:
         print(f"[VALORANT] Matchs compétitifs indisponibles : {e}")
 
     with _lock:
-        _state["rank"] = rank
-        _state["matches"] = matches
-        if recap:
-            _state["recap"] = recap
+        _state["rank"] = _apply_rank_override(rank)
+        _state["matches"] = keep_newer(matches, _state.get("matches"))
+        _set_recap("recap", recap)
         if matches_comp is not None:
-            _state["matches_comp"] = matches_comp
-        if recap_comp:
-            _state["recap_comp"] = recap_comp
+            _state["matches_comp"] = keep_newer(matches_comp, _state.get("matches_comp"))
+        _set_recap("recap_comp", recap_comp)
         if acc_from_mmr.get("name") and not _state["account"].get("name"):
             _state["account"]["name"] = acc_from_mmr["name"]
             _state["account"]["tag"] = acc_from_mmr.get("tag", "")
@@ -2303,6 +2840,17 @@ def _henrik_refresh() -> None:
         st = _state.get("stats") or {}
         due = (not _stored_loaded or st.get("v") != STATS_VERSION
                or time.time() - (st.get("updated") or 0) > 1800 or (newest and newest != st.get("newest")))
+    # Courbe Elo : HenrikDev (derniers matchs classés) à chaque recalcul, Riot (tout l'historique) une fois par jour
+    if due:
+        try:
+            _elo_add(parse_mmr_history(_henrik_get(f"/valorant/v1/by-puuid/mmr-history/{affinity}/{puuid}")), puuid)
+        except Exception as e:
+            print(f"[VALORANT] Historique de RR HenrikDev indisponible : {e}")
+    with _hist_lock:
+        need_elo = time.time() - (_history.get("elo_at") or 0) > 86400
+    if need_elo and not _elo_job["running"] and _riot_ready():
+        _elo_job["running"] = True
+        threading.Thread(target=_elo_backfill, args=(puuid,), daemon=True, name="valorant_elo").start()
     if due:
         try:
             _stored_rows = parse_stored(_henrik_get(f"/valorant/v1/by-puuid/stored-matches/{affinity}/{puuid}"), puuid)
@@ -2328,10 +2876,13 @@ def _maybe_henrik_async(running: bool) -> None:
     global _henrik_thread
     if _henrik_thread is not None and _henrik_thread.is_alive():
         return
-    if _api_key():
+    if not _api_key():
         with _lock:
-            if time.time() < _state["henrik"]["next"]:
-                return
+            _state["henrik"].update({"ok": False, "error": "Pas de clé HenrikDev dans valorant_config.json"})
+        return
+    with _lock:
+        if time.time() < _state["henrik"]["next"]:
+            return
     _henrik_thread = threading.Thread(target=_maybe_henrik, args=(running,), daemon=True,
                                       name="valorant_henrik")
     _henrik_thread.start()
@@ -2364,6 +2915,566 @@ def _maybe_henrik(running: bool) -> None:
         print(f"[VALORANT] Erreur HenrikDev : {e}")
 
 
+# ── Récap immédiat (serveurs pd de Riot, lecture seule) ─────────────────────
+#
+# À la fin d'un match, le client local donne le jeton pour lire chez Riot le détail complet
+# du match (le même que l'écran de fin) et ton gain de RR. Le match est converti au format
+# HenrikDev v4 : le récap, les derniers matchs, l'historique et les stats s'en servent tels quels.
+# HenrikDev reste la source de secours (et celle du rang, du peak, de l'historique).
+
+ITEMS_PATH = _HERE / "valorant_items.json"
+_items: dict = {"weapons": {}, "gear": {}, "at": 0.0}
+_ABILITY_FR = {"ultimate": "Ulti"}
+
+
+def _load_items() -> None:
+    """Tables uuid → nom des armes et des boucliers (valorant-api.com, cache disque, une fois par jour)."""
+    if _items["weapons"] and time.time() - _items["at"] < 86400:
+        return
+    try:
+        data = json.loads(ITEMS_PATH.read_text(encoding="utf-8"))
+        if isinstance(data.get("weapons"), dict):
+            _items.update({"weapons": data["weapons"], "gear": data.get("gear") or {}, "at": float(data.get("at") or 0)})
+    except Exception:
+        pass
+    if _items["weapons"] and time.time() - _items["at"] < 86400:
+        return
+    try:
+        tables = {}
+        for key, path in (("weapons", "/v1/weapons"), ("gear", "/v1/gear")):
+            req = urllib.request.Request("https://valorant-api.com" + path, headers={"User-Agent": "BoxScreen/1.0"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                res = json.loads(r.read().decode("utf-8"))
+            tables[key] = {str(x["uuid"]).lower(): x.get("displayName") or "" for x in res.get("data") or [] if x.get("uuid")}
+        if tables.get("weapons"):
+            _items.update({**tables, "at": time.time()})
+            _atomic_write_json(ITEMS_PATH, dict(_items))
+    except Exception as e:
+        _items["at"] = time.time() - 86400 + 600       # réessaie dans 10 min
+        print(f"[VALORANT] Liste des armes indisponible : {e}")
+
+
+def _iso_ms(ms) -> str | None:
+    try:
+        t = _dt.datetime.fromtimestamp(int(ms) / 1000, _dt.timezone.utc)
+    except (TypeError, ValueError, OSError):
+        return None
+    return t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z"
+
+
+def riot_to_v4(m: dict, agents: dict | None = None, weapons: dict | None = None, gear: dict | None = None) -> dict | None:
+    """Détail de match Riot (pd /match-details/v1) → même forme qu'un match HenrikDev v4."""
+    if not isinstance(m, dict) or not isinstance(m.get("matchInfo"), dict):
+        return None
+    agents, weapons, gear = agents or {}, weapons or {}, gear or {}
+    info = m["matchInfo"]
+    lo = lambda x: str(x or "").lower()
+    team_of = {p.get("subject"): p.get("teamId") for p in m.get("players") or [] if isinstance(p, dict)}
+    who = lambda pu: {"puuid": pu, "team": team_of.get(pu)} if pu else None
+
+    def weapon(fd: dict) -> dict:
+        typ, item = str(fd.get("damageType") or ""), str(fd.get("damageItem") or "")
+        if typ in ("Weapon", "Melee"):
+            name = weapons.get(lo(item)) or ""
+        elif typ == "Bomb":
+            name = "Spike"
+        elif typ == "Fall":
+            name = "Chute"
+        else:
+            name = _ABILITY_FR.get(lo(item), "")
+        return {"id": item, "name": name or None, "type": typ}
+
+    rounds, shots, dealt, rcv = [], {}, {}, {}
+    for r in m.get("roundResults") or []:
+        if not isinstance(r, dict):
+            continue
+        stats = []
+        econ = {e.get("subject"): e for e in r.get("playerEconomies") or [] if isinstance(e, dict)}
+        for ps in r.get("playerStats") or []:
+            pu = ps.get("subject")
+            eco = ps.get("economy") or econ.get(pu) or {}
+            dmg_ev = []
+            for d in ps.get("damage") or []:
+                sh = shots.setdefault(pu, [0, 0, 0])
+                sh[0] += int(d.get("headshots") or 0)
+                sh[1] += int(d.get("bodyshots") or 0)
+                sh[2] += int(d.get("legshots") or 0)
+                dealt[pu] = dealt.get(pu, 0) + int(d.get("damage") or 0)
+                rcv[d.get("receiver")] = rcv.get(d.get("receiver"), 0) + int(d.get("damage") or 0)
+                dmg_ev.append({"player": who(d.get("receiver")), "damage": d.get("damage"),
+                               "headshots": d.get("headshots"), "bodyshots": d.get("bodyshots"), "legshots": d.get("legshots")})
+            stats.append({"player": who(pu), "damage_events": dmg_ev,
+                          "stats": {"score": ps.get("score"), "kills": len(ps.get("kills") or [])},
+                          "economy": {"loadout_value": eco.get("loadoutValue"), "remaining": eco.get("remaining"),
+                                      "weapon": {"id": eco.get("weapon"), "name": weapons.get(lo(eco.get("weapon"))) or None},
+                                      "armor": {"id": eco.get("armor"), "name": gear.get(lo(eco.get("armor"))) or None}},
+                          "was_afk": ps.get("wasAfk")})
+        ev = lambda pu, t, site: {"player": who(pu), "round_time_in_ms": t, "site": site} if pu else None
+        rounds.append({"id": r.get("roundNum"), "result": r.get("roundResultCode") or r.get("roundResult"),
+                       "ceremony": r.get("roundCeremony"), "winning_team": r.get("winningTeam"),
+                       "plant": ev(r.get("bombPlanter"), r.get("plantRoundTime"), r.get("plantSite")),
+                       "defuse": ev(r.get("bombDefuser"), r.get("defuseRoundTime"), ""),
+                       "stats": stats})
+
+    raw_kills = m.get("kills") or []
+    if not raw_kills:            # certaines réponses ne gardent les kills que dans chaque manche
+        raw_kills = [dict(k, round=r.get("roundNum")) for r in m.get("roundResults") or []
+                     for ps in r.get("playerStats") or [] for k in ps.get("kills") or []]
+    kills = [{"round": k.get("round"), "time_in_round_in_ms": k.get("roundTime"), "time_in_match_in_ms": k.get("gameTime"),
+              "killer": who(k.get("killer")), "victim": who(k.get("victim")),
+              "assistants": [who(a) for a in k.get("assistants") or [] if a],
+              "weapon": weapon(k.get("finishingDamage") or {})}
+             for k in raw_kills if isinstance(k, dict)]
+    if not dealt:                # secours : dégâts par manche au niveau du joueur
+        for p in m.get("players") or []:
+            for d in p.get("roundDamage") or []:
+                dealt[p.get("subject")] = dealt.get(p.get("subject"), 0) + int(d.get("damage") or 0)
+                rcv[d.get("receiver")] = rcv.get(d.get("receiver"), 0) + int(d.get("damage") or 0)
+
+    players = []
+    for p in m.get("players") or []:
+        if not isinstance(p, dict) or p.get("isObserver"):
+            continue
+        pu, st = p.get("subject"), p.get("stats") or {}
+        h, b, l_ = shots.get(pu, [0, 0, 0])
+        tid = p.get("competitiveTier")
+        players.append({
+            "puuid": pu, "name": p.get("gameName") or "", "tag": p.get("tagLine") or "",
+            "team_id": p.get("teamId"), "party_id": p.get("partyId"),
+            "agent": {"id": p.get("characterId"), "name": agents.get(lo(p.get("characterId"))) or ""},
+            "tier": {"id": tid, "name": tier_info(tid)[0]}, "account_level": p.get("accountLevel"),
+            "stats": {"score": st.get("score") or 0, "kills": st.get("kills") or 0, "deaths": st.get("deaths") or 0,
+                      "assists": st.get("assists") or 0, "headshots": h, "bodyshots": b, "legshots": l_,
+                      "damage": {"dealt": dealt.get(pu) if dealt else None, "received": rcv.get(pu) if rcv else None}},
+        })
+
+    teams_raw = [t for t in m.get("teams") or [] if isinstance(t, dict)]
+    teams = []
+    for t in teams_raw:
+        others = [o for o in teams_raw if o is not t]
+        lost = (others[0].get("roundsWon") if len(others) == 1 else None)
+        if lost is None and t.get("roundsPlayed") is not None and t.get("roundsWon") is not None:
+            lost = t["roundsPlayed"] - t["roundsWon"]
+        teams.append({"team_id": t.get("teamId"), "won": t.get("won"),
+                      "rounds": {"won": t.get("roundsWon"), "lost": lost}})
+
+    queue = lo(info.get("queueID")) or ("custom" if lo(info.get("provisioningFlowID")) == "customgame" else "")
+    return {
+        "metadata": {"match_id": info.get("matchId"), "map": {"id": info.get("mapId"), "name": map_name(info.get("mapId"))},
+                     "game_length_in_ms": info.get("gameLengthMillis"), "started_at": _iso_ms(info.get("gameStartMillis")),
+                     "is_completed": info.get("isCompleted"), "queue": {"id": queue, "name": queue_name(queue)},
+                     "season": {"id": info.get("seasonId"), "short": ""}, "source": "riot"},
+        "players": players, "teams": teams, "rounds": rounds, "kills": kills,
+    }
+
+
+def parse_comp_update(payload, match_id: str) -> dict | None:
+    """pd /mmr/v1/players/<puuid>/competitiveupdates → gain de RR du match donné."""
+    for x in (payload or {}).get("Matches") or []:
+        if not isinstance(x, dict) or x.get("MatchID") != match_id:
+            continue
+        ta, tb = x.get("TierAfterUpdate"), x.get("TierBeforeUpdate")
+        name, color = tier_info(ta)
+        try:
+            move = "up" if int(ta) > int(tb) else "down" if int(ta) < int(tb) else ""
+        except (TypeError, ValueError):
+            move = ""
+        return {"earned": x.get("RankedRatingEarned"), "after": x.get("RankedRatingAfterUpdate"),
+                "before": x.get("RankedRatingBeforeUpdate"), "tier_id": ta, "tier": name, "color": color,
+                "tier_before": tier_info(tb)[0], "move": move, "afk": x.get("AFKPenalty") or 0,
+                "bonus": x.get("RankedRatingPerformanceBonus") or 0}
+    return None
+
+
+_riot_rank: dict = {}          # dernier RR lu chez Riot, prioritaire sur HenrikDev pendant 15 min
+_riot_job = {"running": False, "match": None}
+
+
+def _set_recap(key: str, new: dict | None) -> None:
+    """Remplace le récap sans jamais revenir à un match plus ancien, et garde le RR lu chez Riot (_lock tenu)."""
+    if not new:
+        return
+    old = _state.get(key) or {}
+    if old.get("match_id") and old.get("match_id") != new.get("match_id") \
+            and str(old.get("started_at") or "") > str(new.get("started_at") or ""):
+        return
+    if old.get("match_id") == new.get("match_id") and old.get("rr") and not new.get("rr"):
+        new = {**new, "rr": old["rr"]}
+    _state[key] = new
+
+
+def keep_newer(new_rows: list[dict], old_rows: list[dict], n: int = 5) -> list[dict]:
+    """HenrikDev n'a pas encore le match lu chez Riot : on le garde en tête des derniers matchs."""
+    ids = {r.get("match_id") for r in new_rows}
+    newest = max((str(r.get("started_at") or "") for r in new_rows), default="")
+    extra = [r for r in old_rows or [] if r.get("source") == "riot" and r.get("match_id") not in ids
+             and str(r.get("started_at") or "") > newest]
+    return (extra + list(new_rows))[:n]
+
+
+def _apply_rank_override(rank: dict | None) -> dict | None:
+    """Rang HenrikDev pas encore à jour : on applique le RR lu chez Riot (15 min au plus)."""
+    o = _riot_rank
+    if not o or time.time() - o["at"] > 900:
+        return rank
+    if rank and rank.get("tier_id") == o["tier_id"] and rank.get("rr") == o["rr"]:
+        _riot_rank.clear()                  # HenrikDev a rattrapé
+        return rank
+    base = dict(rank) if rank else {"elo": None, "source": "riot"}
+    try:
+        if base.get("elo") is not None and base["elo"] == (int(base["tier_id"]) - 3) * 100 + int(base["rr"]):
+            base["elo"] = (int(o["tier_id"]) - 3) * 100 + int(o["rr"])
+    except (TypeError, ValueError, KeyError):
+        pass
+    name, color = tier_info(o["tier_id"])
+    base.update({"tier_id": o["tier_id"], "tier": name, "color": color, "rr": o["rr"], "last_change": o["earned"]})
+    return base
+
+
+def _riot_ready() -> bool:
+    """Jetons et région pour les serveurs Riot : relus sur le client local si possible."""
+    port, auth = _local_session.get("port"), _local_session.get("auth")
+    if port and auth and _lockfile_path() and _read_lockfile():
+        try:
+            if _glz_prepare(port, auth):
+                return True
+        except Exception:
+            pass
+    # Jeu déjà fermé : les jetons lus pendant la partie restent valables un moment
+    return bool(_glz["access"] and _glz["ent"] and _glz["shard"] and time.time() - _glz["token_at"] < 2400)
+
+
+def _apply_riot_match(conv: dict, puuid: str, ended: float) -> dict | None:
+    recap = parse_match_recap(conv, puuid)
+    if not recap:
+        return None
+    recap["source"] = "riot"
+    comp = str(((conv.get("metadata") or {}).get("queue") or {}).get("id") or "") == "competitive"
+    rows = parse_matches({"data": [conv]}, puuid)
+    for r in rows:
+        r["source"] = "riot"
+    with _lock:
+        _set_recap("recap", recap)
+        if comp:
+            _set_recap("recap_comp", recap)
+        for key in ("matches",) + (("matches_comp",) if comp else ()):
+            cur = [r for r in _state.get(key) or [] if r.get("match_id") != recap["match_id"]]
+            _state[key] = (rows + cur)[:5]
+        # HenrikDev n'aura pas encore ce match à +45 s : on garde seulement le passage de +150 s
+        h = _state["henrik"]
+        h["next"] = max(h["next"], time.time() + 120)
+    print(f"[VALORANT] Récap lu chez Riot, {round(time.time() - ended)} s après la fin du match")
+    if recap.get("match_id"):
+        _recap_store(str(recap["match_id"]).lower(), puuid, recap)   # gardé pour le choix du récap
+    hrow = row_from_v4(conv, puuid)
+    if hrow and _hist_add([hrow], puuid):
+        _hist_save()
+        try:
+            _recompute_stats()
+        except Exception as e:
+            print(f"[VALORANT] Stats non recalculées : {e}")
+    _save_cache()
+    return recap
+
+
+def _riot_rr(mid: str, puuid: str) -> None:
+    """Gain de RR du match, quelques essais (Riot le calcule quelques secondes après la fin)."""
+    for delay in (2, 5, 10, 20, 30):
+        if _stop.wait(delay) or not _riot_ready():
+            continue
+        try:
+            res = _pd_get(f"/mmr/v1/players/{puuid}/competitiveupdates?startIndex=0&endIndex=3&queue=competitive")
+        except Exception:
+            continue
+        rr = parse_comp_update(res, mid)
+        if rr is None:
+            continue
+        with _lock:
+            for key in ("recap", "recap_comp"):
+                if (_state.get(key) or {}).get("match_id") == mid:
+                    _state[key]["rr"] = rr
+            if rr.get("after") is not None and rr.get("tier_id") is not None:
+                elo_pt = {"id": mid, "at": _iso_ms(time.time() * 1000), "elo": elo_of(rr["tier_id"], rr["after"]),
+                          "earned": rr.get("earned")}
+                _riot_rank.update({"at": time.time(), "tier_id": rr["tier_id"], "rr": rr["after"], "earned": rr["earned"]})
+                _state["rank"] = _apply_rank_override(_state.get("rank"))
+        if rr.get("after") is not None and rr.get("tier_id") is not None and _elo_add([elo_pt], puuid):
+            _hist_save()
+            _recompute_stats()
+        sign = "+" if (rr.get("earned") or 0) >= 0 else ""
+        print(f"[VALORANT] RR lu chez Riot : {sign}{rr.get('earned')} RR, {rr['tier']} {rr.get('after')} RR")
+        _save_cache()
+        return
+
+
+def _riot_recap(mid: str, puuid: str) -> None:
+    """Détail du match chez Riot, dès qu'il est prêt (quelques secondes après la fin). Ne lève jamais."""
+    ended = time.time()
+    try:
+        for delay in (3, 4, 6, 8, 12, 20, 30, 45):
+            if _stop.wait(delay):
+                return
+            if not _riot_ready():
+                continue
+            try:
+                m = _pd_get(f"/match-details/v1/matches/{mid}")
+            except urllib.error.HTTPError as e:
+                if e.code in (400, 401, 403):
+                    _glz["token_at"] = 0.0
+                continue                      # 404 : pas encore prêt
+            except Exception:
+                continue
+            if not (m.get("matchInfo") or {}).get("isCompleted"):
+                continue
+            _load_agents()
+            _load_items()
+            conv = riot_to_v4(m, _agents, _items["weapons"], _items["gear"])
+            if conv and _apply_riot_match(conv, puuid, ended):
+                if str((conv["metadata"].get("queue") or {}).get("id")) == "competitive":
+                    _riot_rr(mid, puuid)
+                return
+        print("[VALORANT] Récap Riot indisponible, on attend HenrikDev")
+    except Exception as e:
+        print(f"[VALORANT] Récap Riot impossible : {e}")
+    finally:
+        _riot_job["running"] = False
+
+
+def _start_riot_recap() -> None:
+    mid, puuid = _glz.get("last_match"), _local_session.get("puuid")
+    if not (mid and puuid) or not (_cfg.get("riot_recap", True) and _cfg.get("live_agent", True)):
+        return
+    if _riot_job["running"] or _riot_job["match"] == mid:
+        return
+    _riot_job.update({"running": True, "match": mid})
+    threading.Thread(target=_riot_recap, args=(mid, puuid), daemon=True,
+                     name="valorant_riot_recap").start()
+
+
+# ── Récap d'une game au choix (bouton « Récap » hors fin de match) ──────────
+#
+# L'historique local ne garde qu'un résumé par match : le détail (manches, kills, équipement)
+# est relu à la demande, chez Riot (pd, jeton du client local) puis chez HenrikDev,
+# et gardé dans valorant_recaps.json pour ne pas le redemander.
+
+RECAPS_PATH = _HERE / "valorant_recaps.json"
+RECAPS_KEEP = 60
+_recaps_lock = threading.Lock()
+_recaps: dict = {}                 # match_id → {"puuid", "saved", "recap"}
+_recaps_loaded = False
+_recap_jobs: dict = {}             # match_id → threading.Event (un seul chargement à la fois par match)
+_MATCH_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def rr_from_elo(elo, earned) -> dict | None:
+    """Point de la courbe Elo d'un match classé → même forme que parse_comp_update (RR du récap)."""
+    try:
+        elo, earned = int(elo), int(earned)
+    except (TypeError, ValueError):
+        return None
+    if elo < 0:
+        return None
+    ta, after = tier_of_elo(elo)
+    tb, before = tier_of_elo(max(0, elo - earned))
+    name, color = tier_info(ta)
+    return {"earned": earned, "after": after, "before": before, "tier_id": ta, "tier": name, "color": color,
+            "tier_before": tier_info(tb)[0], "move": "up" if ta > tb else "down" if ta < tb else "",
+            "afk": 0, "bonus": 0}
+
+
+_LIST_QUEUES = {"skirmish_2v2": "Escarmouche 2v2", "skirmish": "Escarmouche"}
+
+
+def row_perf(r: dict) -> int | None:
+    """Note de perf (0 à 1000) d'une ligne d'historique, même formule que le récap.
+
+    Les multi-kills et clutchs viennent du résumé (detail), pas du fil des kills :
+    la note peut différer de quelques points de celle du récap complet.
+    """
+    det = (r or {}).get("detail") or {}
+    n = det.get("rounds") or 0
+    if str(r.get("mode") or "").lower() == "deathmatch" or not n or det.get("kast") is None:
+        return None
+    mu = det.get("multis") or {}
+    multi = (mu.get("3K") or 0) + 2 * (mu.get("4K") or 0) + 3 * (mu.get("ACE") or 0)
+    clutch = 0.0
+    for vs, cnt in (det.get("clutch") or {}).items():
+        try:
+            clutch += 0.5 * int(vs) * int(cnt)
+        except (TypeError, ValueError):
+            pass
+    rw = r.get("rw")
+    return perf_score({"kills": r.get("k"), "deaths": r.get("d"), "assists": r.get("a"),
+                       "adr": round(r["dmg"] / n) if r.get("dmg") is not None else None,
+                       "kast": det.get("kast"), "fb": det.get("fb"), "fd": det.get("fd"),
+                       "multi_pts": multi, "clutch_pts": clutch},
+                      n, rw / n if isinstance(rw, int) else None)["score"]
+
+
+def match_list_rows(rows: list[dict], elo: dict | None = None, cached=()) -> list[dict]:
+    """Lignes de l'historique → liste des games pour le choix du récap, la plus récente d'abord."""
+    elo, cached = elo or {}, set(cached or ())
+    out = []
+    for r in sorted((r for r in rows or [] if r and r.get("id")), key=lambda r: r.get("at") or "", reverse=True):
+        mode = str(r.get("mode") or "").lower()
+        rw, rl = r.get("rw"), r.get("rl")
+        result = None
+        if mode != "deathmatch" and isinstance(rw, int) and isinstance(rl, int):
+            result = "win" if rw > rl else "loss" if rw < rl else "draw"
+        n = ((r.get("detail") or {}).get("rounds") or ((rw or 0) + (rl or 0))) if mode != "deathmatch" else 0
+        out.append({
+            "id": r["id"], "at": r.get("at"), "mode": mode,
+            "mode_name": _LIST_QUEUES.get(mode) or queue_name(mode, mode.replace("_", " ").capitalize()),
+            "comp": mode == "competitive", "map": r.get("map") or "", "agent": r.get("agent") or "",
+            "k": r.get("k"), "d": r.get("d"), "a": r.get("a"), "rw": rw, "rl": rl, "result": result,
+            "acs": round((r.get("score") or 0) / n) if n else None,
+            "score": r.get("score") or 0, "rounds": n,         # pour l'ACS moyen de la journée
+            "perf": row_perf(r),                                # pour la note moyenne de la journée
+            "rr": (elo.get(r["id"]) or {}).get("earned"), "cached": r["id"] in cached,
+        })
+    return out
+
+
+def _recaps_load() -> None:
+    global _recaps_loaded
+    if _recaps_loaded:
+        return
+    try:
+        data = json.loads(RECAPS_PATH.read_text(encoding="utf-8"))
+        items = data.get("items") if isinstance(data, dict) else None
+        _recaps.update({k: v for k, v in (items or {}).items() if isinstance(v, dict) and isinstance(v.get("recap"), dict)})
+    except Exception:
+        pass
+    _recaps_loaded = True
+
+
+def _recap_cached(mid: str, puuid: str) -> dict | None:
+    with _recaps_lock:
+        _recaps_load()
+        it = _recaps.get(mid)
+        return it["recap"] if it and it.get("puuid") == puuid else None
+
+
+def _recap_store(mid: str, puuid: str, recap: dict) -> None:
+    with _recaps_lock:
+        _recaps_load()
+        _recaps[mid] = {"puuid": puuid, "saved": time.time(), "recap": {k: v for k, v in recap.items() if k != "rr"}}
+        for k in sorted(_recaps, key=lambda k: _recaps[k].get("saved") or 0)[:-RECAPS_KEEP]:
+            del _recaps[k]
+        try:
+            tmp = RECAPS_PATH.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps({"items": _recaps}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            os.replace(tmp, RECAPS_PATH)
+        except Exception as e:
+            print(f"[VALORANT] Récaps non enregistrés : {e}")
+
+
+def _recap_fetch(mid: str, puuid: str) -> tuple[dict | None, str]:
+    """Détail du match chez Riot d'abord, puis HenrikDev. Renvoie (récap, raison de l'échec)."""
+    why = []
+    if _cfg.get("riot_recap", True) and _cfg.get("live_agent", True):
+        try:
+            if _riot_ready():
+                m = _pd_get(f"/match-details/v1/matches/{mid}", timeout=10)
+                _load_agents()
+                _load_items()
+                conv = riot_to_v4(m, _agents, _items["weapons"], _items["gear"])
+                r = parse_match_recap(conv, puuid) if conv else None
+                if r:
+                    r["source"] = "riot"
+                    return r, ""
+                why.append("Riot : match illisible")
+            else:
+                why.append("Riot : client fermé")
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401, 403):
+                _glz["token_at"] = 0.0
+            why.append("Riot : match introuvable" if e.code == 404 else f"Riot : HTTP {e.code}")
+        except Exception as e:
+            why.append(f"Riot : {e}")
+    if _api_key():
+        with _lock:
+            region = _state["account"].get("region") or ""
+        affinity = (_cfg.get("affinity") or region or "eu").lower()
+        try:
+            res = _henrik_get(f"/valorant/v4/match/{affinity}/{mid}")
+            r = parse_match_recap((res or {}).get("data"), puuid)
+            if r:
+                r["source"] = "henrik"
+                return r, ""
+            why.append("HenrikDev : match illisible")
+        except _HenrikError as e:
+            why.append("HenrikDev : match introuvable" if "introuvable" in str(e) else str(e))
+        except Exception as e:
+            why.append(f"HenrikDev : {e}")
+    return None, " · ".join(why) or "Aucune source disponible"
+
+
+def _with_rr(recap: dict) -> dict:
+    """Ajoute le RR du match, lu dans la courbe Elo de l'historique local, s'il manque."""
+    if recap.get("rr"):
+        return recap
+    with _hist_lock:
+        e = (_history.get("elo") or {}).get(recap.get("match_id")) or {}
+    rr = rr_from_elo(e.get("elo"), e.get("earned"))
+    return {**recap, "rr": rr} if rr else recap
+
+
+def match_list() -> dict:
+    """Toutes les games connues (historique local + HenrikDev), pour choisir un récap."""
+    with _lock:
+        puuid = _state["account"].get("puuid") or ""
+        stored = list(_stored_rows)
+    if not puuid:
+        return {"ok": False, "error": "Compte inconnu : lance Valorant", "matches": []}
+    with _hist_lock:
+        _hist_load(puuid)
+        elo = dict(_history.get("elo") or {})
+    with _recaps_lock:
+        _recaps_load()
+        cached = [k for k, v in _recaps.items() if v.get("puuid") == puuid]
+    rows = match_list_rows(merge_rows(stored, _hist_rows()), elo, cached)
+    return {"ok": True, "matches": rows, "total": len(rows), "grades": PERF_GRADES}
+
+
+def recap_for(match_id: str) -> dict:
+    """Récap complet d'une game au choix → {"ok": True, "recap": …} ou {"ok": False, "error": …}."""
+    mid = str(match_id or "").strip().lower()
+    if not _MATCH_ID_RE.match(mid):
+        return {"ok": False, "error": "Identifiant de match invalide"}
+    with _lock:
+        puuid = _state["account"].get("puuid") or ""
+        for key in ("recap", "recap_comp"):
+            cur = _state.get(key) or {}
+            if str(cur.get("match_id") or "").lower() == mid:
+                return {"ok": True, "recap": _with_rr(cur)}
+    if not puuid:
+        return {"ok": False, "error": "Compte inconnu : lance Valorant"}
+    hit = _recap_cached(mid, puuid)
+    if hit:
+        return {"ok": True, "recap": _with_rr(hit)}
+    with _recaps_lock:
+        job = _recap_jobs.get(mid)
+        mine = job is None
+        if mine:
+            job = _recap_jobs[mid] = threading.Event()
+    if not mine:                                   # déjà en cours (double clic) : on attend le premier
+        job.wait(40)
+        hit = _recap_cached(mid, puuid)
+        return {"ok": True, "recap": _with_rr(hit)} if hit else {"ok": False, "error": "Récap indisponible"}
+    try:
+        recap, why = _recap_fetch(mid, puuid)
+        if not recap:
+            print(f"[VALORANT] Récap du match {mid[:8]} indisponible : {why}")
+            return {"ok": False, "error": why}
+        _recap_store(mid, puuid, recap)
+        return {"ok": True, "recap": _with_rr(recap)}
+    finally:
+        with _recaps_lock:
+            _recap_jobs.pop(mid, None)
+        job.set()
+
+
 # ── Boucle ──────────────────────────────────────────────────────────────────
 
 _pending_refresh: list[float] = []
@@ -2390,6 +3501,7 @@ def _loop() -> None:
                     # Fin de partie : HenrikDev met un peu de temps à avoir le match
                     _henrik_reschedule(45)
                     _pending_refresh.append(now + 150)
+                    _start_riot_recap()            # récap immédiat, sans attendre HenrikDev
                 while _pending_refresh and _pending_refresh[0] <= now:
                     _pending_refresh.pop(0)
                     _henrik_reschedule(0)
@@ -2403,6 +3515,438 @@ def _loop() -> None:
         _wake.wait(2.0 if prev_running else 5.0)
 
 
+# ── Lecture de l'écran en partie (valo_hud.py) ─────────────────────────────
+# Un fil à part capture l'écran 2 fois par seconde, seulement pendant une partie et quand
+# la fenêtre de Valorant est au premier plan. Rien n'est lu dans la mémoire du jeu.
+
+SCREEN_PERIOD = 0.5              # secondes entre deux lectures
+SCREEN_RELEASE_S = 15.0          # capture libérée après ce temps sans partie
+_screen_thread: threading.Thread | None = None
+_screen_rt = {"cap": None, "idle_since": 0.0, "hud_mod": None, "import_error": None, "msg": None}
+# Journal : premier et dernier tableau Tab lus à chaque manche (argent, ultimes), pour régler plus tard
+# les chances de victoire avec l'argent. Les crédits ennemis sont ceux du début de manche.
+SCREEN_LOG_PATH = _HERE / "valorant_screen_rounds.json"
+SCREEN_LOG_KEEP = 400            # matchs gardés
+_screen_log = {"loaded": False, "data": {"v": 1, "matches": {}}, "dirty": False, "saved": 0.0}
+# Journal des événements : une ligne JSON par changement lu à l'écran (pas par lecture), pour
+# vérifier après coup que les lectures se tiennent (score, vivants, spike, crédits, Tab).
+SCREEN_EVENTS_PATH = _HERE / "valorant_screen_log.jsonl"
+SCREEN_EVENTS_MAX = 20_000_000   # au-delà, le journal passe en .1 (un seul ancien gardé)
+# Une ligne « hud » est écrite quand l'un de ces champs change (le chrono seul ne suffit pas).
+_SCREEN_EVENT_KEYS = ("score", "alive", "spike", "shop", "spectating", "credits", "min_next", "ult")
+_screen_ev = {"last": None, "tab": None, "err": None}
+# Stabilisation des lectures (journal du 29/11) : une valeur isolée ne passe pas.
+# - vivants : une baisse doit être vue 2 fois de suite ; une hausse de 1 (réanimation) 3 fois ;
+#   le retour à 5 seulement au début d'une manche ; toute autre hausse est rejetée ;
+# - crédits et ultime : un changement doit être vu 2 fois de suite (sauf menu d'achat pour les crédits) ;
+#   hors menu d'achat et hors début de manche, les crédits ne peuvent pas baisser (on ne dépense
+#   qu'au menu) ; l'ultime ne baisse que jusqu'à 0 (ultime lancé) ; un total qui change sans
+#   changement de joueur est rejeté (adopté après 6 lectures : autre coéquipier regardé) ;
+# - case illisible : la dernière valeur sûre est gardée 3 s.
+# Fin de manche : le score lu à l'écran change 4 à 8 s avant celui du client Riot. Jusqu'au retour du
+# 5 contre 5 de l'achat suivant, le tableau Tab montre encore la manche finie et compte pour elle.
+SCREEN_HOLD_S = 3.0
+SCREEN_GAP_S = 5.0               # plus de 5 s sans lecture : la stabilisation repart de zéro
+SCREEN_RESET_WINDOW_S = 25.0     # après un changement de score, le retour à 5 vivants est accepté
+SCREEN_POST_ROUND_MAX_S = 25.0   # la fin de manche ne dure jamais plus
+_stab: dict = {}
+
+
+def _screen_stab_reset() -> None:
+    _stab.clear()
+    _stab.update(t=0.0, seen={}, score=None, alive=None, a_cand=[None, None], a_n=[0, 0],
+                 reset_until=0.0, post_round=False, post_since=0.0,
+                 credits=None, c_cand=None, ult=None, u_cand=None, u_total=None, t_cand=None, t_n=0,
+                 viewer=None)
+
+
+def _hold(out: dict, fixed: dict, field: str, raw, now: float) -> None:
+    """Case illisible : garde la dernière valeur sûre quelques secondes."""
+    seen = _stab["seen"].get(field)
+    if _stab[field] is not None and seen is not None and now - seen <= SCREEN_HOLD_S:
+        out[field] = copy.deepcopy(_stab[field])
+        fixed[field] = raw
+
+
+def _screen_stabilize(hud: dict, now: float) -> tuple[dict, dict]:
+    """Filtre les lectures isolées. Renvoie (lecture stable, {champ: valeur lue écartée})."""
+    s = _stab
+    if not s or now - s["t"] > SCREEN_GAP_S:
+        _screen_stab_reset()
+    s["t"] = now
+    out, fixed = dict(hud), {}
+    shop = bool(hud.get("shop"))
+    if shop:
+        s["reset_until"] = max(s["reset_until"], now + 5.0)
+    # Score lu à l'écran
+    sc = hud.get("score")
+    if sc and None not in sc:
+        sc = [int(sc[0]), int(sc[1])]
+        if s["score"] is not None and sum(sc) > sum(s["score"]):
+            s.update(post_round=True, post_since=now, reset_until=now + SCREEN_RESET_WINDOW_S)
+        s["score"] = sc
+        s["seen"]["score"] = now
+    else:
+        _hold(out, fixed, "score", sc, now)
+    # Joueurs en vie
+    al = hud.get("alive")
+    if al is None or None in al:
+        _hold(out, fixed, "alive", al, now)
+    else:
+        if s["alive"] is None:
+            s["alive"] = list(al)
+        else:
+            new = list(s["alive"])
+            for i in (0, 1):
+                v, c = int(al[i]), s["alive"][i]
+                if v == c:
+                    s["a_cand"][i], s["a_n"][i] = None, 0
+                    continue
+                if v > c and v == 5 and now <= s["reset_until"]:
+                    new[i] = v                               # nouvelle manche
+                    continue
+                need = 2 if v < c else (3 if v == c + 1 else None)
+                if need is None:
+                    continue                                 # remontée impossible : faux portrait
+                if s["a_cand"][i] == v:
+                    s["a_n"][i] += 1
+                else:
+                    s["a_cand"][i], s["a_n"][i] = v, 1
+                if s["a_n"][i] >= need:
+                    new[i] = v
+                    s["a_cand"][i], s["a_n"][i] = None, 0
+            s["alive"] = new
+        s["seen"]["alive"] = now
+        out["alive"] = list(s["alive"])
+        if list(al) != s["alive"]:
+            fixed["alive"] = list(al)
+    # Fin de la fin de manche : 5 contre 5 dans l'achat suivant (ou délai dépassé)
+    t = hud.get("timer")
+    if s["post_round"] and ((out.get("alive") == [5, 5] and (shop or (isinstance(t, int) and t >= 15)))
+                            or now - s["post_since"] > SCREEN_POST_ROUND_MAX_S):
+        s["post_round"] = False
+    # Crédits
+    cr = hud.get("credits")
+    if cr is None:
+        _hold(out, fixed, "credits", cr, now)
+    else:
+        if shop or s["credits"] is None or cr == s["credits"]:
+            s["credits"], s["c_cand"] = cr, None
+        elif cr < s["credits"] and now > s["reset_until"]:
+            s["c_cand"] = None                               # baisse hors menu : chiffre mal lu
+        elif s["c_cand"] == cr:
+            s["credits"], s["c_cand"] = cr, None
+        else:
+            s["c_cand"] = cr
+        s["seen"]["credits"] = now
+        out["credits"] = s["credits"]
+        if cr != s["credits"]:
+            fixed["credits"] = cr
+    # Ultime (le joueur regardé change quand on passe en spectateur)
+    viewer = bool(hud.get("spectating"))
+    if viewer != s["viewer"]:
+        s.update(viewer=viewer, ult=None, u_cand=None, u_total=None, t_cand=None, t_n=0)
+    u = hud.get("ult")
+    if not u:
+        if not shop:
+            _hold(out, fixed, "ult", u, now)
+    else:
+        u = [int(u[0]), int(u[1])]
+        ok = True
+        if s["u_total"] is None or u[1] != s["u_total"]:
+            s["t_n"] = s["t_n"] + 1 if s["t_cand"] == u[1] else 1
+            s["t_cand"] = u[1]
+            need = 2 if s["u_total"] is None else 6          # autre coéquipier regardé : 6 lectures
+            if s["t_n"] >= need:
+                s.update(u_total=u[1], ult=None, u_cand=None)
+            else:
+                ok = False
+        if ok and s["ult"] is not None and 0 < u[0] < s["ult"][0]:
+            ok = False                                       # l'ultime ne redescend qu'à 0
+        if ok:
+            if s["ult"] is None or u == s["ult"] or s["u_cand"] == u:
+                s["ult"], s["u_cand"] = u, None
+            else:
+                s["u_cand"] = u
+            s["seen"]["ult"] = now
+        if s["ult"] is not None:
+            out["ult"] = list(s["ult"])
+        elif "ult" in out:
+            out["ult"] = None
+        if out.get("ult") != u:
+            fixed["ult"] = u
+    return out, fixed
+
+
+def _screen_note(msg: str) -> None:
+    """Journal de la lecture d'écran : une ligne seulement quand le message change."""
+    if msg != _screen_rt["msg"]:
+        _screen_rt["msg"] = msg
+        print(f"[VALORANT] Lecture d'écran : {msg}")
+
+
+def _screen_foreground() -> bool:
+    """Vrai si la fenêtre active est Valorant (titre « VALORANT »), sans toucher au processus du jeu."""
+    try:
+        import ctypes
+        u32 = ctypes.windll.user32
+    except Exception:
+        return False
+    hwnd = u32.GetForegroundWindow()
+    if not hwnd:
+        return False
+    buf = ctypes.create_unicode_buffer(128)
+    u32.GetWindowTextW(hwnd, buf, 128)
+    return buf.value.strip().upper() == "VALORANT"
+
+
+def _screen_module():
+    if _screen_rt["hud_mod"] is None and _screen_rt["import_error"] is None:
+        try:
+            import valo_hud
+            _screen_rt["hud_mod"] = valo_hud
+        except Exception as e:                       # numpy ou Pillow absents, fichier manquant…
+            _screen_rt["import_error"] = f"valo_hud indisponible : {e}"
+            _screen_note(f"coupée ({_screen_rt['import_error']})")
+    return _screen_rt["hud_mod"]
+
+
+def screen_round(score) -> int | None:
+    """Numéro de la manche en cours d'après le score (0-0 → manche 1)."""
+    if not score or None in score:
+        return None
+    return int(score[0]) + int(score[1]) + 1
+
+
+def _screen_events_write(lines: list[dict]) -> None:
+    """Ajoute des lignes au journal des événements."""
+    if not lines:
+        return
+    try:
+        if SCREEN_EVENTS_PATH.exists() and SCREEN_EVENTS_PATH.stat().st_size > SCREEN_EVENTS_MAX:
+            os.replace(SCREEN_EVENTS_PATH, SCREEN_EVENTS_PATH.with_suffix(".jsonl.1"))
+        with open(SCREEN_EVENTS_PATH, "a", encoding="utf-8") as f:
+            for line in lines:
+                f.write(json.dumps(line, ensure_ascii=False, default=str) + "\n")
+    except Exception as e:
+        _screen_note(f"journal des événements non écrit ({e})")
+
+
+def _screen_event_lines(now: float, match_id, rnd, hud: dict | None, board: dict | None,
+                        error: str | None) -> list[dict]:
+    """Ce qui mérite une ligne de journal : un changement, pas une simple lecture."""
+    ev = _screen_ev
+    base = {"t": _dt.datetime.fromtimestamp(now).isoformat(timespec="milliseconds"),
+            "match": match_id, "round": rnd}
+    if error:
+        out = [{**base, "type": "erreur", "error": error}] if error != ev["err"] else []
+        ev["err"] = error
+        return out
+    ev["err"] = None
+    out = []
+    if hud is not None:
+        key = json.dumps([match_id] + [hud.get(k) for k in _SCREEN_EVENT_KEYS], default=str)
+        if key != ev["last"]:
+            ev["last"] = key
+            out.append({**base, "type": "hud", **{k: hud[k] for k in (
+                "score", "score_riot", "timer", "spike", "alive", "shop", "spectating", "credits",
+                "min_next", "health", "shield", "ammo", "reserve", "ult", "abilities", "ecarte") if k in hud}})
+    if board is not None:
+        key = json.dumps([match_id, rnd, board.get("allies"), board.get("enemies")], default=str)
+        if key != ev["tab"]:
+            ev["tab"] = key
+            out.append({**base, "type": "tab", "allies": board.get("allies"),
+                        "enemies": board.get("enemies"), "summary": board.get("summary")})
+    return out
+
+
+def _screen_apply(reading: dict, now: float, match_id=None) -> None:
+    """Range une lecture de valo_hud dans _state['screen'] et note les changements au journal."""
+    lines: list[dict] = []
+    with _lock:
+        _screen_apply_locked(reading, now, match_id, lines)
+        events_on = bool(_cfg.get("screen_log", True))
+    if events_on:
+        _screen_events_write(lines)
+
+
+def _screen_apply_locked(reading: dict, now: float, match_id, lines: list) -> None:
+    """Partie de _screen_apply faite sous le verrou ; remplit `lines` pour le journal des événements."""
+    scr = _state["screen"]
+    if match_id != scr.get("match"):
+        scr.update({"match": match_id, "rounds": {}, "scoreboard": None})
+        _screen_stab_reset()
+        lines.append({"t": _dt.datetime.fromtimestamp(now).isoformat(timespec="milliseconds"),
+                      "match": match_id, "type": "match"})
+    scr["updated"] = now
+    if not reading.get("ok"):
+        scr.update({"active": False, "hud": None, "error": reading.get("error")})
+        lines += _screen_event_lines(now, match_id, None, None, None, reading.get("error") or "?")
+        return
+    scr["active"], scr["error"] = True, None
+    live = _state["live"]
+    raw = {k: v for k, v in reading.items() if k not in ("ok", "scoreboard")}
+    hud, fixed = _screen_stabilize(raw, now)
+    sb = reading.get("scoreboard")
+    scr["hud"] = hud
+    riot = [live.get("score_ally"), live.get("score_enemy")]
+    # Le score lu à l'écran change dès la fin de manche ; celui du client Riot 4 à 8 s plus tard.
+    score = hud.get("score") if hud.get("score") and None not in hud["score"] else None
+    if score is None or (None not in riot and sum(riot) > sum(score)):
+        score = riot
+    rnd = screen_round(score)
+    if rnd is not None and _stab.get("post_round") and score is not riot:
+        rnd -= 1                             # fin de manche : on parle encore de la manche finie
+    if sb:
+        mod = _screen_rt["hud_mod"]
+        summ = mod.team_summary if mod is not None else None
+        board = {"at": now, "round": rnd, "allies": sb[0], "enemies": sb[1]}
+        if summ:
+            board["summary"] = {"allies": summ(sb[0]), "enemies": summ(sb[1])}
+        scr["scoreboard"] = board
+        if rnd is not None and "summary" in board:
+            # Dernier tableau vu à chaque manche : argent (ennemis : début de manche) et ultimes
+            scr["rounds"][str(rnd)] = {"at": now, **board["summary"]}
+            _screen_log_note(match_id, rnd, board["summary"], now)
+    ev_hud = dict(hud, score_riot=riot) if None not in riot else dict(hud)
+    if fixed:
+        ev_hud["ecarte"] = fixed             # valeurs lues mais écartées par la stabilisation
+    lines += _screen_event_lines(now, match_id, rnd, ev_hud, scr["scoreboard"] if sb else None, None)
+
+
+def _screen_log_note(match_id, rnd: int, summary: dict, now: float) -> None:
+    """Garde le premier et le dernier tableau Tab lus à la manche rnd (appelé sous _lock)."""
+    if not match_id or rnd is None:
+        return
+    if not _screen_log["loaded"]:
+        try:
+            d = json.loads(SCREEN_LOG_PATH.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and isinstance(d.get("matches"), dict):
+                _screen_log["data"] = d
+        except Exception:
+            pass
+        _screen_log["loaded"] = True
+    m = _screen_log["data"]["matches"].setdefault(str(match_id), {"at": round(now), "rounds": {}})
+    entry = {"at": round(now, 1), **summary}
+    r = m["rounds"].setdefault(str(rnd), {"first": entry})
+    r["last"] = entry
+    _screen_log["dirty"] = True
+
+
+def _screen_log_flush(now: float, force: bool = False) -> None:
+    """Écrit le journal sur le disque, au plus toutes les 20 s (ou tout de suite si force)."""
+    if not _screen_log["dirty"] or (not force and now - _screen_log["saved"] < 20.0):
+        return
+    with _lock:
+        ms = _screen_log["data"]["matches"]
+        for old in sorted(ms, key=lambda k: ms[k].get("at") or 0)[:max(0, len(ms) - SCREEN_LOG_KEEP)]:
+            del ms[old]
+        data = copy.deepcopy(_screen_log["data"])
+        _screen_log["dirty"] = False
+    _screen_log["saved"] = now
+    try:
+        _atomic_write_json(SCREEN_LOG_PATH, data)
+    except Exception as e:
+        _screen_note(f"journal des manches non écrit ({e})")
+
+
+def screen_agents():
+    """(slugs alliés, slugs ennemis) de la partie d'après le client Riot, pour que valo_hud
+    sache quel agent est sur quelle ligne du tableau Tab. None pour une équipe incomplète."""
+    with _lock:
+        players = list(_state["live"].get("players") or [])
+    out = []
+    for team in ("ally", "enemy"):
+        slugs = [agent_slug(p.get("agent")) for p in players if p.get("team") == team and p.get("agent")]
+        out.append(slugs if len(slugs) == 5 and len(set(slugs)) == 5 else None)
+    return tuple(out)
+
+
+def screen_round_mode(live: dict) -> bool:
+    """Partie à manches (le HUD lu par valo_hud) : pas deathmatch, team deathmatch, escarmouche…"""
+    q = str(live.get("queue_id") or "").lower()
+    if any(q.startswith(x) for x in _NON_STANDARD):
+        return False
+    a, b = live.get("score_ally"), live.get("score_enemy")
+    return not (a is not None and b is not None and max(a, b) > 25)   # scores de kills : pas des manches
+
+
+def _screen_wanted() -> bool:
+    with _lock:
+        if not (_cfg.get("enabled", True) and _cfg.get("screen_read", True)):
+            return False
+        live = _state["live"]
+        return _live_is_fresh(live) and live.get("state") == "INGAME" and screen_round_mode(live)
+
+
+def _screen_release() -> None:
+    cap = _screen_rt["cap"]
+    _screen_rt["cap"] = None
+    if cap is not None:
+        try:
+            cap.close()
+        except Exception:
+            pass
+
+
+def _screen_step(now: float | None = None) -> float:
+    """Une itération du fil de lecture. Retourne le temps d'attente avant la suivante."""
+    now = time.time() if now is None else now
+    if not (_screen_wanted() and _screen_foreground()):
+        with _lock:
+            _state["screen"]["active"] = False
+        _screen_log_flush(now, force=True)
+        if _screen_rt["cap"] is not None and now - _screen_rt["idle_since"] > SCREEN_RELEASE_S:
+            _screen_release()
+        return 1.0
+    _screen_rt["idle_since"] = now
+    mod = _screen_module()
+    if mod is None:
+        with _lock:
+            _state["screen"].update({"active": False, "error": _screen_rt["import_error"]})
+        return 30.0
+    try:
+        if _screen_rt["cap"] is None:
+            _screen_rt["cap"] = mod.Capturer()
+            _screen_note(f"capture {_screen_rt['cap'].name}")
+        frame = _screen_rt["cap"].grab()
+        if frame is None:
+            return SCREEN_PERIOD
+        if getattr(mod, "READS_AGENTS", False):
+            reading = mod.read_frame(frame, agents=screen_agents())
+        else:
+            reading = mod.read_frame(frame)
+    except Exception as e:
+        _screen_note(f"échec ({e})")
+        with _lock:
+            _state["screen"].update({"active": False, "error": str(e)[:200]})
+        _screen_release()
+        return 5.0
+    _screen_apply(reading, now, _glz.get("core_match"))
+    _screen_log_flush(now)
+    return SCREEN_PERIOD
+
+
+def _screen_loop() -> None:
+    while not _stop.is_set():
+        try:
+            wait = _screen_step()
+        except Exception as e:                       # ne jamais tuer le fil
+            _screen_note(f"erreur ({e})")
+            wait = 5.0
+        _stop.wait(wait)
+    _screen_log_flush(time.time(), force=True)
+    _screen_release()
+
+
+def screen_snapshot() -> dict:
+    """État léger de la lecture d'écran, pour un rafraîchissement fréquent."""
+    with _lock:
+        snap = copy.deepcopy(_state["screen"])
+    snap["fresh"] = bool(snap.get("active")) and time.time() - float(snap.get("updated") or 0) < 3.0
+    return snap
+
+
 def start() -> None:
     global _thread
     if _thread is not None and _thread.is_alive():
@@ -2412,6 +3956,10 @@ def start() -> None:
     _stop.clear()
     _thread = threading.Thread(target=_loop, daemon=True, name="valorant_source")
     _thread.start()
+    global _screen_thread
+    if _screen_thread is None or not _screen_thread.is_alive():
+        _screen_thread = threading.Thread(target=_screen_loop, daemon=True, name="valorant_screen")
+        _screen_thread.start()
     print("[VALORANT] Source démarrée")
 
 
@@ -2473,25 +4021,65 @@ def panel_priority() -> str:
     return p if p in PANEL_MODES else "after_lyrics"
 
 
-def snapshot() -> dict:
+_PANEL_KEYS = ("account", "live", "rank", "matches", "henrik", "screen")
+
+
+def _snap(keys=None) -> dict:
     if _thread is None:
         start()
     with _lock:
-        snap = copy.deepcopy(_state)
+        snap = copy.deepcopy(_state if keys is None else {k: _state[k] for k in keys})
         snap["enabled"] = bool(_cfg.get("enabled", True))
         snap["panel"] = _cfg.get("panel", "after_lyrics")
         snap["configured"] = bool(_api_key())
     snap["live"]["running"] = _live_is_fresh(snap["live"])
     if not snap["live"]["running"]:
         snap["live"]["state"] = None
-    try:
-        snap["select"] = _select_report(snap["live"]) if snap["live"]["running"] else None
-    except Exception as e:
-        snap["select"] = None
-        _note(f"bilan de map indisponible ({e})")
     # Sans HenrikDev, on garde au moins le rang vu dans la présence locale (sans RR)
     if snap["rank"] is None and snap["live"].get("tier_id"):
         name, color = tier_info(snap["live"]["tier_id"])
         snap["rank"] = {"tier_id": snap["live"]["tier_id"], "tier": name, "color": color,
                         "rr": None, "last_change": None, "source": "local"}
+    return snap
+
+
+def panel_snapshot() -> dict:
+    """Ce que dessine le panel du boîtier, sans les stats ni les récaps (bien plus léger)."""
+    return _snap(_PANEL_KEYS)
+
+
+_model_cache = {"mtime": None, "data": None}
+
+
+def win_model() -> dict | None:
+    """Réglage des chances de victoire écrit par valorant_calibrate.py (relu s'il change), ou None."""
+    try:
+        mt = MODEL_PATH.stat().st_mtime
+    except OSError:
+        _model_cache.update({"mtime": None, "data": None})
+        return None
+    if mt != _model_cache["mtime"]:
+        try:
+            d = json.loads(MODEL_PATH.read_text(encoding="utf-8"))
+            _model_cache["data"] = d if isinstance(d, dict) and isinstance(d.get("next"), dict) else None
+        except Exception as e:
+            _note(f"réglage des chances illisible ({e})")
+            _model_cache["data"] = None
+        _model_cache["mtime"] = mt
+    return _model_cache["data"]
+
+
+def snapshot() -> dict:
+    snap = _snap()
+    snap["model"] = win_model()
+    try:
+        snap["select"] = _select_report(snap["live"]) if snap["live"]["running"] else None
+    except Exception as e:
+        snap["select"] = None
+        _note(f"bilan de map indisponible ({e})")
+    try:
+        snap["today"] = _today()
+    except Exception as e:
+        snap["today"] = None
+        _note(f"bilan du jour indisponible ({e})")
     return snap

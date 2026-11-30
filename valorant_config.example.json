@@ -6,5 +6,8 @@
   "affinity": "eu",
   "platform": "pc",
   "panel": "after_lyrics",
-  "live_agent": true
+  "live_agent": true,
+  "riot_recap": true,
+  "screen_read": true,
+  "screen_log": true
 }

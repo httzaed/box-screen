@@ -21,6 +21,8 @@ _CLSID = r"SOFTWARE\Classes\CLSID\{a6519e67-7632-4375-afdf-caa889744403}\ServerB
 _PERKEY_RGB = 4           # LOGI_DEVICETYPE_PERKEY_RGB : claviers RGB touche par touche
 _BMP_W, _BMP_H = 21, 6    # grille du SDK, 4 octets par touche (BGRA)
 _MAX_FPS = 30
+_STATIC_REFRESH_S = 2.0
+_HUD_PIXELS = {"X": 4 * _BMP_W + 3, **{f"F{i}": i for i in range(1, 13)}}
 
 _dll = None
 _dll_path = None
@@ -101,7 +103,9 @@ class GHubKeyboard:
         self.leds = [None] * max(1, int(n_leds))
         self._bitmap = (ctypes.c_ubyte * (_BMP_W * _BMP_H * 4))()
         self._last = None
+        self.key_colors = {}
         self._next = 0.0
+        self._refresh_at = 0.0
         atexit.register(self.close)
 
     def set_colors(self, colors, fast=True):
@@ -109,9 +113,11 @@ class GHubKeyboard:
             raise RuntimeError("SDK G Hub fermé")
         rgb = tuple((c.red, c.green, c.blue) for c in colors)
         now = time.monotonic()
-        if not rgb or rgb == self._last or now < self._next:
+        frame = rgb, tuple(self.key_colors.items())
+        # A game profile switch can replace a static frame behind the SDK's back.
+        if not rgb or now < self._next or (frame == self._last and now < self._refresh_at):
             return
-        if len(set(rgb)) == 1:
+        if not self.key_colors and len(set(rgb)) == 1:
             r, g, b = rgb[0]
             ok = self._dll.LogiLedSetLighting(_percent(r), _percent(g), _percent(b))
         else:
@@ -122,11 +128,15 @@ class GHubKeyboard:
                 for row in range(_BMP_H):
                     i = (row * _BMP_W + col) * 4
                     bm[i], bm[i + 1], bm[i + 2], bm[i + 3] = b, g, r, 255
+            for key, color in self.key_colors.items():
+                i = 4 * _HUD_PIXELS[key]
+                bm[i:i + 4] = color.blue, color.green, color.red, 255
             ok = self._dll.LogiLedSetLightingFromBitmap(bm)
         if not ok:
             raise RuntimeError("G Hub a refusé les couleurs (fermé entre-temps ?)")
-        self._last = rgb
+        self._last = frame
         self._next = now + 1 / _MAX_FPS
+        self._refresh_at = now + _STATIC_REFRESH_S
 
     def close(self):
         if not getattr(self, "_closed", True):

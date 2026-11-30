@@ -456,6 +456,30 @@ class _Handler(BaseHTTPRequestHandler):
                 except Exception as e:
                     print(f"[API] Error getting Valorant state: {e}")
                     self._send(500,"application/json",json.dumps({"error": str(e)}))
+            elif p=="/api/valorant/screen":
+                # Lecture de l'écran en partie (valo_hud) : état léger, à interroger souvent
+                try:
+                    import valorant_source
+                    self._send(200,"application/json",json.dumps(valorant_source.screen_snapshot()))
+                except Exception as e:
+                    print(f"[API] Error getting Valorant screen state: {e}")
+                    self._send(500,"application/json",json.dumps({"error": str(e)}))
+            elif p=="/api/valorant/matches":
+                # Toutes les games connues, pour choisir le récap à ouvrir
+                try:
+                    import valorant_source
+                    self._send(200,"application/json",json.dumps(valorant_source.match_list()))
+                except Exception as e:
+                    print(f"[API] Error listing Valorant matches: {e}")
+                    self._send(500,"application/json",json.dumps({"ok":False,"error":str(e)[:200]}))
+            elif p.startswith("/api/valorant/recap/"):
+                # Récap complet d'une game au choix (lu chez Riot ou HenrikDev, puis gardé)
+                try:
+                    import valorant_source
+                    self._send(200,"application/json",json.dumps(valorant_source.recap_for(p[len("/api/valorant/recap/"):])))
+                except Exception as e:
+                    print(f"[API] Error getting Valorant recap: {e}")
+                    self._send(500,"application/json",json.dumps({"ok":False,"error":str(e)[:200]}))
             elif p=="/api/pc":
                 # Santé du PC (CPU, RAM, GPU, disques, réseau, processus) pour le dashboard
                 try:

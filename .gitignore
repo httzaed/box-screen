@@ -18,7 +18,14 @@ lyrics_cache.json
 cookies.txt
 valorant_config.json
 valorant_cache.json
+valorant_history*.json
+valorant_agents.json
+valorant_items.json
+valorant_recaps.json
+valorant_screen_rounds.json
+valorant_model.json
 *.json.tmp
+*.json.*.tmp
 
 # Fichiers de test/temporaire
 _mount_probe*.txt
@@ -38,3 +45,15 @@ dashboard_rs/target/
 .DS_Store
 Thumbs.db
 test_media.ps1
+
+.launcher-*/
+.preview-profile/
+.codex/
+*.before*.py
+*.before*.json
+.*-before.html
+
+# Lecture d'écran Valorant (captures et mesures locales)
+captures_valo/
+valo_hud_bench.txt
+valorant_screen_log.jsonl*

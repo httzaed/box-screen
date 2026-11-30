@@ -426,6 +426,46 @@ def _win32_api():
     return _win32
 
 
+def _valorant_breathe_multiplier(view):
+    if not view or view[0] not in ("round", "spike"):
+        return 1.0
+    mode, data = view
+    allies, enemies = data["alive"]
+    if not (1 <= allies <= 5 and 1 <= enemies <= 5):
+        return 1.0
+    pressure = (5 - allies) * 0.14 + max(0, enemies - allies) * 0.08
+    if allies == 1:
+        pressure += 0.22
+    if mode == "spike":
+        from render_valorant import SPIKE_S
+        elapsed = 1.0 - min(1.0, max(0.0, data["left"] / SPIKE_S))
+        pressure += 0.35 + 0.75 * elapsed
+    return 1.0 + min(1.8, pressure)
+
+
+def _keyboard_hud_colors(state, mk):
+    colors = {}
+    if state is None:
+        return colors
+    hud, _, left = state
+    ult = hud.get("ult")
+    if hud.get("spectating") is False and ult and ult[0] == ult[1] and ult[1] > 0:
+        colors["X"] = mk(255, 185, 0)
+    if left is not None:
+        from render_valorant import SPIKE_S
+        lit = math.ceil(12 * left / SPIKE_S)
+        for i in range(1, 13):
+            colors[f"F{i}"] = mk(255 if i <= lit else 0, 0, 0)
+    return colors
+
+
+def _keyboard_hud_indices(keyboard):
+    if keyboard is None or hasattr(keyboard, "key_colors"):
+        return {}
+    return {led.name.upper().removeprefix("KEY: ").strip(): i
+            for i, led in enumerate(keyboard.leds)}
+
+
 def _valorant_fullscreen_active():
     """Only override LEDs while Valorant is foreground and fills its monitor."""
     import ctypes
@@ -501,6 +541,7 @@ def _run_inner(stop_event):
         return
     all_colors  = [RGBColor(0, 0, 0)] * total_leds
     kb_leds = len(keyboard.leds) if keyboard else 0
+    hud_indices = _keyboard_hud_indices(keyboard)
     kb_colors   = [RGBColor(0, 0, 0)] * kb_leds if keyboard else None
 
     # BPM source
@@ -535,6 +576,8 @@ def _run_inner(stop_event):
     last_sound_at = previous_frame
     valorant_active = False
     valorant_breathe_t = 0.0
+    valorant_target = valorant_speed = 1.0
+    keyboard_hud = None
     game_check_at = 0.0
 
     while not stop_event.is_set():
@@ -544,6 +587,18 @@ def _run_inner(stop_event):
                 valorant_active = _valorant_fullscreen_active()
             except Exception:
                 valorant_active = False
+            valorant_target = 1.0
+            keyboard_hud = None
+            if valorant_active:
+                try:
+                    from render_valorant import screen_view, screen_round_hud
+                    from valorant_source import panel_snapshot
+                    snap = panel_snapshot()
+                    read_at = time.time()
+                    keyboard_hud = screen_round_hud(snap, read_at)
+                    valorant_target = _valorant_breathe_multiplier(screen_view(snap, read_at))
+                except Exception:
+                    pass  # The baseline breathing also works without the HUD.
             game_check_at = now + 0.5
         last_progress = now
         dt = max(0.0, now - previous_frame)
@@ -570,6 +625,7 @@ def _run_inner(stop_event):
         # A missing keyboard must not restart the motherboard animation.
         if keyboard is None and cfg.get("keyboard_enabled", True) and now >= keyboard_retry_at:
             kb_ok, keyboard = _connect_keyboard()
+            hud_indices = _keyboard_hud_indices(keyboard)
             kb_leds = len(keyboard.leds) if keyboard else 0
             kb_colors = [RGBColor(0, 0, 0)] * kb_leds if keyboard else None
             # Espace les essais (5 s, 10 s, 20 s… 2 min) tant que le clavier manque.
@@ -871,7 +927,8 @@ def _run_inner(stop_event):
         import music_playback
         if valorant_active and not music_playback.is_playing():
             # UI speed 40/100 maps to 4.0; use elapsed time for a steady cycle.
-            valorant_breathe_t = math.fmod(valorant_breathe_t + dt * 0.015 * 4.0 / FRAME_TIME, math.tau)
+            valorant_speed += (valorant_target - valorant_speed) * (1.0 - math.exp(-dt / 0.5))
+            valorant_breathe_t = math.fmod(valorant_breathe_t + dt * 0.015 * 4.0 * valorant_speed / FRAME_TIME, math.tau)
             intensity = 0.15 + 0.85 * (0.5 + 0.5 * math.sin(valorant_breathe_t))
             for idx in fan_idxs:
                 all_colors[ZONE_OFFSET + idx] = mk(255, 0, 0, intensity)
@@ -879,6 +936,17 @@ def _run_inner(stop_event):
                 all_colors[ZONE_OFFSET + idx] = mk(255, 0, 0)
         else:
             valorant_breathe_t = 0.0
+            valorant_speed = 1.0
+
+        if keyboard and cfg.get("keyboard_enabled", True):
+            overlay = _keyboard_hud_colors(keyboard_hud, mk) if cfg["keyboard_mode"] != "off" else {}
+            if hasattr(keyboard, "key_colors"):
+                keyboard.key_colors = overlay
+            elif overlay:
+                kb_colors = kb_colors.copy()
+                for key, color in overlay.items():
+                    if key in hud_indices:
+                        kb_colors[hud_indices[key]] = color
 
         send_started = time.monotonic()
         error = _send_frame(
