@@ -559,7 +559,7 @@ def _profile(plays, ranked, night_share, n_tracks):
         return {"key": "explorer", "label": "Explorateur",
                 "detail": f"{n_tracks} morceaux différents pour {n} écoutes"}
     return {"key": "loyal", "label": "Fidèle",
-            "detail": f"{n_tracks} morceaux, réécoutés en moyenne {n / max(1, n_tracks):.1f} fois"}
+            "detail": f"{n_tracks} morceaux, réécoutés en moyenne " + f"{n / max(1, n_tracks):.1f}".replace(".", ",") + " fois"}
 
 
 def _vs_previous(period, offset, minutes, n_plays, now, all_music=None):

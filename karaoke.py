@@ -183,8 +183,35 @@ class SmoothClock:
         return self.pos
 
 
-def for_line(lines, idx):
-    """Infos karaoké de la ligne idx d'une liste [(heure, texte brut), ...]."""
+def _learned_words(raw_text, start, nxt, idx, learned):
+    """Mots calés sur la voix (appris par lyrics_calibrator), ou None."""
+    if not learned or WORD_TAG.search(raw_text or ""):
+        return None
+    text = _SPACES.sub(" ", raw_text or "").strip()
+    parts = [(m.start(), m.end(), m.group()) for m in re.finditer(r"\S+", text)]
+    if not parts:
+        return None
+    line = (learned.get("lines") or {}).get(str(idx))
+    if line:
+        s0, s1, bounds = line
+        if bounds and len(bounds) == len(parts) - 1:
+            times = [s0] + list(bounds) + [s1]
+            words = [[cs, ce, round(times[i], 3), round(times[i + 1], 3)] for i, (cs, ce, _) in enumerate(parts)]
+        else:
+            words = _spread(parts, s0, s1)
+        return text, words, words[-1][3]
+    rate = learned.get("rate")
+    if rate and start is not None:                   # rythme de chant appris sur ce morceau
+        avail = (nxt - start) if nxt is not None and nxt > start else DEFAULT_GAP
+        words = _spread(parts, start, start + min(avail * SAFETY, max(MIN_SUNG, len(text) * rate)))
+        return text, words, words[-1][3]
+    return None
+
+
+def for_line(lines, idx, learned=None):
+    """Infos karaoké de la ligne idx d'une liste [(heure, texte brut), ...].
+
+    learned : ce que lyrics_calibrator a appris sur la voix de ce morceau (facultatif)."""
     if not lines or not 0 <= idx < len(lines):
         return None
     start, raw = lines[idx][0], lines[idx][1]
@@ -193,6 +220,10 @@ def for_line(lines, idx):
         if lines[j][0] is not None:
             nxt = lines[j][0]
             break
+    got = _learned_words(raw, start, nxt, idx, learned) if start is not None else None
+    if got:
+        text, words, end = got
+        return {"text": text, "start": start, "end": end, "words": words, "exact": False, "learned": True}
     text, words, end = line_words(raw, start, nxt)
     if not words:
         return None

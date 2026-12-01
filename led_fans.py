@@ -443,6 +443,40 @@ def _valorant_breathe_multiplier(view):
     return 1.0 + min(1.8, pressure)
 
 
+def _fan_rings(fan_idxs):
+    """Découpe la liste des LEDs ventilateurs en anneaux (suites d'indices qui se suivent)."""
+    rings, cur = [], []
+    for idx in fan_idxs:
+        if cur and idx != cur[-1] + 1:
+            rings.append(cur)
+            cur = []
+        cur.append(idx)
+    if cur:
+        rings.append(cur)
+    return rings
+
+
+def _spike_fans(all_colors, fan_idxs, left, now, mk):
+    """Compte à rebours de la spike sur les ventilateurs.
+
+    Chaque anneau est rouge en proportion du temps restant et se vide en continu
+    (la dernière LED s'éteint progressivement). Les 10 dernières secondes, il
+    clignote de plus en plus vite (2 à 8 fois par seconde).
+    """
+    from render_valorant import SPIKE_S
+    left = max(0.0, left)
+    frac = min(1.0, left / SPIKE_S)
+    dim = 1.0
+    if left <= 10.0:
+        hz = 2.0 + 6.0 * (1.0 - left / 10.0)
+        dim = 1.0 if math.sin(now * 2 * math.pi * hz) > 0 else 0.15
+    for ring in _fan_rings(fan_idxs):
+        lit = frac * len(ring)
+        for i, idx in enumerate(ring):
+            level = max(0.0, min(1.0, lit - i))
+            all_colors[ZONE_OFFSET + idx] = mk(255, 0, 0, level * dim)
+
+
 def _keyboard_hud_colors(state, mk):
     colors = {}
     if state is None:
@@ -578,6 +612,7 @@ def _run_inner(stop_event):
     valorant_breathe_t = 0.0
     valorant_target = valorant_speed = 1.0
     keyboard_hud = None
+    hud_read_at = 0.0
     game_check_at = 0.0
 
     while not stop_event.is_set():
@@ -596,6 +631,7 @@ def _run_inner(stop_event):
                     snap = panel_snapshot()
                     read_at = time.time()
                     keyboard_hud = screen_round_hud(snap, read_at)
+                    hud_read_at = now
                     valorant_target = _valorant_breathe_multiplier(screen_view(snap, read_at))
                 except Exception:
                     pass  # The baseline breathing also works without the HUD.
@@ -937,6 +973,11 @@ def _run_inner(stop_event):
         else:
             valorant_breathe_t = 0.0
             valorant_speed = 1.0
+
+        # Spike posée : les ventilateurs se vident en rouge pendant les 45 s, même en musique
+        spike_left = keyboard_hud[2] if (valorant_active and keyboard_hud) else None
+        if spike_left is not None and fan_idxs:
+            _spike_fans(all_colors, fan_idxs, spike_left - (now - hud_read_at), now, mk)
 
         if keyboard and cfg.get("keyboard_enabled", True):
             overlay = _keyboard_hud_colors(keyboard_hud, mk) if cfg["keyboard_mode"] != "off" else {}

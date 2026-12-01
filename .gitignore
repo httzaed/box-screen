@@ -62,3 +62,7 @@ valorant_screen_log.jsonl*
 listening_history.jsonl
 wrapped_exclude.json
 lyrics_calibration.json
+bpm_memory.json
+translate_models/
+translate_settings.json
+wrapped_panel_state.json

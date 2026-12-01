@@ -175,6 +175,7 @@ def _lyrics_live_state():
             # Karaoké : mots minutés de la ligne en cours (voir karaoke.py) ; le navigateur
             # fait avancer la position lui-même entre deux envois quand "playing" est vrai.
             "karaoke": raw.get("karaoke"), "playing": bool(raw.get("playing")),
+            "translation": raw.get("translation"),
             "position_age": (round(time.monotonic() - raw["position_t"], 3)
                              if raw.get("position_t") is not None else None),
             "lines": lines[:5]}
@@ -473,6 +474,13 @@ class _Handler(BaseHTTPRequestHandler):
             elif p=="/api/wrapped/now":
                 import wrapped
                 self._send(200,"application/json",json.dumps({"current": wrapped.tracker.current()}, ensure_ascii=False))
+            elif p=="/api/translation":
+                try:
+                    import lyrics_translate as lt
+                    self._send(200,"application/json",json.dumps({"enabled": lt.enabled(), "status": lt.translator.status,
+                                                                  "installed": [f"{a}-{b}" for a, b in lt._installed()]}, ensure_ascii=False))
+                except Exception as e:
+                    self._send(200,"application/json",json.dumps({"enabled": False, "status": f"indisponible : {e}"}, ensure_ascii=False))
             elif p=="/api/cascade/lyrics-only":
                 import render
                 self._send(200,"application/json",json.dumps({"lyrics_only": render.get_lyrics_only()}))
@@ -564,6 +572,17 @@ class _Handler(BaseHTTPRequestHandler):
             parts=[urllib.parse.unquote(x) for x in urllib.parse.urlparse(self.path).path.split("/") if x]
             if len(parts)>=2 and parts[0]=="api":
                 k=parts[1]
+                if k=="phospho" and len(parts)==3 and parts[2]=="frame":
+                    # Image de Phospho envoyée par la page : recopiée sur l'écran du boîtier
+                    try:
+                        n=int(self.headers.get("Content-Length") or 0)
+                        data=self.rfile.read(n) if n>0 else b""
+                        import phospho_mirror
+                        phospho_mirror.receive(data)
+                        self._send(200,"application/json",'{"ok":true}')
+                    except Exception as e:
+                        self._send(200,"application/json",json.dumps({'ok':False,'error':str(e)}))
+                    return
                 if k=="ambience" and len(parts)==3:
                     import music_ambience
                     result = music_ambience.action(parts[2])
@@ -610,6 +629,15 @@ class _Handler(BaseHTTPRequestHandler):
                 if k=="lyrics-flag-perm":
                     _do_lyrics_flag_perm(self)
                     return
+                if k=="translation" and len(parts)>=3:
+                    # Touche T du dashboard : afficher / masquer la traduction (boîtier et dashboard)
+                    try:
+                        import lyrics_translate as lt
+                        v = lt.set_enabled(parts[2].lower() in ("on","true","1"))
+                        self._send(200,"application/json",json.dumps({'ok':True,'enabled':v}))
+                    except Exception as e:
+                        self._send(200,"application/json",json.dumps({'ok':False,'error':str(e)}))
+                    return
                 if k=="cascade" and len(parts)>=4 and parts[2]=="lyrics-only":
                     v = parts[3].lower() in ("on","true","1")
                     try:
@@ -618,6 +646,12 @@ class _Handler(BaseHTTPRequestHandler):
                         self._send(200,"application/json",json.dumps({'ok':True,'lyrics_only':v}))
                     except Exception as e:
                         self._send(200,"application/json",json.dumps({'ok':False,'error':str(e)}))
+                    return
+                if k=="wrapped" and len(parts)>=3 and parts[2]=="panel":
+                    # Lance tout de suite le défilé du Wrapped de la semaine sur l'écran du boîtier
+                    import wrapped_panel
+                    wrapped_panel.start(manual=True)
+                    self._send(200,"application/json",json.dumps({'ok':True}))
                     return
                 if k=="wrapped" and len(parts)>=3 and parts[2]=="exclude":
                     # {"artist": "...", "excluded": true|false} : ne plus compter (ou recompter) un artiste / une chaîne
@@ -1245,6 +1279,11 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
             lyrics_calibrator.start()
         except Exception as e:
             print(f"[CALIB] Démarrage impossible : {e}")
+        try:
+            import lyrics_translate
+            lyrics_translate.start()
+        except Exception as e:
+            print(f"[TRAD] Démarrage impossible : {e}")
         try:
             import valorant_source
             valorant_source.start()

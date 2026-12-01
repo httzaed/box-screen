@@ -38,6 +38,7 @@ _last_sync_pos    = None    # dernière position connue (secondes) resyncée sur
 _calibration_active    = False  # en cours de calibration?
 _calibration_samples   = []     # historique des samples (timestamp, offset)
 _calibrated_offset    = None   # offset calibré pour cette chanson
+_calibrated_speed     = 1.0    # vitesse (version accélérée / ralentie), trouvée par lyrics_calibrator
 _calibration_done      = False  # calibration terminée pour cette chanson?
 _first_listen_mode     = False  # True si c'est la première écoute jamais de cette chanson
 _next_sample_pos       = 5.0    # prochaine position (secondes) où on prend un sample
@@ -782,14 +783,28 @@ def _backup_cache():
         pass  # ne pas bloquer si la copie échoue
 
 
-def set_auto_offset(artist: str, title: str, offset: float, raw: float, score: float) -> bool:
-    """Décalage trouvé par lyrics_calibrator. Refusé (False) si le morceau est réglé à la main."""
-    global _calibrated_offset, _calibration_done
+def set_auto_offset(artist: str, title: str, offset: float, raw: float, score: float,
+                    speed: float = 1.0) -> bool:
+    """Décalage (et vitesse) trouvés par lyrics_calibrator.
+
+    La vitesse s'applique toujours (même avec un décalage réglé à la main, qui reste
+    alors tel quel). Renvoie False si le décalage n'a pas été appliqué (réglage manuel).
+    """
+    global _calibrated_offset, _calibration_done, _calibrated_speed
     key = _cache_key(artist, title)
     cache = _get_disk_cache()
     entry = cache.setdefault(key, {"artist": artist, "title": title})
     entry["auto_offset_raw"] = round(float(raw), 2)
     entry["auto_score"] = round(float(score), 3)
+    speed = float(speed or 1.0)
+    if abs(speed - 1.0) > 0.01:
+        entry["speed"] = round(speed, 4)
+    else:
+        entry.pop("speed", None)
+        speed = 1.0
+    current = bool(_state and _cache_key(_state.get("artist", ""), _state.get("title", "")) == key)
+    if current:
+        _calibrated_speed = speed
     if entry.get("offset_source") == "manual":
         _mark_cache_dirty()
         return False
@@ -2155,6 +2170,15 @@ def _load_offset(artist: str, title: str) -> tuple[float | None, bool]:
     return None, False
 
 
+def _load_speed(artist: str, title: str) -> float:
+    """Vitesse mémorisée pour le morceau (1.0 = normale)."""
+    try:
+        sp = float(_get_disk_cache().get(_cache_key(artist, title), {}).get("speed", 1.0))
+        return sp if 0.5 < sp < 2.0 else 1.0
+    except (TypeError, ValueError):
+        return 1.0
+
+
 def _create_estimated_sync(lines: list, bpm: float | None) -> list:
     """
     Crée des timestamps estimés pour des lyrics plain en utilisant le BPM.
@@ -2767,7 +2791,7 @@ def reset_lyrics_choice() -> dict:
 def _run():
     global _state, _running, _beat_counter, _last_beat_ts, _last_beat_seq, _song_start_beats, _last_sync_pos
     global _youtube_pos, _youtube_pos_t, _youtube_artist, _youtube_title, _youtube_video_id
-    global _calibration_active, _calibration_samples, _calibrated_offset, _calibration_done
+    global _calibration_active, _calibration_samples, _calibrated_offset, _calibration_done, _calibrated_speed
     global _first_listen_mode, _next_sample_pos, _sample_interval
     global _kf_state, _kf_covariance, _kf_process_noise, _kf_measurement_noise, _calibration_stats
     global _current_search_key, _youtube_captions_tried
@@ -2836,10 +2860,10 @@ def _run():
         raw = _raw_pos()
         if raw is None:
             return None
-        offset = _calibrated_offset
-        if offset is None:
-            return raw
-        return raw - offset
+        offset = _calibrated_offset or 0.0
+        speed = _calibrated_speed or 1.0
+        # Version accélérée ou ralentie : position brute = vitesse x heure des paroles + décalage
+        return (raw - offset) / speed
 
     while _running:
         try:
@@ -2938,6 +2962,7 @@ def _run():
                         _calibration_active = False
                         _calibration_samples = []
                         _calibrated_offset, _calibration_done = _load_offset(artist, title)
+                        _calibrated_speed = _load_speed(artist, title)
                         _next_sample_pos = 5.0  # Premier sample à 5s
                         _kalman_init()  # Reset Kalman filter
                     # Même vidéo, rien à faire
@@ -3007,6 +3032,7 @@ def _run():
                             _calibration_samples = []
                             _calibration_done = False
                             _calibrated_offset = None
+                            _calibrated_speed = 1.0
                             _next_sample_pos = 5.0
                             _first_listen_mode = True
                             _kalman_init()
@@ -3052,6 +3078,7 @@ def _run():
                             _calibration_active = False
                             _calibration_samples = []
                             _calibrated_offset, _calibration_done = _load_offset(artist, title)
+                            _calibrated_speed = _load_speed(artist, title)
                             _next_sample_pos = 5.0  # Premier sample à 5s
                             _kalman_init()  # Reset Kalman filter
                         else:
@@ -3081,7 +3108,8 @@ def _run():
                             "position":    eff_pos,
                             "position_t":  time.monotonic(),
                             "playing":     _is_playing(),
-                            "karaoke":     _karaoke_for(lyrics["synced"], idx),
+                            "karaoke":     _karaoke_for(lyrics["synced"], idx, artist, title),
+                            "translation": _translation_for(lyrics["synced"], idx, artist, title),
                             "raw_position": raw_pos,
                             "offset": _calibrated_offset or 0.0,
                             "offset_source": _offset_source(artist, title),
@@ -3150,16 +3178,84 @@ def _display_lines(synced):
     return _display_cache["lines"]
 
 
-def _karaoke_for(synced, idx):
-    """Mots minutés de la ligne en cours (voir karaoke.py), recalculés seulement au changement de ligne."""
-    if _karaoke_cache["src"] is not synced or _karaoke_cache["idx"] != idx:
+_karaoke_version = 0
+
+
+def lyrics_sig(lines) -> str:
+    """Empreinte d'une version des paroles (nombre de lignes, première et dernière heure)."""
+    ts = [t for t, _ in lines if t is not None]
+    return f"{len(lines)}:{ts[0]:.2f}:{ts[-1]:.2f}" if ts else f"{len(lines)}"
+
+
+def set_karaoke_learned(artist, title, sig, lines, rate):
+    """Karaoké appris sur la voix (lyrics_calibrator) : début, fin et limites des mots par ligne."""
+    global _karaoke_version
+    entry = _get_disk_cache().setdefault(_cache_key(artist, title), {"artist": artist, "title": title})
+    old = entry.get("karaoke_learned") or {}
+    merged = dict(old.get("lines", {})) if old.get("sig") == sig else {}
+    for k, v in lines.items():
+        prev = merged.get(str(k))
+        if prev and len(prev[2]) == len(v[2]):          # déjà appris : moyenne des écoutes
+            v = [round((prev[0] + v[0]) / 2, 3), round((prev[1] + v[1]) / 2, 3),
+                 [round((x + y) / 2, 3) for x, y in zip(prev[2], v[2])]]
+        merged[str(k)] = v
+    entry["karaoke_learned"] = {"sig": sig, "rate": rate if rate else old.get("rate"), "lines": merged}
+    _karaoke_version += 1
+    _mark_cache_dirty()
+    _flush_cache_if_dirty()
+
+
+_sig_cache = {"src": None, "sig": None}
+
+
+def _sig_of(synced):
+    if _sig_cache["src"] is not synced:
+        _sig_cache.update(src=synced, sig=lyrics_sig(synced))
+    return _sig_cache["sig"]
+
+
+def set_translation(artist, title, sig, lang, lines):
+    """Traduction anglaise des lignes (lyrics_translate), gardée dans le cache des paroles."""
+    entry = _get_disk_cache().setdefault(_cache_key(artist, title), {"artist": artist, "title": title})
+    entry["translation"] = {"sig": sig, "lang": lang, "lines": list(lines)}
+    _mark_cache_dirty()
+    _flush_cache_if_dirty()
+
+
+def _translation_for(synced, idx, artist, title):
+    """Traduction de la ligne idx, ou None (pas traduit, masqué avec T, ou paroles différentes)."""
+    data = _get_disk_cache().get(_cache_key(artist, title), {}).get("translation")
+    if not data or data.get("sig") != _sig_of(synced):
+        return None
+    try:
+        import lyrics_translate
+        if not lyrics_translate.enabled():
+            return None
+    except Exception:
+        return None
+    lines = data.get("lines") or []
+    return (lines[idx] or None) if 0 <= idx < len(lines) else None
+
+
+def _learned_for(synced, artist, title):
+    data = _get_disk_cache().get(_cache_key(artist, title), {}).get("karaoke_learned")
+    if data and data.get("sig") == lyrics_sig(synced):
+        return data
+    return None
+
+
+def _karaoke_for(synced, idx, artist="", title=""):
+    """Mots minutés de la ligne en cours (voir karaoke.py), recalculés au changement de ligne
+    ou quand le calibreur a appris quelque chose de nouveau sur ce morceau."""
+    if (_karaoke_cache["src"] is not synced or _karaoke_cache["idx"] != idx
+            or _karaoke_cache.get("version") != _karaoke_version):
         try:
             import karaoke
-            info = karaoke.for_line(synced, idx)
+            info = karaoke.for_line(synced, idx, _learned_for(synced, artist, title))
         except Exception as e:
             print(f"[LYRICS] karaoké indisponible : {e}")
             info = None
-        _karaoke_cache.update(src=synced, idx=idx, info=info)
+        _karaoke_cache.update(src=synced, idx=idx, info=info, version=_karaoke_version)
     return _karaoke_cache["info"]
 
 

@@ -11,7 +11,7 @@ import lyrics_calibrator as lc
 SR = 44100
 
 
-def fake_song(lag, seconds=60, seed=0):
+def fake_song(lag, seconds=60, seed=0, speed=1.0):
     """Batterie + accord tenu tout le long, et une « voix » (sons harmoniques) pendant les mots, décalée de lag."""
     r = np.random.default_rng(seed)
     words = ["open", "arms", "letting", "you", "in", "even", "when", "hard", "begin"]
@@ -19,7 +19,7 @@ def fake_song(lag, seconds=60, seed=0):
     while t < seconds - 5:
         lines.append((round(t, 2), " ".join(r.choice(words, r.integers(3, 7)))))
         t += r.uniform(2.0, 4.5)
-    n = int((seconds + abs(lag) + 5) * SR)
+    n = int((seconds * speed + abs(lag) + 5) * SR)
     tt = np.arange(n) / SR
     x = 0.05 * (np.sin(2 * np.pi * 220 * tt) + np.sin(2 * np.pi * 330 * tt))
     for b in np.arange(0, n / SR, 0.5):
@@ -29,7 +29,7 @@ def fake_song(lag, seconds=60, seed=0):
     for i in range(len(lines)):
         info = karaoke.for_line(lines, i)
         for _, _, t0, t1 in (info or {}).get("words", []):
-            a, b = int((t0 + lag) * SR), int((t1 + lag) * SR)
+            a, b = int((speed * t0 + lag) * SR), int((speed * t1 + lag) * SR)
             if a < 0 or b > n:
                 continue
             k = np.arange(b - a) / SR
@@ -38,8 +38,8 @@ def fake_song(lag, seconds=60, seed=0):
     return lines, x.astype(np.float32)
 
 
-def measure(lag, listen=30):
-    lines, x = fake_song(lag)
+def measure(lag, listen=30, speed=1.0, song_out=None):
+    lines, x = fake_song(lag, seconds=90 if speed != 1.0 else 60, speed=speed)
     song = lc._Song("k", "a", "t", lines, False, None)
     start = max(0.0, lag) + 5
     for c in np.arange(start, start + listen, 2.0):
@@ -48,6 +48,8 @@ def measure(lag, listen=30):
         song.add(ft, en)
     mask = song.cnt > 0
     measured = np.divide(song.sum, song.cnt, out=np.zeros_like(song.sum), where=mask)
+    if song_out is not None:
+        song_out.update(measured=measured, mask=mask, song=song)
     return lc.best_lag(measured, mask, song.expected)
 
 
@@ -58,6 +60,15 @@ class CalibratorTests(unittest.TestCase):
             self.assertAlmostEqual(found, lag, delta=0.1)
             self.assertGreater(score, lc.MIN_SCORE)
             self.assertGreater(margin, lc.MIN_MARGIN)
+
+    def test_finds_sped_up_version(self):
+        out = {}
+        normal = measure(4.0, listen=60, speed=0.8, song_out=out)
+        fast = lc.best_speed(out["measured"], out["mask"], out["song"].expected, normal[1] if normal else 0.0)
+        self.assertIsNotNone(fast)
+        lag, speed, score, margin = fast
+        self.assertAlmostEqual(speed, 0.8, delta=0.01)
+        self.assertAlmostEqual(lag, 4.0, delta=0.15)
 
     def test_manual_corrections_teach_a_bias(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(lc, "STATE_FILE", Path(tmp) / "c.json"):

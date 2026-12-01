@@ -20,6 +20,9 @@ Dépendances : pip install PyAudioWPatch sounddevice librosa numpy requests pywi
 import threading
 import time
 import re
+import os
+import json
+from pathlib import Path
 import collections
 import numpy as np
 from rhythm_dsp import RhythmDetector, event_level
@@ -101,6 +104,72 @@ _band_hist      = {               # Band history for graphs
 # Spectrum smoothing coefficients
 SPEC_SMOOTH_ATTACK = 0.15  # attaque quasi instantanée sur les transitoires
 SPEC_SMOOTH_DECAY = 0.78   # retombée plus rapide (moins de traîne)
+
+
+class _BpmMemory:
+    """BPM mesuré de chaque morceau, gardé dans bpm_memory.json.
+
+    Quand un morceau repasse, son BPM est connu dès la première seconde. Les mesures
+    de chaque écoute s'ajoutent (30 dernières gardées) et la médiane fait foi : une
+    mesure ratée (moitié ou double du vrai tempo) ne la déplace pas.
+    """
+    FILE = Path(__file__).resolve().parent / "bpm_memory.json"
+    KEEP = 30
+    MIN_SAMPLES = 5        # mesures nécessaires avant de mémoriser un morceau
+
+    def __init__(self):
+        self._data = None
+        self._key = None
+        self._song = None
+        self._new = []
+        self._saved_at = time.monotonic()
+
+    @staticmethod
+    def key(artist, title):
+        return re.sub(r"[^0-9a-z]+", "", f"{artist}|{title}".lower()) or f"{artist}|{title}".lower()
+
+    def _load(self):
+        if self._data is None:
+            try:
+                self._data = json.loads(self.FILE.read_text(encoding="utf-8"))
+            except (FileNotFoundError, ValueError):
+                self._data = {}
+        return self._data
+
+    def start(self, artist, title):
+        self._key, self._song, self._new = self.key(artist, title), (artist, title), []
+        entry = self._load().get(self._key)
+        return entry.get("bpm") if entry else None
+
+    def add(self, bpm):
+        if self._key and 40 <= bpm <= 220:
+            self._new.append(round(float(bpm), 1))
+            if time.monotonic() - self._saved_at > 60:
+                self.finish(keep_going=True)
+
+    def finish(self, keep_going=False):
+        if not self._key or not self._new:
+            return
+        data = self._load()
+        entry = data.get(self._key, {"artist": self._song[0], "title": self._song[1], "samples": []})
+        entry["samples"] = (entry.get("samples", []) + self._new)[-self.KEEP:]
+        if len(entry["samples"]) >= self.MIN_SAMPLES:
+            entry["bpm"] = round(float(np.median(entry["samples"])), 1)
+        entry["updated"] = int(time.time())
+        data[self._key] = entry
+        self._new = []
+        self._saved_at = time.monotonic()
+        try:
+            tmp = self.FILE.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.FILE)
+        except Exception as e:
+            print(f"[BPM] mémoire non sauvegardée : {e}")
+        if not keep_going:
+            self._key = None
+
+
+_bpm_memory = _BpmMemory()
 
 
 def get_bpm() -> float | None:
@@ -872,15 +941,25 @@ def _detector_loop():
             if now_playing:
                 title = f"{now_playing[0]}|{now_playing[1]}"
                 if title != last_title:
+                    _bpm_memory.finish()
                     last_title = title
                     artist, song = now_playing
                     print(f"[BPM] ~ {artist} - {song}")
                     ema_bpm = None
                     mb_bpm  = None
-                    result = _lookup_bpm(artist, song)
-                    if result:
-                        print(f"[BPM] Spotify -> {result:.0f} BPM")
-                        mb_bpm = ema_bpm = result
+                    remembered = _bpm_memory.start(artist, song)
+                    if remembered:
+                        # Déjà entendu : BPM juste tout de suite, l'écoute continue de l'affiner
+                        print(f"[BPM] mémoire -> {remembered:.0f} BPM")
+                        ema_bpm = remembered
+                        with _lock:
+                            _current_bpm = remembered
+                            _last_bpm_t = now
+                    else:
+                        result = _lookup_bpm(artist, song)
+                        if result:
+                            print(f"[BPM] Spotify -> {result:.0f} BPM")
+                            mb_bpm = ema_bpm = result
 
             if mb_bpm:
                 with _lock:
@@ -897,6 +976,7 @@ def _detector_loop():
                 raw = _audio_bpm_numpy(bpm_samples)
             if raw is None:
                 continue
+            _bpm_memory.add(raw)
             ema_bpm = raw if ema_bpm is None else ema_bpm * (1-EMA_ALPHA) + raw * EMA_ALPHA
             with _lock:
                 _current_bpm = ema_bpm

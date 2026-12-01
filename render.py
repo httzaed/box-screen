@@ -323,7 +323,7 @@ def _get_frame_key() -> str:
             # Ajoute la position (tronquée à 2 secondes près) pour éviter le cache statique
             pos = state.get("position", 0)
             pos_bucket = int(pos // 2) if pos else 0
-            return f"lyrics:{state.get('artist','')}|{state.get('title','')}|{idx}|{pos_bucket}|force_viz={force_viz_val}"
+            return f"lyrics:{state.get('artist','')}|{state.get('title','')}|{idx}|{pos_bucket}|force_viz={force_viz_val}|phospho={_phospho_on()}"
     except:
         pass
 
@@ -733,6 +733,15 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
             od = ImageDraw.Draw(overlay)
 
     CY = HEIGHT // 2
+    # Zone du texte : tout l'écran, ou la partie gauche quand Phospho est en bas à droite
+    CX, ZONE_W = WIDTH // 2, WIDTH
+    if _phospho_on():
+        try:
+            import phospho_mirror
+            ZONE_W = WIDTH - phospho_mirror.RESERVE
+            CX = ZONE_W // 2
+        except Exception:
+            pass
     LINE_SPACING = 70
     VISIBLE_RANGE = 3  # lignes avant/après
 
@@ -750,12 +759,12 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
         # Simple et clean
         bbox = od.textbbox((0, 0), msg, font=_FONT_LYRIC_MED)
         tw = bbox[2] - bbox[0]
-        od.text((WIDTH//2 - tw//2, CY - 20), msg, font=_FONT_LYRIC_MED,
+        od.text((CX - tw//2, CY - 20), msg, font=_FONT_LYRIC_MED,
                 fill=(*COLOR_TEXT[:3], 180))
         if sub:
             bbox2 = od.textbbox((0, 0), sub, font=_FONT_LYRIC_META)
             tw2 = bbox2[2] - bbox2[0]
-            od.text((WIDTH//2 - tw2//2, CY + 35), sub, font=_FONT_LYRIC_META,
+            od.text((CX - tw2//2, CY + 35), sub, font=_FONT_LYRIC_META,
                     fill=(*COLOR_TEXT[:3], 100))
 
     else:
@@ -784,11 +793,11 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
         mbbox = od.textbbox((0, 0), meta, font=_FONT_LYRIC_META)
         mw = mbbox[2] - mbbox[0]
         display_meta = meta
-        while mw > WIDTH - 80 and len(display_meta) > 8:
+        while mw > ZONE_W - 80 and len(display_meta) > 8:
             display_meta = display_meta[:-8] + "…"
             mbbox = od.textbbox((0, 0), display_meta, font=_FONT_LYRIC_META)
             mw = mbbox[2] - mbbox[0]
-        od.text((WIDTH//2 - mw//2, 18), display_meta,
+        od.text((CX - mw//2, 18), display_meta,
                 font=_FONT_LYRIC_META, fill=(*COLOR_ACCENT[:3], 120))
 
         # ── Dessine les lignes ─────────────────────────────────────────────────────
@@ -800,7 +809,7 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
             # Calcule la taille optimale de police selon la longueur du texte
             # PRIORITÉ: réduire la police avant de tronquer
             char_count = len(text)
-            max_width = WIDTH - 100  # marge de sécurité
+            max_width = ZONE_W - 100  # marge de sécurité
 
             # Taille de base selon scale
             base_size = int(font.size * scale) if scale != 1.0 else font.size
@@ -850,7 +859,7 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
                 tw = bbox[2] - bbox[0]
 
             bh = bbox[3] - bbox[1]
-            x = WIDTH // 2 - tw // 2
+            x = CX - tw // 2
             y = CY + cy_offset - bh // 2
 
             if glow:
@@ -871,6 +880,12 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
             spacing_boost = 50  # espace supplémentaire autour de la ligne longue
         else:
             spacing_boost = 0
+        # Traduction (lyrics_translate) : en petit sous la ligne en cours, qu'on remonte un peu
+        translation = state.get("translation") if has_sync else None
+        cur_shift = 0
+        if translation:
+            spacing_boost += 26
+            cur_shift = -16
 
         # ── Karaoké : caractères déjà chantés dans la ligne en cours ──────────────
         k_info = state.get("karaoke") if has_sync else None
@@ -889,6 +904,8 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
 
         for offset in range(-VISIBLE_RANGE, VISIBLE_RANGE + 1):
             line_idx = display_idx + offset
+            if translation and abs(offset) >= 3:
+                continue                      # place prise par la traduction
             if 0 <= line_idx < len(lines):
                 text = lines[line_idx][1]
                 if offset == 0 and k_sung is not None:
@@ -896,7 +913,7 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
 
                 # Espacement variable : plus grand entre la ligne courante et les adjacentes
                 if offset == 0:
-                    base_y = 0  # ligne courante centrée
+                    base_y = cur_shift  # ligne courante centrée
                 elif offset == -1:
                     base_y = -LINE_SPACING - spacing_boost  # ligne précédente plus haut
                 elif offset == 1:
@@ -918,6 +935,17 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
                     # Lointaines - petites, discrètes
                     _draw_line(text, _FONT_LYRIC_SM, base_y, 60, scale=0.6)
 
+        if translation:
+            t_font = _FONT_LYRIC_META
+            t_text = translation
+            tb = od.textbbox((0, 0), t_text, font=t_font)
+            while tb[2] - tb[0] > ZONE_W - 120 and len(t_text) > 8:
+                t_text = t_text[:-6] + "…"
+                tb = od.textbbox((0, 0), t_text, font=t_font)
+            tw = tb[2] - tb[0]
+            od.text((CX - tw // 2, CY + 44), t_text, font=t_font,
+                    fill=(*COLOR_ACCENT[:3], 200))
+
         # ── Progression discrète en bas ───────────────────────────────────────────
         if has_sync and len(lines) > 1:
             first_ts = lines[0][0] if lines[0][0] is not None else 0
@@ -926,7 +954,7 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
                 sync_pos = position
                 prog = max(0, min(1, (sync_pos - first_ts) / (last_ts - first_ts)))
                 bar_w = 200
-                bx = WIDTH//2 - bar_w//2
+                bx = CX - bar_w//2
                 by = HEIGHT - 16
                 # Fond
                 od.rectangle([bx, by, bx + bar_w, by + 2], fill=(30, 30, 40, 200))
@@ -1006,9 +1034,49 @@ def _get_lyrics_cascade_mode() -> str:
         return "valorant" if v_mode else "idle"
 
 
+# ── Phospho (phospho_mirror.py) : le bonhomme du dashboard, fixe en bas à droite ──
+_PHOSPHO_MODES = ("lyrics", "audio", "idle")   # pas sur Valorant ni le Wrapped (leur mise en page prend tout l'écran)
+_frame_mode = None
+
+
+def _phospho_on() -> bool:
+    try:
+        import phospho_mirror
+        return phospho_mirror.active()
+    except Exception:
+        return False
+
+
 def build_frame() -> Image.Image:
+    img = _build_frame_base()
+    if LAYOUT == "lyrics" and _frame_mode in _PHOSPHO_MODES:
+        try:
+            import phospho_mirror
+            img = phospho_mirror.paste(img)
+        except Exception as e:
+            if time.monotonic() - getattr(build_frame, "_ph_err", 0) > 60:
+                print(f"[RENDER] Phospho sur le boîtier en erreur : {e}")
+                build_frame._ph_err = time.monotonic()
+    return img
+
+
+def _build_frame_base() -> Image.Image:
+    global _frame_mode
+    _frame_mode = "wrapped"
+    # ── Wrapped du dimanche (wrapped_panel.py) : passe devant tout pendant 30 s ──
+    try:
+        import wrapped_panel
+        w_frame = wrapped_panel.frame_if_active(WIDTH, HEIGHT)
+        if w_frame is not None:
+            return w_frame
+    except Exception as e:
+        if time.monotonic() - getattr(build_frame, "_wp_err", 0) > 60:
+            print(f"[RENDER] Wrapped du boîtier en erreur : {e}")
+            build_frame._wp_err = time.monotonic()
+
     # ── Cascade calculée une seule fois par frame ────────────────────────────
     cascade_mode = _get_lyrics_cascade_mode() if LAYOUT == "lyrics" else None
+    _frame_mode = cascade_mode
     if cascade_mode == "valorant":
         if background_override is not None:
             v_bg = background_override.copy()
@@ -1016,6 +1084,14 @@ def build_frame() -> Image.Image:
             v_bg = Image.new("RGB", (WIDTH, HEIGHT), COLOR_BG)
         try:
             import render_valorant
+            if _phospho_on():
+                # Phospho dans sa colonne à droite : l'écran Valorant se dessine juste à côté, sans rien cacher
+                import phospho_mirror
+                v_w = WIDTH - phospho_mirror.VALO_RESERVE
+                v_img = render_valorant.build_frame(bg=v_bg.crop((0, 0, v_w, HEIGHT)), width=v_w, height=HEIGHT)
+                full = v_bg.copy()
+                full.paste(v_img, (0, 0))
+                return phospho_mirror.paste(full, phospho_mirror.VALO_SIZE, 14)
             return render_valorant.build_frame(bg=v_bg, width=WIDTH, height=HEIGHT)
         except Exception as e:
             # Ne jamais laisser l'écran figé : retombe sur l'ASCII

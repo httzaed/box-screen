@@ -298,7 +298,10 @@ def _draw_screen(od, snap, w, h, mode, d):
         left = d["left"]
         _text(od, (60, cy + int(70 * k)), f"{int(left) // 60}:{int(left) % 60:02d}", int(180 * k), (*TEXT, 255), "ls")
         _text(od, (w - 60, cy - int(90 * k)), "SCORE", int(30 * k), (*TEXT, 255), "rs")
-        _text(od, (w - 60, cy + int(70 * k)), f"{a} : {e}", int(150 * k), (*TEXT, 255), "rs")
+        score = f"{a} : {e}"
+        # Place libre entre le chiffre ennemi et le bord droit (écran plus étroit quand Phospho a sa colonne)
+        room = (w - 60) - (cx + int(70 * k) + _width(od, str(en), big)) - int(40 * k)
+        _text(od, (w - 60, cy + int(70 * k)), score, _fit(od, score, int(150 * k), max(200, room), 60), (*TEXT, 255), "rs")
         y0, bh = h - int(16 * k), int(14 * k)
         od.rectangle([0, y0, w, y0 + bh], fill=(8, 8, 14, 130))
         od.rectangle([0, y0, int(w * left / SPIKE_S), y0 + bh], fill=(*TEXT, 255))

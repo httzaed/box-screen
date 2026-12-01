@@ -415,14 +415,59 @@ def _blank_loop(stop):
 # ══════════════════════════════════════════════════════════════════════════
 
 def _audio_loop(stop):
-    """Audio mode avec cascade : lyrics -> audio viz -> idle."""
-    while not stop.is_set():
-        t0 = time.time()
-        # Utilise la cascade via render.build_frame() avec LAYOUT="lyrics"
-        render.LAYOUT = "lyrics"
-        render.background_override = _BLACK_BG
-        _panel.send_image(render.build_frame(), fit=False)
-        time.sleep(max(0, 1/30 - (time.time()-t0)))  # 30 FPS
+    """Audio mode avec cascade : lyrics -> audio viz -> idle.
+
+    Deux fils : celui-ci dessine et compresse l'image suivante pendant que l'autre
+    envoie la précédente au boîtier (l'envoi USB prend ~30-50 ms). Avant, les deux
+    se faisaient l'un après l'autre et l'écran plafonnait vers 20 images/s.
+    On envoie toujours l'image la plus récente : si l'envoi prend du retard, les
+    images intermédiaires sont sautées plutôt que d'accumuler du décalage.
+    """
+    import usb.core
+    slot = {"jpeg": None, "error": None}
+    cond = threading.Condition()
+
+    def _sender():
+        while not stop.is_set():
+            with cond:
+                while slot["jpeg"] is None and not stop.is_set():
+                    cond.wait(0.2)
+                jpeg, slot["jpeg"] = slot["jpeg"], None
+            if jpeg is None:
+                continue
+            try:
+                for attempt in range(2):
+                    try:
+                        _send_frame(_panel._ep_out, _panel._ep_in, jpeg)
+                        _panel._frame_count += 1
+                        break
+                    except usb.core.USBTimeoutError:
+                        if attempt:
+                            raise
+                        time.sleep(0.1)
+            except Exception as e:      # remonté au fil principal, comme avant
+                slot["error"] = e
+                return
+
+    sender = threading.Thread(target=_sender, daemon=True, name="panel-send")
+    sender.start()
+    try:
+        while not stop.is_set():
+            if slot["error"] is not None:
+                raise slot["error"]
+            t0 = time.time()
+            # Utilise la cascade via render.build_frame() avec LAYOUT="lyrics"
+            render.LAYOUT = "lyrics"
+            render.background_override = _BLACK_BG
+            jpeg = _image_to_jpeg(render.build_frame(), fit=False)
+            with cond:
+                slot["jpeg"] = jpeg
+                cond.notify()
+            time.sleep(max(0, 1/30 - (time.time()-t0)))  # 30 FPS
+    finally:
+        with cond:
+            cond.notify_all()
+        sender.join(timeout=1.0)
 
 
 # ══════════════════════════════════════════════════════════════════════════

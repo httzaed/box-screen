@@ -172,11 +172,7 @@ def _detrend(values, mask, bins):
     return out
 
 
-def best_lag(measured, mask, expected, lag_min=LAG_MIN, lag_max=LAG_MAX):
-    """Décalage (s) qui superpose le mieux mesure (position brute) et paroles.
-
-    Renvoie (décalage, score, marge) ou None. décalage = position brute - heure des paroles.
-    """
+def _prepare(measured, mask, expected):
     vz = _detrend(measured, mask, BIN)
     if vz is None or expected is None:
         return None
@@ -185,19 +181,41 @@ def best_lag(measured, mask, expected, lag_min=LAG_MIN, lag_max=LAG_MAX):
         return None
     ez = ez / ez.std()
     ri = np.nonzero(mask)[0]
-    vals = vz[ri]
-    need = 0.6 * len(ri)
+    return vz, ez, ri, vz[ri]
 
-    def score(lag):
-        ti = ri - int(round(lag / BIN))
+
+def _scorer(ez, ri, vals):
+    """score(décalage, vitesse) : ressemblance quand position brute = vitesse x heure des paroles + décalage."""
+    need = 0.6 * len(ri)
+    rt = ri * BIN
+
+    def score(lag, speed=1.0):
+        ti = np.rint((rt - lag) / speed / BIN).astype(np.int64)
         ok = (ti >= 0) & (ti < len(ez))
         if ok.sum() < need:
             return -1.0
         return float(np.mean(vals[ok] * ez[ti[ok]]))
+    return score
 
+
+def _scan(score, speed, lag_min, lag_max):
     coarse = np.arange(lag_min, lag_max + 1e-9, COARSE)
-    sc = np.array([score(l) for l in coarse])
+    sc = np.array([score(l, speed) for l in coarse])
     i = int(np.argmax(sc))
+    return coarse, sc, i
+
+
+def best_lag(measured, mask, expected, lag_min=LAG_MIN, lag_max=LAG_MAX):
+    """Décalage (s) qui superpose le mieux mesure (position brute) et paroles, à vitesse normale.
+
+    Renvoie (décalage, score, marge) ou None. décalage = position brute - heure des paroles.
+    """
+    prep = _prepare(measured, mask, expected)
+    if prep is None:
+        return None
+    _, ez, ri, vals = prep
+    score = _scorer(ez, ri, vals)
+    coarse, sc, i = _scan(score, 1.0, lag_min, lag_max)
     if sc[i] <= 0:
         return None
     fine = np.arange(coarse[i] - 0.5, coarse[i] + 0.5 + 1e-9, FINE)
@@ -206,7 +224,46 @@ def best_lag(measured, mask, expected, lag_min=LAG_MIN, lag_max=LAG_MAX):
     lag, best = float(fine[j]), float(fs[j])
     far = np.abs(coarse - lag) > 1.0
     second = float(sc[far].max()) if far.any() else -1.0
-    return round(lag + FEATURE_DELAY, 2), best, best - second
+    return round(float(lag) + FEATURE_DELAY, 2), float(best), float(best - second)
+
+
+SPEED_MIN, SPEED_MAX = 0.76, 1.30   # sped up / nightcore jusqu'à x1,3 ; versions ralenties
+SPEED_STEP, SPEED_FINE = 0.02, 0.002
+SPEED_GAIN = 0.05                   # la vitesse doit faire nettement mieux que la vitesse normale
+
+
+def best_speed(measured, mask, expected, normal_score, lag_min=LAG_MIN, lag_max=LAG_MAX):
+    """Cherche une version accélérée ou ralentie : (décalage, vitesse, score, marge) ou None.
+
+    vitesse < 1 : le morceau joue plus vite que les paroles (sped up). Ne renvoie un
+    résultat que s'il bat nettement la vitesse normale.
+    """
+    prep = _prepare(measured, mask, expected)
+    if prep is None:
+        return None
+    _, ez, ri, vals = prep
+    score = _scorer(ez, ri, vals)
+    best = None
+    for sp in np.arange(SPEED_MIN, SPEED_MAX + 1e-9, SPEED_STEP):
+        if abs(sp - 1.0) < 0.015:
+            continue
+        coarse, sc, i = _scan(score, sp, lag_min, lag_max)
+        if best is None or sc[i] > best[0]:
+            far = np.abs(coarse - coarse[i]) > 1.0
+            best = (sc[i], sp, coarse[i], float(sc[far].max()) if far.any() else -1.0)
+    if best is None or best[0] <= 0:
+        return None
+    _, sp0, lag0, second = best
+    top = (-1.0, sp0, lag0)
+    for sp in np.arange(sp0 - SPEED_STEP, sp0 + SPEED_STEP + 1e-9, SPEED_FINE):
+        for lag in np.arange(lag0 - 0.5, lag0 + 0.5 + 1e-9, FINE * 2):
+            v = score(lag, sp)
+            if v > top[0]:
+                top = (v, sp, lag)
+    sc_best, sp, lag = top
+    if sc_best < normal_score + SPEED_GAIN:
+        return None
+    return round(float(lag) + FEATURE_DELAY, 2), round(float(sp), 4), float(sc_best), float(sc_best - second)
 
 
 # ── Session d'un morceau ─────────────────────────────────────────────────────
@@ -225,6 +282,11 @@ class _Song:
         self.raw = None           # mesure retenue (stable)
         self.score = 0.0
         self.applied = None
+        self.applied_speed = 1.0
+        self.speed = 1.0
+        self.speed_tried = float("-inf")
+        self.learned = {}         # lignes déjà analysées pour le karaoké
+        self.learned_logged = 0
         self.bias_noted = False
         self.status = "écoute"
 
@@ -253,7 +315,9 @@ class Calibrator:
             return None
         return {"status": s.status, "mode": "mesure seule (réglage manuel)" if s.manual else "auto",
                 "measured": s.raw, "score": round(s.score, 3), "applied": s.applied,
-                "coverage": round(s.coverage()), "bias": round(bias_for(_device()), 2)}
+                "coverage": round(s.coverage()), "bias": round(bias_for(_device()), 2),
+                "speed": round(1 / s.speed, 3) if s.speed else 1.0,
+                "karaoke_lines": len(s.learned)}
 
     def _new_song(self, st):
         import lyrics_source as ls
@@ -263,6 +327,7 @@ class Calibrator:
         lines = [(t, txt) for t, txt in (st.get("lines") or []) if t is not None]
         self.song = _Song(key, st.get("artist", ""), st.get("title", ""), lines, manual,
                           entry.get("offset") if manual else None)
+        self.song.sig = ls.lyrics_sig(st.get("lines") or [])
         self.pmap.clear()
         self.pending.clear()
         if self.song.expected is None:
@@ -299,49 +364,127 @@ class Calibrator:
         pos[late] = pm[-1, 1] + (ft[inside][late] - pm[-1, 0])
         self.song.add(pos, en[inside])
 
-    def _evaluate(self):
+    def _evaluate(self, now=None):
+        now = time.monotonic() if now is None else now
         s = self.song
         if s.expected is None or s.coverage() < MIN_COVERAGE:
             return
         mask = s.cnt > 0
         measured = np.divide(s.sum, s.cnt, out=np.zeros_like(s.sum), where=mask)
         res = best_lag(measured, mask, s.expected)
-        if res is None:
-            s.status = "pas net"
-            return
-        lag, score, margin = res
-        if score < MIN_SCORE or margin < MIN_MARGIN:
-            s.status = f"pas net (score {score:.2f})"
+        lag, score, margin = res if res else (None, -1.0, 0.0)
+        speed = 1.0
+        clean = res is not None and score >= MIN_SCORE and margin >= MIN_MARGIN
+        # Pas net à vitesse normale (ou déjà trouvé accéléré) : on essaie d'autres vitesses,
+        # pas plus d'une fois toutes les 15 s (c'est le calcul le plus lourd).
+        tried = False
+        if (not clean or s.speed != 1.0) and s.coverage() >= 45 and now - s.speed_tried >= 15:
+            s.speed_tried, tried = now, True
+            fast = best_speed(measured, mask, s.expected, max(score, 0.0))
+            if fast and fast[2] >= MIN_SCORE and fast[3] >= MIN_MARGIN:
+                lag, speed, score, margin = fast
+                clean = True
+        if not clean and not tried and s.prev is not None and s.prev[1] != 1.0:
+            return                                  # vitesse en cours de confirmation : on attend le prochain essai
+        if not clean:
+            s.status = "pas net" if res is None else f"pas net (score {score:.2f})"
             s.prev = None
             return
-        stable = s.prev is not None and abs(lag - s.prev) <= STABLE
-        s.prev = lag
+        stable = s.prev is not None and abs(lag - s.prev[0]) <= STABLE and abs(speed - s.prev[1]) <= 0.006
+        s.prev = (lag, speed)
         if not stable:
             s.status = "à confirmer"
             return
-        s.raw, s.score = lag, score
-        self._use(lag, score)
+        s.raw, s.score, s.speed = lag, score, speed
+        self._use(lag, score, speed)
+        try:
+            self._learn_lines(measured, mask, lag, speed)
+        except Exception as e:
+            print(f"[CALIB] apprentissage karaoké : {type(e).__name__}: {e}")
 
-    def _use(self, lag, score):
+    def _use(self, lag, score, speed=1.0):
         import lyrics_source as ls
         s = self.song
         device = _device()
         if s.manual:
             s.status = "mesuré (réglage manuel gardé)"
             ls.note_auto_offset(s.artist, s.title, lag, score)
+            if abs(speed - 1.0) > 0.01 and s.applied_speed != speed:
+                ls.set_auto_offset(s.artist, s.title, s.manual_offset or 0.0, lag, score, speed=speed)
+                s.applied_speed = speed
             if not s.bias_noted and s.manual_offset is not None:
                 record_bias(device, s.manual_offset, lag, f"{s.artist} - {s.title}")
                 s.bias_noted = True
             return
         final = round(lag + bias_for(device), 2)
         s.status = "calé"
-        if s.applied is None or abs(final - s.applied) > APPLY_DELTA:
-            if ls.set_auto_offset(s.artist, s.title, final, lag, score):
+        if s.applied is None or abs(final - s.applied) > APPLY_DELTA or s.applied_speed != speed:
+            if ls.set_auto_offset(s.artist, s.title, final, lag, score, speed=speed):
+                extra = f", vitesse x{1 / speed:.3f}" if abs(speed - 1.0) > 0.01 else ""
                 print(f"[CALIB] {s.artist} - {s.title} : décalage auto {final:+.2f} s "
-                      f"(mesure {lag:+.2f}, score {score:.2f})")
-                s.applied = final
+                      f"(mesure {lag:+.2f}, score {score:.2f}{extra})")
+                s.applied, s.applied_speed = final, speed
             else:                                       # réglé à la main entre-temps
                 s.manual = True
+
+    def _learn_lines(self, measured, mask, lag, speed):
+        """Karaoké calé sur la vraie voix : pour chaque ligne déjà entendue, repère quand la voix
+        commence et finit, et cale les limites des mots sur les creux de la voix.
+
+        Mémorisé dans le cache des paroles : dès cette écoute, le rythme moyen de chant du
+        morceau sert aux lignes suivantes ; aux écoutes suivantes, chaque ligne est calée.
+        """
+        import karaoke
+        import lyrics_source as ls
+        s = self.song
+        vz = _detrend(measured, mask, BIN)
+        if vz is None:
+            return
+        env = np.convolve(vz, np.ones(2) / 2, mode="same")
+        rb = lambda tt: int(round((speed * tt + lag - FEATURE_DELAY) / BIN))
+        t_of = lambda j: (j * BIN + FEATURE_DELAY - lag) / speed
+        new = 0
+        for i, (t, txt) in enumerate(s.lines):
+            if i in s.learned or not str(txt).strip():
+                continue
+            t_next = s.lines[i + 1][0] if i + 1 < len(s.lines) else t + 6.0
+            a, b = rb(t - 0.4), rb(min(t_next, t + 12.0))
+            if a < 0 or b >= len(mask) or b - a < 6 or mask[a:b].mean() < 0.8:
+                continue                                    # pas encore (entièrement) entendue
+            seg = env[a:b]
+            voiced = (seg > 0.3) & mask[a:b]
+            idx = np.nonzero(voiced)[0]
+            if len(idx) < 4:
+                continue
+            start, end = t_of(a + idx[0]), t_of(a + idx[-1] + 1)
+            if start > t + 1.5 or end - start < 0.25 or voiced[idx[0]:idx[-1] + 1].mean() < 0.4:
+                continue                                    # pas clair : on garde l'estimation
+            text, words, _ = karaoke.line_words(txt, start, None)
+            parts = [(w[0], w[1], text[w[0]:w[1]]) for w in words]
+            spread = karaoke._spread(parts, start, end)
+            bounds = []
+            level = float(seg[idx[0]:idx[-1] + 1].mean())
+            for w in spread[:-1]:
+                bt = w[3]
+                lo, hi = rb(bt - 0.15) - a, rb(bt + 0.15) - a
+                lo, hi = max(lo, 0), min(hi, len(seg) - 1)
+                if hi > lo:
+                    j = lo + int(np.argmin(seg[lo:hi + 1]))
+                    if seg[j] < level - 0.5:                # vrai creux entre deux mots
+                        bt = t_of(a + j)
+                prev = bounds[-1] if bounds else start
+                bounds.append(round(min(max(bt, prev + 0.08), end - 0.08), 3))
+            s.learned[i] = [round(start, 3), round(end, 3), bounds]
+            new += 1
+        if not new:
+            return
+        rates = [(v[1] - v[0]) / max(1, len(str(s.lines[k][1]))) for k, v in s.learned.items()]
+        rate = float(np.median(rates)) if len(rates) >= 3 else None
+        ls.set_karaoke_learned(s.artist, s.title, s.sig, s.learned, rate)
+        if len(s.learned) - s.learned_logged >= 10 or not s.learned_logged:
+            s.learned_logged = len(s.learned)
+            print(f"[CALIB] karaoké : {len(s.learned)} lignes calées sur la voix"
+                  + (f", {rate:.3f} s/caractère" if rate else ""))
 
     def note_manual(self, artist, title, offset):
         """Appelé quand tu changes le décalage à la main : ta correction devient un exemple."""
@@ -377,7 +520,7 @@ class Calibrator:
         self._process_audio()
         if now - self.song.last_eval >= EVAL_EVERY:
             self.song.last_eval = now
-            self._evaluate()
+            self._evaluate(now)
 
     def run(self):
         while not self._stop.wait(0.1):

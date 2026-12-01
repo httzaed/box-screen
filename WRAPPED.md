@@ -141,3 +141,20 @@ les jours peuvent être décalés. `totals.approx_share` dit quelle part de la p
 - `/api/lyrics/state` : champs `offset_source` et `calibration`
   (`{status, mode, measured, score, applied, coverage, bias}`) ; l'état s'affiche sous le réglage
   « Décalage » du dashboard.
+
+## Ajouts du 1er décembre
+
+- Karaoké calé sur la voix : après chaque ligne entendue, `lyrics_calibrator` repère le début et la fin
+  du chant et cale les limites des mots sur les creux de la voix (cache : `karaoke_learned`). Dès
+  3 lignes, le rythme de chant appris sert aux lignes suivantes ; aux écoutes suivantes, chaque ligne
+  apprise est calée. `karaoke.for_line(..., learned)` renvoie alors `"learned": true`.
+- Versions accélérées / ralenties : le calibreur essaie aussi des vitesses de x0,77 à x1,3 quand la
+  vitesse normale ne colle pas (cache : `speed`, position = (brute - décalage) / vitesse).
+- Traduction en anglais, seulement pour les paroles ni en anglais ni en français :
+  `lyrics_translate.py` (modèles Argos hors ligne, voir l'en-tête du fichier pour l'installation). Champ `translation` dans `/api/lyrics/state` ; `GET /api/translation`,
+  `POST /api/translation/on|off` ; touche T. Éléments `.ly-tr` (#lo-tr, .tv-tr, #lyrics-tr).
+- Wrapped du dimanche sur le boîtier : `wrapped_panel.py`, `POST /api/wrapped/panel`, bouton
+  « Sur le boîtier » dans le Wrapped.
+- BPM mémorisé par morceau : `bpm_memory.json` (médiane des 30 dernières mesures).
+- Spike Valorant : les ventilateurs se vident en rouge pendant 45 s (`led_fans._spike_fans`).
+- Écran du boîtier : envoi USB dans un fil à part (`launcher._audio_loop`), ~28 images/s.

@@ -1813,7 +1813,7 @@ body:not(.valo-show) .vl{display:none!important}
   100%{opacity:1;transform:none;text-shadow:0 0 18px rgba(208,2,27,.5)}}
 @media(prefers-reduced-motion:reduce){.vl-wipe{display:none}}
 #valo-dash #vd-exit kbd{display:inline-block;margin-left:8px;padding:2px 5px;border:1px solid currentColor;font:700 10px/1 var(--font-terminal)!important;opacity:.75}
-</style></head><body><div class="bg-floor" aria-hidden="true"><i></i></div><div class="crt-overlay"></div><main class="app"><header><div class="hz logo-mark" aria-hidden="true"></div><div class="brand"><h1 class="glitch" data-text="HEDJI’S DASHBOARD">HEDJI’S DASHBOARD</h1><p class="muted">Box Screen Control <span class="on">//</span> Écran 1920 × 462</p></div><div class="sweep" aria-hidden="true"><i></i></div><div class="services" role="status"><span class="service" id="conn">Connexion…</span><span class="service" id="hostip">Serveur local</span><span class="service mono" id="clock">--:--:--</span></div><span class="shortcuts"><span class="kc">F</span> visualisation <span class="kc">↑</span><span class="kc">↓</span> luminosité <span class="kc">P</span> paroles seules <span class="kc">W</span> wrapped</span><details class="pnl journal"><summary>Journal</summary><div id="log"></div></details><button type="button" class="save-btn" id="valo-back" hidden title="Revenir au dashboard Valorant (touche V)" aria-keyshortcuts="V">◆ Dashboard Valorant · V</button><button class="save-btn" id="crt-toggle" aria-pressed="false">Effet CRT</button></header><div class="dashboard-grid"><div class="dashboard-column"><section class="pnl hero-grid" id="overview" aria-label="Vue d’ensemble"><div class="preview"><span class="live-tag" aria-hidden="true">LIVE · APERÇU ÉCRAN</span><canvas id="screen" aria-label="Visualisation simplifiée du signal audio"></canvas></div><div class="progress" role="progressbar" aria-label="Progression du morceau" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pbar"></div></div><div class="cascade" title="Ordre automatique : les paroles d’abord, puis Valorant si le jeu est ouvert, sinon la visualisation musicale, sinon l’ambiance au repos."><ol id="cascade-steps" aria-label="Affichage en cours"><li data-step="lyrics">Paroles</li><li class="arrow" aria-hidden="true">→</li><li data-step="valorant">Valorant</li><li class="arrow" aria-hidden="true">→</li><li data-step="audio">Visualisation</li><li class="arrow" aria-hidden="true">→</li><li data-step="idle">Ambiance au repos</li></ol><div class="cascade-opts"><label class="force-viz" title="Afficher la visualisation musicale même quand il y a des paroles. Raccourci : F">Visu forcée <button id="force-viz-btn" class="save-btn">[ off ]</button></label><div class="val-panel-modes" role="group" aria-label="Place de Valorant sur l’écran du boîtier"><span>Valorant</span><button class="save-btn" data-val-panel="after_lyrics" aria-pressed="false" title="Paroles d’abord, puis Valorant quand le jeu est ouvert">Après paroles</button><button class="save-btn" data-val-panel="priority" aria-pressed="false" title="Valorant passe avant les paroles quand le jeu est ouvert">Prio</button><button class="save-btn" data-val-panel="off" aria-pressed="false" title="Jamais sur l’écran du boîtier">Off</button></div></div></div><div class="now"><div class="track"><span class="eyebrow">Lecture en cours · <span id="play">En attente</span></span><h2 id="trackname">En attente d’un morceau</h2></div><div class="stats"><div class="stat"><small>Position</small><b class="mono" id="ptime">0:00</b></div><div class="stat"><small>Tempo</small><b><span id="bpm">—</span> <span class="unit">BPM</span> <span id="beatdot">·</span></b></div><div class="stat"><small>Niveau</small><div class="levels" role="img" aria-label="Niveau audio gauche et droite"><span>G</span><div class="level"><div id="vuL"></div></div><span>D</span><div class="level"><div id="vuR"></div></div></div></div></div></div><div hidden=""><canvas id="mini"></canvas><b id="modename">Automatique</b><span id="peak"></span><span id="uptime"></span><span id="screen-mode">Automatique</span><span id="cascade-state">En attente</span><span id="cascade-track"></span></div></section><section class="pnl lyrics-panel" aria-labelledby="lyrics-section"><div class="section-head"><div><h2 id="lyrics-section"><i aria-hidden="true">01</i>Paroles</h2></div><span class="muted">Source : <span id="lyrics-source-name">Automatique</span></span><button id="lyrics-choose-btn" aria-haspopup="dialog" title="Le meilleur choix s’affiche automatiquement. Ce menu montre les autres versions si tu veux en prendre une autre.">Choisir les paroles</button></div><div id="lyrics-current"><p id="lyrics-live-status" class="hint">Connexion aux paroles…</p><div id="lyrics-previous-line-3" class="lyrics-context far farther"></div><div id="lyrics-previous-line-2" class="lyrics-context far"></div><div id="lyrics-previous-line" class="lyrics-context"></div><div id="lyrics-current-line" role="status" aria-live="polite">En attente d’un morceau…</div><div id="lyrics-next-line" class="lyrics-context"></div><div id="lyrics-next-line-2" class="lyrics-context far"></div><div id="lyrics-next-line-3" class="lyrics-context far farther"></div></div><div id="lyrics-feedback" role="status" style="display:none"><span></span></div><div class="lyrics-search"><input id="lyrics-artist" aria-label="Artiste" placeholder="Artiste"><input id="lyrics-title" aria-label="Titre du morceau" placeholder="Titre du morceau"><button id="lyrics-search-btn" class="save-btn">Rechercher les paroles</button></div><div class="slider-row offset-row"><label for="lyrics-offset" title="Positif : retarder les paroles. Négatif : les avancer. Le réglage est mémorisé pour ce morceau.">Décalage</label><button type="button" class="save-btn" data-offset-step="-0.1" aria-label="Avancer les paroles de 0,1 seconde">− 0,1</button><input type="range" id="lyrics-offset" min="-60" max="60" step="0.1" value="0"><button type="button" class="save-btn" data-offset-step="0.1" aria-label="Retarder les paroles de 0,1 seconde">+ 0,1</button><span class="slider-val">0,0 s</span><button type="button" class="save-btn" id="lyrics-offset-reset">Remettre à 0</button></div><dialog id="lyrics-menu" aria-labelledby="lyrics-menu-title"><div class="lm-head"><div><span class="eyebrow">Choisir les paroles</span><h3 id="lyrics-menu-title">Morceau en cours</h3></div><button type="button" class="save-btn" id="lyrics-menu-close">Fermer</button></div><p id="lyrics-menu-status" class="hint" role="status"></p><ul id="lyrics-menu-list" class="lm-list"></ul><div class="lm-foot"><button type="button" class="save-btn" id="lyrics-menu-reset" hidden>Revenir au choix automatique</button><button type="button" class="save-btn" id="lyrics-menu-refresh">Relancer la recherche</button></div></dialog></section></div><div class="dashboard-column"><section class="pnl case-panel" aria-label="Boîtier 3D"><div class="case-heading"><h2><i aria-hidden="true">02</i>Boîtier</h2><div class="view-buttons"><button class="save-btn" data-view="tq">3/4</button><button class="save-btn" data-view="face">Vitre</button><button class="save-btn" data-view="rear">Arrière</button><button class="save-btn" data-view="side">Côté</button><button class="save-btn" data-view="top">Dessus</button></div></div><div class="case-stage"><div id="pc3dwrap" role="img" aria-label="Boîtier Thermalright en ASCII 3D"><div id="pc3d"></div></div><div class="stage-caption"><span>Thermalright · 8 ventilateurs RGB</span><span>Glisser pour tourner</span></div></div><div class="case-options"><button class="preview-switch" data-case-option="auto" role="switch" aria-checked="true" title="Le boîtier tourne doucement"><span><strong>Rotation auto</strong></span><i></i></button><button class="preview-switch" data-case-option="explode" role="switch" aria-checked="false" title="Écarter les panneaux"><span><strong>Vue éclatée</strong></span><i></i></button><button class="preview-switch" data-case-option="interior" role="switch" aria-checked="true" title="Carte mère, ventilateurs et GPU"><span><strong>Intérieur visible</strong></span><i></i></button></div><div class="case-sliders"><label class="preview-slider">Zoom<input type="range" id="case-zoom" min=".35" max="1.1" step=".01" value=".64"></label><label class="preview-slider">Animation<input type="range" id="case-speed" min="0" max="10" step="1" value="5"></label></div></section><section class="pnl pc-panel" id="pc-health" aria-labelledby="pc-section"><div class="pc-head"><h2 id="pc-section"><i aria-hidden="true">04</i>Santé du PC</h2><span class="pc-status" id="pc-status" role="status">Connexion…</span></div><div class="pc-gauges"><div class="pc-g" id="pc-g-cpu"><span>CPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-gpu"><span>GPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-ram"><span>RAM</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-vram"><span>VRAM</span><b>—</b><i><em></em></i><small></small></div></div><div class="pc-mid"><div class="pc-chart"><span class="pc-leg"><i class="c"></i>CPU <i class="g"></i>GPU <i class="r"></i>RAM <span>· 90 s</span></span><svg id="pc-chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Charge CPU, GPU et RAM sur les 90 dernières secondes"></svg></div><div class="pc-cores-box"><span class="pc-leg" id="pc-cores-l">Cœurs</span><div class="pc-cores" id="pc-cores" role="img" aria-label="Charge de chaque cœur du processeur"></div></div></div><div class="pc-low"><div class="pc-disks" id="pc-disks" aria-label="Disques"></div><dl class="pc-kv" id="pc-kv"></dl></div></section>
+</style></head><body><div class="bg-floor" aria-hidden="true"><i></i></div><div class="crt-overlay"></div><main class="app"><header><div class="hz logo-mark" aria-hidden="true"></div><div class="brand"><h1 class="glitch" data-text="HEDJI’S DASHBOARD">HEDJI’S DASHBOARD</h1><p class="muted">Box Screen Control <span class="on">//</span> Écran 1920 × 462</p></div><div class="sweep" aria-hidden="true"><i></i></div><div class="services" role="status"><span class="service" id="conn">Connexion…</span><span class="service" id="hostip">Serveur local</span><span class="service mono" id="clock">--:--:--</span></div><span class="shortcuts"><span class="kc">F</span> visualisation <span class="kc">↑</span><span class="kc">↓</span> luminosité <span class="kc">P</span> paroles seules <span class="kc">T</span> traduction <span class="kc">W</span> wrapped</span><details class="pnl journal"><summary>Journal</summary><div id="log"></div></details><button type="button" class="save-btn" id="valo-back" hidden title="Revenir au dashboard Valorant (touche V)" aria-keyshortcuts="V">◆ Dashboard Valorant · V</button><button class="save-btn" id="crt-toggle" aria-pressed="false">Effet CRT</button></header><div class="dashboard-grid"><div class="dashboard-column"><section class="pnl hero-grid" id="overview" aria-label="Vue d’ensemble"><div class="preview"><span class="live-tag" aria-hidden="true">LIVE · APERÇU ÉCRAN</span><canvas id="screen" aria-label="Visualisation simplifiée du signal audio"></canvas></div><div class="progress" role="progressbar" aria-label="Progression du morceau" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pbar"></div></div><div class="cascade" title="Ordre automatique : les paroles d’abord, puis Valorant si le jeu est ouvert, sinon la visualisation musicale, sinon l’ambiance au repos."><ol id="cascade-steps" aria-label="Affichage en cours"><li data-step="lyrics">Paroles</li><li class="arrow" aria-hidden="true">→</li><li data-step="valorant">Valorant</li><li class="arrow" aria-hidden="true">→</li><li data-step="audio">Visualisation</li><li class="arrow" aria-hidden="true">→</li><li data-step="idle">Ambiance au repos</li></ol><div class="cascade-opts"><label class="force-viz" title="Afficher la visualisation musicale même quand il y a des paroles. Raccourci : F">Visu forcée <button id="force-viz-btn" class="save-btn">[ off ]</button></label><div class="val-panel-modes" role="group" aria-label="Place de Valorant sur l’écran du boîtier"><span>Valorant</span><button class="save-btn" data-val-panel="after_lyrics" aria-pressed="false" title="Paroles d’abord, puis Valorant quand le jeu est ouvert">Après paroles</button><button class="save-btn" data-val-panel="priority" aria-pressed="false" title="Valorant passe avant les paroles quand le jeu est ouvert">Prio</button><button class="save-btn" data-val-panel="off" aria-pressed="false" title="Jamais sur l’écran du boîtier">Off</button></div></div></div><div class="now"><div class="track"><span class="eyebrow">Lecture en cours · <span id="play">En attente</span></span><h2 id="trackname">En attente d’un morceau</h2></div><div class="stats"><div class="stat"><small>Position</small><b class="mono" id="ptime">0:00</b></div><div class="stat"><small>Tempo</small><b><span id="bpm">—</span> <span class="unit">BPM</span> <span id="beatdot">·</span></b></div><div class="stat"><small>Niveau</small><div class="levels" role="img" aria-label="Niveau audio gauche et droite"><span>G</span><div class="level"><div id="vuL"></div></div><span>D</span><div class="level"><div id="vuR"></div></div></div></div></div></div><div hidden=""><canvas id="mini"></canvas><b id="modename">Automatique</b><span id="peak"></span><span id="uptime"></span><span id="screen-mode">Automatique</span><span id="cascade-state">En attente</span><span id="cascade-track"></span></div></section><section class="pnl lyrics-panel" aria-labelledby="lyrics-section"><div class="section-head"><div><h2 id="lyrics-section"><i aria-hidden="true">01</i>Paroles</h2></div><span class="muted">Source : <span id="lyrics-source-name">Automatique</span></span><button id="lyrics-choose-btn" aria-haspopup="dialog" title="Le meilleur choix s’affiche automatiquement. Ce menu montre les autres versions si tu veux en prendre une autre.">Choisir les paroles</button></div><div id="lyrics-current"><p id="lyrics-live-status" class="hint">Connexion aux paroles…</p><div id="lyrics-previous-line-3" class="lyrics-context far farther"></div><div id="lyrics-previous-line-2" class="lyrics-context far"></div><div id="lyrics-previous-line" class="lyrics-context"></div><div id="lyrics-current-line" role="status" aria-live="polite">En attente d’un morceau…</div><div id="lyrics-next-line" class="lyrics-context"></div><div id="lyrics-next-line-2" class="lyrics-context far"></div><div id="lyrics-next-line-3" class="lyrics-context far farther"></div></div><div id="lyrics-feedback" role="status" style="display:none"><span></span></div><div class="lyrics-search"><input id="lyrics-artist" aria-label="Artiste" placeholder="Artiste"><input id="lyrics-title" aria-label="Titre du morceau" placeholder="Titre du morceau"><button id="lyrics-search-btn" class="save-btn">Rechercher les paroles</button></div><div class="slider-row offset-row"><label for="lyrics-offset" title="Positif : retarder les paroles. Négatif : les avancer. Le réglage est mémorisé pour ce morceau.">Décalage</label><button type="button" class="save-btn" data-offset-step="-0.1" aria-label="Avancer les paroles de 0,1 seconde">− 0,1</button><input type="range" id="lyrics-offset" min="-60" max="60" step="0.1" value="0"><button type="button" class="save-btn" data-offset-step="0.1" aria-label="Retarder les paroles de 0,1 seconde">+ 0,1</button><span class="slider-val">0,0 s</span><button type="button" class="save-btn" id="lyrics-offset-reset">Remettre à 0</button></div><dialog id="lyrics-menu" aria-labelledby="lyrics-menu-title"><div class="lm-head"><div><span class="eyebrow">Choisir les paroles</span><h3 id="lyrics-menu-title">Morceau en cours</h3></div><button type="button" class="save-btn" id="lyrics-menu-close">Fermer</button></div><p id="lyrics-menu-status" class="hint" role="status"></p><ul id="lyrics-menu-list" class="lm-list"></ul><div class="lm-foot"><button type="button" class="save-btn" id="lyrics-menu-reset" hidden>Revenir au choix automatique</button><button type="button" class="save-btn" id="lyrics-menu-refresh">Relancer la recherche</button></div></dialog></section></div><div class="dashboard-column"><section class="pnl case-panel" aria-label="Boîtier 3D"><div class="case-heading"><h2><i aria-hidden="true">02</i>Boîtier</h2><div class="view-buttons"><button class="save-btn" data-view="tq">3/4</button><button class="save-btn" data-view="face">Vitre</button><button class="save-btn" data-view="rear">Arrière</button><button class="save-btn" data-view="side">Côté</button><button class="save-btn" data-view="top">Dessus</button></div></div><div class="case-stage"><div id="pc3dwrap" role="img" aria-label="Boîtier Thermalright en ASCII 3D"><div id="pc3d"></div></div><div class="stage-caption"><span>Thermalright · 8 ventilateurs RGB</span><span>Glisser pour tourner</span></div></div><div class="case-options"><button class="preview-switch" data-case-option="auto" role="switch" aria-checked="true" title="Le boîtier tourne doucement"><span><strong>Rotation auto</strong></span><i></i></button><button class="preview-switch" data-case-option="explode" role="switch" aria-checked="false" title="Écarter les panneaux"><span><strong>Vue éclatée</strong></span><i></i></button><button class="preview-switch" data-case-option="interior" role="switch" aria-checked="true" title="Carte mère, ventilateurs et GPU"><span><strong>Intérieur visible</strong></span><i></i></button></div><div class="case-sliders"><label class="preview-slider">Zoom<input type="range" id="case-zoom" min=".35" max="1.1" step=".01" value=".64"></label><label class="preview-slider">Animation<input type="range" id="case-speed" min="0" max="10" step="1" value="5"></label></div></section><section class="pnl pc-panel" id="pc-health" aria-labelledby="pc-section"><div class="pc-head"><h2 id="pc-section"><i aria-hidden="true">04</i>Santé du PC</h2><span class="pc-status" id="pc-status" role="status">Connexion…</span></div><div class="pc-gauges"><div class="pc-g" id="pc-g-cpu"><span>CPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-gpu"><span>GPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-ram"><span>RAM</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-vram"><span>VRAM</span><b>—</b><i><em></em></i><small></small></div></div><div class="pc-mid"><div class="pc-chart"><span class="pc-leg"><i class="c"></i>CPU <i class="g"></i>GPU <i class="r"></i>RAM <span>· 90 s</span></span><svg id="pc-chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Charge CPU, GPU et RAM sur les 90 dernières secondes"></svg></div><div class="pc-cores-box"><span class="pc-leg" id="pc-cores-l">Cœurs</span><div class="pc-cores" id="pc-cores" role="img" aria-label="Charge de chaque cœur du processeur"></div></div></div><div class="pc-low"><div class="pc-disks" id="pc-disks" aria-label="Disques"></div><dl class="pc-kv" id="pc-kv"></dl></div></section>
 </div><div class="dashboard-column"><section class="pnl lighting" id="lighting"><div class="lighting-head"><h2><i aria-hidden="true">03</i>Éclairage</h2><div class="slider-row"><label for="bright" title="S’applique à toutes les zones. Raccourci : ↑ ↓">Luminosité générale</label><input type="range" id="bright" min="0" max="100" value="80"><span class="slider-val">80</span></div></div>
 <div class="lighting-modes"><h3>Mode d’éclairage</h3><div class="music-modes" role="radiogroup" aria-label="Mode de synchronisation">
 <label class="music-mode"><input type="radio" name="music-mode" data-rhythm-key="rhythm_mode" value="impacts" checked="" onchange="changeRhythm(this)"><span title="Toutes les zones frappent au rythme des kicks."><strong>Ensemble</strong><small>Toutes les zones sur les kicks</small></span></label>
@@ -7852,6 +7852,7 @@ body.valo .lo-chip{color:#100103}
       return;
     }
     if (k === 'p') { e.preventDefault(); e.stopImmediatePropagation(); lSet(!lOpen); return; }
+    if (k === 't' && typeof window.translationToggle === 'function') { e.preventDefault(); e.stopImmediatePropagation(); window.translationToggle(); return; }
     if (lOpen && k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); lSet(false); return; }
     if (lOpen && (k.length === 1 || k.startsWith('arrow'))) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
@@ -7862,6 +7863,8 @@ body.valo .lo-chip{color:#100103}
      Écoute : boxscreen:beat (musique), boxscreen:quip (alertes), boxscreen:round (manche),
      boxscreen:hud (lecture de l'écran : mort = mode spectateur).
      États de fond : KO, hors ligne (glitch), PC chaud, manche (concentré / stress si spike / inquiet si peu de vie), danse, veille, ennui, fatigué la nuit, neutre.
+     Nouveaux : fin de match (fête / abattu), encourage en spectateur, shop (pièces), révérence en fin de morceau, CPU à fond, RAM pleine,
+     bonjour du jour, pause après 2 h de jeu, lunettes sur les panneaux, coup d'œil aux notifications, survol (content puis gêné), fier, gêné, rire, sursaut.
      Réactions : chaque type d'alerte Valorant, nouveau morceau, pause, clics, secousses ; petites animations d'attente toutes les 20 à 45 s.
      Touche B : le cacher ou le remontrer. Maj + B : couper ou remettre ses petits bruits. API : window.bonhomme.react('victoire', 'victoire', 3000). -->
 <style>
@@ -7876,6 +7879,13 @@ body.valo #bonhomme{--bx-l:#e0525c;--bx-m:#94202b;--bx-d:#3a080e;--bx-s:var(--gr
 #bonhomme .bx-flick{animation:bxflick .2s steps(3)}
 @keyframes bxflick{0%{opacity:.15}50%{opacity:.9}100%{opacity:1}}
 #bonhomme .bx-dim{opacity:.55;transition:opacity .6s}
+#bonhomme.over-wrapped{z-index:9002}
+#phospho-bulle{position:fixed;left:0;top:0;z-index:8001;max-width:220px;padding:9px 13px;border-radius:14px;background:#11141b;color:#e8ebf0;
+  border:1.5px solid var(--grn,#2bff88);box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 14px color-mix(in srgb,var(--grn,#2bff88) 25%,transparent);
+  font:600 13px/1.35 'JetBrains Mono',monospace;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s}
+#phospho-bulle.on{opacity:1;transform:none}
+#phospho-bulle::after{content:"";position:absolute;left:22px;bottom:-7px;width:12px;height:12px;background:#11141b;border-right:1.5px solid var(--grn,#2bff88);border-bottom:1.5px solid var(--grn,#2bff88);transform:rotate(45deg)}
+@media(prefers-reduced-motion:reduce){#phospho-bulle{transition:none}}
 #bonhomme.lyr{transition:transform .5s cubic-bezier(.2,.9,.25,1),width .5s cubic-bezier(.2,.9,.25,1),height .5s cubic-bezier(.2,.9,.25,1)}
 /* Écran de Phospho agrandi pour les paroles (touche P) */
 #phospho-tv{--bx-s:var(--grn,#2bff88);--bx-g:#03140b;position:fixed;left:0;top:0;width:10px;height:10px;z-index:7999;display:none;box-sizing:border-box;border-radius:34px;cursor:pointer;
@@ -7943,6 +7953,14 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     stress: '<g style="fill:none;stroke:var(--bx-s);stroke-width:6;stroke-linecap:round"><line x1="146" y1="122" x2="174" y2="129"/><line x1="254" y1="122" x2="226" y2="129"/></g><rect x="147" y="136" width="27" height="12" rx="6"/><rect x="226" y="136" width="27" height="12" rx="6"/><rect x="178" y="186" width="44" height="16" rx="4" style="fill:none;stroke:var(--bx-s);stroke-width:4"/><path d="M189 186 V202 M200 186 V202 M211 186 V202" style="fill:none;stroke:var(--bx-s);stroke-width:3"/><path d="M282 100 q 7 12 0 17 q -7 -5 0 -17 Z" opacity=".9"/>',
     clin: '<rect x="150" y="126" width="20" height="38" rx="10"/><g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round"><path d="M226 148 Q 240 136 254 148"/><path d="M176 184 Q 200 204 226 180"/></g>',
     ouf: '<g style="fill:none;stroke:var(--bx-s);stroke-width:7;stroke-linecap:round"><path d="M146 146 Q 160 156 174 146"/><path d="M226 146 Q 240 156 254 146"/><path d="M180 186 Q 200 200 220 186"/></g><path d="M282 98 q 7 12 0 17 q -7 -5 0 -17 Z" opacity=".9"/>',
+    supporter: '<g style="fill:none;stroke:var(--bx-s);stroke-width:5;stroke-linecap:round"><path d="M144 116 Q 160 106 176 116"/><path d="M224 116 Q 240 106 256 116"/></g><circle cx="160" cy="140" r="13"/><circle cx="240" cy="140" r="13"/><ellipse cx="200" cy="194" rx="17" ry="15"/>',
+    pieces: '<g style="fill:none;stroke:var(--bx-s);stroke-width:5"><circle cx="160" cy="142" r="16"/><circle cx="240" cy="142" r="16"/><path d="M160 132 V152 M240 132 V152 M154 137 H166 M234 137 H246 M154 147 H166 M234 147 H246" style="stroke-width:3.5"/><path d="M178 186 Q 200 204 222 186" style="stroke-width:7;stroke-linecap:round"/></g>',
+    effort: '<g style="fill:none;stroke:var(--bx-s);stroke-width:7;stroke-linecap:round;stroke-linejoin:round"><path d="M148 130 L 172 142 L 148 154"/><path d="M252 130 L 228 142 L 252 154"/></g><rect x="176" y="184" width="48" height="16" rx="4" style="fill:none;stroke:var(--bx-s);stroke-width:4"/><path d="M188 184 V200 M200 184 V200 M212 184 V200" style="fill:none;stroke:var(--bx-s);stroke-width:3"/><path d="M128 100 q 6 10 0 14 q -6 -4 0 -14 Z M282 96 q 7 12 0 17 q -7 -5 0 -17 Z" opacity=".9"/>',
+    confus: '<rect x="150" y="128" width="22" height="34" rx="11"/><rect x="232" y="140" width="16" height="16" rx="8"/><path d="M178 198 q 6 -6 11 0 t 11 0 t 11 0 t 11 0" style="fill:none;stroke:var(--bx-s);stroke-width:5;stroke-linecap:round"/><g transform="translate(262 92)"><path d="M0 8 Q 0 0 9 0 Q 18 0 18 9 Q 18 15 10 18 L 10 24" style="fill:none;stroke:var(--bx-s);stroke-width:5;stroke-linecap:round"/><circle cx="10" cy="33" r="3.5"/></g>',
+    fier: '<rect x="148" y="138" width="24" height="16" rx="8"/><rect x="228" y="138" width="24" height="16" rx="8"/><g style="fill:none;stroke:var(--bx-s);stroke-width:5;stroke-linecap:round"><line x1="144" y1="134" x2="176" y2="134"/><line x1="224" y1="134" x2="256" y2="134"/><path d="M178 190 Q 204 202 226 182" style="stroke-width:7"/></g>',
+    gene: '<rect x="152" y="146" width="18" height="16" rx="8"/><rect x="230" y="146" width="18" height="16" rx="8"/><g style="fill:none;stroke:var(--bx-s);stroke-width:3;stroke-linecap:round" opacity=".7"><path d="M136 176 l6 -8 M146 176 l6 -8 M156 176 l6 -8 M238 176 l6 -8 M248 176 l6 -8 M258 176 l6 -8"/></g><path d="M186 196 q 7 -5 14 0 t 14 0" style="fill:none;stroke:var(--bx-s);stroke-width:5;stroke-linecap:round"/>',
+    rire: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round;stroke-linejoin:round"><path d="M146 146 L 160 134 L 174 146"/><path d="M226 146 L 240 134 L 254 146"/></g><path class="bx-laugh" d="M170 174 L230 174 Q 228 212 200 212 Q 172 212 170 174 Z"/><path d="M136 158 q 4 8 0 11 q -4 -3 0 -11 Z M266 158 q 4 8 0 11 q -4 -3 0 -11 Z" opacity=".8"/>',
+    fete: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round"><path d="M146 150 Q 160 126 174 150"/><path d="M226 150 Q 240 126 254 150"/></g><path d="M170 176 L 230 176 Q 228 214 200 214 Q 172 214 170 176 Z"/><g class="bx-confetti">' + Array.from({ length: 16 }, (_, i) => `<rect x="${100 + (i * 37) % 200}" y="${84 + (i * 23) % 60}" width="6" height="10" rx="1.5" style="fill:${['#ffd23f', '#fff', 'var(--bx-s)', '#ff7ac6'][i % 4]}"/>`).join('') + '</g>',
     kiffe: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round;stroke-linejoin:round"><path d="M146 146 Q 160 158 174 146"/><path d="M226 146 Q 240 158 254 146"/><path d="M174 182 Q 200 210 226 182"/></g>',
     eq: Array.from({ length: 9 }, (_, i) => `<rect class="bx-eqbar" x="${109 + i * 21}" y="160" width="14" height="60" rx="3"/>`).join(''),
     ko: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round;stroke-linejoin:round"><path d="M148 130 L 172 154 M172 130 L 148 154"/><path d="M228 130 L 252 154 M252 130 L 228 154"/><path d="M174 196 q 6.5 -8 13 0 t 13 0 t 13 0 t 13 0" style="stroke-width:6"/></g>'
@@ -8058,6 +8076,11 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
           <ellipse cx="200" cy="155" rx="80" ry="52" ${S} opacity=".14" filter="${U}soft)"/>
           <g filter="${U}glow)" ${S}>${Object.entries(FACE).map(([k, v]) => `<g data-face="${k}" display="none">${v}</g>`).join('')}</g>
         </g>
+        <g id="bxm-glasses" display="none" style="fill:none;stroke:#d6dae2;stroke-width:5" opacity=".95">
+          <rect x="132" y="116" width="58" height="50" rx="16"/><rect x="210" y="116" width="58" height="50" rx="16"/>
+          <path d="M190 134 Q 200 126 210 134" style="stroke-width:4"/><path d="M132 130 L 104 120 M268 130 L 296 120" style="stroke-width:4"/>
+          <path d="M142 124 l 12 0 M220 124 l 12 0" style="stroke:#fff;stroke-width:3" opacity=".6"/>
+        </g>
         <rect x="92" y="78" width="216" height="154" fill="${U}scan)"/>
         <rect x="92" y="78" width="216" height="154" fill="${U}vig)"/>
         <path d="M104 84 Q 150 80 214 82 Q 150 100 118 160 Q 100 130 104 84 Z" fill="#fff" opacity=".07"/>
@@ -8092,7 +8115,10 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   const G = { body: $('bxm-body'), legl: $('bxm-legl'), legr: $('bxm-legr'), head: $('bxm-head'), arml: $('bxm-arml'),
     armr: $('bxm-armr'), shadow: $('bxm-shadow'), screen: $('bxm-screen'), wave: $('bxm-wave'), steam: $('bxm-steam'), sing: $('bxm-sing'), note: $('bxm-note'), pant: $('bxm-pant'),
     forel: $('bxm-forel'), forer: $('bxm-forer'), thighl: $('bxm-thighl'), thighr: $('bxm-thighr'), shinl: $('bxm-shinl'), shinr: $('bxm-shinr'),
-    shoel: $('bxm-shoel'), shoer: $('bxm-shoer'), antenna: $('bxm-antenna'), strings: $('bxm-strings'), hoodroll: $('bxm-hoodroll'), back: $('bxm-back'), tback: $('bxm-tback') };
+    glasses: $('bxm-glasses'), shoel: $('bxm-shoel'), shoer: $('bxm-shoer'), antenna: $('bxm-antenna'), strings: $('bxm-strings'), hoodroll: $('bxm-hoodroll'), back: $('bxm-back'), tback: $('bxm-tback') };
+  // Mug de café dans la main droite (affiché seulement pour le café)
+  G.forer.insertAdjacentHTML('beforeend', '<g id="bxm-mug" display="none"><rect x="252" y="362" width="30" height="34" rx="6" fill="#e8ebf0"/><rect x="252" y="362" width="30" height="7" rx="3" fill="#6b4a2e"/><path d="M282 370 q 12 0 12 10 q 0 10 -12 10" style="fill:none;stroke:#e8ebf0;stroke-width:5"/><path d="M260 352 q -4 -6 0 -12 M270 350 q -4 -6 0 -12" style="fill:none;stroke:#aab3c2;stroke-width:3;stroke-linecap:round" opacity=".7"/></g>');
+  G.mug = document.getElementById('bxm-mug');
   // Haut du corps (torse, tête, bras) dans son propre groupe : il pivote aux hanches pendant que les pieds restent au sol
   G.upper = document.createElementNS('http://www.w3.org/2000/svg', 'g'); G.upper.id = 'bxm-upper';
   [...G.body.childNodes].forEach(n => { if (n !== G.legl && n !== G.legr) G.upper.appendChild(n); });
@@ -8160,6 +8186,11 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     hein:     t => { tone(t, 380, 420, 0.1, 'sine', 0.3); tone(t + 0.14, 420, 640, 0.14, 'sine', 0.3); },
     ouf:      t => { hiss(t, 0.35, 0.18, 900); tone(t + 0.05, 330, 220, 0.3, 'sine', 0.15); },
     paf:      t => { hiss(t, 0.06, 0.4, 2500); tone(t, 160, 90, 0.12, 'sine', 0.4); tone(t + 0.18, 300, 260, 0.25, 'triangle', 0.18); },
+    applaudit: t => { for (let i = 0; i < 9; i++) hiss(t + i * 0.09 + Math.random() * 0.03, 0.05, 0.22, 1500 + Math.random() * 2500); tone(t + 0.85, 784, 1047, 0.2, 'triangle', 0.18); },
+    rire:     t => { [620, 560, 500, 440].forEach((f, i) => tone(t + i * 0.12, f, f * 0.9, 0.09, 'square', 0.2)); },
+    gene:     t => { tone(t, 300, 360, 0.18, 'sine', 0.22); tone(t + 0.2, 340, 300, 0.2, 'sine', 0.18); },
+    cafe:     t => { hiss(t, 0.3, 0.14, 1200); tone(t + 0.35, 520, 780, 0.12, 'sine', 0.2); },
+    fete:     t => { SFX.victoire(t); [1319, 1568, 2093].forEach((f, i) => tone(t + 0.45 + i * 0.07, f, f, 0.1, 'square', 0.18)); hiss(t + 0.5, 0.4, 0.06, 8000); },
     eteint:   t => { tone(t, 1100, 90, 0.3, 'sine', 0.3); hiss(t + 0.25, 0.06, 0.12, 4000); }
   };
   function bip(t) { SFX.bip(t); }
@@ -8187,6 +8218,18 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     etire:    { al: 165, ar: -165, el: 0,  er: 0,  hd: 0,  sq: -0.4 },                 // il s'étire
     tapote:   { al: -20, ar: 20,   el: 95, er: 95, hd: 3 },                             // bras croisés, il tape du pied
     etourdi:  { al: 34,  ar: -34,  el: 10, er: 10, sq: 0.2 },                          // il vacille
+    encourage: { al: 130, ar: -130, el: 20, er: 20, sq: 0.2 },                         // il encourage ton coéquipier
+    compte:   { al: -15, ar: 15,   el: 85, er: 85, hd: 4, sq: 0.15 },                  // phase d'achat : il compte ses pièces
+    reverence: { al: 62, ar: 10,   el: 10, er: 105, hd: -6, sq: 1.1 },                 // salut d'artiste en fin de morceau
+    effort:   { al: -10, ar: 10,   el: 80, er: 80, sq: 0.6 },                           // le CPU est à fond : il pousse
+    presente: { al: 14,  ar: -100, el: 8,  er: -15, hd: 4 },                            // il présente le panneau
+    cafe:     { al: 14,  ar: -199, el: 8,  er: -11, hd: 3 },                            // mug de café à la main
+    fier:     { al: 32,  ar: -32,  el: 105, er: 105, hd: -3, sq: -0.15 },              // mains sur les hanches
+    gene:     { al: -15, ar: 15,   el: 70, er: 70, hd: 6, sq: 0.2 },                    // mains jointes, tête baissée
+    rire:     { al: 20,  ar: -20,  el: 90, er: 90, sq: 0.3 },                           // il se tient le ventre
+    fete:     { al: 140, ar: -140, el: 15, er: 15 },                                     // fin de match gagnée : il saute
+    abattu:   { al: 4,   ar: -4,   el: 5,  er: 5,  hd: 10, sq: 0.7 },                  // fin de match perdue
+    sursaut:  { al: 60,  ar: -60,  el: -40, er: -40, y: -12 },                          // bruit soudain
     // break avant un drop : il se ramasse, bras prêts, il ne bouge plus
     attente:  { al: 34,  ar: -34,  el: 70, er: 70, ll: 0,  lr: 0,   hd: 0,   y: 0,   rot: 0, sh: 128, so: 1, sq: 0.85 }
   };
@@ -8227,6 +8270,8 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (mediaHere()) return mediaPlaying() && beats;
     return beats && now() - Math.max(musicStart, mediaActiveAt) > 15000 && !document.body.classList.contains('valo');
   }
+  let deadSince = 0, cpuMax = false, ramFull = false, cpuHigh = 0, glanceUntil = 0, glanceX = 0, glanceY = 0, glanceHd = 0, hoverAt = 0, hoverTimer = null;
+  let songBowed = '', valoSince = 0, lastPauseTip = 0, quietLvl = 0, lastStartle = 0;
   let nextFidget = Date.now() + 25000, lookUntil = 0, lookDir = 1, clicks = [], shake = 0, lastTrack = null, wasPlaying = false;
   const night = () => { const d = new Date(), m = d.getHours() * 60 + d.getMinutes(); return m >= 30 && m < 6 * 60; };   // entre 0 h 30 et 6 h
   let beatGaps = [], beatMs = 500;
@@ -8249,15 +8294,19 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   // Ordre de priorité des états de fond : mort > hors ligne > PC qui chauffe > manche en cours > paroles > musique > veille > ennui > neutre
   function baseState() {
     const valo = document.body.classList.contains('valo'), idle = now() - lastActivity;
-    if (dead) return { face: 'ko', pose: 'ko' };
+    if (dead) return now() - deadSince > 3000 ? { face: 'supporter', pose: 'encourage' } : { face: 'ko', pose: 'ko' };   // mort : KO, puis il encourage ton coéquipier
     if (offline) return { face: 'glitch', pose: 'repos' };
     if (hot) return { face: 'chaud', pose: 'repos' };
-    if (valo && inRound) {
+    if (valo && hud.shop && !dead && now() - hudSeen < 8000) return { face: 'pieces', pose: 'compte' };   // phase d'achat : il compte ses pièces
+    if (valo && inRound) {                        // phase d'achat : il compte ses pièces
       if (hud.spike) return { face: 'stress', pose: 'repos' };                     // spike posé : il serre les dents
       if (hud.health != null && hud.health > 0 && hud.health < 30) return { face: 'inquiet', pose: 'repos' };   // presque plus de vie
       return { face: 'concentre', pose: 'repos' };
     }
     if (musicOn()) return danceState();
+    if (cpuMax) return { face: 'effort', pose: 'effort' };                            // CPU à fond
+    if (ramFull) return { face: 'confus', pose: 'gratte' };                           // RAM pleine
+    if (panelOpen()) return { face: 'neutre', pose: 'repos' };                        // il lit le panneau avec ses lunettes
     if (!valo && idle > 5 * 60000) return { face: 'veille', pose: 'repos' };
     if (!valo && idle > 2 * 60000) return { face: 'ennui', pose: 'repos' };
     return { face: night() ? 'fatigue' : 'neutre', pose: 'repos' };
@@ -8317,6 +8366,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (!prev || now() < quietUntil) return;
     const [pf, pp] = prev.split('|');
     if (pp === 'danse' && (w.pose === 'danse' || w.pose === 'attente')) return;
+    if (w.pose === 'compte' || w.pose === 'encourage' || w.pose === 'effort' || pp === 'ko') return;   // pendant la manche ou le PC à fond : silence
     if (reaction && reaction.sound !== undefined && w === reaction) { if (reaction.sound) sfx(reaction.sound); return; }
     if (pp === 'attente' && w.pose === 'danse') return;
     let s = null;
@@ -8324,8 +8374,12 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     else if (pp === 'attrape') s = 'boop';
     else if (w.pose === 'salut') s = 'coucou';
     else if (w.pose === 'facepalm') s = 'paf';
+    else if (w.pose === 'reverence') s = 'applaudit';
+    else if (w.pose === 'fete') s = 'fete';
+    else if (w.pose === 'sursaut') s = 'oh';
+    else if (w.pose === 'cafe') s = 'cafe';
     else if (w.pose === 'flex') s = w.face === 'etoiles' ? 'etoile' : 'victoire';
-    else s = ({ victoire: 'victoire', colere: 'grogne', surpris: 'oh', ko: 'ko', veille: 'dodo', content: 'bip', triste: 'triste', chaud: 'chaud', glitch: 'glitch', ennui: 'baille', etoiles: 'etoile', etourdi: 'tournis', ecoute: 'hein', ouf: 'ouf', clin: 'bip' })[w.face] || (pf === 'veille' ? 'reveil' : null);
+    else s = ({ victoire: 'victoire', colere: 'grogne', surpris: 'oh', ko: 'ko', veille: 'dodo', content: 'bip', triste: 'triste', chaud: 'chaud', glitch: 'glitch', ennui: 'baille', etoiles: 'etoile', etourdi: 'tournis', ecoute: 'hein', ouf: 'ouf', clin: 'bip', rire: 'rire', gene: 'gene', confus: 'hein', fier: 'bip' })[w.face] || (pf === 'veille' ? 'reveil' : null);
     if (s === 'bip') { if (now() - lastBip < 15000) return; lastBip = now(); }
     if (s) sfx(s);
   }
@@ -8371,6 +8425,12 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (w.pose === 'gratte') target.el += Math.sin(t / 70) * 12;
     if (w.pose === 'tapote') target.hr = 6 * Math.max(0, Math.sin(t / 110));
     if (w.pose === 'etourdi') { target.rot = 6 * Math.sin(t / 260); target.hd = -9 * Math.sin(t / 260 + 0.6); }
+    if (w.pose === 'encourage') { const s = Math.sin(t / 170); target.al += 22 * s; target.ar += 22 * s; target.y = -6 * Math.abs(Math.sin(t / 340)); }
+    if (w.pose === 'compte') target.er += 14 * Math.max(0, Math.sin(t / 120));
+    if (w.pose === 'effort') { target.rot = 1.5 * Math.sin(t / 45); target.sq += 0.1 * Math.sin(t / 70); }
+    if (w.pose === 'rire') { target.sq += 0.3 * Math.abs(Math.sin(t / 95)); target.rot = 2 * Math.sin(t / 190); }
+    if (w.pose === 'fete') { target.y = -16 * Math.abs(Math.sin(t / 200)); target.al += 15 * Math.sin(t / 150); target.ar -= 15 * Math.sin(t / 150); }
+    if (glanceUntil > now()) target.hd += glanceHd;
     if (w.pose === 'attrape') { target.ll -= dragVx * 0.6; target.lr -= dragVx * 0.6; target.rot += dragVx * 0.25; }
     if (!reduce.matches && (w.pose === 'repos' || w.pose === 'salut')) target.sq += Math.sin(t / 420) * 0.12;
     if (now() - lastBeat > 1500 || dragging) swayTarget = 0;
@@ -8413,6 +8473,12 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     G.armr.setAttribute('transform', `rotate(${cur.ar.toFixed(2)} 270 308)`);
     G.forel.setAttribute('transform', `rotate(${(-cur.el).toFixed(2)} 130 342)`);   // coude : l'avant-bras plie vers le corps
     G.forer.setAttribute('transform', `rotate(${cur.er.toFixed(2)} 270 342)`);
+    // mug : visible pour le café, toujours tenu droit quelle que soit la position du bras
+    const mugOn = w.pose === 'cafe';
+    if (mugOn !== G.mug._on) { G.mug._on = mugOn; G.mug.setAttribute('display', mugOn ? 'inline' : 'none'); }
+    if (mugOn) G.mug.setAttribute('transform', `rotate(${(-(cur.ar + cur.er + cur.hd * 0)).toFixed(2)} 270 388)`);
+    const gl = panelOpen();
+    if (gl !== G.glasses._on) { G.glasses._on = gl; G.glasses.setAttribute('display', gl ? 'inline' : 'none'); }
     // mouvements secondaires : l'antenne et les cordons ballottent, la capuche rebondit
     if (!reduce.matches) {
       const hx = cur.x + (cur.rot + cur.hd) * 2.6, hy = Math.min(0, cur.y) + drop, tx = cur.x + cur.rot * 1.4;
@@ -8510,6 +8576,8 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (bands && bands.length) { for (let i = 0; i < bands.length; i++) full += bands[i] || 0; full /= bands.length; for (let i = 0; i < 6; i++) bass += bands[i] || 0; bass /= 6; full = Math.min(1, full * 1.8); }
     else { full = (typeof state !== 'undefined' && state && state.level) || 0; bass = full; }
     const a = Math.min(1, 0.12 * dt), sl = Math.min(1, 0.004 * dt);
+    if (full > 0.5 && quietLvl < 0.05 && !musicOn() && !mediaPlaying() && now() - mediaMovedAt > 3000 && !(inRound && document.body.classList.contains('valo')) && now() - lastStartle > 10000 && !dragging) { lastStartle = now(); react('surpris', 'sursaut', 1200, 3); }
+    quietLvl += (full - quietLvl) * Math.min(1, 0.03 * dt);
     eFast += (full - eFast) * a; eSlow += (full - eSlow) * sl;
     bFast += (bass - bFast) * a; bSlow += (bass - bSlow) * sl;
     const music = musicOn(), B = beatPos();
@@ -8639,7 +8707,9 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const blink = (face === 'neutre' || face === 'concentre') && n < blinkUntil ? 0.12 : 1;
     // regard : suit la souris en neutre, se promène en ennui
     let tx = 0, ty = 0;
-    if (face === 'neutre' && n < lookUntil) {
+    if (n < glanceUntil) {
+      tx = glanceX * 8; ty = glanceY * 5;
+    } else if (face === 'neutre' && n < lookUntil) {
       tx = lookDir * 8; ty = -1;
     } else if (face === 'neutre' && mouseX >= 0) {
       const cx = pos.x + W * 210 / 420, cy = pos.y + H * 185 / 540;
@@ -8652,6 +8722,8 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const eyes = faces[face] && faces[face].querySelector('.bx-eyes');
     if (eyes) eyes.setAttribute('transform', `translate(${lookX.toFixed(2)} ${lookY.toFixed(2)}) translate(0 145) scale(1 ${blink}) translate(0 -145)`);
     if (face === 'etoiles') faces.etoiles.querySelectorAll('.bx-star').forEach((g, i) => { const [cx, cy] = g.dataset.c.split(' '); const k = 1 + 0.14 * Math.sin(t / 130 + i * 1.7); g.setAttribute('transform', `translate(${cx} ${cy}) scale(${k.toFixed(3)}) rotate(${(Math.sin(t / 400 + i) * 12).toFixed(1)}) translate(${-cx} ${-cy})`); });
+    if (face === 'fete') faces.fete.querySelectorAll('.bx-confetti rect').forEach((r, i) => { const y = 80 + ((t / (9 + (i % 5)) + i * 29) % 150); r.setAttribute('y', y.toFixed(1)); r.setAttribute('transform', `rotate(${((t / 4 + i * 40) % 360).toFixed(0)} ${r.getAttribute('x')} ${y.toFixed(1)})`); });
+    if (face === 'rire') { const k = 1 + 0.12 * Math.abs(Math.sin(t / 95)); faces.rire.querySelector('.bx-laugh').setAttribute('transform', `translate(200 174) scale(1 ${k.toFixed(3)}) translate(-200 -174)`); }
     if (face === 'etourdi') faces.etourdi.querySelectorAll('.bx-spiral').forEach((g, i) => { const [cx, cy] = g.dataset.c.split(' '); g.setAttribute('transform', `rotate(${((t / 4) * (i ? -1 : 1)) % 360} ${cx} ${cy})`); });
     // égaliseur : 9 barres tirées du spectre (56 bandes regroupées), avec un coup sur le beat
     if (face === 'eq') {
@@ -8685,6 +8757,23 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     }
   }
   window.addEventListener('pointermove', e => { mouseX = e.clientX; mouseY = e.clientY; }, { passive: true });
+  function glance(el, ms) {
+    const r = el.getBoundingClientRect(); if (!r.width && !r.height) return;
+    const cx = pos.x + W * 210 / 420, cy = pos.y + H * 185 / 540;
+    glanceX = clamp((r.left + r.width / 2 - cx) / 300, -1, 1); glanceY = clamp((r.top + r.height / 2 - cy) / 300, -1, 1);
+    glanceHd = glanceX * 6; glanceUntil = now() + (ms || 1600);
+  }
+  // Bulle de texte au-dessus de sa tête
+  const bulle = document.createElement('div'); bulle.id = 'phospho-bulle'; bulle.setAttribute('role', 'status'); bulle.setAttribute('aria-live', 'polite');
+  document.body.appendChild(bulle);
+  let bulleTimer = null;
+  function placeBulle() { const bw = bulle.offsetWidth || 120, bh = bulle.offsetHeight || 36; bulle.style.left = clamp(pos.x + W * 0.32, 8, innerWidth - bw - 8) + 'px'; bulle.style.top = clamp(pos.y - bh - 8, 8, innerHeight - bh - 8) + 'px'; }
+  function say(text, ms) {
+    if (root.hidden || root.classList.contains('lyr')) return;
+    bulle.textContent = text; placeBulle(); bulle.classList.add('on');
+    clearTimeout(bulleTimer); bulleTimer = setTimeout(() => bulle.classList.remove('on'), ms || 3000);
+  }
+  setInterval(() => { if (bulle.classList.contains('on')) placeBulle(); }, 200);
 
   // ── Position, glisser-déposer, mémorisée ──
   // Taille : molette au-dessus de lui (60 à 360 px de large), double-clic pour revenir à 120 px
@@ -8801,18 +8890,24 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   const BY_TYPE = {};
   const map = (types, r) => types.split(' ').forEach(t => { BY_TYPE[t] = r; });
   map('ace quad clutchWon clutchBig mvp flawless rankUp otWin comeback turnaround perfS', ['etoiles', 'flex', 4000, 4]);
-  map('topFrag bigKills teamMvp winStreak streakWin pistolWin bonusWon retake spikeSaved halfGood mapGood rrUp fastWin firstBlood value thrifty saved', ['victoire', 'flex', 3200, 3]);
+  map('topFrag bigKills winStreak streakWin pistolWin bonusWon fastWin firstBlood', ['victoire', 'flex', 3200, 3]);
+  map('teamMvp halfGood mapGood comboGood rrUp retake buzzer thrifty saved', ['fier', 'fier', 3200, 3]);
+  map('wonWithoutMe bottomFrag spikeSaved', ['gene', 'gene', 2800, 2]);
+  map('agentRare comboBad compoDuelists compoNoSmoke', ['rire', 'rire', 2600, 2]);
+  map('ramFull', ['confus', 'gratte', 2800, 2]);
+  map('cpuMax', ['effort', 'effort', 2800, 2]);
   map('threw blownLead plantLost comboBad antiEcoLost bonusLost', ['triste', 'facepalm', 3400, 3]);
   map('firstDeath deathsHeavy stomped rough bottomFrag', ['etourdi', 'etourdi', 2800, 3]);
   map('lossStreak streakLoss pistolLoss halfBad mapBad rankDown rrDown clutchLost fastLoss perfD', ['triste', 'triste', 3200, 3]);
-  map('enemyThreat enemyUlts matchPointThem clutchNow wonWithoutMe', ['inquiet', 'repos', 2800, 2]);
+  map('enemyThreat enemyUlts matchPointThem clutchNow', ['inquiet', 'repos', 2800, 2]);
   map('overtime matchPointUs buzzer', ['stress', 'tapote', 3200, 2]);
-  map('agentBest agentMain agentRare compoDuelists compoNoSmoke fact allyCarry ultHoard allyUlts', ['clin', 'salut', 2600, 2]);
+  map('agentBest agentMain allyCarry ultHoard allyUlts', ['clin', 'salut', 2600, 2]);
   map('lowHp', ['ouf', 'repos', 3000, 3]);
   map('lateNight', ['fatigue', 'etire', 3000, 2]);
   window.addEventListener('boxscreen:quip', e => {
     const d = e.detail || {}, r = BY_TYPE[d.type] || BY_KIND[d.kind] || BY_KIND[''];
     react(r[0], r[1], r[2], r[3]);
+    const box = document.querySelector('#valo-alerts, .valo-alerts'); if (box) glance(box, 1800);
   });
   window.addEventListener('boxscreen:round', e => {
     const won = !!(e.detail && e.detail.won);
@@ -8823,8 +8918,9 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   });
   window.addEventListener('boxscreen:hud', e => {
     const h = e.detail || {};
-    hud = { health: typeof h.health === 'number' ? h.health : null, spike: !!h.spike };
+    hud = { health: typeof h.health === 'number' ? h.health : null, spike: !!h.spike, shop: !!h.shop };
     const isDead = h.spectating === true && !h.shop;
+    if (isDead && !dead) deadSince = now();
     if (isDead && !dead) react('surpris', 'repos', 500, 3);   // le choc, puis KO
     dead = isDead;
     inRound = !isDead && !h.shop;
@@ -8840,6 +8936,35 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (lastTrack !== null && tr && tr !== lastTrack && !lyr.on) react('ecoute', 'oreille', 2200, 1);
     lastTrack = tr;
   }, 1000);
+  // Fin de morceau : dans les 3 dernières secondes, il salue comme un artiste (une fois par morceau)
+  setInterval(() => {
+    if (typeof state === 'undefined' || !state || lyr.on) return;
+    const dur = +state.duration || 0, tr = state.track || '';
+    if (!dur || mediaPos == null || !mediaPlaying() || songBowed === tr) return;
+    const left = dur - mediaPos;
+    if (left > 0 && left < 3) { songBowed = tr; react('kiffe', 'reverence', 3200, 2); }
+  }, 250);
+  // Longue session de jeu : après 2 h en mode Valorant, puis toutes les heures, il propose une pause (hors manche)
+  new MutationObserver(() => { const v = document.body.classList.contains('valo'); if (v && !valoSince) { valoSince = now(); lastPauseTip = now(); } if (!v) valoSince = 0; })
+    .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  setInterval(() => {
+    if (!valoSince || inRound || dead || lyr.on) return;
+    const first = now() - valoSince >= 2 * 3600e3, again = now() - lastPauseTip >= 3600e3;
+    if (first && (lastPauseTip === valoSince || again)) {
+      lastPauseTip = now();
+      react('clin', 'etire', 4000, 3, false, 'baille');
+      say(Math.round((now() - valoSince) / 3600e3) + ' h de jeu. Petite pause ?', 5000);
+    }
+  }, 15000);
+  // Bonjour : au premier lancement de la journée (café le matin, coucou sinon)
+  setTimeout(() => {
+    let day = ''; try { day = localStorage.getItem('phospho-jour') || ''; } catch (e) {}
+    const d = new Date(), today = d.toISOString().slice(0, 10);
+    if (day === today) return;
+    try { localStorage.setItem('phospho-jour', today); } catch (e) {}
+    if (d.getHours() >= 5 && d.getHours() < 12) { react('fatigue', 'cafe', 3800, 3, false, 'cafe'); setTimeout(() => say('Bonjour !', 2600), 1600); }
+    else { react('content', 'salut', 2600, 3); say(d.getHours() >= 18 ? 'Bonsoir !' : 'Salut !', 2400); }
+  }, 1500);
   // Pause en pleine danse : il est déçu (vérifié 4 fois par seconde)
   setInterval(() => {
     const playing = mediaKnown() ? mediaPlaying() : now() - lastBeat < 4000;
@@ -8859,6 +8984,10 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       if (!d || !d.ok) return;
       const g = d.gpu && d.gpu.temp, c = d.cpu && d.cpu.temp;
       hot = (g != null && g >= 83) || (c != null && c >= 90);
+      const cp = d.cpu && d.cpu.pct, rp = d.ram && d.ram.pct;
+      cpuHigh = cp != null && cp >= 95 ? cpuHigh + 1 : 0;
+      cpuMax = cpuHigh >= 2;                                         // au moins 10 s à fond
+      ramFull = rp != null && rp >= 92;
     } catch (e) {}
   }
   setInterval(checkHeat, 10000); setTimeout(checkHeat, 2000);
@@ -8877,6 +9006,44 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (on) lastActivity = now();
   }
   splashEls.forEach(s => new MutationObserver(checkSplash).observe(s, { attributes: true, attributeFilter: ['class'] }));
+  // Fin de match : l'écran de transition « Fin de match » annonce Victoire / Défaite / Égalité
+  const wipeEl = document.getElementById('valo-wipe');
+  if (wipeEl) new MutationObserver(() => {
+    if (!wipeEl.classList.contains('play')) return;
+    const k = (document.getElementById('vw-kicker') || {}).textContent || '', res = (document.getElementById('vw-title') || {}).textContent || '';
+    if (!/fin de match/i.test(k)) return;
+    // on attend la fin du balayage (il passe dessous) puis il réagit
+    setTimeout(() => {
+      if (/victoire/i.test(res)) { react('fete', 'fete', 5000, 4); say('GG !', 2600); }
+      else if (/défaite|defaite/i.test(res)) react('triste', 'abattu', 4500, 4);
+      else react('ouf', 'repos', 3000, 3);
+    }, 1450);
+  }).observe(wipeEl, { attributes: true, attributeFilter: ['class'] });
+
+  // Panneaux (récap, stats, Wrapped) : il met ses lunettes et les présente
+  const panels = ['valo-recap', 'valo-stats', 'wrapped'].map(id => document.getElementById(id)).filter(Boolean);
+  function panelOpen() { return panels.some(p => !p.hidden); }
+  let wasPanel = false;
+  function checkPanels() {
+    const open = panelOpen(), wr = document.getElementById('wrapped');
+    root.classList.toggle('over-wrapped', !!(wr && !wr.hidden));            // le Wrapped passe au-dessus de tout : il passe au-dessus du Wrapped
+    if (open && !wasPanel) { react('neutre', 'presente', 2600, 2); const p = panels.find(x => !x.hidden); if (p) glance(p, 2600); }
+    wasPanel = open;
+  }
+  panels.forEach(p => new MutationObserver(checkPanels).observe(p, { attributes: true, attributeFilter: ['hidden'] }));
+
+  // Notification du dashboard : il tourne la tête vers elle
+  const toastEl = document.getElementById('vd-toast');
+  if (toastEl) new MutationObserver(() => { if (toastEl.classList.contains('show')) glance(toastEl, 1800); }).observe(toastEl, { attributes: true, attributeFilter: ['class'] });
+
+  // Survol : content tout de suite, gêné si la souris reste plus de 3 s sur lui
+  root.addEventListener('pointerenter', () => {
+    const busy = () => dragging || root.classList.contains('lyr') || musicOn() || (inRound && document.body.classList.contains('valo'));
+    if (busy()) return;                                                       // pas pendant la danse ni pendant une manche
+    hoverAt = now(); react('content', 'repos', 1200, 1, true);
+    clearTimeout(hoverTimer); hoverTimer = setTimeout(() => { if (hoverAt && !busy()) react('gene', 'gene', 2400, 2, false); }, 3000);
+  });
+  root.addEventListener('pointerleave', () => { hoverAt = 0; clearTimeout(hoverTimer); });
   ['pointermove', 'keydown'].forEach(t => window.addEventListener(t, () => { lastActivity = now(); }, { passive: true }));
 
   // Touche B : cacher ou remontrer
@@ -8894,6 +9061,53 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     try { localStorage.setItem('bonhomme-hidden', root.hidden ? '1' : '0'); } catch (err) {}
   });
 
+  // ── Copie sur l'écran du boîtier (phospho_mirror.py) ──
+  // ~15 fois par seconde, le dessin tel qu'il est (visage, pose, couleurs) devient une image 300 × 386
+  // envoyée au serveur en pixels bruts ; le boîtier la colle toujours en bas à droite. Rien n'a bougé : simple signal « toujours là ».
+  // Caché (touche B) ou tête devenue l'écran des paroles (P) : on le retire du boîtier.
+  (function mirror() {
+    const svg = root.querySelector('svg');
+    if (!svg) return;
+    const OW = 300, OH = 386, URL_ = '/api/phospho/frame';
+    const cv = document.createElement('canvas'); cv.width = OW; cv.height = OH;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    const ser = new XMLSerializer();
+    let busy = false, lastSrc = '', lastSent = 0, off = true, pauseUntil = 0, warned = false;
+    const post = body => fetch(URL_, { method: 'POST', body, headers: body ? { 'Content-Type': 'application/octet-stream' } : {} });
+    async function tick() {
+      if (busy || performance.now() < pauseUntil) return;
+      if (document.hidden) return;                                   // page cachée : il n'est plus animé, le boîtier le retire tout seul
+      const t = performance.now();
+      if (root.hidden || lyr.on || tv.classList.contains('on')) {
+        if (!off) { off = true; lastSrc = ''; post('off').catch(() => {}); }
+        return;
+      }
+      busy = true;
+      try {
+        const cs = getComputedStyle(root);
+        const vars = ['--bx-l', '--bx-m', '--bx-d', '--bx-s', '--bx-g'].map(v => `${v}:${cs.getPropertyValue(v).trim()}`).join(';');
+        const src = ser.serializeToString(svg);
+        if (src === lastSrc && !off) {
+          if (t - lastSent > 1000) { lastSent = t; await post(''); }
+          return;
+        }
+        const full = src.replace('<svg', `<svg width="${OW}" height="${OH}"`).replace('>', `><style>svg{${vars}}.bx-dim{opacity:.55}</style>`);
+        const url = URL.createObjectURL(new Blob([full], { type: 'image/svg+xml' }));
+        try {
+          const img = new Image(); img.src = url; await img.decode();
+          cx.clearRect(0, 0, OW, OH); cx.drawImage(img, 0, 0, OW, OH);
+        } finally { URL.revokeObjectURL(url); }
+        // Pixels bruts (RGBA 300 × 386) : bien plus rapide qu'un PNG, qui bloquait la page à chaque image
+        await post(cx.getImageData(0, 0, OW, OH).data.buffer);
+        lastSrc = src; lastSent = t; off = false;
+      } catch (e) {
+        pauseUntil = performance.now() + 2000;                            // serveur absent ou en redémarrage : on réessaie dans 2 s
+        if (!warned) { warned = true; console.warn('[Phospho] copie sur le boîtier en pause :', e); }
+      } finally { busy = false; }
+    }
+    setInterval(tick, 66);
+  })();
+
   window.phospho = window.bonhomme = { react: (face, pose, ms) => react(face, pose, ms, 5), sfx: n => sfx(n, true), el: root,
     etats: Object.keys(FACE), poses: Object.keys(POSES),
     lyrics: (on, d) => { if (d) lyr.data = d; on ? lyricsOpen() : lyricsClose(); },
@@ -8904,6 +9118,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     musique: () => ({ eFast: +eFast.toFixed(3), eSlow: +eSlow.toFixed(3), basses: +bFast.toFixed(3), section, bpm: Math.round(bpmNow()), pas: danceMove, famille: poolName(),
       calage: timed ? 'horodaté par le serveur' : 'estimé', attenteMoyenneMs: Math.round(transit), avanceMs: lead }),
     lyricsData: d => { noteMedia(d); lyr.data = d; renderTv(d); },
+    dire: (t, ms) => say(t, ms),
     lecture: () => ({ infos: mediaKnown(), morceau: mediaActive, enLecture: mediaPlaying(), danse: musicOn() }) };
   if (typeof window.lyricsOnlyRefresh === 'function') window.lyricsOnlyRefresh();
   setFace('neutre'); setHood();
@@ -9064,6 +9279,57 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     else txt = 'Calibrage auto : ' + c.status;
     info.innerHTML = txt + bias;
   };
+})();
+</script>
+<style>
+/* Traduction anglaise des paroles (lyrics_translate.py, seulement si ni anglais ni français) : en petit sous la ligne en cours. Touche T. */
+.ly-tr{font:600 clamp(14px,1.5vw,26px)/1.25 var(--font-display,inherit);color:var(--grn,#3f9);opacity:.85;letter-spacing:.02em;text-transform:none;text-shadow:none;margin:-.1em 0 .2em;max-width:min(92vw,1700px)}
+.ly-tr:empty{display:none}
+#lyrics-tr{font-size:15px;margin:2px 0 6px}
+</style>
+<script>
+/* Traduction : remplit un petit texte sous la ligne en cours (plein écran P, écran de Phospho,
+   panneau Paroles du dashboard). T affiche / masque, sur le dashboard ET le boîtier. */
+(function () {
+  const spots = [['lo-cur', 'lo-tr'], ['lyrics-current-line', 'lyrics-tr']];
+  function ensure(curEl, id) {
+    let el = document.getElementById(id);
+    if (!el && curEl) { el = document.createElement('div'); el.id = id; el.className = 'ly-tr'; el.setAttribute('lang', 'en'); curEl.after(el); }
+    return el;
+  }
+  let on = true, last = '';
+  fetch('/api/translation').then(r => r.json()).then(j => { on = !!j.enabled; }).catch(() => {});
+  window.translationToggle = async () => {
+    on = !on;
+    try { await fetch('/api/translation/' + (on ? 'on' : 'off'), { method: 'POST' }); } catch (e) {}
+    if (typeof log === 'function') log('Traduction des paroles : ' + (on ? 'affichée' : 'masquée'));
+  };
+  const prev = window.lyricsOnlyUpdate;
+  window.lyricsOnlyUpdate = d => {
+    if (typeof prev === 'function') prev(d);
+    const text = (d && d.active !== false && on && d.translation) || '';
+    if (text === last && document.getElementById('lo-tr')) return;
+    last = text;
+    spots.forEach(([cur, id]) => { const el = ensure(document.getElementById(cur), id); if (el) el.textContent = text; });
+    const tv = document.querySelector('.tv-cur');
+    if (tv) { let el = tv.parentElement.querySelector('.tv-tr'); if (!el) { el = document.createElement('div'); el.className = 'ly-tr tv-tr'; el.setAttribute('lang', 'en'); tv.after(el); } el.textContent = text; }
+  };
+})();
+</script>
+<script>
+/* Wrapped : bouton « Sur le boîtier » à côté de Fermer, qui lance le défilé de la semaine sur l'écran du boîtier */
+(function () {
+  const close = document.getElementById('wr-close');
+  if (!close) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = close.className || 'save-btn'; b.id = 'wr-panel';
+  b.textContent = 'Sur le boîtier';
+  b.title = 'Faire défiler le Wrapped de la semaine sur l’écran du boîtier (30 s)';
+  b.addEventListener('click', () => {
+    fetch('/api/wrapped/panel', { method: 'POST' }).catch(() => {});
+    b.textContent = 'Envoyé ✓'; setTimeout(() => { b.textContent = 'Sur le boîtier'; }, 2500);
+  });
+  close.before(b);
 })();
 </script>
 </body></html>
