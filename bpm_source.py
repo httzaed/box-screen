@@ -67,7 +67,7 @@ ONSET_THRESH    = 1.5   # multiplicateur médiane spectrale
 ONSET_MIN_GAP   = 0.18  # s anti-doublon
 
 # BPM estimation
-CHUNK_SEC    = 4.0
+CHUNK_SEC    = 8.0     # fenêtre d'analyse du BPM (8 s : plus stable)
 UPDATE_SEC   = 1.5
 BPM_MIN      = 60.0
 BPM_MAX      = 160.0
@@ -209,41 +209,25 @@ _BLACKLISTED_SOURCES = {
 }
 
 def _get_now_playing():
+    """(artiste, titre) du morceau en cours, lu via smtc.py (jamais bloquant)."""
     try:
-        import asyncio
-        from winrt.windows.media.control import \
-            GlobalSystemMediaTransportControlsSessionManager as SMTC
-        async def _fetch():
-            mgr   = await SMTC.request_async()
-            sess  = mgr.get_current_session()
-            if sess is None:
-                return None, None
-
-            # Vérifier si la source est blacklistée
-            try:
-                source_app = sess.source_app_user_model_id.lower()
-                # Extraire le nom de domaine pour les apps UWP (format: App!abc)
-                if "!" in source_app:
-                    source_app = source_app.split("!")[0].lower()
-
-                if any(bad in source_app for bad in _BLACKLISTED_SOURCES):
-                    print(f"[BPM] Source blacklistée: {source_app}")
-                    return None, None
-            except Exception:
-                pass
-
-            props = await sess.try_get_media_properties_async()
-            return props.artist.strip(), props.title.strip()
-        artist, title = asyncio.run(_fetch())
-        if not title:
-            return None
-        if " - " in title:
-            parts = [p.strip() for p in title.split(" - ", 1)]
-            return parts[0], parts[1]
-        if artist:
-            return artist, title
+        import smtc
+        snap = smtc.snapshot()
     except Exception:
-        pass
+        return None
+    if not snap["fresh"] or not snap["title"]:
+        return None
+    source_app = snap["source"]
+    if "!" in source_app:
+        source_app = source_app.split("!")[0]
+    if any(bad in source_app for bad in _BLACKLISTED_SOURCES):
+        return None
+    artist, title = snap["artist"], snap["title"]
+    if " - " in title:
+        parts = [p.strip() for p in title.split(" - ", 1)]
+        return parts[0], parts[1]
+    if artist:
+        return artist, title
     return None
 
 
@@ -312,6 +296,60 @@ def _band_energy(fft_mag, sr, n_fft, lo, hi):
     return float(np.sum(fft_mag[mask] ** 2))
 
 
+def _audio_bpm_numpy(samples):
+    """Estimation du BPM sans librosa (numpy seul).
+
+    1. Flux spectral : à chaque pas de 11,6 ms, combien l'énergie augmente
+       (les attaques de kick, snare, hi-hat ressortent).
+    2. Autocorrélation de ce flux : le décalage qui se ressemble le plus
+       donne la durée d'un temps.
+    Une légère préférence autour de 120 BPM évite les erreurs de x2 / ÷2.
+    """
+    audio = np.asarray(samples, dtype=np.float32)
+    if len(audio) < CAPTURE_RATE * 3:
+        return None
+    if np.sqrt(np.mean(audio ** 2)) < MIN_SIGNAL:
+        return None
+    n_fft, hop = 1024, 512
+    n = 1 + (len(audio) - n_fft) // hop
+    idx = np.arange(n_fft)[None, :] + hop * np.arange(n)[:, None]
+    frames = audio[idx] * np.hanning(n_fft).astype(np.float32)
+    mag = np.log1p(100.0 * np.abs(np.fft.rfft(frames, axis=1)))
+    flux = np.maximum(0.0, np.diff(mag, axis=0)).sum(axis=1)
+    flux = flux - flux.mean()
+    if flux.std() < 1e-9:
+        return None
+    fps = CAPTURE_RATE / hop
+    ac = np.correlate(flux, flux, mode="full")[len(flux) - 1:]
+    min_lag = int(fps * 60.0 / BPM_MAX)
+    max_lag = min(len(ac) - 2, int(fps * 60.0 / BPM_MIN) + 1)
+    if max_lag <= min_lag + 2:
+        return None
+    lags = np.arange(min_lag, max_lag + 1)
+    bpms = 60.0 * fps / lags
+    weight = np.exp(-0.5 * (np.log2(bpms / 120.0) / 0.9) ** 2)
+    score = ac[lags] * weight
+    i = int(np.argmax(score))
+    if score[i] <= 0:
+        return None
+    # Affinage entre deux décalages (interpolation parabolique)
+    lag = float(lags[i])
+    if 0 < i < len(score) - 1:
+        a, b, c = score[i - 1], score[i], score[i + 1]
+        denom = a - 2 * b + c
+        if denom != 0:
+            lag += 0.5 * (a - c) / denom
+    bpm = 60.0 * fps / lag
+    while bpm < BPM_MIN:
+        bpm *= 2
+    while bpm > BPM_MAX:
+        bpm /= 2
+    return float(bpm)
+
+
+_librosa_broken = False
+
+
 def _audio_bpm(ring, buf_size):
     if len(ring) < buf_size:
         return None
@@ -337,7 +375,7 @@ def _audio_bpm(ring, buf_size):
             ests.append(float(np.atleast_1d(t3)[0]))
         except Exception: pass
         if not ests:
-            return None
+            raise RuntimeError("aucune des 3 estimations librosa n'a fonctionné")
         def _norm(b):
             while b < BPM_MIN: b *= 2
             while b > BPM_MAX: b /= 2
@@ -346,7 +384,14 @@ def _audio_bpm(ring, buf_size):
         med  = float(np.median(ests))
         close = [e for e in ests if abs(e - med) / med < 0.08]
         return float(np.mean(close)) if close else med
-    except Exception:
+    except Exception as e:
+        # Avant, l'erreur était avalée en silence : le BPM restait à 0 sans explication.
+        global _librosa_broken
+        if not _librosa_broken:
+            import sys
+            print(f"[BPM] librosa plante ({type(e).__name__}: {e}) : estimation simple (numpy) "
+                  f"utilisée à la place. Python : {sys.executable}")
+        _librosa_broken = True
         return None
 
 
@@ -374,14 +419,76 @@ class _CaptureResampler:
             yield block
 
 
-def _open_stream(queue_out, running_flag):
-    """
-    Essaie PyAudioWPatch (WASAPI loopback), sinon sounddevice mic.
-    Pousse des blocs numpy float32 mono dans queue_out.
-    """
+_capture_name = None
+
+# Copie du son capté, horodatée, pour le calibreur des paroles (lyrics_calibrator.py).
+# Rien n'est copié tant que personne ne l'a demandé (tap_audio()).
+_tap = collections.deque(maxlen=4000)   # ~45 s de blocs de ~12 ms
+_tap_on = False
+
+
+def tap_audio():
+    """Vide et renvoie les blocs captés depuis le dernier appel : [(heure monotonic de fin, échantillons mono 44,1 kHz)]."""
+    global _tap_on
+    _tap_on = True
+    out = []
+    while _tap:
+        out.append(_tap.popleft())
+    return out
+
+
+def capture_device():
+    """Nom de la sortie Windows écoutée (pour le calibreur : chaque sortie a sa latence)."""
+    return _capture_name
+_reopen_warned = False
+
+
+def _probe_has_sound(pa, pyaudio, dev, seconds=0.6):
+    """Écoute une sortie quelques instants : True si du son passe."""
+    peak = [0.0]
+
+    def _cb(in_data, frame_count, time_info, status):
+        raw = np.frombuffer(in_data, dtype=np.float32)
+        if raw.size:
+            peak[0] = max(peak[0], float(np.abs(raw).max()))
+        return (None, pyaudio.paContinue)
+
     try:
-        import pyaudiowpatch as pyaudio
-        pa = pyaudio.PyAudio()
+        stream = pa.open(format=pyaudio.paFloat32, channels=dev["maxInputChannels"],
+                         rate=int(dev["defaultSampleRate"]), input=True,
+                         input_device_index=dev["index"], frames_per_buffer=BLOCK_SIZE,
+                         stream_callback=_cb)
+    except Exception:
+        return False
+    try:
+        stream.start_stream()
+        time.sleep(seconds)
+        stream.stop_stream()
+    finally:
+        stream.close()
+    return peak[0] > 1e-4
+
+
+def _music_playing_elsewhere():
+    """True si Windows dit qu'une musique joue (hors jeu)."""
+    try:
+        import smtc
+        return smtc.music_playing() is True
+    except Exception:
+        return False
+
+
+SILENT_REOPEN_S = 10.0   # musique en lecture mais rien capté pendant 10 s -> on rouvre
+REOPEN_MIN_S = 20.0      # pas plus d'une réouverture toutes les 20 s
+
+
+def _open_wasapi(queue_out, running_flag, verbose):
+    """Capture la sortie Windows par défaut. Retourne "reopen" si la sortie
+    semble avoir changé (musique en lecture mais aucun son capté)."""
+    global _capture_name, _reopen_warned
+    import pyaudiowpatch as pyaudio
+    pa = pyaudio.PyAudio()
+    try:
         wasapi_idx = pa.get_host_api_info_by_type(pyaudio.paWASAPI)["index"]
 
         # Collecte tous les loopback devices (exclut Discord, etc.)
@@ -394,12 +501,15 @@ def _open_stream(queue_out, running_flag):
             if dev.get("isLoopbackDevice", False) and dev["maxInputChannels"] > 0:
                 # Exclure les devices blacklistés
                 if any(excluded in dev_name_lower for excluded in EXCLUDE):
-                    print(f"[BPM] loopback exclu (blacklist): {dev['name']}")
+                    if verbose:
+                        print(f"[BPM] loopback exclu (blacklist): {dev['name']}")
                     continue
                 loopbacks.append(dev)
-                print(f"[BPM] [OK] loopback trouve: {dev['name']}")
+                if verbose:
+                    print(f"[BPM] [OK] loopback trouve: {dev['name']}")
 
-        print(f"[BPM] Total loopback devices: {len(loopbacks)}")
+        if verbose:
+            print(f"[BPM] Total loopback devices: {len(loopbacks)}")
 
         if not loopbacks:
             raise RuntimeError("Aucun loopback trouvé")
@@ -414,28 +524,50 @@ def _open_stream(queue_out, running_flag):
             if match is None:
                 raise RuntimeError("Sortie Windows absente des loopbacks autorisés")
             loopback_dev = match
-            print(f"[BPM] Sortie Windows par défaut -> {loopback_dev['name']}")
+            if verbose:
+                print(f"[BPM] Sortie Windows par défaut -> {loopback_dev['name']}")
         except Exception as exc:
             print(f"[BPM] Sortie par défaut indisponible ({exc}); "
                   f"repli -> {loopback_dev['name']}")
+        if not verbose:
+            # Réouverture : la musique joue peut-être sur une autre sortie que celle
+            # par défaut (sortie choisie par appli dans Windows). On écoute chaque
+            # sortie 0,6 s et on garde la première qui a du son.
+            ordered = [loopback_dev] + [d for d in loopbacks if d is not loopback_dev]
+            for dev in ordered:
+                if _probe_has_sound(pa, pyaudio, dev):
+                    loopback_dev = dev
+                    break
 
         rate   = int(loopback_dev["defaultSampleRate"])
         ch     = loopback_dev["maxInputChannels"]
         dev_idx = loopback_dev["index"]
-        print(f"[BPM] WASAPI loopback: {loopback_dev['name']} @ {rate}Hz")
+        if verbose or loopback_dev["name"] != _capture_name:
+            print(f"[BPM] WASAPI loopback: {loopback_dev['name']} @ {rate}Hz")
+        _capture_name = loopback_dev["name"]
         resampler = _CaptureResampler(rate)
+        last_sound = [time.monotonic()]
 
         def _paw_cb(in_data, frame_count, time_info, status):
             if not running_flag[0]:
                 return (None, pyaudio.paComplete)
             raw = np.frombuffer(in_data, dtype=np.float32)
+            if raw.size and float(np.abs(raw).max()) > 1e-4:
+                last_sound[0] = time.monotonic()
             if ch > 1:
                 raw = raw.reshape(-1, ch)
                 _note_stereo(raw)
                 raw = raw.mean(axis=1)
             else:
                 _note_stereo(raw)
-            queue_out.extend((block, time.monotonic()) for block in resampler.push(raw))
+            now = time.monotonic()
+            blocks = list(resampler.push(raw))   # push() est un générateur : on le lit une seule fois
+            queue_out.extend((block, now) for block in blocks)
+            if _tap_on and blocks:
+                try:   # la copie pour le calibreur ne doit jamais arrêter la capture
+                    _tap.append((now, np.concatenate(blocks)))
+                except Exception:
+                    pass
             return (None, pyaudio.paContinue)
 
         stream = pa.open(
@@ -448,14 +580,47 @@ def _open_stream(queue_out, running_flag):
             stream_callback=_paw_cb,
         )
         stream.start_stream()
-        print("[BPM] DSP engine actif (loopback propre)")
+        if verbose:
+            print("[BPM] DSP engine actif (loopback propre)")
+        opened_at = time.monotonic()
+        result = None
+        next_check = opened_at
         while running_flag[0] and stream.is_active():
             time.sleep(0.05)
+            now = time.monotonic()
+            if now < next_check:
+                continue
+            next_check = now + 1.0
+            if now - last_sound[0] < 2.0:
+                _reopen_warned = False
+            if (now - opened_at > REOPEN_MIN_S and now - last_sound[0] > SILENT_REOPEN_S
+                    and _music_playing_elsewhere()):
+                if not _reopen_warned:
+                    print(f"[BPM] musique en lecture mais rien capté sur {loopback_dev['name']} : "
+                          "recherche de la sortie qui joue")
+                    _reopen_warned = True
+                result = "reopen"
+                break
         stream.stop_stream()
         stream.close()
-        pa.terminate()
-        return
+        return result
 
+    finally:
+        pa.terminate()
+
+
+def _open_stream(queue_out, running_flag):
+    """
+    Essaie PyAudioWPatch (WASAPI loopback), sinon sounddevice mic.
+    Pousse des blocs numpy float32 mono dans queue_out.
+    Rouvre la capture si la sortie Windows par défaut change en cours de route.
+    """
+    verbose = True
+    try:
+        while running_flag[0]:
+            if _open_wasapi(queue_out, running_flag, verbose) != "reopen":
+                return
+            verbose = False
     except Exception as e:
         print(f"[BPM] PyAudioWPatch indisponible ({e}), fallback mic")
 
@@ -487,10 +652,11 @@ def _detector_loop():
     try:
         import librosa
         audio_bpm_available = True
-    except ImportError:
+    except Exception as e:
+        import sys
         audio_bpm_available = False
-        print("[BPM] librosa absent : estimation audio du BPM désactivée ; "
-              "capture et effets audio actifs. Installer avec python3 -m pip install librosa")
+        print(f"[BPM] librosa indisponible ({type(e).__name__}: {e}) : estimation simple (numpy) utilisée. "
+              f"Python utilisé : {sys.executable}")
 
     # Buffers DSP
     env_bass   = 0.0
@@ -724,7 +890,11 @@ def _detector_loop():
 
             with ring_lock:
                 bpm_samples = list(ring)
-            raw = _audio_bpm(bpm_samples, buf_size) if audio_bpm_available else None
+            raw = None
+            if audio_bpm_available and not _librosa_broken:
+                raw = _audio_bpm(bpm_samples, buf_size)
+            if raw is None and (not audio_bpm_available or _librosa_broken):
+                raw = _audio_bpm_numpy(bpm_samples)
             if raw is None:
                 continue
             ema_bpm = raw if ema_bpm is None else ema_bpm * (1-EMA_ALPHA) + raw * EMA_ALPHA

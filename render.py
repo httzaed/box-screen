@@ -12,7 +12,7 @@ import time
 from datetime import datetime
 
 import psutil
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 # ── Dimensions ─────────────────────────────────────────────────────────────
 # LAYOUT : "full" (video), "terminal" (ascii), "clock" (image), "lyrics" (art + lyrics)
@@ -119,7 +119,19 @@ try:
 except Exception:
     _GPU_OK = "smi" if __import__("shutil").which("nvidia-smi") else False
 
+_gpu_cache = {"t": float("-inf"), "v": (0.0, 0.0, 0)}
+
+
 def _gpu_stats():
+    """Mesures GPU, relues au plus une fois par seconde (nvidia-smi est lent)."""
+    now = time.monotonic()
+    if now - _gpu_cache["t"] >= 1.0:
+        _gpu_cache["v"] = _gpu_stats_now()
+        _gpu_cache["t"] = now
+    return _gpu_cache["v"]
+
+
+def _gpu_stats_now():
     if _GPU_OK == "pynvml":
         try:
             util = pynvml.nvmlDeviceGetUtilizationRates(_gpu)
@@ -587,6 +599,76 @@ _FONT_LYRIC_SM   = _font(32)
 _FONT_LYRIC_META = _font(26)
 _FONT_LYRIC_TINY = _font(18)
 
+# Karaoké : partie chantée en pleine lumière, le reste en retrait
+_KARAOKE_PAD = 12
+_karaoke_layers = {}
+
+
+def _karaoke_layer(display, font, color):
+    """Texte déjà dessiné dans la couleur « chantée », gardé en cache (2 lignes max)."""
+    key = (display, getattr(font, "size", 0), color)
+    layer = _karaoke_layers.get(key)
+    if layer is None:
+        bbox = font.getbbox(display)
+        layer = Image.new("RGBA", (bbox[2] + 2 * _KARAOKE_PAD, bbox[3] + 2 * _KARAOKE_PAD), (0, 0, 0, 0))
+        ImageDraw.Draw(layer).text((_KARAOKE_PAD, _KARAOKE_PAD), display, font=font, fill=color)
+        if len(_karaoke_layers) >= 2:
+            _karaoke_layers.clear()
+        _karaoke_layers[key] = layer
+    return layer
+
+
+_k_clock = None
+
+
+def _karaoke_clock(module):
+    global _k_clock
+    if _k_clock is None:
+        _k_clock = module.SmoothClock()
+    return _k_clock
+
+
+def _karaoke_sung_color():
+    """Couleur des mots chantés : le texte, tiré vers la couleur d'accent."""
+    t, a = COLOR_TEXT[:3], COLOR_ACCENT[:3]
+    return tuple(int(t[i] * 0.45 + a[i] * 0.55) for i in range(3)) + (255,)
+
+
+def _draw_karaoke_text(overlay, od, x, y, display, font, sung):
+    """Ligne en cours façon karaoké : tout le texte en retrait, puis la partie chantée par-dessus."""
+    od.text((x, y), display, font=font, fill=(*COLOR_TEXT[:3], 110))
+    n = len(display)
+    sung = max(0.0, min(float(sung), float(n)))
+    if display.endswith("…"):               # ligne tronquée : on s'arrête au « … »
+        sung = min(sung, n - 1)
+    if sung <= 0:
+        return
+    i = int(sung)
+    px = font.getlength(display[:i])
+    if i < n:
+        px += (sung - i) * font.getlength(display[i])
+    layer = _karaoke_layer(display, font, _karaoke_sung_color())
+    # Bord fondu : la couleur s'éteint sur ~la moitié d'une lettre au lieu d'une coupe nette
+    feather = max(6, int(getattr(font, "size", 40) * 0.5))
+    edge = _KARAOKE_PAD + px
+    w = min(layer.width, int(edge + feather / 2))
+    if w <= _KARAOKE_PAD:
+        return
+    piece = layer.crop((0, 0, w, layer.height))
+    ramp = _karaoke_ramp(w, edge, feather)
+    alpha = ImageChops.multiply(piece.getchannel("A"), ramp.resize((w, piece.height)))
+    piece.putalpha(alpha)
+    overlay.paste(piece, (int(x) - _KARAOKE_PAD, int(y) - _KARAOKE_PAD), piece)
+
+
+def _karaoke_ramp(w, edge, feather):
+    """Bande horizontale (1 px de haut) : 255 avant le bord, descend à 0 sur `feather` px centrés sur le bord."""
+    import numpy as _np
+    xs = _np.arange(w, dtype=_np.float32)
+    a = _np.clip((edge + feather / 2 - xs) / max(feather, 1), 0.0, 1.0) * 255
+    return Image.fromarray(a.astype(_np.uint8)[None, :], "L")
+
+
 def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
     """
     Mode Karaoke Flow : défilement fluide synchronisé au temps, design épuré.
@@ -710,7 +792,8 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
                 font=_FONT_LYRIC_META, fill=(*COLOR_ACCENT[:3], 120))
 
         # ── Dessine les lignes ─────────────────────────────────────────────────────
-        def _draw_line(text, font, cy_offset, alpha, scale=1.0, glow=False):
+        def _draw_line(text, font, cy_offset, alpha, scale=1.0, glow=False, sung=None):
+            """sung : nombre de caractères déjà chantés (karaoké), None = ligne normale."""
             if not text:
                 return
 
@@ -774,7 +857,10 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
                 # Glow très subtil - seulement ombre noire pour lisibilité
                 od.text((x + 2, y + 2), display, font=font, fill=(0, 0, 0, 80))
 
-            od.text((x, y), display, font=font, fill=(*COLOR_TEXT[:3], int(alpha)))
+            if sung is None:
+                od.text((x, y), display, font=font, fill=(*COLOR_TEXT[:3], int(alpha)))
+            else:
+                _draw_karaoke_text(overlay, od, x, y, display, font, sung)
 
         # Lignes visibles : de -VISIBLE_RANGE à +VISIBLE_RANGE
         # Calcule l'espacement variable autour de la ligne courante
@@ -786,10 +872,27 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
         else:
             spacing_boost = 0
 
+        # ── Karaoké : caractères déjà chantés dans la ligne en cours ──────────────
+        k_info = state.get("karaoke") if has_sync else None
+        k_sung = None
+        if k_info and position is not None:
+            mono = time.monotonic()
+            p_now = position
+            if state.get("playing") and state.get("position_t") is not None:
+                p_now += min(1.0, max(0.0, mono - state["position_t"]))
+            try:
+                import karaoke as _karaoke
+                p_now = _karaoke_clock(_karaoke).update(p_now, mono, bool(state.get("playing")))
+                k_sung = _karaoke.smooth_progress(k_info["words"], p_now)
+            except Exception:
+                k_sung = None
+
         for offset in range(-VISIBLE_RANGE, VISIBLE_RANGE + 1):
             line_idx = display_idx + offset
             if 0 <= line_idx < len(lines):
                 text = lines[line_idx][1]
+                if offset == 0 and k_sung is not None:
+                    text = k_info["text"]
 
                 # Espacement variable : plus grand entre la ligne courante et les adjacentes
                 if offset == 0:
@@ -807,7 +910,7 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
 
                 if offset == 0:
                     # Ligne courante - GRANDE, brillante
-                    _draw_line(text, _FONT_LYRIC_BIG, base_y, 250, scale=1.0, glow=True)
+                    _draw_line(text, _FONT_LYRIC_BIG, base_y, 250, scale=1.0, glow=True, sung=k_sung)
                 elif abs(offset) == 1:
                     # Adjacentes - moyennes
                     _draw_line(text, _FONT_LYRIC_MED, base_y, 140, scale=0.75)
@@ -849,6 +952,8 @@ def _valorant_panel() -> tuple:
 def _get_lyrics_cascade_mode() -> str:
     """Cascade du layout lyrics : lyrics -> valorant (jeu ouvert) -> audio (viz) -> idle.
     Valorant en mode « priority » passe avant les paroles. Visu forcée l'écarte sinon."""
+    if _lyrics_only:
+        return "lyrics"
     v_mode, v_prio = _valorant_panel()
     if v_mode and v_prio == "priority":
         return "valorant"
@@ -861,7 +966,15 @@ def _get_lyrics_cascade_mode() -> str:
         import time
         audio_level = bpm_source.get_level()
         silent_long = False
-        if audio_level < 0.01:
+        # Le niveau capté peut rester à zéro alors que la musique joue (sortie audio
+        # différente de celle écoutée, volume de l'appli très bas). On ne parle de
+        # silence que si ni Windows ni l'extension YouTube ne signalent une lecture.
+        try:
+            import smtc
+            music_on = bool(smtc.music_playing()) or _ls.youtube_playing()
+        except Exception:
+            music_on = False
+        if audio_level < 0.01 and not music_on:
             now = time.monotonic()
             silence_since = getattr(_get_lyrics_cascade_mode, '_silence_since', None)
             if silence_since is None:
@@ -881,14 +994,13 @@ def _get_lyrics_cascade_mode() -> str:
             result = "lyrics"
         if result != "lyrics" and v_mode and not force:
             result = "valorant"
-        # Log debug (une fois par seconde max pour éviter spam)
-        if state is not None or v_mode:
-            if not hasattr(_get_lyrics_cascade_mode, '_last_log'):
-                _get_lyrics_cascade_mode._last_log = 0
-            if time.time() - _get_lyrics_cascade_mode._last_log > 1:
-                loading = state.get('loading', False) if state else False
-                print(f"[CASCADE] mode={result} force={force} lines={len(lines)} loading={loading} level={audio_level:.3f} valorant={v_mode}")
-                _get_lyrics_cascade_mode._last_log = time.time()
+        # Log seulement quand le mode affiché (ou l'état Valorant) change
+        key = (result, v_mode)
+        if key != getattr(_get_lyrics_cascade_mode, '_last_key', None):
+            _get_lyrics_cascade_mode._last_key = key
+            loading = state.get('loading', False) if state else False
+            print(f"[CASCADE] mode={result} force={force} lines={len(lines)} loading={loading} "
+                  f"level={audio_level:.3f} musique={'oui' if music_on else 'non'} valorant={v_mode}")
         return result
     except ImportError:
         return "valorant" if v_mode else "idle"
@@ -926,6 +1038,18 @@ def build_frame() -> Image.Image:
         img  = Image.new("RGB", (WIDTH, HEIGHT), COLOR_BG)
     draw = ImageDraw.Draw(img, "RGBA")
 
+    # Écran des paroles (et visu / ASCII de la cascade) : pas de jauges, donc pas de mesures
+    # CPU / GPU. Elles coûtaient cher à chaque image (jusqu'à un appel nvidia-smi) et
+    # limitaient cet écran à ~10 images/s contre ~24 pour l'écran Valorant.
+    if LAYOUT == "lyrics":
+        if cascade_mode == "audio":
+            import render_audio_viz
+            return render_audio_viz.build_frame(bg=img)
+        if cascade_mode == "idle":
+            import render_ascii
+            return render_ascii.build_frame(bg=img, width=WIDTH, height=HEIGHT)
+        return _draw_lyrics_hud(img)
+
     cpu_freq = psutil.cpu_freq()
     cpu_max  = cpu_freq.max / 1000 if cpu_freq else 5.0
     ram      = psutil.virtual_memory()
@@ -957,15 +1081,6 @@ def build_frame() -> Image.Image:
 
     if LAYOUT == "terminal":
         return _draw_terminal_hud(img, gauges, now)
-
-    if LAYOUT == "lyrics":
-        if cascade_mode == "audio":
-            import render_audio_viz
-            return render_audio_viz.build_frame(bg=img)
-        if cascade_mode == "idle":
-            import render_ascii
-            return render_ascii.build_frame(bg=img, width=WIDTH, height=HEIGHT)
-        return _draw_lyrics_hud(img)
 
     if LAYOUT == "clock":
         bbox_c = draw.textbbox((0, 0), now, font=FONT_CLOCK_BIG)
@@ -1019,7 +1134,9 @@ def build_frame() -> Image.Image:
 def set_force_viz(value: bool) -> bool:
     """Force le visualiseur audio (ignorer les lyrics).
     Returns True si la valeur a changé."""
-    global _force_viz
+    global _force_viz, _lyrics_only
+    if value:
+        _lyrics_only = False
     with _force_viz_lock:
         old = _force_viz
         _force_viz = value
@@ -1029,3 +1146,24 @@ def get_force_viz() -> bool:
     """Retourne l'état actuel du force visualizer."""
     with _force_viz_lock:
         return _force_viz
+
+
+# ── Mode paroles seules (touche P du dashboard) ─────────────────────────────────
+_lyrics_only = False
+
+
+def set_lyrics_only(value: bool) -> bool:
+    """L'écran n'affiche que les paroles : ni Valorant, ni visu, ni ASCII.
+    Sans paroles, l'écran des paroles garde son fond animé. Coupe la visu forcée."""
+    global _lyrics_only
+    value = bool(value)
+    changed = value != _lyrics_only
+    _lyrics_only = value
+    if value:
+        set_force_viz(False)
+    print(f"[CASCADE] paroles seules : {'oui' if value else 'non'}")
+    return changed
+
+
+def get_lyrics_only() -> bool:
+    return _lyrics_only

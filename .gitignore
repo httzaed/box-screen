@@ -57,3 +57,8 @@ test_media.ps1
 captures_valo/
 valo_hud_bench.txt
 valorant_screen_log.jsonl*
+
+# Wrapped : historique d’écoute (données perso)
+listening_history.jsonl
+wrapped_exclude.json
+lyrics_calibration.json

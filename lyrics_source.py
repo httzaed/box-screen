@@ -69,6 +69,8 @@ _youtube_video_id = None
 _youtube_captions_tried = False  # se souvenir si on a déjà essayé les captions pour cette vidéo
 _youtube_last_video_id = None  # dernier video_id confirmé comme actif
 _youtube_video_ids_seen = {}  # timestamp de dernière vue de chaque video_id
+_youtube_moved_t  = None    # dernière fois où la position YouTube a avancé
+_youtube_duration = None    # durée de la vidéo envoyée par l'extension (s)
 
 
 _media_duration = (0.0, 0.0)   # (durée en secondes, horodatage monotonic)
@@ -89,6 +91,24 @@ def get_duration() -> float:
     """Durée du morceau en cours en secondes, 0 si inconnue ou périmée."""
     seconds, ts = _media_duration
     return seconds if time.monotonic() - ts < 20.0 else 0.0
+
+
+def youtube_playing() -> bool:
+    """True si l'extension YouTube a signalé une position qui avance il y a moins de 4 s."""
+    moved = _youtube_moved_t
+    return moved is not None and time.monotonic() - moved < 4.0
+
+
+def youtube_now() -> dict | None:
+    """Vidéo YouTube en lecture (pour wrapped.py), ou None si rien ne joue."""
+    if not youtube_playing():
+        return None
+    with _lock:
+        if not _youtube_title:
+            return None
+        return {"video_id": _youtube_video_id, "artist": _youtube_artist or "",
+                "title": _youtube_title or "", "position": _youtube_pos,
+                "duration": _youtube_duration}
 
 
 def set_youtube_position(video_id: str, artist: str, title: str, position: float, duration=None):
@@ -124,7 +144,15 @@ def set_youtube_position(video_id: str, artist: str, title: str, position: float
     # Nouvelle vidéo active confirmée
     if duration:
         _note_duration(duration)
+    global _youtube_moved_t, _youtube_duration
     with _lock:
+        try:
+            _youtube_duration = float(duration) if duration else (
+                _youtube_duration if video_id == _youtube_video_id else None)
+        except (TypeError, ValueError):
+            _youtube_duration = None
+        if _youtube_pos is None or video_id != _youtube_video_id or abs(current_pos - _youtube_pos) > 0.05:
+            _youtube_moved_t = now
         _youtube_pos = current_pos
         _youtube_pos_t = now
         _youtube_artist = artist
@@ -252,60 +280,22 @@ def _get_weighted_average(samples: list) -> float:
 
 def _winrt_fetch() -> tuple | None:
     """
-    Appelle WinRT depuis un thread frais (requis pour l'init COM sur Windows).
+    Dernier morceau lu par smtc.py (un seul thread partagé, jamais bloquant).
     Retourne (artist, title, position_s) ou None.
     """
-    result = [None]
-    error = [None]
-
-    def _worker():
-        try:
-            import asyncio
-            from winrt.windows.media.control import \
-                GlobalSystemMediaTransportControlsSessionManager as SMTC
-
-            async def _fetch():
-                mgr  = await SMTC.request_async()
-                if mgr is None:
-                    return None
-                sess = mgr.get_current_session()
-                if sess is None:
-                    return None
-                props = await sess.try_get_media_properties_async()
-                if props is None:
-                    return None
-                artist = (props.artist or "").strip()
-                title  = (props.title  or "").strip()
-                if not title:
-                    return None
-                # Position de lecture
-                try:
-                    tl  = sess.get_timeline_properties()
-                    pos = tl.position
-                    pos_s = pos.total_seconds() if hasattr(pos, "total_seconds") else pos.duration / 1e7
-                except Exception:
-                    pos_s = None
-                try:
-                    secs = lambda v: v.total_seconds() if hasattr(v, "total_seconds") else v.duration / 1e7
-                    _note_duration(secs(tl.end_time) - secs(tl.start_time))
-                except Exception:
-                    pass
-                return artist, title, pos_s
-
-            result[0] = asyncio.run(_fetch())
-        except Exception as e:
-            error[0] = e
-
-    t = threading.Thread(target=_worker, daemon=True)
-    t.start()
-    t.join(timeout=4.0)  # 4 secondes
-    if t.is_alive():
-        print("[LYRICS] WARNING: WinRT timeout - thread still running")
+    try:
+        import smtc
+        snap = smtc.snapshot()
+    except Exception as e:
+        print(f"[LYRICS] WinRT error: {type(e).__name__}: {e}")
         return None
-    if error[0]:
-        print(f"[LYRICS] WinRT error: {type(error[0]).__name__}: {error[0]}")
+    if not snap["fresh"] or not snap["title"]:
         return None
-    return result[0]
+    if snap["duration"]:
+        _note_duration(snap["duration"])
+    # Position recalée sur l'instant présent : la lecture partagée a lieu toutes
+    # les 0,5 s, on ajoute le temps écoulé depuis que Windows l'a donnée.
+    return snap["artist"], snap["title"], smtc.live_position(snap)
 
 
 def _get_now_playing():
@@ -518,18 +508,33 @@ def _clean_title(title: str) -> list[str]:
 
 # ── Cache lyrics persistant (JSON) ─────────────────────────────────────────────────────
 _CACHE_FILE = "lyrics_cache.json"
-_cache_lock = threading.Lock()
+_cache_lock = threading.RLock()  # réentrant : certaines fonctions sauvegardent en le tenant déjà
 _cache_dirty = False  # flag pour savoir si on doit sauvegarder
+
+
+def _plain_from_synced(synced) -> str:
+    """Texte brut reconstruit depuis les lignes synchronisées [(t, texte), ...]."""
+    out = []
+    for item in synced or []:
+        try:
+            out.append(str(item[1]))
+        except (IndexError, TypeError):
+            pass
+    return "\n".join(out)
 
 
 def _load_cache() -> dict:
     """Charge le cache depuis le fichier JSON."""
-    global _cache_dirty
     import json as _json, pathlib
     path = pathlib.Path(__file__).parent / _CACHE_FILE
     try:
         if path.exists():
             data = _json.loads(path.read_text(encoding='utf-8'))
+            # Sur disque, « plain » n'est plus écrit quand « synced » existe (doublon) :
+            # on le reconstruit en mémoire pour le reste du code.
+            for entry in data.values():
+                if isinstance(entry, dict) and entry.get("synced") and not entry.get("plain"):
+                    entry["plain"] = _plain_from_synced(entry["synced"])
             print(f"[LYRICS] cache chargé: {len(data)} chansons")
             return data
     except Exception as e:
@@ -537,19 +542,49 @@ def _load_cache() -> dict:
     return {}
 
 
+def _cache_to_json(cache: dict) -> str:
+    """Version compacte pour le disque : sans le texte brut en double, sans espaces."""
+    import json as _json
+    for attempt in range(3):
+        try:
+            slim = {}
+            for key, entry in list(cache.items()):
+                if isinstance(entry, dict) and entry.get("synced") and "plain" in entry:
+                    entry = {k: v for k, v in entry.items() if k != "plain"}
+                slim[key] = entry
+            return _json.dumps(slim, ensure_ascii=False, separators=(",", ":"))
+        except RuntimeError:  # dict modifié par un autre thread pendant la copie
+            time.sleep(0.05)
+    raise RuntimeError("cache modifié en continu, sauvegarde reportée")
+
+
 def _save_cache(cache: dict):
-    """Sauvegarde le cache vers le fichier JSON (écriture atomique via .tmp)."""
-    import json as _json, pathlib, os as _os
+    """Sauvegarde le cache (écriture atomique, fichier temporaire unique).
+
+    Avant : tous les threads écrivaient le même lyrics_cache.json.tmp, d'où
+    « The process cannot access the file ». Maintenant un seul thread écrit à
+    la fois (_cache_lock), le fichier temporaire est propre à chaque écriture,
+    et le remplacement est retenté si Windows tient le fichier un instant.
+    """
+    import pathlib, os as _os
     path = pathlib.Path(__file__).parent / _CACHE_FILE
-    tmp_path = pathlib.Path(__file__).parent / (_CACHE_FILE + ".tmp")
+    tmp_path = path.with_name(f"{_CACHE_FILE}.{_os.getpid()}.{threading.get_ident()}.tmp")
     try:
-        # Écriture dans un fichier temporaire
-        tmp_path.write_text(_json.dumps(cache, ensure_ascii=False), encoding='utf-8')
-        # Remplacement atomique (fonctionne sur POSIX et Windows)
-        _os.replace(tmp_path, path)
-        # Plus de log ici pour éviter la pollution (la sauvegarde est transparente)
+        tmp_path.write_text(_cache_to_json(cache), encoding='utf-8')
+        for attempt in range(5):
+            try:
+                _os.replace(tmp_path, path)
+                return True
+            except PermissionError:
+                time.sleep(0.2 * (attempt + 1))
+        raise PermissionError("lyrics_cache.json occupé par un autre programme")
     except Exception as e:
         print(f"[LYRICS] erreur sauvegarde cache: {e}")
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
 
 
 # Cache en mémoire + lazy load
@@ -671,7 +706,7 @@ def _set_cached_lyrics(artist: str, title: str, synced: list, plain: str, offset
         existing["last_played"] = time.time()
         _mark_cache_dirty()
         return
-    if existing.get("offset_source") == "manual":
+    if existing.get("offset_source") in ("manual", "auto"):   # réglé à la main ou par le calibreur
         offset = existing["offset"]
     cache[key] = {
         **existing,
@@ -693,26 +728,126 @@ def _mark_cache_dirty():
     _cache_dirty = True
 
 
-def _flush_cache_if_dirty():
-    """Sauvegarde le cache si modifié."""
-    global _cache_dirty
-    if _cache_dirty:
-        # Créer un backup avant sauvegarde (protection contre perte de données)
+_CACHE_SAVE_EVERY = 20.0     # au plus une écriture du cache toutes les 20 s
+_CACHE_BACKUP_EVERY = 3600.0 # copie de secours au plus une fois par heure
+_cache_saved_at = float("-inf")
+_cache_backup_at = float("-inf")
+_cache_timer = None
+
+
+def _flush_cache_if_dirty(force: bool = False):
+    """Sauvegarde le cache si modifié.
+
+    Les sauvegardes rapprochées sont regroupées (une toutes les 20 s) ; une
+    sauvegarde différée est programmée pour ne rien perdre. `force` écrit tout
+    de suite (réglage manuel, arrêt).
+    """
+    global _cache_dirty, _cache_saved_at, _cache_timer
+    with _cache_lock:
+        if not _cache_dirty:
+            return
+        now = time.monotonic()
+        wait = _CACHE_SAVE_EVERY - (now - _cache_saved_at)
+        if not force and wait > 0:
+            if _cache_timer is None:
+                _cache_timer = threading.Timer(wait, _flush_cache_later)
+                _cache_timer.daemon = True
+                _cache_timer.start()
+            return
         _backup_cache()
-        _save_cache(_get_disk_cache())
         _cache_dirty = False
+        if not _save_cache(_get_disk_cache()):
+            _cache_dirty = True
+        _cache_saved_at = time.monotonic()
+
+
+def _flush_cache_later():
+    global _cache_timer
+    _cache_timer = None
+    _flush_cache_if_dirty()
 
 
 def _backup_cache():
-    """Crée un backup du cache actuel."""
+    """Copie de secours du cache (lyrics_cache.json.bak), au plus une fois par heure."""
+    global _cache_backup_at
+    if time.monotonic() - _cache_backup_at < _CACHE_BACKUP_EVERY:
+        return
     try:
-        import shutil
+        import shutil, pathlib
         cache_file = pathlib.Path(__file__).parent / _CACHE_FILE
         if cache_file.exists():
-            backup_file = cache_file.with_suffix('.json.bak')
-            shutil.copy2(cache_file, backup_file)
-    except Exception as e:
-        pass  # Silent fail - ne pas bloquer si backup échoue
+            shutil.copy2(cache_file, cache_file.with_suffix('.json.bak'))
+            _cache_backup_at = time.monotonic()
+    except Exception:
+        pass  # ne pas bloquer si la copie échoue
+
+
+def set_auto_offset(artist: str, title: str, offset: float, raw: float, score: float) -> bool:
+    """Décalage trouvé par lyrics_calibrator. Refusé (False) si le morceau est réglé à la main."""
+    global _calibrated_offset, _calibration_done
+    key = _cache_key(artist, title)
+    cache = _get_disk_cache()
+    entry = cache.setdefault(key, {"artist": artist, "title": title})
+    entry["auto_offset_raw"] = round(float(raw), 2)
+    entry["auto_score"] = round(float(score), 3)
+    if entry.get("offset_source") == "manual":
+        _mark_cache_dirty()
+        return False
+    entry["offset"] = round(float(offset), 2)
+    entry["offset_source"] = "auto"
+    with _lock:
+        if (_state and _cache_key(_state.get("artist", ""), _state.get("title", "")) == key):
+            _calibrated_offset = float(offset)
+            _calibration_done = True
+    _mark_cache_dirty()
+    _flush_cache_if_dirty()
+    return True
+
+
+def _offset_source(artist: str, title: str):
+    """« manual », « auto » ou None (aucun réglage) pour le morceau."""
+    return _get_disk_cache().get(_cache_key(artist, title), {}).get("offset_source")
+
+
+def reset_offset_to_auto(artist: str, title: str):
+    """Oublie le réglage manuel : reprend la dernière mesure du calibreur (corrigée de l'écart appris), sinon aucun décalage."""
+    global _calibrated_offset, _calibration_done
+    key = _cache_key(artist, title)
+    entry = _get_disk_cache().setdefault(key, {"artist": artist, "title": title})
+    raw = entry.get("auto_offset_raw")
+    offset = None
+    if raw is not None:
+        try:
+            import lyrics_calibrator
+            offset = round(raw + lyrics_calibrator.bias_for(lyrics_calibrator._device()), 2)
+        except Exception:
+            offset = raw
+        entry["offset"], entry["offset_source"] = offset, "auto"
+    else:
+        entry["offset"] = 0.5          # valeur « pas encore calibré »
+        entry.pop("offset_source", None)
+    with _lock:
+        if _state and _cache_key(_state.get("artist", ""), _state.get("title", "")) == key:
+            _calibrated_offset = offset
+            _calibration_done = offset is not None
+    try:
+        import lyrics_calibrator
+        lyrics_calibrator.calibrator.note_auto(artist, title, offset)
+    except Exception:
+        pass
+    _mark_cache_dirty()
+    _flush_cache_if_dirty(force=True)
+    return offset
+
+
+def note_auto_offset(artist: str, title: str, raw: float, score: float):
+    """Mesure du calibreur gardée pour un morceau réglé à la main (sert à apprendre l'écart)."""
+    entry = _get_disk_cache().setdefault(_cache_key(artist, title), {"artist": artist, "title": title})
+    if entry.get("auto_offset_raw") != round(float(raw), 2):
+        entry["auto_offset_raw"] = round(float(raw), 2)
+        entry["auto_score"] = round(float(score), 3)
+        _mark_cache_dirty()
+        _flush_cache_if_dirty()
 
 
 def set_song_offset(artist: str, title: str, offset: float):
@@ -732,7 +867,12 @@ def set_song_offset(artist: str, title: str, offset: float):
     entry["offset"] = offset
     entry["offset_source"] = "manual"
     _mark_cache_dirty()
-    _flush_cache_if_dirty()
+    _flush_cache_if_dirty(force=True)
+    try:
+        import lyrics_calibrator
+        lyrics_calibrator.calibrator.note_manual(artist, title, offset)
+    except Exception as e:
+        print(f"[LYRICS] calibreur : {e}")
 
 
 
@@ -1407,7 +1547,9 @@ def _fetch_captions_ytdlp(video_id: str) -> dict | None:
             # Auth via cookies du navigateur pour contourner le blocage IP.
             # PRIORITÉ ABSOLUE: cookies.txt du projet, puis env vars.
             cookies_file = _get_cookies_file() or os.environ.get("YTDLP_COOKIES_FILE")
-            cookies_browser = os.environ.get("YTDLP_COOKIES_BROWSER", "chrome")
+            # Pas de lecture des cookies de Chrome par défaut : Chrome verrouille sa base
+            # quand il est ouvert et chaque essai échouait. Mettre cookies.txt dans le dossier.
+            cookies_browser = os.environ.get("YTDLP_COOKIES_BROWSER", "none")
             if cookies_file and os.path.exists(cookies_file):
                 cmd[-1:-1] = ["--cookies", cookies_file]
                 print(f"[LYRICS]   yt-dlp: [OK] cookies file = {cookies_file}")
@@ -2589,7 +2731,7 @@ def choose_lyrics(token: str, cand_id: str) -> dict:
         entry.update(synced=synced, plain=lyrics["plain"], chosen=True,
                      chosen_source=label, chosen_at=time.time())
         _mark_cache_dirty()
-        _flush_cache_if_dirty()
+        _flush_cache_if_dirty(force=True)
     with _lock:
         _pending_choice = {"key": key, "lyrics": lyrics}
     print(f"[LYRICS] [MENU] choix enregistré: {artist} - {title} -> {label}")
@@ -2610,7 +2752,7 @@ def reset_lyrics_choice() -> dict:
             for k in ("chosen", "chosen_source", "chosen_at"):
                 entry.pop(k, None)
             _mark_cache_dirty()
-            _flush_cache_if_dirty()
+            _flush_cache_if_dirty(force=True)
     video_id = _youtube_video_id if (_youtube_title and _youtube_title.lower() in title.lower()) else None
     lyrics = _load_lyrics_for(artist, title, video_id, fast_first=False)
     if not lyrics:
@@ -2934,11 +3076,15 @@ def _run():
                         _state = {
                             "artist":      artist,
                             "title":       title,
-                            "lines":       lyrics["synced"],
+                            "lines":       _display_lines(lyrics["synced"]),
                             "current_idx": idx,
                             "position":    eff_pos,
+                            "position_t":  time.monotonic(),
+                            "playing":     _is_playing(),
+                            "karaoke":     _karaoke_for(lyrics["synced"], idx),
                             "raw_position": raw_pos,
                             "offset": _calibrated_offset or 0.0,
+                            "offset_source": _offset_source(artist, title),
                             "clock_source": clock_source,
                             "has_sync":    lyrics["synced"][0][0] is not None,
                             "source":      _source_label(lyrics.get("source")),
@@ -2984,10 +3130,49 @@ def stop():
     global _running, _thread
     _running = False
     # Flush le cache pour sauvegarder la calibration en cours
-    _flush_cache_if_dirty()
+    _flush_cache_if_dirty(force=True)
     if _thread is not None:
         _thread.join(timeout=2.0)
         _thread = None
+
+
+# ── Karaoké ──────────────────────────────────────────────────────────────────
+_display_cache = {"src": None, "lines": None}
+_karaoke_cache = {"src": None, "idx": None, "info": None}
+
+
+def _display_lines(synced):
+    """Lignes sans les heures de mots <mm:ss.xx> (paroles enrichies), gardées en cache."""
+    if _display_cache["src"] is not synced:
+        import karaoke
+        _display_cache["lines"] = [(t, karaoke.strip_tags(text)) for t, text in synced]
+        _display_cache["src"] = synced
+    return _display_cache["lines"]
+
+
+def _karaoke_for(synced, idx):
+    """Mots minutés de la ligne en cours (voir karaoke.py), recalculés seulement au changement de ligne."""
+    if _karaoke_cache["src"] is not synced or _karaoke_cache["idx"] != idx:
+        try:
+            import karaoke
+            info = karaoke.for_line(synced, idx)
+        except Exception as e:
+            print(f"[LYRICS] karaoké indisponible : {e}")
+            info = None
+        _karaoke_cache.update(src=synced, idx=idx, info=info)
+    return _karaoke_cache["info"]
+
+
+def _is_playing() -> bool:
+    """La lecture avance (YouTube ou lecteur Windows) : sert à faire avancer le karaoké entre deux mises à jour."""
+    if youtube_playing():
+        return True
+    try:
+        import smtc
+        snap = smtc.snapshot()
+        return bool(snap["fresh"] and snap["current_playing"])
+    except Exception:
+        return False
 
 
 def get_state() -> dict | None:

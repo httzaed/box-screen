@@ -127,6 +127,14 @@ def _sse_get_audio_data():
         return {'error': str(e)}
 
 
+def _calibration_status():
+    try:
+        import lyrics_calibrator
+        return lyrics_calibrator.calibrator.status()
+    except Exception:
+        return None
+
+
 def _lyrics_live_state():
     """Return a fresh, small lyrics snapshot for both SSE and HTTP clients."""
     import lyrics_source
@@ -158,11 +166,17 @@ def _lyrics_live_state():
             "chosen": bool(raw.get("chosen")),
             "position": raw.get("position"), "raw_position": raw.get("raw_position"),
             "offset": raw.get("offset", 0), "clock_source": raw.get("clock_source", "estimated"),
+            "offset_source": raw.get("offset_source"), "calibration": _calibration_status(),
             "current_line": text_at(idx),
             "previous_line": text_at(idx - 1), "next_line": text_at(idx + 1),
             "before": [text_at(idx - 3), text_at(idx - 2), text_at(idx - 1)],
             "after": [text_at(idx + 1), text_at(idx + 2), text_at(idx + 3)],
             "duration": lyrics_source.get_duration(),
+            # Karaoké : mots minutés de la ligne en cours (voir karaoke.py) ; le navigateur
+            # fait avancer la position lui-même entre deux envois quand "playing" est vrai.
+            "karaoke": raw.get("karaoke"), "playing": bool(raw.get("playing")),
+            "position_age": (round(time.monotonic() - raw["position_t"], 3)
+                             if raw.get("position_t") is not None else None),
             "lines": lines[:5]}
 
 
@@ -383,6 +397,7 @@ class _Handler(BaseHTTPRequestHandler):
                 try:
                     import render
                     state["cascade"] = render._get_lyrics_cascade_mode()
+                    state["lyrics_only"] = render.get_lyrics_only()
                 except Exception:
                     state["cascade"] = None
                 # Add audio data for Phosphor UI
@@ -441,6 +456,26 @@ class _Handler(BaseHTTPRequestHandler):
                 # Get auto mode state with scoring info
                 auto_data = _get_auto_state()
                 self._send(200,"application/json",json.dumps(auto_data))
+            elif p=="/api/wrapped":
+                # Wrapped : ?period=week|month|year|all&offset=0 (-1 = période précédente)
+                try:
+                    import wrapped
+                    q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    period = (q.get("period") or ["week"])[0]
+                    try:
+                        offset = int((q.get("offset") or ["0"])[0])
+                    except ValueError:
+                        offset = 0
+                    self._send(200,"application/json",json.dumps(wrapped.stats(period, offset), ensure_ascii=False))
+                except Exception as e:
+                    print(f"[API] Error getting Wrapped: {e}")
+                    self._send(500,"application/json",json.dumps({"error": str(e)}))
+            elif p=="/api/wrapped/now":
+                import wrapped
+                self._send(200,"application/json",json.dumps({"current": wrapped.tracker.current()}, ensure_ascii=False))
+            elif p=="/api/cascade/lyrics-only":
+                import render
+                self._send(200,"application/json",json.dumps({"lyrics_only": render.get_lyrics_only()}))
             elif p=="/api/lyrics/state":
                 # Get current lyrics position and state
                 try:
@@ -574,6 +609,25 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 if k=="lyrics-flag-perm":
                     _do_lyrics_flag_perm(self)
+                    return
+                if k=="cascade" and len(parts)>=4 and parts[2]=="lyrics-only":
+                    v = parts[3].lower() in ("on","true","1")
+                    try:
+                        import render
+                        render.set_lyrics_only(v)
+                        self._send(200,"application/json",json.dumps({'ok':True,'lyrics_only':v}))
+                    except Exception as e:
+                        self._send(200,"application/json",json.dumps({'ok':False,'error':str(e)}))
+                    return
+                if k=="wrapped" and len(parts)>=3 and parts[2]=="exclude":
+                    # {"artist": "...", "excluded": true|false} : ne plus compter (ou recompter) un artiste / une chaîne
+                    try:
+                        import wrapped
+                        data = _read_json_body(self)
+                        result = wrapped.set_excluded(data.get("artist", ""), data.get("excluded", True))
+                        self._send(200 if result.get("ok") else 400,"application/json",json.dumps(result, ensure_ascii=False))
+                    except Exception as e:
+                        self._send(400,"application/json",json.dumps({'ok':False,'error':str(e)}))
                     return
                 if k=="cascade" and len(parts)>=4 and parts[2]=="force-viz":
                     v = parts[3].lower() in ("on","true","1")
@@ -857,6 +911,9 @@ def _do_lyrics_offset(offset):
         artist = lyrics_state.get('artist')
         title = lyrics_state.get('title')
         if artist and title:
+            if str(offset).lower() == "auto":
+                # Rend la main au calibreur automatique pour ce morceau
+                return {'ok': True, 'offset': lyrics_source.reset_offset_to_auto(artist, title)}
             lyrics_source.set_song_offset(artist, title, float(offset))
             return {'ok': True}
         return {'ok': False, 'error': 'No active track'}
@@ -1178,6 +1235,16 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
         _sse_start()
         import music_ambience
         music_ambience.start()
+        try:
+            import wrapped
+            wrapped.start()
+        except Exception as e:
+            print(f"[WRAPPED] Démarrage impossible : {e}")
+        try:
+            import lyrics_calibrator
+            lyrics_calibrator.start()
+        except Exception as e:
+            print(f"[CALIB] Démarrage impossible : {e}")
         try:
             import valorant_source
             valorant_source.start()

@@ -109,6 +109,18 @@ def take_over(ports=(WATCHDOG_PORT, DASHBOARD_PORT), wait=10):
             time.sleep(0.3)
 
 
+def remove_stale_tmp_dirs():
+    """Supprime les dossiers .launcher-* laisses par d'anciens watchdogs arretes de force.
+
+    Appele une fois le verrou pris : aucun autre watchdog ne tourne, donc
+    aucun de ces dossiers n'est utilise.
+    """
+    import shutil
+    for path in ROOT.glob('.launcher-*'):
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+
+
 def main(args=None):
     take_over()
     # Prevent two supervised launchers from accessing the same USB panel.
@@ -121,6 +133,7 @@ def main(args=None):
         mutex.close()
         announce(f'Launcher est deja surveille (port {WATCHDOG_PORT} occupe).')
         return 0
+    remove_stale_tmp_dirs()
     child = None
     delay = 1
     try:
@@ -147,6 +160,9 @@ def main(args=None):
                             time.sleep(2)
                             if stalled(heartbeat, started, time.time()):
                                 announce('Connexion ecran bloquee : redemarrage launcher.')
+                                log.write(time.strftime('%Y-%m-%d %H:%M:%S')
+                                          + f' Ecran sans image depuis {FRAME_TIMEOUT}s : arret force du launcher\n')
+                                log.flush()
                                 stop_child(child)
                                 break
                     finally:

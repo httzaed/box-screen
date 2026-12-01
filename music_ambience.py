@@ -73,10 +73,8 @@ def extract_colors(data):
         secondary = max(colors, key=lambda c: sum((a-b)**2 for a,b in zip(primary,c)))
         return ['#%02x%02x%02x' % c for c in (primary, secondary)]
 
-async def _read_art():
-    from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as SMTC
+async def _read_art(manager):
     from winrt.windows.storage.streams import DataReader
-    manager = await SMTC.request_async()
     session = manager.get_current_session()
     if session is None:
         return '', None
@@ -106,7 +104,8 @@ async def _read_art():
 def _worker():
     while True:
         try:
-            track, colors = asyncio.run(asyncio.wait_for(_read_art(), timeout=5))
+            import smtc
+            track, colors = smtc.run(_read_art, timeout=5)
             if colors != 'cached':
                 with _lock:
                     _art.update(track=track, colors=colors or [], status='Couleurs de la pochette' if colors else 'Pochette indisponible' if track else 'En attente de musique')

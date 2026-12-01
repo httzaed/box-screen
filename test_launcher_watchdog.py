@@ -7,10 +7,21 @@ import io
 import subprocess
 import os
 
-from launcher_watchdog import stalled, stop_child, mirror_output, listening_pids
+from launcher_watchdog import stalled, stop_child, mirror_output, listening_pids, remove_stale_tmp_dirs
 
 
 class LauncherWatchdogTests(unittest.TestCase):
+    def test_stale_launcher_dirs_are_removed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / '.launcher-abc').mkdir()
+            (root / '.launcher-abc' / 'frame-heartbeat').touch()
+            (root / '.phosphor-deps').mkdir()
+            with patch('launcher_watchdog.ROOT', root):
+                remove_stale_tmp_dirs()
+            self.assertFalse((root / '.launcher-abc').exists())
+            self.assertTrue((root / '.phosphor-deps').exists())
+
     def test_child_output_is_visible_and_logged(self):
         stream = io.StringIO('Panel connecte\nErreur USB\n')
         log = io.StringIO()
