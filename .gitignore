@@ -57,6 +57,7 @@ test_media.ps1
 captures_valo/
 valo_hud_bench.txt
 valorant_screen_log.jsonl*
+alerts_log.jsonl*
 
 # Wrapped : historique d’écoute (données perso)
 listening_history.jsonl
@@ -66,3 +67,4 @@ bpm_memory.json
 translate_models/
 translate_settings.json
 wrapped_panel_state.json
+phospho_memory.json

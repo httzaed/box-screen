@@ -753,7 +753,7 @@ _state: dict = {
     "henrik": {"ok": False, "error": None, "updated": 0.0, "next": 0.0},
     # Lecture de l'écran (valo_hud) : rien n'est affiché, les données sont publiées pour la suite.
     "screen": {"active": False, "updated": 0.0, "error": None, "hud": None,
-               "scoreboard": None, "match": None, "rounds": {}},
+               "scoreboard": None, "match": None, "round": None, "rounds": {}},
 }
 
 _LIVE_STALE_S = 12.0
@@ -3774,7 +3774,7 @@ def _screen_apply_locked(reading: dict, now: float, match_id, lines: list) -> No
     """Partie de _screen_apply faite sous le verrou ; remplit `lines` pour le journal des événements."""
     scr = _state["screen"]
     if match_id != scr.get("match"):
-        scr.update({"match": match_id, "rounds": {}, "scoreboard": None})
+        scr.update({"match": match_id, "round": None, "rounds": {}, "scoreboard": None})
         _screen_stab_reset()
         lines.append({"t": _dt.datetime.fromtimestamp(now).isoformat(timespec="milliseconds"),
                       "match": match_id, "type": "match"})
@@ -3797,6 +3797,7 @@ def _screen_apply_locked(reading: dict, now: float, match_id, lines: list) -> No
     rnd = screen_round(score)
     if rnd is not None and _stab.get("post_round") and score is not riot:
         rnd -= 1                             # fin de manche : on parle encore de la manche finie
+    scr["round"] = rnd
     if sb:
         mod = _screen_rt["hud_mod"]
         summ = mod.team_summary if mod is not None else None
@@ -4067,6 +4068,14 @@ def win_model() -> dict | None:
             _model_cache["data"] = None
         _model_cache["mtime"] = mt
     return _model_cache["data"]
+
+
+def alert_context() -> dict:
+    """Partie en cours au moment d'une alerte (pour alerts_log.jsonl) : match, manche, map, agent."""
+    with _lock:
+        scr, live = _state["screen"], _state["live"]
+        return {"match": scr.get("match"), "round": scr.get("round"),
+                "map": live.get("map") or None, "agent": live.get("agent") or None}
 
 
 def snapshot() -> dict:

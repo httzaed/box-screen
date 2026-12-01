@@ -9,6 +9,25 @@ import lyrics_source
 
 
 class LyricsSearchTests(unittest.TestCase):
+    def test_menu_filters_homonyms_and_keeps_requested_edition_first(self):
+        studio = {"id": 1, "artistName": "Adèle", "trackName": "Hello",
+                  "syncedLyrics": "[00:01.00]Test"}
+        live = dict(studio, id=2, trackName="Hello (Live)", syncedLyrics=None, plainLyrics="Test")
+        wrong = dict(studio, id=3, artistName="Lionel Richie")
+
+        def respond(request, timeout):
+            url = urllib.parse.urlparse(request.full_url)
+            query = urllib.parse.parse_qs(url.query)
+            if url.path.endswith("/get"):
+                return io.BytesIO(b"null")
+            if query == {"artist_name": ["Adele"], "track_name": ["Hello (Live)"]}:
+                return io.BytesIO(json.dumps([live]).encode())
+            return io.BytesIO(json.dumps([wrong, studio, studio]).encode())
+
+        with patch("urllib.request.urlopen", side_effect=respond):
+            results = lyrics_source._lrclib_all("Adele feat. Guest", "Hello (Live)")
+        self.assertEqual([x["id"] for x in results], [2, 1])
+
     def test_ovh_fallback_when_primary_sources_fail(self):
         expected = {"plain": "Test", "synced": [(None, "Test")]}
         with patch.object(lyrics_source, "_lrclib_get", return_value=None), \

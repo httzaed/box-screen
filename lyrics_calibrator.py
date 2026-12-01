@@ -194,7 +194,16 @@ def _scorer(ez, ri, vals):
         ok = (ti >= 0) & (ti < len(ez))
         if ok.sum() < need:
             return -1.0
-        return float(np.mean(vals[ok] * ez[ti[ok]]))
+        # Compare only the overlapping excerpt. Its mean and dynamics can
+        # differ substantially from the rest of the track.
+        heard = vals[ok]
+        predicted = ez[ti[ok]]
+        heard = heard - heard.mean()
+        predicted = predicted - predicted.mean()
+        norm = np.linalg.norm(heard) * np.linalg.norm(predicted)
+        if norm < 1e-9:
+            return -1.0
+        return float(np.dot(heard, predicted) / norm) * (len(heard) / len(vals)) ** 0.5
     return score
 
 
@@ -278,6 +287,7 @@ class _Song:
         self.cnt = np.zeros(nb, dtype=np.int32)
         self.expected = expected_voice(lines)
         self.last_eval = 0.0
+        self.evaluated_coverage = 0.0
         self.prev = None          # dernière mesure nette (décalage brut)
         self.raw = None           # mesure retenue (stable)
         self.score = 0.0
@@ -328,6 +338,7 @@ class Calibrator:
         self.song = _Song(key, st.get("artist", ""), st.get("title", ""), lines, manual,
                           entry.get("offset") if manual else None)
         self.song.sig = ls.lyrics_sig(st.get("lines") or [])
+        self.song.source_lines = st["lines"]
         self.pmap.clear()
         self.pending.clear()
         if self.song.expected is None:
@@ -338,6 +349,12 @@ class Calibrator:
         if rp is None or pt is None or not st.get("playing"):
             return
         if not self.pmap or pt > self.pmap[-1][0]:
+            if self.pmap:
+                prev_t, prev_pos = self.pmap[-1]
+                elapsed = pt - prev_t
+                if elapsed > 1.0 or abs(rp - prev_pos - elapsed) > 0.4:
+                    self.pmap.clear()
+                    self.pending.clear()
             self.pmap.append((pt, float(rp)))
 
     def _process_audio(self):
@@ -367,8 +384,11 @@ class Calibrator:
     def _evaluate(self, now=None):
         now = time.monotonic() if now is None else now
         s = self.song
-        if s.expected is None or s.coverage() < MIN_COVERAGE:
+        coverage = s.coverage()
+        if (s.expected is None or coverage < MIN_COVERAGE
+                or coverage - s.evaluated_coverage < 3.0):
             return
+        s.evaluated_coverage = coverage
         mask = s.cnt > 0
         measured = np.divide(s.sum, s.cnt, out=np.zeros_like(s.sum), where=mask)
         res = best_lag(measured, mask, s.expected)
@@ -445,7 +465,7 @@ class Calibrator:
         t_of = lambda j: (j * BIN + FEATURE_DELAY - lag) / speed
         new = 0
         for i, (t, txt) in enumerate(s.lines):
-            if i in s.learned or not str(txt).strip():
+            if i in s.learned or not str(txt).strip() or karaoke.WORD_TAG.search(txt):
                 continue
             t_next = s.lines[i + 1][0] if i + 1 < len(s.lines) else t + 6.0
             a, b = rb(t - 0.4), rb(min(t_next, t + 12.0))
@@ -508,14 +528,18 @@ class Calibrator:
 
     def tick(self, now):
         import lyrics_source as ls
-        st = ls.get_state()
+        st = ls.get_state(timed_lines=True)
         if not st or not st.get("has_sync") or not st.get("lines"):
             self.song = None
             self.pending.clear()
             return
         key = ls._cache_key(st.get("artist", ""), st.get("title", ""))
-        if not self.song or self.song.key != key:
+        if not self.song or self.song.key != key or self.song.source_lines is not st["lines"]:
             self._new_song(st)
+        if not st.get("playing") or st.get("raw_position") is None:
+            self.pmap.clear()
+            self.pending.clear()
+            return
         self._sample_position(st)
         self._process_audio()
         if now - self.song.last_eval >= EVAL_EVERY:

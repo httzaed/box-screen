@@ -54,6 +54,36 @@ def measure(lag, listen=30, speed=1.0, song_out=None):
 
 
 class CalibratorTests(unittest.TestCase):
+    def test_seek_drops_audio_from_before_jump(self):
+        cal = lc.Calibrator()
+        for clock, position in [(10.0, 5.0), (10.1, 5.1)]:
+            cal._sample_position(dict(position_t=clock, raw_position=position, playing=True))
+        cal.pending.append((10.1, np.zeros(100)))
+        cal._sample_position(dict(position_t=10.2, raw_position=40.0, playing=True))
+        self.assertEqual(list(cal.pmap), [(10.2, 40.0)])
+        self.assertFalse(cal.pending)
+
+    def test_confirmation_requires_more_audio(self):
+        cal = lc.Calibrator()
+        cal.song = lc._Song("k", "a", "t", [(4, "hello")], False, None)
+        cal.song.cnt[:500] = 1
+        with patch.object(lc, "best_lag", return_value=(2, 0.8, 0.3)), \
+                patch.object(cal, "_use") as apply, patch.object(cal, "_learn_lines"):
+            cal._evaluate(10)
+            cal._evaluate(20)
+            apply.assert_not_called()
+            cal.song.cnt[500:580] = 1
+            cal._evaluate(30)
+            apply.assert_called_once_with(2, 0.8, 1.0)
+
+    def test_calibrator_receives_word_timestamps(self):
+        import lyrics_source as ls
+        raw = [(1.0, "<00:02.00>Hello <00:03.00>there")]
+        state = {"lines": ls._display_lines(raw), "_timed_lines": raw}
+        with patch.object(ls, "_state", state):
+            self.assertEqual(ls.get_state()["lines"], [(1.0, "Hello there")])
+            self.assertIs(ls.get_state(timed_lines=True)["lines"], raw)
+
     def test_finds_small_and_large_offsets(self):
         for lag in (0.0, 1.3, -2.0, 14.5):
             found, score, margin = measure(lag)

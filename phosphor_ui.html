@@ -1813,7 +1813,7 @@ body:not(.valo-show) .vl{display:none!important}
   100%{opacity:1;transform:none;text-shadow:0 0 18px rgba(208,2,27,.5)}}
 @media(prefers-reduced-motion:reduce){.vl-wipe{display:none}}
 #valo-dash #vd-exit kbd{display:inline-block;margin-left:8px;padding:2px 5px;border:1px solid currentColor;font:700 10px/1 var(--font-terminal)!important;opacity:.75}
-</style></head><body><div class="bg-floor" aria-hidden="true"><i></i></div><div class="crt-overlay"></div><main class="app"><header><div class="hz logo-mark" aria-hidden="true"></div><div class="brand"><h1 class="glitch" data-text="HEDJI’S DASHBOARD">HEDJI’S DASHBOARD</h1><p class="muted">Box Screen Control <span class="on">//</span> Écran 1920 × 462</p></div><div class="sweep" aria-hidden="true"><i></i></div><div class="services" role="status"><span class="service" id="conn">Connexion…</span><span class="service" id="hostip">Serveur local</span><span class="service mono" id="clock">--:--:--</span></div><span class="shortcuts"><span class="kc">F</span> visualisation <span class="kc">↑</span><span class="kc">↓</span> luminosité <span class="kc">P</span> paroles seules <span class="kc">T</span> traduction <span class="kc">W</span> wrapped</span><details class="pnl journal"><summary>Journal</summary><div id="log"></div></details><button type="button" class="save-btn" id="valo-back" hidden title="Revenir au dashboard Valorant (touche V)" aria-keyshortcuts="V">◆ Dashboard Valorant · V</button><button class="save-btn" id="crt-toggle" aria-pressed="false">Effet CRT</button></header><div class="dashboard-grid"><div class="dashboard-column"><section class="pnl hero-grid" id="overview" aria-label="Vue d’ensemble"><div class="preview"><span class="live-tag" aria-hidden="true">LIVE · APERÇU ÉCRAN</span><canvas id="screen" aria-label="Visualisation simplifiée du signal audio"></canvas></div><div class="progress" role="progressbar" aria-label="Progression du morceau" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pbar"></div></div><div class="cascade" title="Ordre automatique : les paroles d’abord, puis Valorant si le jeu est ouvert, sinon la visualisation musicale, sinon l’ambiance au repos."><ol id="cascade-steps" aria-label="Affichage en cours"><li data-step="lyrics">Paroles</li><li class="arrow" aria-hidden="true">→</li><li data-step="valorant">Valorant</li><li class="arrow" aria-hidden="true">→</li><li data-step="audio">Visualisation</li><li class="arrow" aria-hidden="true">→</li><li data-step="idle">Ambiance au repos</li></ol><div class="cascade-opts"><label class="force-viz" title="Afficher la visualisation musicale même quand il y a des paroles. Raccourci : F">Visu forcée <button id="force-viz-btn" class="save-btn">[ off ]</button></label><div class="val-panel-modes" role="group" aria-label="Place de Valorant sur l’écran du boîtier"><span>Valorant</span><button class="save-btn" data-val-panel="after_lyrics" aria-pressed="false" title="Paroles d’abord, puis Valorant quand le jeu est ouvert">Après paroles</button><button class="save-btn" data-val-panel="priority" aria-pressed="false" title="Valorant passe avant les paroles quand le jeu est ouvert">Prio</button><button class="save-btn" data-val-panel="off" aria-pressed="false" title="Jamais sur l’écran du boîtier">Off</button></div></div></div><div class="now"><div class="track"><span class="eyebrow">Lecture en cours · <span id="play">En attente</span></span><h2 id="trackname">En attente d’un morceau</h2></div><div class="stats"><div class="stat"><small>Position</small><b class="mono" id="ptime">0:00</b></div><div class="stat"><small>Tempo</small><b><span id="bpm">—</span> <span class="unit">BPM</span> <span id="beatdot">·</span></b></div><div class="stat"><small>Niveau</small><div class="levels" role="img" aria-label="Niveau audio gauche et droite"><span>G</span><div class="level"><div id="vuL"></div></div><span>D</span><div class="level"><div id="vuR"></div></div></div></div></div></div><div hidden=""><canvas id="mini"></canvas><b id="modename">Automatique</b><span id="peak"></span><span id="uptime"></span><span id="screen-mode">Automatique</span><span id="cascade-state">En attente</span><span id="cascade-track"></span></div></section><section class="pnl lyrics-panel" aria-labelledby="lyrics-section"><div class="section-head"><div><h2 id="lyrics-section"><i aria-hidden="true">01</i>Paroles</h2></div><span class="muted">Source : <span id="lyrics-source-name">Automatique</span></span><button id="lyrics-choose-btn" aria-haspopup="dialog" title="Le meilleur choix s’affiche automatiquement. Ce menu montre les autres versions si tu veux en prendre une autre.">Choisir les paroles</button></div><div id="lyrics-current"><p id="lyrics-live-status" class="hint">Connexion aux paroles…</p><div id="lyrics-previous-line-3" class="lyrics-context far farther"></div><div id="lyrics-previous-line-2" class="lyrics-context far"></div><div id="lyrics-previous-line" class="lyrics-context"></div><div id="lyrics-current-line" role="status" aria-live="polite">En attente d’un morceau…</div><div id="lyrics-next-line" class="lyrics-context"></div><div id="lyrics-next-line-2" class="lyrics-context far"></div><div id="lyrics-next-line-3" class="lyrics-context far farther"></div></div><div id="lyrics-feedback" role="status" style="display:none"><span></span></div><div class="lyrics-search"><input id="lyrics-artist" aria-label="Artiste" placeholder="Artiste"><input id="lyrics-title" aria-label="Titre du morceau" placeholder="Titre du morceau"><button id="lyrics-search-btn" class="save-btn">Rechercher les paroles</button></div><div class="slider-row offset-row"><label for="lyrics-offset" title="Positif : retarder les paroles. Négatif : les avancer. Le réglage est mémorisé pour ce morceau.">Décalage</label><button type="button" class="save-btn" data-offset-step="-0.1" aria-label="Avancer les paroles de 0,1 seconde">− 0,1</button><input type="range" id="lyrics-offset" min="-60" max="60" step="0.1" value="0"><button type="button" class="save-btn" data-offset-step="0.1" aria-label="Retarder les paroles de 0,1 seconde">+ 0,1</button><span class="slider-val">0,0 s</span><button type="button" class="save-btn" id="lyrics-offset-reset">Remettre à 0</button></div><dialog id="lyrics-menu" aria-labelledby="lyrics-menu-title"><div class="lm-head"><div><span class="eyebrow">Choisir les paroles</span><h3 id="lyrics-menu-title">Morceau en cours</h3></div><button type="button" class="save-btn" id="lyrics-menu-close">Fermer</button></div><p id="lyrics-menu-status" class="hint" role="status"></p><ul id="lyrics-menu-list" class="lm-list"></ul><div class="lm-foot"><button type="button" class="save-btn" id="lyrics-menu-reset" hidden>Revenir au choix automatique</button><button type="button" class="save-btn" id="lyrics-menu-refresh">Relancer la recherche</button></div></dialog></section></div><div class="dashboard-column"><section class="pnl case-panel" aria-label="Boîtier 3D"><div class="case-heading"><h2><i aria-hidden="true">02</i>Boîtier</h2><div class="view-buttons"><button class="save-btn" data-view="tq">3/4</button><button class="save-btn" data-view="face">Vitre</button><button class="save-btn" data-view="rear">Arrière</button><button class="save-btn" data-view="side">Côté</button><button class="save-btn" data-view="top">Dessus</button></div></div><div class="case-stage"><div id="pc3dwrap" role="img" aria-label="Boîtier Thermalright en ASCII 3D"><div id="pc3d"></div></div><div class="stage-caption"><span>Thermalright · 8 ventilateurs RGB</span><span>Glisser pour tourner</span></div></div><div class="case-options"><button class="preview-switch" data-case-option="auto" role="switch" aria-checked="true" title="Le boîtier tourne doucement"><span><strong>Rotation auto</strong></span><i></i></button><button class="preview-switch" data-case-option="explode" role="switch" aria-checked="false" title="Écarter les panneaux"><span><strong>Vue éclatée</strong></span><i></i></button><button class="preview-switch" data-case-option="interior" role="switch" aria-checked="true" title="Carte mère, ventilateurs et GPU"><span><strong>Intérieur visible</strong></span><i></i></button></div><div class="case-sliders"><label class="preview-slider">Zoom<input type="range" id="case-zoom" min=".35" max="1.1" step=".01" value=".64"></label><label class="preview-slider">Animation<input type="range" id="case-speed" min="0" max="10" step="1" value="5"></label></div></section><section class="pnl pc-panel" id="pc-health" aria-labelledby="pc-section"><div class="pc-head"><h2 id="pc-section"><i aria-hidden="true">04</i>Santé du PC</h2><span class="pc-status" id="pc-status" role="status">Connexion…</span></div><div class="pc-gauges"><div class="pc-g" id="pc-g-cpu"><span>CPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-gpu"><span>GPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-ram"><span>RAM</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-vram"><span>VRAM</span><b>—</b><i><em></em></i><small></small></div></div><div class="pc-mid"><div class="pc-chart"><span class="pc-leg"><i class="c"></i>CPU <i class="g"></i>GPU <i class="r"></i>RAM <span>· 90 s</span></span><svg id="pc-chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Charge CPU, GPU et RAM sur les 90 dernières secondes"></svg></div><div class="pc-cores-box"><span class="pc-leg" id="pc-cores-l">Cœurs</span><div class="pc-cores" id="pc-cores" role="img" aria-label="Charge de chaque cœur du processeur"></div></div></div><div class="pc-low"><div class="pc-disks" id="pc-disks" aria-label="Disques"></div><dl class="pc-kv" id="pc-kv"></dl></div></section>
+</style></head><body><div class="bg-floor" aria-hidden="true"><i></i></div><div class="crt-overlay"></div><main class="app"><header><div class="hz logo-mark" aria-hidden="true"></div><div class="brand"><h1 class="glitch" data-text="HEDJI’S DASHBOARD">HEDJI’S DASHBOARD</h1><p class="muted">Box Screen Control <span class="on">//</span> Écran 1920 × 462</p></div><div class="sweep" aria-hidden="true"><i></i></div><div class="services" role="status"><span class="service" id="conn">Connexion…</span><span class="service" id="hostip">Serveur local</span><span class="service mono" id="clock">--:--:--</span></div><span class="shortcuts"><span class="kc">F</span> visualisation <span class="kc">↑</span><span class="kc">↓</span> luminosité <span class="kc">P</span> paroles seules <span class="kc">T</span> traduction <span class="kc">W</span> wrapped</span><details class="pnl journal"><summary>Journal</summary><button type="button" class="save-btn" id="phospho-visit">Envoyer Phospho sur le bureau</button><small id="phospho-bets"></small><span id="phospho-feedback" role="status"></span><div id="log"></div></details><button type="button" class="save-btn" id="valo-back" hidden title="Revenir au dashboard Valorant (touche V)" aria-keyshortcuts="V">◆ Dashboard Valorant · V</button><button class="save-btn" id="crt-toggle" aria-pressed="false">Effet CRT</button></header><div class="dashboard-grid"><div class="dashboard-column"><section class="pnl hero-grid" id="overview" aria-label="Vue d’ensemble"><div class="preview"><span class="live-tag" aria-hidden="true">LIVE · APERÇU ÉCRAN</span><canvas id="screen" aria-label="Visualisation simplifiée du signal audio"></canvas></div><div class="progress" role="progressbar" aria-label="Progression du morceau" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pbar"></div></div><div class="cascade" title="Ordre automatique : les paroles d’abord, puis Valorant si le jeu est ouvert, sinon la visualisation musicale, sinon l’ambiance au repos."><ol id="cascade-steps" aria-label="Affichage en cours"><li data-step="lyrics">Paroles</li><li class="arrow" aria-hidden="true">→</li><li data-step="valorant">Valorant</li><li class="arrow" aria-hidden="true">→</li><li data-step="audio">Visualisation</li><li class="arrow" aria-hidden="true">→</li><li data-step="idle">Ambiance au repos</li></ol><div class="cascade-opts"><label class="force-viz" title="Afficher la visualisation musicale même quand il y a des paroles. Raccourci : F">Visu forcée <button id="force-viz-btn" class="save-btn">[ off ]</button></label><div class="val-panel-modes" role="group" aria-label="Place de Valorant sur l’écran du boîtier"><span>Valorant</span><button class="save-btn" data-val-panel="after_lyrics" aria-pressed="false" title="Paroles d’abord, puis Valorant quand le jeu est ouvert">Après paroles</button><button class="save-btn" data-val-panel="priority" aria-pressed="false" title="Valorant passe avant les paroles quand le jeu est ouvert">Prio</button><button class="save-btn" data-val-panel="off" aria-pressed="false" title="Jamais sur l’écran du boîtier">Off</button></div></div></div><div class="now"><div class="track"><span class="eyebrow">Lecture en cours · <span id="play">En attente</span></span><h2 id="trackname">En attente d’un morceau</h2></div><div class="stats"><div class="stat"><small>Position</small><b class="mono" id="ptime">0:00</b></div><div class="stat"><small>Tempo</small><b><span id="bpm">—</span> <span class="unit">BPM</span> <span id="beatdot">·</span></b></div><div class="stat"><small>Niveau</small><div class="levels" role="img" aria-label="Niveau audio gauche et droite"><span>G</span><div class="level"><div id="vuL"></div></div><span>D</span><div class="level"><div id="vuR"></div></div></div></div></div></div><div hidden=""><canvas id="mini"></canvas><b id="modename">Automatique</b><span id="peak"></span><span id="uptime"></span><span id="screen-mode">Automatique</span><span id="cascade-state">En attente</span><span id="cascade-track"></span></div></section><section class="pnl lyrics-panel" aria-labelledby="lyrics-section"><div class="section-head"><div><h2 id="lyrics-section"><i aria-hidden="true">01</i>Paroles</h2></div><span class="muted">Source : <span id="lyrics-source-name">Automatique</span></span><button id="lyrics-choose-btn" aria-haspopup="dialog" title="Le meilleur choix s’affiche automatiquement. Ce menu montre les autres versions si tu veux en prendre une autre.">Choisir les paroles</button></div><div id="lyrics-current"><p id="lyrics-live-status" class="hint">Connexion aux paroles…</p><div id="lyrics-previous-line-3" class="lyrics-context far farther"></div><div id="lyrics-previous-line-2" class="lyrics-context far"></div><div id="lyrics-previous-line" class="lyrics-context"></div><div id="lyrics-current-line" role="status" aria-live="polite">En attente d’un morceau…</div><div id="lyrics-next-line" class="lyrics-context"></div><div id="lyrics-next-line-2" class="lyrics-context far"></div><div id="lyrics-next-line-3" class="lyrics-context far farther"></div></div><div id="lyrics-feedback" role="status" style="display:none"><span></span></div><div class="lyrics-search"><input id="lyrics-artist" aria-label="Artiste" placeholder="Artiste"><input id="lyrics-title" aria-label="Titre du morceau" placeholder="Titre du morceau"><button id="lyrics-search-btn" class="save-btn">Rechercher les paroles</button></div><div class="slider-row offset-row"><label for="lyrics-offset" title="Positif : retarder les paroles. Négatif : les avancer. Le réglage est mémorisé pour ce morceau.">Décalage</label><button type="button" class="save-btn" data-offset-step="-0.1" aria-label="Avancer les paroles de 0,1 seconde">− 0,1</button><input type="range" id="lyrics-offset" min="-60" max="60" step="0.1" value="0"><button type="button" class="save-btn" data-offset-step="0.1" aria-label="Retarder les paroles de 0,1 seconde">+ 0,1</button><span class="slider-val">0,0 s</span><button type="button" class="save-btn" id="lyrics-offset-reset">Remettre à 0</button></div><dialog id="lyrics-menu" aria-labelledby="lyrics-menu-title"><div class="lm-head"><div><span class="eyebrow">Choisir les paroles</span><h3 id="lyrics-menu-title">Morceau en cours</h3></div><button type="button" class="save-btn" id="lyrics-menu-close">Fermer</button></div><p id="lyrics-menu-status" class="hint" role="status"></p><ul id="lyrics-menu-list" class="lm-list"></ul><div class="lm-foot"><button type="button" class="save-btn" id="lyrics-menu-reset" hidden>Revenir au choix automatique</button><button type="button" class="save-btn" id="lyrics-menu-refresh">Relancer la recherche</button></div></dialog></section></div><div class="dashboard-column"><section class="pnl case-panel" aria-label="Boîtier 3D"><div class="case-heading"><h2><i aria-hidden="true">02</i>Boîtier</h2><div class="view-buttons"><button class="save-btn" data-view="tq">3/4</button><button class="save-btn" data-view="face">Vitre</button><button class="save-btn" data-view="rear">Arrière</button><button class="save-btn" data-view="side">Côté</button><button class="save-btn" data-view="top">Dessus</button></div></div><div class="case-stage"><div id="pc3dwrap" role="img" aria-label="Boîtier Thermalright en ASCII 3D"><div id="pc3d"></div></div><div class="stage-caption"><span>Thermalright · 8 ventilateurs RGB</span><span>Glisser pour tourner</span></div></div><div class="case-options"><button class="preview-switch" data-case-option="auto" role="switch" aria-checked="true" title="Le boîtier tourne doucement"><span><strong>Rotation auto</strong></span><i></i></button><button class="preview-switch" data-case-option="explode" role="switch" aria-checked="false" title="Écarter les panneaux"><span><strong>Vue éclatée</strong></span><i></i></button><button class="preview-switch" data-case-option="interior" role="switch" aria-checked="true" title="Carte mère, ventilateurs et GPU"><span><strong>Intérieur visible</strong></span><i></i></button></div><div class="case-sliders"><label class="preview-slider">Zoom<input type="range" id="case-zoom" min=".35" max="1.1" step=".01" value=".64"></label><label class="preview-slider">Animation<input type="range" id="case-speed" min="0" max="10" step="1" value="5"></label></div></section><section class="pnl pc-panel" id="pc-health" aria-labelledby="pc-section"><div class="pc-head"><h2 id="pc-section"><i aria-hidden="true">04</i>Santé du PC</h2><span class="pc-status" id="pc-status" role="status">Connexion…</span></div><div class="pc-gauges"><div class="pc-g" id="pc-g-cpu"><span>CPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-gpu"><span>GPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-ram"><span>RAM</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-vram"><span>VRAM</span><b>—</b><i><em></em></i><small></small></div></div><div class="pc-mid"><div class="pc-chart"><span class="pc-leg"><i class="c"></i>CPU <i class="g"></i>GPU <i class="r"></i>RAM <span>· 90 s</span></span><svg id="pc-chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Charge CPU, GPU et RAM sur les 90 dernières secondes"></svg></div><div class="pc-cores-box"><span class="pc-leg" id="pc-cores-l">Cœurs</span><div class="pc-cores" id="pc-cores" role="img" aria-label="Charge de chaque cœur du processeur"></div></div></div><div class="pc-low"><div class="pc-disks" id="pc-disks" aria-label="Disques"></div><dl class="pc-kv" id="pc-kv"></dl></div></section>
 </div><div class="dashboard-column"><section class="pnl lighting" id="lighting"><div class="lighting-head"><h2><i aria-hidden="true">03</i>Éclairage</h2><div class="slider-row"><label for="bright" title="S’applique à toutes les zones. Raccourci : ↑ ↓">Luminosité générale</label><input type="range" id="bright" min="0" max="100" value="80"><span class="slider-val">80</span></div></div>
 <div class="lighting-modes"><h3>Mode d’éclairage</h3><div class="music-modes" role="radiogroup" aria-label="Mode de synchronisation">
 <label class="music-mode"><input type="radio" name="music-mode" data-rhythm-key="rhythm_mode" value="impacts" checked="" onchange="changeRhythm(this)"><span title="Toutes les zones frappent au rythme des kicks."><strong>Ensemble</strong><small>Toutes les zones sur les kicks</small></span></label>
@@ -6319,6 +6319,15 @@ refreshAmbience();setInterval(refreshAmbience,2500);
   // PHRASES : tirées sans remise dans chaque liste, donc pas de répétition avant d'avoir tout vu.
   const QUIP_BASE = { epic: 90, good: 60, bad: 60, pc: 50, '': 40 };
   const QUIP_URGENT = new Set(['clutchNow']);
+  function quipMode(L) {
+    if (/skirmish|escarmouche/i.test([L.queue_id, L.mode, L.map].join(' '))) return 'duel';
+    const mode = String(L.queue_id || L.mode || '').toLowerCase();
+    return ['competitive', 'compétition', 'premier', 'unrated', 'non classé', 'swiftplay', 'spikerush', 'spike rush', 'onefa'].includes(mode) ? 'rounds' : 'other';
+  }
+  function quipContext() {
+    const L = last?.live || {};
+    return JSON.stringify([L.state, L.match_id || L.map, L.queue_id, L.score_ally, L.score_enemy]);
+  }
   let quipNames = null;
   const quipBags = new Map(), quipPrevText = new Map();
   function quipText(list, type) {
@@ -6345,7 +6354,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     const type = quipNames.get(list) || String(key).replace(/[^a-z].*$/i, '') || 'autre';
     const st = ((last && last.live) || {}).state || '';
     const item = { key, type, kind, label: label || pick(QUIP_LABELS[kind] || QUIP_LABELS['']), born: now, live: !!ttlMs,
-      urgent: QUIP_URGENT.has(type), ctx: !ttlMs && st === 'PREGAME' ? 'PREGAME' : '',
+      urgent: QUIP_URGENT.has(type), ctx: quipContext(),
       exp: now + (ttlMs || (st === 'PREGAME' ? 120000 : st === 'INGAME' ? 90000 : 240000)),
       base: (QUIP_BASE[kind] ?? 40) - (minor ? 25 : 0) + (ttlMs ? 10 : 0) };
     if (quipQueue.length >= 8) {
@@ -6362,15 +6371,22 @@ refreshAmbience();setInterval(refreshAmbience,2500);
   let quipClock = { key: '', sum: -1, from: 0, shown: 0 };
   function quipPhase() {
     const L = (last && last.live) || {};
-    if (L.state !== 'INGAME' || !igOk(L)) return 'calm';
+    if (L.state !== 'INGAME') return 'calm';
     const key = String(L.match_id || L.map || ''), sum = (+L.score_ally || 0) + (+L.score_enemy || 0);
-    if (key !== quipClock.key || sum !== quipClock.sum) quipClock = { key, sum, from: Date.now(), shown: 0 };
+    if (key !== quipClock.key || sum !== quipClock.sum) {
+      const observed = key === quipClock.key && sum === quipClock.sum + 1;
+      quipClock = { key, sum, from: observed ? Date.now() : 0, shown: 0 };
+    }
+    if (quipMode(L) === 'duel') return Date.now() - quipClock.from < 4500 ? 'buy' : 'busy';
+    if (quipMode(L) !== 'rounds' || !igOk(L)) return 'busy';
     const S = last.screen, H = S && S.fresh && S.hud;
-    if (H && (H.shop || H.spectating === true)) return 'calm';
+    if (H?.shop) return 'buy';
+    if (H?.spectating === true) return 'calm';
+    if (igScreen(last, L.score_ally, L.score_enemy)) return 'busy';
     return Date.now() - quipClock.from < 35000 ? 'buy' : 'busy';
   }
   function showQuip(q) {
-    const life = 6000 + Math.min(4000, q.text.length * 30);
+    const life = q.type.startsWith('duel') ? 3000 : 6000 + Math.min(4000, q.text.length * 30);
     const a = el('div', 'va ' + q.kind); a.style.setProperty('--life', life + 'ms');
     a.append(el('small', '', q.label), el('p', '', q.text), el('i'));
     alertsBox.append(a);
@@ -6382,10 +6398,10 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     setTimeout(() => { a.classList.add('out'); setTimeout(() => a.remove(), 500); }, life);
   }
   function quipNext(now) {
-    const st = ((last && last.live) || {}).state || '';
+    const ctx = quipContext();
     for (let i = quipQueue.length - 1; i >= 0; i--) {
       const q = quipQueue[i];
-      if (now > q.exp || (q.ctx && q.ctx !== st)) quipQueue.splice(i, 1);
+      if (now > q.exp || q.ctx !== ctx) quipQueue.splice(i, 1);
     }
     if (!quipQueue.length) return null;
     const phase = quipPhase(), since = now - quipLast;
@@ -6394,6 +6410,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     if (phase === 'busy' || since < (phase === 'buy' && quipQueue.length >= 2 ? 5000 : 7000)) return null;
     let best = null, bestS = -Infinity;
     for (const q of quipQueue) {
+      if (last?.live?.state === 'INGAME' && quipMode(last.live) === 'duel' && !q.type.startsWith('duel')) continue;
       if (phase === 'buy' && quipClock.shown >= 3 && q.kind !== 'epic') continue;
       if (q.kind !== 'epic' && quipTypeLast[q.type] && now - quipTypeLast[q.type] < 90000) continue;
       const sc = quipScore(q, now);
@@ -6422,6 +6439,11 @@ refreshAmbience();setInterval(refreshAmbience,2500);
   });
 
   const Q = {
+    duelBreak: ['{a}–{e}. Vous venez de couper leur série de {n} manches.'],
+    duelLevel: ['{a} partout. Vous avez effacé {d} manches de retard.'],
+    duelRun: ['{n} manches de suite pour vous. Le score passe à {a}–{e}.'],
+    duelResult: ['{result} {a}–{e} sur {map}. Tu termines avec {k} éliminations et {d} morts.'],
+    forceOT: ['Vous venez de sauver la balle de match. À 12 partout, place à la prolongation.'],
     pistolWin: [
       'Pistolet gagné. Le Classic a choisi son camp.',
       'Première manche pliée. En face, ils vont acheter des Sheriff et prier.',
@@ -6919,10 +6941,11 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     const live = v.live || {}, st = live.running ? live.state : null;
     const stats = v.stats ? (compOnly ? v.stats.competitive : v.stats.all) : null;
     // Score en direct : séries, pistolet, mi-temps, balles de match, prolongation, remontada
-    if (st === 'INGAME' && live.score_ally != null) {
-      const key = (live.map || '') + (live.queue_id || '');
+    const mode = quipMode(live);
+    if (st === 'INGAME' && mode !== 'other' && live.score_ally != null && live.score_enemy != null) {
+      const key = live.match_id || (live.map || '') + '|' + (live.queue_id || '');
       const a = +live.score_ally, e = +live.score_enemy;
-      if (lv.key !== key || a + e < lv.a + lv.e) lv = { key, a, e, seq: [], maxDeficit: 0, maxLead: 0, half: false, mpUs: false, mpThem: false, ot: false, cb: false, blown: false };
+      if (lv.key !== key || a < lv.a || e < lv.e || a + e > lv.a + lv.e + 1) lv = { key, a, e, seq: [], maxDeficit: Math.max(0, e - a), maxLead: Math.max(0, a - e), half: false, mpUs: false, mpThem: false, ot: false, cb: false, blown: false };
       const regular = ['competitive', 'unrated', 'premier'].includes(String(live.queue_id || '').toLowerCase());
       if (a + e > lv.a + lv.e) {
         const wonRound = a > lv.a;
@@ -6931,23 +6954,36 @@ refreshAmbience();setInterval(refreshAmbience,2500);
         lv.maxDeficit = Math.max(lv.maxDeficit, e - a);
         lv.maxLead = Math.max(lv.maxLead, a - e);
         const total = a + e;
-        if (total === 1 || (regular && total === 13)) quip('pistol' + key + total, wonRound ? Q.pistolWin : Q.pistolLoss, {}, wonRound ? 'good' : 'bad', 0, 'Pistolet');
         let n = 0; for (let i = lv.seq.length - 1; i >= 0 && lv.seq[i] === wonRound; i--) n++;
-        if (n === 3 || n === 5 || n === 7) quip('streak' + key + total, wonRound ? Q.streakWin : Q.streakLoss, { n }, wonRound ? 'good' : 'bad', 0, 'Série de ' + n);
-        if (regular && total === 12 && !lv.half) { lv.half = true; quip('half' + key, a - e >= 3 ? Q.halfGood : e - a >= 3 ? Q.halfBad : Q.half, { a, e }, '', 0, 'Mi-temps'); }
-        if (regular && a === 12 && e < 12 && !lv.mpUs) { lv.mpUs = true; quip('mpus' + key, Q.matchPointUs, {}, 'good', 0, 'Balle de match'); }
-        if (regular && e === 12 && a < 12 && !lv.mpThem) { lv.mpThem = true; quip('mpthem' + key, Q.matchPointThem, {}, 'bad', 0, 'Balle de match'); }
-        if (regular && a === 12 && e === 12 && !lv.ot) { lv.ot = true; quip('ot' + key, Q.overtime, {}, '', 0, 'Prolongation'); }
-        if (!lv.cb && lv.maxDeficit >= 4 && a >= e) { lv.cb = true; quip('cb' + key, Q.comeback, { d: lv.maxDeficit }, 'epic', 0, 'Remontada'); }
-        if (!lv.blown && lv.maxLead >= 5 && a <= e) { lv.blown = true; quip('bl' + key, Q.blownLead, { d: lv.maxLead, a, e }, 'bad', 0, 'Avance envolée'); }
-        // Manche bonus : la 2e de chaque mi-temps, juste après un pistolet gagné
-        const L2 = lv.seq.length;
-        if ((total === 2 || (regular && total === 14)) && L2 >= 2 && lv.seq[L2 - 2] === true)
-          quip('bonus' + key + total, wonRound ? Q.bonusWon : Q.bonusLost, {}, wonRound ? 'good' : 'bad', 0, 'Manche bonus');
+        if (mode === 'duel') {
+          let losses = 0;
+          for (let i = lv.seq.length - 2; i >= 0 && !lv.seq[i]; i--) losses++;
+          const vars = { a, e, d: lv.maxDeficit, n };
+          const event = wonRound && (a === e && lv.maxDeficit >= 2 ? Q.duelLevel
+            : losses >= 3 ? Q.duelBreak : n === 3 || n === 5 ? Q.duelRun : null);
+          if (event) quip('duel' + key + ':' + total, event, { ...vars, n: event === Q.duelBreak ? losses : n }, 'good', 0, 'Escarmouche', false, 4500);
+          if (a >= e) lv.maxDeficit = 0;
+        } else {
+          if (total === 1 || (regular && total === 13)) quip('pistol' + key + total, wonRound ? Q.pistolWin : Q.pistolLoss, {}, wonRound ? 'good' : 'bad', 0, 'Pistolet');
+          if (n === 3 || n === 5 || n === 7) quip('streak' + key + total, wonRound ? Q.streakWin : Q.streakLoss, { n }, wonRound ? 'good' : 'bad', 0, 'Série de ' + n);
+          if (regular && total === 12 && !lv.half) { lv.half = true; quip('half' + key, a - e >= 3 ? Q.halfGood : e - a >= 3 ? Q.halfBad : Q.half, { a, e }, '', 0, 'Mi-temps'); }
+          if (regular && a === 12 && e < 12 && !lv.mpUs) { lv.mpUs = true; quip('mpus' + key, Q.matchPointUs, {}, 'good', 0, 'Balle de match'); }
+          if (regular && e === 12 && a < 12 && !lv.mpThem) { lv.mpThem = true; quip('mpthem' + key, Q.matchPointThem, {}, 'bad', 0, 'Balle de match'); }
+          if (igBy2(live) && a === 12 && e === 12 && !lv.ot) {
+            lv.ot = true;
+            quip('ot' + key, wonRound ? Q.forceOT : Q.overtime, {}, wonRound ? 'epic' : '', 0, 'Prolongation');
+          }
+          if (!lv.cb && lv.maxDeficit >= 4 && a >= e) { lv.cb = true; quip('cb' + key, Q.comeback, { d: lv.maxDeficit }, 'epic', 0, 'Remontada'); }
+          if (!lv.blown && lv.maxLead >= 5 && a <= e) { lv.blown = true; quip('bl' + key, Q.blownLead, { d: lv.maxLead, a, e }, 'bad', 0, 'Avance envolée'); }
+          // Manche bonus : la 2e de chaque mi-temps, juste après un pistolet gagné
+          const L2 = lv.seq.length;
+          if ((total === 2 || (regular && total === 14)) && L2 >= 2 && lv.seq[L2 - 2] === true)
+            quip('bonus' + key + total, wonRound ? Q.bonusWon : Q.bonusLost, {}, wonRound ? 'good' : 'bad', 0, 'Manche bonus');
+        }
       }
-    } else if (st !== 'INGAME') lv.key = '';
+    } else lv.key = '';
     // Compo de ton équipe, une fois par partie, dans les 2 premières manches
-    if (st === 'INGAME' && v.select && (+live.score_ally || 0) + (+live.score_enemy || 0) <= 1) {
+    if (mode === 'rounds' && st === 'INGAME' && v.select && (+live.score_ally || 0) + (+live.score_enemy || 0) <= 1) {
       const mates = (live.players || []).filter(p => p.team === 'ally' && p.agent), ck = String(live.match_id || live.map || '');
       if (mates.length === 5 && compoSeen !== ck) {
         compoSeen = ck;
@@ -6959,7 +6995,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       }
     }
     // Sélection : agent verrouillé et map, comparés à tes stats
-    if (st === 'PREGAME' && live.agent && live.agent_state === 'locked' && stats && stats.games) {
+    if (mode === 'rounds' && st === 'PREGAME' && live.agent && live.agent_state === 'locked' && stats && stats.games) {
       const k = live.agent + '|' + (live.map || '');
       if (k !== lastPick) {
         lastPick = k;
@@ -6978,43 +7014,49 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       }
     } else if (st !== 'PREGAME') lastPick = '';
     // Nouveau match terminé : récap et série de la session
-    const rc = (compOnly ? v.recap_comp : v.recap) || v.recap;
+    const rc = v.recap;
     if (rc && rc.match_id) {
       if (lastSeenMatch === null) lastSeenMatch = rc.match_id;
-      else if (rc.match_id !== lastSeenMatch) {
+      else if (st === 'MENUS' && rc.match_id !== lastSeenMatch) {
         lastSeenMatch = rc.match_id;
         const me = rc.me || {}, mu = me.multis || {}, id = rc.match_id;
-        const kdv = (me.kills || 0) / Math.max(1, me.deaths || 0);
-        const bestN = (me.best_round || {}).n || '?';
-        // On rassemble tout, puis seules les 4 plus fortes passent (doré, puis bien ou aïe, puis le reste)
-        const post = [], add = (...args) => post.push(args);
-        if (mu.ACE) add('ace' + id, Q.ace, { n: bestN }, 'epic', 0, 'ACE');
-        const big = (me.clutches || []).filter(c => c.vs >= 3).sort((x, y) => y.vs - x.vs)[0];
-        if (big) add('cl' + id, Q.clutchBig, { vs: big.vs, n: big.round }, big.vs >= 4 ? 'epic' : 'good', 0, 'Clutch 1v' + big.vs);
-        if (me.mvp_match) add('mvp' + id, Q.mvp, {}, 'epic', 0, 'MVP');
-        else if (me.mvp_team) add('tmvp' + id, Q.teamMvp, {}, 'good', 0, 'MVP d’équipe');
-        if (!mu.ACE && mu['4K']) add('4k' + id, Q.quad, { n: bestN }, 'good', 0, '4K');
-        if (rc.result === 'win' && (rc.rounds_won + rc.rounds_lost) > 24) add('otw' + id, Q.otWin, {}, 'good', 0, 'Prolongation');
-        const rounds = rc.rounds || [];
-        const thrifty = rounds.filter(r => r.win && r.ceremony === 'Thrifty').length;
-        const flaw = rounds.filter(r => r.win && r.ceremony === 'Flawless').length;
-        if (thrifty) add('th' + id, Q.thrifty, { what: thrifty > 1 ? thrifty + ' manches gagnées' : 'Une manche gagnée' }, 'good', 0, 'Éco gagnée', true);
-        if (flaw >= 3) add('fl' + id, Q.flawless, { n: flaw }, 'good', 0, 'Flawless', true);
-        if ((me.fd || 0) >= 5) add('fb' + id, Q.firstBlood, { n: me.fd }, 'good', 0, 'First blood', true);
-        const allies = (rc.players || []).filter(p => p.team === 'ally');
-        const isLast = allies.length >= 4 && !mu.ACE && !big && kdv < 1 && allies.every(p => p.self || (p.score || 0) > (me.score || 0));
-        if (rc.result === 'loss' && rc.rounds_lost - rc.rounds_won >= 7) add('st' + id, Q.stomped, { w: rc.rounds_won, l: rc.rounds_lost }, 'bad', 0, 'Raclée');
-        else if (kdv < 0.6 && me.deaths >= 10) add('ro' + id, Q.rough, { kd: fr(kdv.toFixed(2)), k: me.kills, d: me.deaths, a: me.assists }, 'bad', 0);
-        else if (isLast) add('bf' + id, Q.bottomFrag, {}, 'bad', 0, 'Bottom frag');
-        const ms = view(v).matches || [];
-        let n = 0; while (n < ms.length && ms[n].result === (ms[0] || {}).result) n++;
-        if (ms[0] && ms[0].result === 'loss' && n >= 3) add('ls' + id, Q.lossStreak, {}, 'bad', 0, n + ' défaites');
-        if (ms[0] && ms[0].result === 'win' && n >= 3) add('ws' + id, Q.winStreak, { n }, n >= 5 ? 'epic' : 'good', 0, n + ' victoires');
-        // Note de perf sur 1000
-        if (me.grade === 'S' && me.perf != null) add('pS' + id, Q.perfS, { p: me.perf }, 'epic', 0, 'Note S');
-        else if (me.grade === 'D' && me.perf != null) add('pD' + id, Q.perfD, { p: me.perf }, 'bad', 0, 'Note D');
-        const wt = x => ({ epic: 3, good: 2, bad: 2 })[x[3]] || 1;
-        post.map((x, i) => [x, wt(x) - (x[6] ? 1.5 : 0) - i * 0.01]).sort((x, y) => y[1] - x[1]).slice(0, 4).forEach(([x]) => quip(...x));
+        if (quipMode(rc) === 'duel' && ['win', 'loss'].includes(rc.result) && [rc.rounds_won, rc.rounds_lost, me.kills, me.deaths].every(Number.isInteger)) {
+          quip('duelResult' + id, Q.duelResult, { result: rc.result === 'win' ? 'Victoire' : 'Défaite', a: rc.rounds_won, e: rc.rounds_lost,
+            map: rc.map || 'la carte', k: me.kills, d: me.deaths }, rc.result === 'win' ? 'good' : '', 0, 'Escarmouche');
+        }
+        if (quipMode(rc) === 'rounds') {
+          const kdv = (me.kills || 0) / Math.max(1, me.deaths || 0);
+          const bestN = (me.best_round || {}).n || '?';
+          // On rassemble tout, puis seules les 4 plus fortes passent (doré, puis bien ou aïe, puis le reste)
+          const post = [], add = (...args) => post.push(args);
+          if (mu.ACE) add('ace' + id, Q.ace, { n: bestN }, 'epic', 0, 'ACE');
+          const big = (me.clutches || []).filter(c => c.vs >= 3).sort((x, y) => y.vs - x.vs)[0];
+          if (big) add('cl' + id, Q.clutchBig, { vs: big.vs, n: big.round }, big.vs >= 4 ? 'epic' : 'good', 0, 'Clutch 1v' + big.vs);
+          if (me.mvp_match) add('mvp' + id, Q.mvp, {}, 'epic', 0, 'MVP');
+          else if (me.mvp_team) add('tmvp' + id, Q.teamMvp, {}, 'good', 0, 'MVP d’équipe');
+          if (!mu.ACE && mu['4K']) add('4k' + id, Q.quad, { n: bestN }, 'good', 0, '4K');
+          if (rc.result === 'win' && (rc.rounds_won + rc.rounds_lost) > 24) add('otw' + id, Q.otWin, {}, 'good', 0, 'Prolongation');
+          const rounds = rc.rounds || [];
+          const thrifty = rounds.filter(r => r.win && r.ceremony === 'Thrifty').length;
+          const flaw = rounds.filter(r => r.win && r.ceremony === 'Flawless').length;
+          if (thrifty) add('th' + id, Q.thrifty, { what: thrifty > 1 ? thrifty + ' manches gagnées' : 'Une manche gagnée' }, 'good', 0, 'Éco gagnée', true);
+          if (flaw >= 3) add('fl' + id, Q.flawless, { n: flaw }, 'good', 0, 'Flawless', true);
+          if ((me.fd || 0) >= 5) add('fb' + id, Q.firstBlood, { n: me.fd }, 'good', 0, 'First blood', true);
+          const allies = (rc.players || []).filter(p => p.team === 'ally');
+          const isLast = allies.length >= 4 && !mu.ACE && !big && kdv < 1 && allies.every(p => p.self || (p.score || 0) > (me.score || 0));
+          if (rc.result === 'loss' && rc.rounds_lost - rc.rounds_won >= 7) add('st' + id, Q.stomped, { w: rc.rounds_won, l: rc.rounds_lost }, 'bad', 0, 'Raclée');
+          else if (kdv < 0.6 && me.deaths >= 10) add('ro' + id, Q.rough, { kd: fr(kdv.toFixed(2)), k: me.kills, d: me.deaths, a: me.assists }, 'bad', 0);
+          else if (isLast) add('bf' + id, Q.bottomFrag, {}, 'bad', 0, 'Bottom frag');
+          const ms = (v.matches || []).filter(m => quipMode(m) === 'rounds');
+          let n = 0; while (n < ms.length && ms[n].result === (ms[0] || {}).result) n++;
+          if (ms[0] && ms[0].result === 'loss' && n >= 3) add('ls' + id, Q.lossStreak, {}, 'bad', 0, n + ' défaites');
+          if (ms[0] && ms[0].result === 'win' && n >= 3) add('ws' + id, Q.winStreak, { n }, n >= 5 ? 'epic' : 'good', 0, n + ' victoires');
+          // Note de perf sur 1000
+          if (me.grade === 'S' && me.perf != null) add('pS' + id, Q.perfS, { p: me.perf }, 'epic', 0, 'Note S');
+          else if (me.grade === 'D' && me.perf != null) add('pD' + id, Q.perfD, { p: me.perf }, 'bad', 0, 'Note D');
+          const wt = x => ({ epic: 3, good: 2, bad: 2 })[x[3]] || 1;
+          post.map((x, i) => [x, wt(x) - (x[6] ? 1.5 : 0) - i * 0.01]).sort((x, y) => y[1] - x[1]).slice(0, 4).forEach(([x]) => quip(...x));
+        }
       }
     }
     // Rang : montée, descente, gros gain ou grosse perte de RR
@@ -7127,7 +7169,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
   }
   function watchScreen(v) {
     const L = v.live || {}, S = v.screen;
-    if (!igOk(L)) { sr.key = ''; return; }
+    if (quipMode(L) !== 'rounds' || !igOk(L)) { sr.key = ''; return; }
     const key = String(L.match_id || (S && S.match) || L.map || '');
     const a = +L.score_ally || 0, b = +L.score_enemy || 0, half = (igTarget(L) || 13) - 1, n = a + b + 1;
     if (sr.key !== key) sr = { key, a, b, r: newRound(a, b), fdStreak: 0, ultStreak: 0, eco: {}, threat: {} };
@@ -7496,6 +7538,7 @@ body.valo .lo-chip{color:#100103}
 #lo-p3,#lo-n3{font-size:clamp(15px,1.4vw,22px);color:color-mix(in srgb,var(--ink) 28%,transparent)}
 #lo-p2,#lo-n2{font-size:clamp(17px,1.75vw,28px);color:color-mix(in srgb,var(--ink) 42%,transparent)}
 #lo-p1,#lo-n1{font-size:clamp(20px,2.3vw,38px);color:color-mix(in srgb,var(--ink) 66%,transparent)}
+#bonhomme.on-desktop:not(.lyr), #phospho-bulle.on-desktop {opacity:0!important;pointer-events:none!important}
 #lo-cur{margin:clamp(8px,2vh,26px) 0;font-size:var(--fs,clamp(48px,6.2vw,112px));font-weight:800!important;line-height:1.06!important;letter-spacing:.02em;text-transform:uppercase;color:var(--ink);
   text-shadow:3px 0 0 color-mix(in srgb,var(--m) 70%,transparent),-3px 0 0 rgba(25,230,255,.55),0 0 34px color-mix(in srgb,var(--grn) 85%,transparent),0 0 90px color-mix(in srgb,var(--grn) 45%,transparent);
   animation:bad-flick 6s steps(1) infinite}
@@ -7967,29 +8010,48 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   };
   const S = 'style="fill:var(--bx-s)"', U = 'url(#bxm-';
   // Jambe articulée : cuisse (hanche y 400 → genou y 430), tibia (genou → cheville y 466), chaussure posée à plat
-  const leg = (s, x, pocket, knee, shoe, stripe, sole, hl) => `
-    <g id="bxm-thigh${s}"><rect x="${x}" y="392" width="44" height="48" rx="14" fill="${U}pants)"/>
-    <rect x="${pocket}" y="404" width="7" height="22" rx="3" fill="#0a0b0d" opacity=".7"/></g>
-    <g id="bxm-shin${s}"><rect x="${x + 1}" y="422" width="42" height="48" rx="13" fill="${U}pants)"/>
-    <rect x="${knee}" y="422" width="36" height="18" rx="8" fill="#262a33"/>
-    <rect x="${knee + 4}" y="423.5" width="28" height="2.5" rx="1.25" fill="#fff" opacity=".12"/></g>
+  const leg = (s, x, pocket, knee, shoe, stripe, sole, hl) => {
+    const o = s === 'l' ? x - 4 : x + 32, seam = s === 'l' ? x + 4 : x + 40;   // poche et couture côté extérieur
+    return `
+    <g id="bxm-shin${s}"><path d="M${x + 1} 431 Q ${x + 1} 422 ${x + 14} 422 L ${x + 30} 422 Q ${x + 43} 422 ${x + 43} 431 L ${x + 41} 466 Q ${x + 41} 470 ${x + 37} 470 L ${x + 7} 470 Q ${x + 3} 470 ${x + 3} 466 Z" fill="${U}pants)"/>
+    <path d="M${seam + (s === 'l' ? 1 : -1)} 424 L ${seam + (s === 'l' ? 2 : -2)} 444" style="fill:none;stroke:#000;stroke-width:1.5" opacity=".4"/>
+    <rect x="${x + 4}" y="444" width="36" height="12" rx="4" fill="#15171c"/>
+    <rect x="${x + 4}" y="444" width="36" height="12" rx="4" fill="${U}rib)"/>
+    <rect x="${x + 6}" y="445" width="32" height="1.5" rx=".75" fill="#fff" opacity=".1"/></g>
+    <g id="bxm-thigh${s}"><path d="M${x - 1} 401 Q ${x - 1} 392 ${x + 12} 392 L ${x + 32} 392 Q ${x + 45} 392 ${x + 45} 401 L ${x + 44} 429 Q ${x + 44} 440 ${x + 31} 440 L ${x + 13} 440 Q ${x} 440 ${x} 429 Z" fill="${U}pants)"/>
+    <path d="M${seam} 395 L ${seam} 438" style="fill:none;stroke:#000;stroke-width:1.5" opacity=".4"/>
+    <path d="M${x + 22} 394 L ${x + 22} 400" style="fill:none;stroke:#000;stroke-width:1.2" opacity=".3"/>
+    <rect x="${o}" y="410" width="16" height="25" rx="3" fill="${U}cargo)"/>
+    <rect x="${o}" y="410" width="16" height="25" rx="3" style="fill:none;stroke:#000;stroke-width:1.2" opacity=".45"/>
+    <path d="M${o + 4} 421 L ${o + 4} 432 M${o + 12} 421 L ${o + 12} 432" style="fill:none;stroke:#000;stroke-width:1" opacity=".3"/>
+    <path d="M${o - 1} 409 L ${o + 17} 409 L ${o + 17} 416 Q ${o + 8} 420 ${o - 1} 416 Z" fill="#15171c"/>
+    <path d="M${o} 410 L ${o + 16} 410" style="fill:none;stroke:#fff;stroke-width:1" opacity=".12"/>
+    <rect x="${o + 6.5}" y="414" width="3" height="3" rx="1" ${S} filter="${U}glow)"/></g>
     <g id="bxm-shoe${s}"><rect x="${shoe}" y="452" width="60" height="28" rx="13" fill="${U}dark)"/>
     <ellipse cx="${hl}" cy="458" rx="10" ry="3" fill="#fff" opacity=".1"/>
     <rect x="${stripe}" y="463" width="22" height="4" rx="2" ${S} filter="${U}glow)"/>
     <rect x="${sole}" y="474" width="64" height="12" rx="6" fill="#b9bec8"/>
     <rect x="${sole}" y="482" width="64" height="4" rx="2" fill="#6d7380"/></g>`;
+  };
   // Bras articulé : bras (épaule y 308 → coude y 342), avant-bras imbriqué qui pivote au coude
   const arm = (s, x, thumb, cx) => `
-    <rect x="${x}" y="298" width="34" height="56" rx="17" fill="${U}limb)"/>
-    <g id="bxm-fore${s}"><rect x="${x}" y="328" width="34" height="56" rx="17" fill="${U}limb)"/>
-    <rect x="${x + 3}" y="338" width="28" height="2" rx="1" fill="#000" opacity=".18"/>
-    <rect x="${x}" y="362" width="34" height="14" rx="4" style="fill:var(--bx-d)"/>
-    <rect x="${x}" y="362" width="34" height="14" rx="4" fill="${U}rib)"/>
+    <path d="M${x - 1} 313 Q ${x - 1} 297 ${x + 17} 297 Q ${x + 35} 297 ${x + 35} 313 L ${x + 33} 347 Q ${x + 33} 356 ${x + 17} 356 Q ${x + 1} 356 ${x + 1} 347 Z" fill="${U}limb)"/>
+    <path d="M${x + 7} 326 Q ${x + 17} 330 ${x + 27} 326" style="fill:none;stroke:#000;stroke-width:1.4;stroke-linecap:round" opacity=".18"/>
+    <g id="bxm-fore${s}"><path d="M${x + 2} 337 Q ${x + 3} 329 ${x + 17} 329 Q ${x + 31} 329 ${x + 32} 337 L ${x + 33.5} 355 Q ${x + 34} 366 ${x + 29} 368 L ${x + 5} 368 Q ${x} 366 ${x + 0.5} 355 Z" fill="${U}limb)"/>
+    <path d="M${x} 350 Q ${x + 17} 355 ${x + 34} 350" style="fill:none;stroke:#000;stroke-width:1.8;stroke-linecap:round" opacity=".26"/>
+    <path d="M${x + 3} 353 Q ${x + 17} 357 ${x + 31} 353" style="fill:none;stroke:#fff;stroke-width:1.2;stroke-linecap:round" opacity=".12"/>
+    <path d="M${x} 358 Q ${x + 17} 363 ${x + 34} 358" style="fill:none;stroke:#000;stroke-width:1.8;stroke-linecap:round" opacity=".3"/>
+    <path d="M${x + 3} 336 Q ${x + 17} 330 ${x + 31} 336" style="fill:none;stroke:#000;stroke-width:2.2;stroke-linecap:round" opacity=".3"/>
+    <path d="M${x + 6} 344 Q ${x + 17} 340 ${x + 28} 344" style="fill:none;stroke:#000;stroke-width:1.5;stroke-linecap:round" opacity=".18"/>
+    <path d="M${x + 6} 333 Q ${x + 17} 329 ${x + 28} 333" style="fill:none;stroke:#fff;stroke-width:1.2;stroke-linecap:round" opacity=".12"/>
+    <rect x="${x + 3}" y="364" width="28" height="13" rx="4" style="fill:var(--bx-d)"/>
+    <rect x="${x + 3}" y="364" width="28" height="13" rx="4" fill="${U}rib)"/>
     <ellipse cx="${thumb}" cy="384" rx="7" ry="9" fill="${U}dark)"/>
     <circle cx="${cx}" cy="388" r="18" fill="${U}dark)"/>
     <ellipse cx="${cx - 6}" cy="381" rx="6" ry="4" fill="#fff" opacity=".1"/></g>`;
-  const TORSO = 'M146 286 L254 286 Q290 290 290 322 L282 384 Q280 406 262 406 L138 406 Q120 406 118 384 L110 322 Q110 290 146 286 Z';
-  const POCKET = 'M164 348 L236 348 Q244 348 246 356 L254 388 L146 388 L154 356 Q156 348 164 348 Z';
+  const TORSO = 'M150 284 L250 284 Q280 286 287 302 Q291 314 290 336 L285 384 Q283 394 273 395 L127 395 Q117 394 115 384 L110 336 Q109 314 113 302 Q120 286 150 284 Z';
+  const HEM = 'M127 391 L273 391 Q282 391 282 399 L281 404 Q280 411 271 411 L129 411 Q120 411 119 404 L118 399 Q118 391 127 391 Z';
+  const POCKET = 'M160 344 L240 344 Q248 344 251 352 L262 385 Q263 390 257 390 L143 390 Q137 390 138 385 L149 352 Q152 344 160 344 Z';
   const stop = (o, c, op) => `<stop offset="${o}" style="stop-color:${c}${op != null ? ';stop-opacity:' + op : ''}"/>`;
   const side = [82, 78.4, 74.8, 71.2, 67.6].map((x, i) => `<rect x="${x}" y="${40 + i * 2.4}" width="272" height="222" rx="38" fill="${U}side)"/>`).join('');
 
@@ -8003,8 +8065,13 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     <linearGradient id="bxm-side" x1="0" y1="0" x2="1" y2="1">${stop(0, '#4a4f5b')}${stop(.5, '#1b1e24')}${stop(1, '#08090b')}</linearGradient>
     <radialGradient id="bxm-glass" cx=".5" cy=".46" r=".75">${stop(0, 'var(--bx-s)', .22)}${stop(.5, 'var(--bx-g)')}${stop(1, '#010203')}</radialGradient>
     <radialGradient id="bxm-vig" cx=".5" cy=".5" r=".7">${stop(.55, '#000', 0)}${stop(1, '#000', .7)}</radialGradient>
+    <linearGradient id="bxm-retro" x1="0" y1="0" x2=".3" y2="1">${stop(0, '#7a7466')}${stop(.5, '#4a463d')}${stop(1, '#2a2823')}</linearGradient>
     <radialGradient id="bxm-ground" cx=".5" cy=".5" r=".5">${stop(0, '#000', .75)}${stop(1, '#000', 0)}</radialGradient>
     <clipPath id="bxm-torso"><path d="${TORSO}"/></clipPath>
+    <clipPath id="bxm-logo"><path d="M148 318 L170 318 L170 333.4 L163.4 340 L148 340 Z"/></clipPath>
+    <linearGradient id="bxm-cargo" x1="0" y1="0" x2="1" y2="1">${stop(0, '#40444f')}${stop(1, '#23262d')}</linearGradient>
+    <radialGradient id="bxm-lining" cx=".5" cy=".55" r=".6">${stop(.6, '#0b0c0f')}${stop(1, '#000')}</radialGradient>
+    <radialGradient id="bxm-hoodsh" cx=".5" cy=".42" r=".62">${stop(.55, '#000', 0)}${stop(1, '#000', .42)}</radialGradient>
     <clipPath id="bxm-glasscl"><rect x="92" y="78" width="216" height="154" rx="22"/></clipPath>
     <filter id="bxm-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <filter id="bxm-soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
@@ -8014,54 +8081,93 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   </defs>
   <ellipse id="bxm-shadow" cx="200" cy="494" rx="128" ry="17" fill="${U}ground)"/>
   <ellipse cx="200" cy="490" rx="80" ry="9" ${S} opacity=".16" filter="${U}soft)"/>
+  <!-- son boîtier rétro : il s'assoit dessus quand le bureau est calme -->
+  <g id="bxm-stool" display="none">
+    <ellipse cx="200" cy="492" rx="106" ry="9" fill="#000" opacity=".55" filter="${U}blur)"/>
+    <rect x="108" y="400" width="184" height="92" rx="7" fill="${U}retro)"/>
+    <rect x="108" y="400" width="184" height="5" rx="2.5" fill="#fff" opacity=".13"/>
+    <rect x="111.5" y="403.5" width="177" height="85" rx="5" style="fill:none;stroke:#000;stroke-width:2" opacity=".3"/>
+    <g fill="#000" opacity=".42">${[0, 1, 2, 3, 4].map(i => `<rect x="116" y="${412 + i * 7}" width="22" height="3" rx="1.5"/><rect x="262" y="${412 + i * 7}" width="22" height="3" rx="1.5"/>`).join('')}</g>
+    <rect x="114" y="461" width="172" height="25" rx="3" fill="#000" opacity=".2"/>
+    <rect x="120" y="465" width="34" height="16" rx="2.5" fill="#060708"/>
+    <text x="137" y="478" text-anchor="middle" style="font:700 13px monospace;fill:var(--bx-s)" filter="${U}glow)">66</text>
+    <rect x="162" y="469" width="80" height="8" rx="2" fill="#0c0c0b"/>
+    <rect x="196" y="471.5" width="12" height="3" rx="1.5" fill="#3a3832"/>
+    <circle id="bxm-stoolled" cx="256" cy="473" r="3" ${S} filter="${U}glow)"/>
+    <rect x="265" y="468.5" width="16" height="9" rx="2.5" fill="#2b2925"/>
+    <rect x="265" y="468.5" width="16" height="2" rx="1" fill="#fff" opacity=".12"/>
+    <rect x="124" y="489" width="20" height="5" rx="1.5" fill="#1a1916"/><rect x="256" y="489" width="20" height="5" rx="1.5" fill="#1a1916"/>
+  </g>
   <g id="bxm-body">
     <g id="bxm-legl">${leg('l', 148, 148, 152, 138, 146, 136, 156)}</g>
     <g id="bxm-legr">${leg('r', 208, 245, 212, 202, 232, 200, 220)}</g>
+    <path d="${HEM}" style="fill:var(--bx-d)"/>
+    <path d="${HEM}" fill="${U}rib)"/>
+    <path d="M128 392.5 L272 392.5" style="fill:none;stroke:#fff;stroke-width:1.2" opacity=".08"/>
     <path d="${TORSO}" fill="${U}suit)"/>
     <g clip-path="${U}torso)">
       <ellipse cx="200" cy="300" rx="70" ry="18" ${S} opacity=".18" filter="${U}soft)"/>
       <ellipse cx="160" cy="314" rx="24" ry="9" fill="#fff" opacity=".09" transform="rotate(-18 160 314)" filter="${U}blur)"/>
-      <path d="M176 292 L122 332 M224 292 L278 332" style="fill:none;stroke:var(--bx-d);stroke-width:1.8" opacity=".6"/>
-      <rect x="100" y="388" width="200" height="20" style="fill:var(--bx-d)"/>
-      <rect x="100" y="388" width="200" height="20" fill="${U}rib)"/>
-      <rect x="100" y="388" width="200" height="1.5" fill="#fff" opacity=".08"/>
+      <g id="bxm-folds" style="fill:none;stroke-linecap:round">
+        <path d="M150 326 Q 168 333 184 330 M250 326 Q 232 333 216 330" style="stroke:#000;stroke-width:2" opacity=".1"/>
+        <path d="M112 334 Q 124 348 120 366 M288 334 Q 276 348 280 366" style="stroke:#000;stroke-width:2.5" opacity=".2"/>
+        <path d="M118 372 Q 126 380 124 392 M282 372 Q 274 380 276 392" style="stroke:#000;stroke-width:2" opacity=".18"/>
+        <path d="M134 380 q 3 8 1 15 M266 380 q -3 8 -1 15" style="stroke:#000;stroke-width:2" opacity=".18"/>
+        <path d="M124 374 q 5 9 2 18 M276 374 q -5 9 -2 18" style="stroke:#fff;stroke-width:1.5" opacity=".07"/>
+        <path d="M112 350 Q 114 330 124 316 M288 350 Q 286 330 276 316" style="stroke:#fff;stroke-width:2" opacity=".07"/>
+      </g>
       <path d="M276 314 Q 292 352 278 396" style="fill:none;stroke:#8fa3c7;stroke-width:3;stroke-linecap:round" opacity=".35" filter="${U}blur)"/>
     </g>
     <path d="${POCKET}" fill="${U}suit)"/>
     <path d="${POCKET}" fill="#000" opacity=".14"/>
-    <path d="M164 348.5 L236 348.5" style="fill:none;stroke:var(--bx-l);stroke-width:1.2" opacity=".4"/>
-    <path d="M155 354 L147 386 M245 354 L253 386" style="fill:none;stroke:#000;stroke-width:3;stroke-linecap:round" opacity=".5"/>
-    <g filter="${U}glow)"><rect x="152" y="330" width="4" height="7" rx="1" ${S}/><rect x="158" y="322" width="4" height="15" rx="1" ${S}/><rect x="164" y="326" width="4" height="11" rx="1" ${S}/><rect x="170" y="332" width="4" height="5" rx="1" ${S}/></g>
+    <path d="M160 344.6 L240 344.6" style="fill:none;stroke:var(--bx-l);stroke-width:1.2" opacity=".4"/>
+    <path d="M151 350 Q 143 366 142 386 L 152 386 Q 153 367 159 352 Z M249 350 Q 257 366 258 386 L 248 386 Q 247 367 241 352 Z" fill="#000" opacity=".38"/>
+    <path d="M159 352 Q 153 367 152 386 M241 352 Q 247 367 248 386" style="fill:none;stroke:var(--bx-l);stroke-width:1.4;stroke-linecap:round" opacity=".35"/>
+    <path d="M170 362 Q 200 368 230 362" style="fill:none;stroke:#000;stroke-width:1.8;stroke-linecap:round" opacity=".1"/>
+    <g filter="${U}glow)"><g clip-path="${U}logo)"><g id="bxm-logostripes" style="stroke:var(--bx-s);stroke-width:3.6">${[-4, -3, -2, -1, 0, 1, 2, 3].map(k => `<line x1="${146 + k * 8}" y1="344" x2="${172 + k * 8}" y2="316"/>`).join('')}</g></g></g>
     <g data-hood="down" id="bxm-hoodroll">
-      <ellipse cx="200" cy="290" rx="72" ry="19" fill="${U}suit)"/>
-      <ellipse cx="200" cy="290" rx="72" ry="19" style="fill:none;stroke:var(--bx-l);stroke-width:1.5;stroke-opacity:.35"/>
-      <path d="M140 294 Q 200 316 260 294" style="fill:none;stroke:#000;stroke-width:2" opacity=".3"/>
-      <ellipse cx="200" cy="283" rx="38" ry="9" fill="#0b0c0f"/>
-      <rect x="186" y="262" width="28" height="22" rx="6" fill="${U}dark)"/>
+      <path d="M152 296 Q 150 276 172 270 Q 200 264 228 270 Q 250 276 248 296 Z" fill="${U}suit)"/>
+      <path d="M146 293 Q 200 279 254 293 Q 232 306 211 322 Q 200 329 189 322 Q 168 306 146 293 Z" fill="${U}lining)"/>
+      <path d="M146 293 Q 200 280 254 293" style="fill:none;stroke:var(--bx-m);stroke-width:8;stroke-linecap:round"/>
+      <rect x="186" y="262" width="28" height="26" rx="6" fill="${U}dark)"/>
+      <path d="M254 293 Q 236 306 197 327" style="fill:none;stroke:var(--bx-d);stroke-width:9;stroke-linecap:round"/>
+      <path d="M254 293 Q 236 306 197 327" style="fill:none;stroke:var(--bx-m);stroke-width:6.5;stroke-linecap:round"/>
+      <path d="M146 293 Q 164 306 203 327" style="fill:none;stroke:var(--bx-d);stroke-width:9.5;stroke-linecap:round"/>
+      <path d="M146 293 Q 164 306 203 327" style="fill:none;stroke:var(--bx-m);stroke-width:7;stroke-linecap:round"/>
+      <path d="M148 291 Q 166 303 203 323" style="fill:none;stroke:var(--bx-l);stroke-width:1.6;stroke-linecap:round" opacity=".45"/>
+      <circle cx="188" cy="317" r="3.6" fill="#0b0c0f" style="stroke:#c9ced8;stroke-width:1.6"/>
+      <circle cx="212" cy="317" r="3.6" fill="#0b0c0f" style="stroke:#c9ced8;stroke-width:1.6"/>
     </g>
-    <g id="bxm-strings"><path d="M190 298 Q 185 318 187 334 M210 298 Q 215 316 213 330" style="fill:none;stroke:#d6dae2;stroke-width:3;stroke-linecap:round"/>
-    <rect x="184.5" y="332" width="5" height="10" rx="2" ${S} filter="${U}glow)"/>
-    <rect x="210.5" y="328" width="5" height="10" rx="2" ${S} filter="${U}glow)"/></g>
+    <g id="bxm-strings"><path d="M188 317 Q 182 336 185 356 M212 317 Q 218 332 215 350" style="fill:none;stroke:#d6dae2;stroke-width:3;stroke-linecap:round"/>
+    <rect x="182.5" y="356" width="5" height="11" rx="2" ${S} filter="${U}glow)"/>
+    <rect x="212.5" y="350" width="5" height="11" rx="2" ${S} filter="${U}glow)"/>
+    <rect x="182" y="353.5" width="6" height="3.5" rx="1" fill="#c9ced8"/><rect x="212" y="347.5" width="6" height="3.5" rx="1" fill="#c9ced8"/></g>
     <!-- vue de dos du sweat (pendant le tour sur lui-même) -->
     <g id="bxm-tback" display="none">
       <path d="${TORSO}" fill="${U}suit)"/>
       <path d="M200 296 L200 386" style="fill:none;stroke:var(--bx-d);stroke-width:2" opacity=".6"/>
-      <rect x="100" y="388" width="200" height="18" style="fill:var(--bx-d)" clip-path="${U}torso)"/>
+      <path d="${HEM}" style="fill:var(--bx-d)"/><path d="${HEM}" fill="${U}rib)"/>
       <g data-hood="down"><path d="M146 292 Q 200 278 254 292 Q 250 344 200 356 Q 150 344 146 292 Z" fill="${U}suit)" style="stroke:var(--bx-d);stroke-width:2"/><path d="M160 300 Q 200 292 240 300" style="fill:none;stroke:#000;stroke-width:2" opacity=".3"/></g>
     </g>
     <ellipse cx="200" cy="280" rx="54" ry="8" fill="#000" opacity=".5" filter="${U}blur)"/>
     <g id="bxm-head">
       <g data-hood="up">
-        <path d="M200 2 Q 300 4 358 36 Q 394 66 390 160 L 384 276 Q 300 312 200 308 Q 100 312 26 276 L 22 160 Q 20 62 60 32 Q 110 2 200 2 Z" fill="${U}suit)"/>
-        <path d="M40 110 Q 32 180 44 252" style="fill:none;stroke:#000;stroke-width:2.5;stroke-linecap:round" opacity=".25"/>
-        <path d="M374 104 Q 384 186 370 262" style="fill:none;stroke:#000;stroke-width:2.5;stroke-linecap:round" opacity=".3"/>
-        <path d="M120 14 Q 200 4 280 14" style="fill:none;stroke:var(--bx-l);stroke-width:2;stroke-linecap:round" opacity=".35"/>
+        <path d="M70 290 Q 200 326 330 290" style="fill:none;stroke:#000;stroke-width:16" opacity=".35" filter="${U}blur)"/>
+        <path d="M200 0 Q 268 0 326 18 Q 384 40 392 112 Q 398 192 380 244 Q 358 294 292 304 Q 244 310 200 308 Q 156 310 108 304 Q 42 294 20 244 Q 2 192 8 112 Q 16 40 74 18 Q 132 0 200 0 Z" fill="${U}suit)"/>
+        <path d="M200 1 Q 202 14 200 26" style="fill:none;stroke:var(--bx-d);stroke-width:2.5;stroke-linecap:round" opacity=".8"/>
+        <path d="M84 24 Q 140 4 196 3" style="fill:none;stroke:var(--bx-l);stroke-width:3;stroke-linecap:round" opacity=".35"/>
+        <path d="M22 120 Q 16 186 30 238 M46 262 Q 72 290 122 300" style="fill:none;stroke:#000;stroke-width:2.5;stroke-linecap:round" opacity=".22"/>
+        <path d="M380 116 Q 386 186 370 238 M354 262 Q 328 290 278 300" style="fill:none;stroke:#000;stroke-width:2.5;stroke-linecap:round" opacity=".3"/>
+        <path d="M200 0 Q 268 0 326 18 Q 384 40 392 112 Q 398 192 380 244 Q 358 294 292 304 Q 244 310 200 308 Q 156 310 108 304 Q 42 294 20 244 Q 2 192 8 112 Q 16 40 74 18 Q 132 0 200 0 Z" fill="${U}hoodsh)"/>
+        <path d="M200 32 Q 300 32 344 54 Q 366 72 366 150 Q 366 214 344 252 Q 306 292 200 294 Q 94 292 56 252 Q 34 214 34 150 Q 34 72 56 54 Q 100 32 200 32 Z" fill="${U}lining)"/>
       </g>
-      <g data-hood="down">
+      <!-- antenne : elle sort aussi par un petit œillet quand la capuche est relevée -->
+      <g id="bxm-antwrap">
         <g id="bxm-antenna"><line x1="296" y1="44" x2="312" y2="10" style="stroke:#2a2e37;stroke-width:4;stroke-linecap:round"/>
-        <circle cx="313" cy="6" r="7" ${S} filter="${U}glow)"/>
+        <circle id="bxm-antball" cx="313" cy="6" r="7" ${S} filter="${U}glow)"/>
         <circle cx="311" cy="4" r="2" fill="#fff" opacity=".7"/></g>
-        <ellipse cx="296" cy="44" rx="11" ry="4" fill="#23262e"/>
+        <g data-hood="down"><ellipse cx="296" cy="44" rx="11" ry="4" fill="#23262e"/></g>
+        <g data-hood="up"><ellipse cx="296" cy="45" rx="10" ry="4" fill="#0b0c0f"/><ellipse cx="296" cy="45" rx="10" ry="4" style="fill:none;stroke:var(--bx-l);stroke-width:1.8;stroke-opacity:.55"/></g>
       </g>
       <g id="bxm-steam" display="none" style="fill:none;stroke:#aab3c2;stroke-width:4;stroke-linecap:round" opacity=".55"><path d="M150 30 q -7 -8 0 -15 q 7 -7 0 -15"/><path d="M200 26 q -7 -8 0 -15 q 7 -7 0 -15"/><path d="M250 30 q -7 -8 0 -15 q 7 -7 0 -15"/></g>
       ${side}
@@ -8075,6 +8181,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
         <g id="bxm-screen">
           <ellipse cx="200" cy="155" rx="80" ry="52" ${S} opacity=".14" filter="${U}soft)"/>
           <g filter="${U}glow)" ${S}>${Object.entries(FACE).map(([k, v]) => `<g data-face="${k}" display="none">${v}</g>`).join('')}</g>
+          <g id="bxm-blush" display="none" filter="${U}glow)" style="fill:none;stroke:var(--bx-s);stroke-width:3.5;stroke-linecap:round" opacity=".7"><path d="M122 190 l 7 -10 M134 190 l 7 -10 M146 190 l 7 -10 M248 190 l 7 -10 M260 190 l 7 -10 M272 190 l 7 -10"/></g>
         </g>
         <g id="bxm-glasses" display="none" style="fill:none;stroke:#d6dae2;stroke-width:5" opacity=".95">
           <rect x="132" y="116" width="58" height="50" rx="16"/><rect x="210" y="116" width="58" height="50" rx="16"/>
@@ -8092,21 +8199,26 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       <g id="bxm-back" display="none">
         <rect x="64" y="52" width="272" height="222" rx="38" fill="${U}case)"/>
         <g data-hood="down" style="fill:#07080a">${[0, 1, 2, 3, 4].map(i => `<rect x="126" y="${100 + i * 22}" width="148" height="7" rx="3.5"/>`).join('')}<rect x="168" y="222" width="64" height="20" rx="4" fill="#2a2e37"/></g>
-        <g data-hood="up"><path d="M200 2 Q 300 4 358 36 Q 394 66 390 160 L 384 276 Q 300 312 200 308 Q 100 312 26 276 L 22 160 Q 20 62 60 32 Q 110 2 200 2 Z" fill="${U}suit)"/><path d="M200 10 L200 300" style="fill:none;stroke:var(--bx-d);stroke-width:2.5" opacity=".6"/></g>
+        <g data-hood="up"><path d="M200 0 Q 268 0 326 18 Q 384 40 392 112 Q 398 192 380 244 Q 358 294 292 304 Q 244 310 200 308 Q 156 310 108 304 Q 42 294 20 244 Q 2 192 8 112 Q 16 40 74 18 Q 132 0 200 0 Z" fill="${U}suit)"/><path d="M200 10 L200 300" style="fill:none;stroke:var(--bx-d);stroke-width:2.5" opacity=".6"/></g>
       </g>
       <g data-hood="up">
-        <rect x="60" y="38" width="296" height="238" rx="46" style="fill:none;stroke:var(--bx-m);stroke-width:14"/>
-        <rect x="53" y="31" width="310" height="252" rx="53" style="fill:none;stroke:var(--bx-l);stroke-width:1.5;stroke-opacity:.35"/>
-        <rect x="68" y="46" width="280" height="222" rx="39" style="fill:none;stroke:#000;stroke-width:3;stroke-opacity:.45"/>
+        <path d="M200 32 Q 300 32 344 54 Q 366 72 366 150 Q 366 214 344 252 Q 306 292 200 294 Q 94 292 56 252 Q 34 214 34 150 Q 34 72 56 54 Q 100 32 200 32 Z" style="fill:none;stroke:var(--bx-d);stroke-width:18"/>
+        <path d="M200 32 Q 300 32 344 54 Q 366 72 366 150 Q 366 214 344 252 Q 306 292 200 294 Q 94 292 56 252 Q 34 214 34 150 Q 34 72 56 54 Q 100 32 200 32 Z" style="fill:none;stroke:var(--bx-m);stroke-width:13"/>
+        <path d="M48 238 Q 62 268 100 282 Q 150 296 200 296 Q 250 296 300 282 Q 338 268 352 238" style="fill:none;stroke:var(--bx-d);stroke-width:24;stroke-linecap:round"/>
+        <path d="M48 238 Q 62 268 100 282 Q 150 296 200 296 Q 250 296 300 282 Q 338 268 352 238" style="fill:none;stroke:var(--bx-m);stroke-width:19;stroke-linecap:round"/>
+        <g style="fill:none;stroke:#000;stroke-width:2;stroke-linecap:round" opacity=".32"><path d="M174 289 q -10 -4 -22 -3"/><path d="M160 291 q -14 -9 -30 -9"/><path d="M226 289 q 10 -4 22 -3"/><path d="M240 291 q 14 -9 30 -9"/><path d="M96 276 q -8 -6 -12 -16"/><path d="M304 276 q 8 -6 12 -16"/></g>
+        <g style="fill:none;stroke:var(--bx-l);stroke-width:1.5;stroke-linecap:round" opacity=".35"><path d="M168 285 q -10 -3 -20 -2"/><path d="M232 285 q 10 -3 20 -2"/></g>
+        <path d="M200 32 Q 300 32 344 54 Q 366 72 366 150 Q 366 214 344 252 Q 306 292 200 294 Q 94 292 56 252 Q 34 214 34 150 Q 34 72 56 54 Q 100 32 200 32 Z" transform="translate(0 -3.5)" style="fill:none;stroke:var(--bx-l);stroke-width:2.5;stroke-opacity:.4"/>
+        <path d="M200 32 Q 300 32 344 54 Q 366 72 366 150 Q 366 214 344 252 Q 306 292 200 294 Q 94 292 56 252 Q 34 214 34 150 Q 34 72 56 54 Q 100 32 200 32 Z" transform="translate(200 162) scale(.955 .94) translate(-200 -162)" style="fill:none;stroke:#000;stroke-width:3;stroke-opacity:.5"/>
+        <g style="fill:none;stroke:#d6dae2;stroke-width:3;stroke-linecap:round"><path d="M184 294 Q 182 306 188 317"/><path d="M216 294 Q 218 306 212 317"/></g>
+        <circle cx="184" cy="293" r="4.5" fill="#0b0c0f" style="stroke:var(--bx-l);stroke-width:1.5;stroke-opacity:.6"/>
+        <circle cx="216" cy="293" r="4.5" fill="#0b0c0f" style="stroke:var(--bx-l);stroke-width:1.5;stroke-opacity:.6"/>
         <ellipse cx="200" cy="270" rx="90" ry="6" ${S} opacity=".18" filter="${U}blur)"/>
       </g>
     </g>
     <g id="bxm-arml">${arm('l', 113, 145, 130)}</g>
     <g id="bxm-armr">${arm('r', 253, 255, 270)}</g>
-    <ellipse cx="129" cy="306" rx="20" ry="15" fill="${U}limb)"/>
-    <ellipse cx="123" cy="300" rx="8" ry="3.5" fill="#fff" opacity=".1"/>
-    <ellipse cx="271" cy="306" rx="20" ry="15" fill="${U}limb)"/>
-    <ellipse cx="265" cy="300" rx="8" ry="3.5" fill="#fff" opacity=".08"/>
+
     <g id="bxm-wave" display="none" style="fill:none;stroke:#8a93a3;stroke-width:3;stroke-linecap:round" opacity=".7"><path d="M366 232 q 8 8 6 20"/><path d="M378 224 q 10 12 6 30"/></g>
   </g>
 </svg>`;
@@ -8115,10 +8227,11 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   const G = { body: $('bxm-body'), legl: $('bxm-legl'), legr: $('bxm-legr'), head: $('bxm-head'), arml: $('bxm-arml'),
     armr: $('bxm-armr'), shadow: $('bxm-shadow'), screen: $('bxm-screen'), wave: $('bxm-wave'), steam: $('bxm-steam'), sing: $('bxm-sing'), note: $('bxm-note'), pant: $('bxm-pant'),
     forel: $('bxm-forel'), forer: $('bxm-forer'), thighl: $('bxm-thighl'), thighr: $('bxm-thighr'), shinl: $('bxm-shinl'), shinr: $('bxm-shinr'),
-    glasses: $('bxm-glasses'), shoel: $('bxm-shoel'), shoer: $('bxm-shoer'), antenna: $('bxm-antenna'), strings: $('bxm-strings'), hoodroll: $('bxm-hoodroll'), back: $('bxm-back'), tback: $('bxm-tback') };
+    glasses: $('bxm-glasses'), shoel: $('bxm-shoel'), shoer: $('bxm-shoer'), antenna: $('bxm-antenna'), antwrap: $('bxm-antwrap'), antball: $('bxm-antball'), blush: $('bxm-blush'), stool: $('bxm-stool'), stoolled: $('bxm-stoolled'), strings: $('bxm-strings'), hoodroll: $('bxm-hoodroll'), back: $('bxm-back'), tback: $('bxm-tback') };
   // Mug de café dans la main droite (affiché seulement pour le café)
   G.forer.insertAdjacentHTML('beforeend', '<g id="bxm-mug" display="none"><rect x="252" y="362" width="30" height="34" rx="6" fill="#e8ebf0"/><rect x="252" y="362" width="30" height="7" rx="3" fill="#6b4a2e"/><path d="M282 370 q 12 0 12 10 q 0 10 -12 10" style="fill:none;stroke:#e8ebf0;stroke-width:5"/><path d="M260 352 q -4 -6 0 -12 M270 350 q -4 -6 0 -12" style="fill:none;stroke:#aab3c2;stroke-width:3;stroke-linecap:round" opacity=".7"/></g>');
   G.mug = document.getElementById('bxm-mug');
+  G.logo = document.getElementById('bxm-logostripes'); G.folds = document.getElementById('bxm-folds');
   // Haut du corps (torse, tête, bras) dans son propre groupe : il pivote aux hanches pendant que les pieds restent au sol
   G.upper = document.createElementNS('http://www.w3.org/2000/svg', 'g'); G.upper.id = 'bxm-upper';
   [...G.body.childNodes].forEach(n => { if (n !== G.legl && n !== G.legr) G.upper.appendChild(n); });
@@ -8204,7 +8317,10 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
 
   // ── Poses (angles en degrés, décalages en unités du dessin) ──
   const POSES = {
-    repos:    { al: 14,  ar: -14,  el: 8,  er: 8,  ll: 0,  lr: 0,   hl: 0, hr: 0, hd: 0,   y: 0,   rot: 0, sh: 128, so: 1, x: 0, sq: 0, spin: 0 },
+    repos:    { al: 14,  ar: -14,  el: 8,  er: 8,  ll: 0,  lr: 0,   hl: 0, hr: 0, hd: 0,   y: 0,   rot: 0, sh: 128, so: 1, x: 0, sq: 0, spin: 0, sit: 0, nd: 0 },
+    assis:    { al: 6,   ar: -6,   el: 2,  er: 2,  hd: 2, sit: 1, sh: 150, so: .8 },  // assis sur son boîtier rétro, mains posées dessus
+    cordons:  { al: -20, ar: 21,   el: 85, er: 87, hd: 2, sq: 0.25 },                 // 1 contre X : il serre les cordons de sa capuche
+    hoche:    { al: 14,  ar: -14,  el: 8,  er: 8,  hd: 0, sq: 0.1 },                  // petit hochement de tête : « c'est noté »
     danse:    { al: 14,  ar: -14,  el: 8,  er: 8,  ll: 0,  lr: 0,   hd: 0,   y: 0,   rot: 0, sh: 128, so: 1, x: 0 },
     salut:    { al: 14,  ar: -128, el: 8,  er: 30, ll: 0,  lr: 0,   hd: 4,   y: 0,   rot: 0, sh: 128, so: 1 },
     victoire: { al: 118, ar: -118, el: 6,  er: 6,  ll: 6,  lr: -6,  hd: 0,   y: -16, rot: 0, sh: 104, so: .7 },
@@ -8292,13 +8408,26 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   const now = () => Date.now();
 
   // Ordre de priorité des états de fond : mort > hors ligne > PC qui chauffe > manche en cours > paroles > musique > veille > ennui > neutre
+  // Calme : aucun évènement depuis 45 s (pas de musique, pas de manche, pas d'alerte) → il s'assoit sur son boîtier
+  // et balance les pieds. Il reste assis même si tu bouges la souris : tu fais ta vie, il fait la sienne.
+  let lastEvent = Date.now(), sitNow = false, clutchAt = 0, celebAt = 0, winStreak = 0;
+  const SIT_OK = new Set(['repos', 'assis', 'salut', 'gene', 'etire', 'oreille', 'gratte', 'rire', 'presente', 'tapote', 'fier', 'cafe']);
   function baseState() {
+    const r = baseState0();
+    const calm = r.pose === 'repos' && (r.face === 'neutre' || r.face === 'fatigue' || r.face === 'ennui' || r.face === 'veille');
+    if (!calm) { lastEvent = now(); sitNow = false; return r; }
+    sitNow = now() - lastEvent > 45000;
+    if (!sitNow) return r;
+    return { face: r.face === 'veille' || r.face === 'fatigue' ? r.face : 'neutre', pose: 'assis' };
+  }
+  function baseState0() {
     const valo = document.body.classList.contains('valo'), idle = now() - lastActivity;
     if (dead) return now() - deadSince > 3000 ? { face: 'supporter', pose: 'encourage' } : { face: 'ko', pose: 'ko' };   // mort : KO, puis il encourage ton coéquipier
     if (offline) return { face: 'glitch', pose: 'repos' };
     if (hot) return { face: 'chaud', pose: 'repos' };
     if (valo && hud.shop && !dead && now() - hudSeen < 8000) return { face: 'pieces', pose: 'compte' };   // phase d'achat : il compte ses pièces
-    if (valo && inRound) {                        // phase d'achat : il compte ses pièces
+    if (valo && inRound) {
+      if (clutchAt && now() - clutchAt < 100000) return { face: 'concentre', pose: 'cordons' };   // 1 contre X : immobile, cordons serrés
       if (hud.spike) return { face: 'stress', pose: 'repos' };                     // spike posé : il serre les dents
       if (hud.health != null && hud.health > 0 && hud.health < 30) return { face: 'inquiet', pose: 'repos' };   // presque plus de vie
       return { face: 'concentre', pose: 'repos' };
@@ -8322,10 +8451,11 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   function fidget(base) {
     if (now() < nextFidget || reaction || dragging || splash || lyr.on) return;
     nextFidget = now() + 20000 + Math.random() * 25000;
-    if (base.pose !== 'repos' || !(base.face === 'neutre' || base.face === 'fatigue')) return;
+    if ((base.pose !== 'repos' && base.pose !== 'assis') || !(base.face === 'neutre' || base.face === 'fatigue')) return;
     FIDGETS[Math.floor(Math.random() * FIDGETS.length)]();
   }
   function wanted() {
+    if (dragging || splash || lyr.on) { lastEvent = now(); sitNow = false; }
     if (dragging) return { face: 'surpris', pose: 'attrape' };
     if (splash) return { face: 'surpris', pose: 'repos' };
     if (reaction && now() < reaction.until) return reaction;
@@ -8338,8 +8468,9 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   function react(face, pose, ms, prio, quiet, sound) {
     prio = prio || 2;
     if (reaction && now() < reaction.until && reaction.prio > prio) return;
-    reaction = { face: face || 'content', pose: pose || 'repos', until: now() + (ms || 2500), prio, sound };
+    reaction = { face: face || 'content', pose: pose || 'repos', until: now() + (ms || 2500), prio, sound, at: now() };
     if (!quiet) lastActivity = now();
+    if (!quiet && prio >= 2 && prio < 5) { lastEvent = now(); sitNow = false; }   // un évènement du dashboard le relève ; tes clics non
   }
 
   function setFace(face) {
@@ -8359,6 +8490,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (up === shownHood) return;
     shownHood = up;
     hoods.forEach(g => g.setAttribute('display', g.dataset.hood === up ? 'inline' : 'none'));
+    G.antwrap.setAttribute('transform', up === 'up' ? 'translate(0 -22)' : '');
   }
 
   // Un bruit à chaque changement d'humeur ou de pose (pas sur les beats, pour ne pas gêner la musique)
@@ -8366,7 +8498,8 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (!prev || now() < quietUntil) return;
     const [pf, pp] = prev.split('|');
     if (pp === 'danse' && (w.pose === 'danse' || w.pose === 'attente')) return;
-    if (w.pose === 'compte' || w.pose === 'encourage' || w.pose === 'effort' || pp === 'ko') return;   // pendant la manche ou le PC à fond : silence
+    if (w.pose === 'compte' || w.pose === 'encourage' || w.pose === 'effort' || w.pose === 'cordons' || w.pose === 'hoche' || pp === 'ko') return;
+    if (w.pose === 'assis' && pp !== 'assis' && w.face !== 'veille') { sfx('boop'); return; }   // pendant la manche ou le PC à fond : silence
     if (reaction && reaction.sound !== undefined && w === reaction) { if (reaction.sound) sfx(reaction.sound); return; }
     if (pp === 'attente' && w.pose === 'danse') return;
     let s = null;
@@ -8405,6 +8538,78 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const tilt = lift > 1 ? -side * Math.min(18, lift * 1.2) : 0;   // pied levé : la pointe s'incline un peu
     shoe.setAttribute('transform', `translate(${(ax - hx).toFixed(2)} ${(ay - 466).toFixed(2)}) rotate(${tilt.toFixed(1)} ${hx} 466)`);
   }
+  // Jambe assise, vue de face : la cuisse vient vers nous (très courte à l'écran), le tibia pend et se balance
+  function legSit(side, hx, hipX, hipY, s, ph, amp, thigh, shin, shoe) {
+    const ts = 1 - 0.72 * s, sw = Math.sin(ph) * amp;
+    const kx = hipX + side * 3 * s, ky = hipY + 30 * ts;
+    const k = 1 - s * (0.18 + 0.1 * sw);                     // pied qui part vers l'avant : le tibia paraît plus court
+    const th = -side * s * (5 + 6 * sw);                      // un peu écartés vers l'extérieur
+    const r = th * Math.PI / 180, ax = kx - Math.sin(r) * 36 * k, ay = ky + Math.cos(r) * 36 * k;
+    thigh.setAttribute('transform', `translate(${(hipX - hx).toFixed(2)} ${(hipY - 400).toFixed(2)}) translate(${hx} 400) scale(1 ${ts.toFixed(3)}) translate(${-hx} -400)`);
+    shin.setAttribute('transform', `translate(${(kx - hx).toFixed(2)} ${(ky - 430).toFixed(2)}) rotate(${th.toFixed(2)} ${hx} 430) translate(${hx} 430) scale(1 ${k.toFixed(3)}) translate(${-hx} -430)`);
+    const sc = 1 - 0.1 * s + 0.07 * s * sw;
+    shoe.setAttribute('transform', `translate(${(ax - hx).toFixed(2)} ${(ay - 466).toFixed(2)}) rotate(${(-side * 7 * s).toFixed(1)} ${hx} 466) translate(${hx} 466) scale(${sc.toFixed(3)}) translate(${-hx} -466)`);
+  }
+  let swingPh = 0, leanS = 0, antLen = 1, antKickAt = 0, antPerkUntil = 0, antBounceUntil = 0, shyUntil = 0, shyDir = 1, blushUntil = 0;
+  // L'antenne trahit toujours ce qu'il ressent, même quand il essaie d'avoir l'air digne, brave ou indifférent
+  //   rest : angle de repos (0 = penchée comme d'habitude, -26 = bien droite, + = qui tombe) ; len : longueur ; trem : tremblement ; hop : rebonds
+  function antMood(w) {
+    const f = w.face, p = w.pose, n = now();
+    if (n < antPerkUntil) return { rest: -26, len: 1.1, glow: 1.25 };                       // dressée : « c'est MON morceau »
+    if (n < antBounceUntil) return { rest: -14, len: 1.06, hop: 1.4, glow: 1.15 };           // elle rebondit : il est refait
+    if (n < shyUntil) return { rest: shyDir * 24, len: 1 };                                   // il détourne les yeux… l'antenne, elle, se tend vers toi
+    if (p === 'cordons') return { rest: -10, len: 1.02, trem: 1 };
+    if (f === 'stress') return { rest: -12, len: 1.04, trem: 0.7 };
+    if (f === 'inquiet' || f === 'surpris' || f === 'ouf') return { rest: -20, len: 1.06, trem: 0.35 };
+    if (f === 'triste' || f === 'ko' || p === 'abattu') return { rest: 72, len: 0.92 };      // elle tombe
+    if (f === 'veille' || f === 'fatigue' || f === 'ennui') return { rest: 42, len: 0.96 };
+    if (f === 'gene') return { rest: 10 * Math.sin(n / 170), len: 0.98 };                    // elle se tortille
+    if (f === 'ecoute' || f === 'confus') return { rest: -16, len: 1.04 };
+    if (p === 'danse' && favOn()) return { rest: -24, len: 1.08, hop: 0.7, glow: 1.2 };
+    if (f === 'victoire' || f === 'fete' || f === 'etoiles' || f === 'supporter') return { rest: -10, len: 1.05, hop: 1.2 };
+    if (f === 'content' || f === 'rire' || f === 'kiffe' || f === 'fier' || f === 'clin') return { rest: -4, len: 1, hop: 0.45 };
+    if (f === 'concentre') return { rest: -4, len: 1 };
+    return { rest: 0, len: 1 };
+  }
+  // ── Timidité et confiance ── la confiance monte doucement : temps passé près de lui, petits clics, victoires, morceaux partagés
+  let trust = 10;
+  try { const v = localStorage.getItem('phospho-confiance'); if (v !== null && v !== '' && isFinite(+v)) trust = clamp(+v, 0, 100); } catch (e) {}
+  function trustAdd(n) { trust = clamp(trust + n, 0, 100); try { localStorage.setItem('phospho-confiance', String(Math.round(trust * 10) / 10)); } catch (e) {} }
+  function cursorNear() {
+    const cx = pos.x + W * 0.5, cy = pos.y + H * 0.34, dx = mouseX - cx, dy = mouseY - cy;
+    return { dx, dy, d: Math.hypot(dx, dy), R: Math.max(110, W * 0.9) };
+  }
+  // ── Son morceau chouchou ── choisi en secret parmi ceux que tu écoutes souvent (jamais annoncé)
+  let fav = null, favKey = null, favMatch = false;
+  try { fav = JSON.parse(localStorage.getItem('phospho-chouchou') || 'null'); } catch (e) {}
+  const fold = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+  function isFav() {
+    if (!fav || !fav.title) return false;
+    const d = lyr.data;
+    const key = d && d.active !== false && (d.artist || d.title) ? (d.artist || '') + ' - ' + (d.title || '') : (typeof state !== 'undefined' && state && state.track) || '';
+    if (key !== favKey) {
+      favKey = key;
+      const k = ' ' + fold(key) + ' ', t = fold(fav.title);
+      favMatch = t.length > 1 && k.includes(' ' + t + ' ') && String(fav.artist || '').split(/,|&|\bfeat\b|\bx\b/i).some(a => { const f = fold(a); return f.length > 1 && k.includes(' ' + f + ' '); });
+    }
+    return favMatch;
+  }
+  const favOn = () => musicOn() && isFav();
+  async function chooseFav() {
+    try {
+      if (fav && now() - (fav.at || 0) < 7 * 86400e3) return;             // il garde son choix au moins une semaine
+      const r = await fetch('/api/wrapped?period=all', { cache: 'no-store' });
+      if (!r.ok) return;
+      const top = ((await r.json()) || {}).top_tracks || [];
+      if (top.length < 3) return;                                         // pas encore assez d'écoutes pour avoir des goûts
+      const same = fav && top.slice(0, 12).some(x => fold(x.title) === fold(fav.title) && fold(x.artist) === fold(fav.artist));
+      if (!same) { const pool = top.slice(1, 9); const x = pool[Math.floor(Math.random() * pool.length)]; fav = { artist: x.artist, title: x.title }; }
+      fav.at = now(); favKey = null;
+      localStorage.setItem('phospho-chouchou', JSON.stringify(fav));
+    } catch (e) {}
+  }
+  setTimeout(chooseFav, 6000);
+  const pickOne = a => a[Math.floor(Math.random() * a.length)];
   // Ressort amorti (mouvements secondaires)
   function spring(pos, vel, target, k, damp, dt) { vel += (target - pos) * k * dt; vel *= Math.pow(damp, dt); return [pos + vel * dt, vel]; }
 
@@ -8430,9 +8635,21 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (w.pose === 'effort') { target.rot = 1.5 * Math.sin(t / 45); target.sq += 0.1 * Math.sin(t / 70); }
     if (w.pose === 'rire') { target.sq += 0.3 * Math.abs(Math.sin(t / 95)); target.rot = 2 * Math.sin(t / 190); }
     if (w.pose === 'fete') { target.y = -16 * Math.abs(Math.sin(t / 200)); target.al += 15 * Math.sin(t / 150); target.ar -= 15 * Math.sin(t / 150); }
+    if (sitNow && SIT_OK.has(w.pose)) target.sit = 1;                     // les petites réactions se font assis
+    if (w.pose === 'assis' && w.face === 'veille') { target.hd += 7; target.al = 4; target.ar = -4; }   // il pique du nez sur son boîtier
+    if (w.pose === 'cordons') { const tug = Math.pow(Math.max(0, Math.sin(t / 700)), 10); target.el += 7 * tug; target.er += 7 * tug; target.sq += 0.06 * tug; }
+    if (w.pose === 'hoche' && reaction) { const e = (now() - reaction.at) / 1000; target.nd = e > 0.2 && e < 1 ? Math.sin(Math.PI * (e - 0.2) / 0.8) : 0; target.sq += 0.12 * target.nd; }
+    // confiance : une fois en confiance, c'est lui qui se penche vers ton curseur
+    let leanT = 0;
+    if (mouseX >= 0 && !dragging && !lyr.on && (w.pose === 'repos' || w.pose === 'assis') && (w.face === 'neutre' || w.face === 'fatigue' || w.face === 'content') && now() > shyUntil + 700) {
+      const c = cursorNear();
+      if (c.d < c.R * 1.6) leanT = Math.sign(c.dx) * (trust >= 70 ? 1 : trust >= 30 ? 0.35 : 0) * (1 - c.d / (c.R * 1.6));
+    }
+    leanS += (leanT - leanS) * Math.min(1, 0.05 * dt);
+    target.rot += leanS * 6 * (1 - 0.6 * (target.sit || 0)); target.hd += leanS * 5;
     if (glanceUntil > now()) target.hd += glanceHd;
     if (w.pose === 'attrape') { target.ll -= dragVx * 0.6; target.lr -= dragVx * 0.6; target.rot += dragVx * 0.25; }
-    if (!reduce.matches && (w.pose === 'repos' || w.pose === 'salut')) target.sq += Math.sin(t / 420) * 0.12;
+    if (!reduce.matches && (w.pose === 'repos' || w.pose === 'salut' || w.pose === 'assis')) target.sq += Math.sin(t / 420) * 0.12;
     if (now() - lastBeat > 1500 || dragging) swayTarget = 0;
     sway += (swayTarget - sway) * Math.min(1, 0.045 * dt);
     if (!reduce.matches && w.pose !== 'attente') target.hd += sway;
@@ -8440,18 +8657,19 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       if (k === 'spin') { cur.spin = target.spin || 0; continue; }          // le tour n'est pas amorti (il ne doit jamais tourner à l'envers)
       if (reduce.matches) { cur[k] = target[k]; vel[k] = 0; continue; }
       const arm = k === 'al' || k === 'ar' || k === 'el' || k === 'er';
-      const kk = k === 'sq' ? 0.5 : robot ? (arm ? 0.3 : 0.45) : dancing ? (arm ? 0.11 : 0.3) : 0.16;
+      const kk = k === 'sq' || k === 'nd' ? 0.5 : robot ? (arm ? 0.3 : 0.45) : dancing ? (arm ? 0.11 : 0.3) : 0.16;
       vel[k] += (target[k] - cur[k]) * kk * dt;
       vel[k] *= Math.pow(0.7, dt);
       cur[k] += vel[k] * dt;
     }
     dragVx *= 0.85;
-    const sq = clamp(cur.sq, -0.4, 1.3), drop = sq * 13;   // flexion : les hanches descendent, les genoux plient
+    const st = clamp(cur.sit, 0, 1);                        // assis sur le boîtier (0 debout → 1 assis)
+    const sq = clamp(cur.sq, -0.4, 1.3), drop = sq * 13 * (1 - st) + st * 13;   // flexion : les hanches descendent, les genoux plient
     // tour sur lui-même : largeur écrasée, dos visible quand il est de dos
     const turn = Math.cos(2 * Math.PI * (cur.spin || 0)), sx = Math.abs(turn) < 0.05 ? (turn < 0 ? -0.05 : 0.05) : turn;
     const back = turn < 0;
     if (back !== shownBack) { shownBack = back; G.back.setAttribute('display', back ? 'inline' : 'none'); G.tback.setAttribute('display', back ? 'inline' : 'none'); }
-    G.body.setAttribute('transform', `translate(0 ${Math.min(0, cur.y).toFixed(2)})`);
+    G.body.setAttribute('transform', `translate(0 ${(Math.min(0, cur.y) - clamp(cur.sit, 0, 1) * 16).toFixed(2)})`);   // assis : posé sur le boîtier, les pieds dans le vide
     G.upper.setAttribute('transform', `translate(${cur.x.toFixed(2)} ${drop.toFixed(2)}) rotate(${cur.rot.toFixed(2)} 200 400) translate(200 0) scale(${sx.toFixed(3)} 1) translate(-200 0)`);
     const legS = `translate(200 0) scale(${sx.toFixed(3)} 1) translate(-200 0)`;
     G.legl.setAttribute('transform', legS); G.legr.setAttribute('transform', legS);
@@ -8466,9 +8684,26 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       if (followR) footR += (cur.x - footR) * kf;
     }
     const rr = cur.rot * Math.PI / 180, cr = Math.cos(rr), sr = Math.sin(rr);
-    legIK(-1, 170, 200 - 30 * cr + cur.x, 400 - 30 * sr + drop, footL, Math.max(0, cur.hl), cur.ll, G.thighl, G.shinl, G.shoel);
-    legIK(1, 230, 200 + 30 * cr + cur.x, 400 + 30 * sr + drop, footR, Math.max(0, cur.hr), cur.lr, G.thighr, G.shinr, G.shoer);
-    G.head.setAttribute('transform', `rotate(${cur.hd.toFixed(2)} 200 276)`);
+    if (st > 0.02) {
+      // assis : cuisses vues de face (raccourcies), tibias qui pendent et se balancent dans le vide, chacun à son rythme
+      const amp = w.face === 'veille' ? 0.15 : w.face === 'kiffe' || w.face === 'content' ? 1.3 : 1;
+      swingPh += dt * 16.67 / 400 * (w.face === 'veille' ? 0.4 : 1);
+      legSit(-1, 170, 200 - 30 * cr + cur.x, 400 - 30 * sr + drop, st, swingPh, amp, G.thighl, G.shinl, G.shoel);
+      legSit(1, 230, 200 + 30 * cr + cur.x, 400 + 30 * sr + drop, st, swingPh + 2.6, amp, G.thighr, G.shinr, G.shoer);
+    } else {
+      legIK(-1, 170, 200 - 30 * cr + cur.x, 400 - 30 * sr + drop, footL, Math.max(0, cur.hl), cur.ll, G.thighl, G.shinl, G.shoel);
+      legIK(1, 230, 200 + 30 * cr + cur.x, 400 + 30 * sr + drop, footR, Math.max(0, cur.hr), cur.lr, G.thighr, G.shinr, G.shoer);
+    }
+    const so = clamp((st - 0.04) * 3.5, 0, 1);              // le boîtier apparaît juste avant qu'il s'assoie
+    if ((so > 0) !== !!G.stool._on) { G.stool._on = so > 0; G.stool.setAttribute('display', so > 0 ? 'inline' : 'none'); }
+    if (so > 0) {
+      G.stool.setAttribute('opacity', so.toFixed(2)); G.stool.setAttribute('transform', `translate(0 ${((1 - so) * 16).toFixed(1)})`);
+      G.stoolled.setAttribute('opacity', Math.sin(t / 230) * Math.sin(t / 1070) > 0.25 ? '1' : '.25');   // voyant du disque dur
+    }
+    G.blush.setAttribute('display', now() < blushUntil ? 'inline' : 'none');
+    if (!reduce.matches) G.logo.setAttribute('transform', `translate(${((t / 140) % 8).toFixed(2)} 0)`);
+    G.folds.setAttribute('transform', `translate(${(-cur.rot * 0.7).toFixed(2)} ${(clamp(cur.sq, -0.4, 1.3) * 2.5).toFixed(2)})`);
+    G.head.setAttribute('transform', `translate(0 ${(cur.nd * 9).toFixed(2)}) rotate(${cur.hd.toFixed(2)} 200 276) translate(200 276) scale(1 ${(1 - cur.nd * 0.07).toFixed(3)}) translate(-200 -276)`);
     G.arml.setAttribute('transform', `rotate(${cur.al.toFixed(2)} 130 308)`);
     G.armr.setAttribute('transform', `rotate(${cur.ar.toFixed(2)} 270 308)`);
     G.forel.setAttribute('transform', `rotate(${(-cur.el).toFixed(2)} 130 342)`);   // coude : l'avant-bras plie vers le corps
@@ -8485,11 +8720,17 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       const vx = (hx - sec.px) / dt, vy = (hy - sec.py) / dt, tvx = (tx - sec.tx) / dt;
       const ax = clamp(vx - sec.pvx, -6, 6), ay = clamp(vy - sec.pvy, -6, 6), tax = clamp(tvx - sec.tvx, -6, 6);
       sec.px = hx; sec.py = hy; sec.tx = tx; sec.pvx = vx; sec.pvy = vy; sec.tvx = tvx;
-      sec.antV -= ax * 2.2 + vx * 0.25; [sec.antA, sec.antV] = spring(sec.antA, sec.antV, 0, 0.09, 0.9, dt); sec.antA = clamp(sec.antA, -38, 38);
+      // antenne baromètre : elle part de l'humeur, puis ballotte avec les mouvements
+      const am = antMood(w);
+      if (am.hop && now() > antKickAt) { antKickAt = now() + (240 + Math.random() * 260) / am.hop; sec.antV += (Math.random() < 0.5 ? -1 : 1) * 7.5 * Math.min(1.4, am.hop); }
+      sec.antV -= ax * 2.2 + vx * 0.25; [sec.antA, sec.antV] = spring(sec.antA, sec.antV, am.rest, 0.09, 0.9, dt); sec.antA = clamp(sec.antA, -45, 80);
+      antLen += (am.len - antLen) * Math.min(1, 0.12 * dt);
       sec.strV -= tax * 2.4 + tvx * 0.3; [sec.strA, sec.strV] = spring(sec.strA, sec.strV, 0, 0.07, 0.88, dt); sec.strA = clamp(sec.strA, -28, 28);
       sec.hoodV += ay * 0.9; [sec.hoodY, sec.hoodV] = spring(sec.hoodY, sec.hoodV, 0, 0.18, 0.8, dt); sec.hoodY = clamp(sec.hoodY, -5, 5);
-      G.antenna.setAttribute('transform', `rotate(${sec.antA.toFixed(2)} 296 44)`);
-      G.strings.setAttribute('transform', `rotate(${sec.strA.toFixed(2)} 200 298)`);
+      const trem = am.trem ? am.trem * 3.2 * Math.sin(t / 24) + am.trem * 1.5 * Math.sin(t / 37) : 0;   // il tremble (clutch, stress)
+      G.antenna.setAttribute('transform', `rotate(${(sec.antA + trem).toFixed(2)} 296 44) translate(296 44) scale(1 ${antLen.toFixed(3)}) translate(-296 -44)`);
+      G.antball.setAttribute('r', (7 * (am.glow || 1)).toFixed(1));
+      G.strings.setAttribute('transform', `rotate(${sec.strA.toFixed(2)} 200 317)` + (w.pose === 'cordons' ? ' translate(200 317) scale(1 .8) translate(-200 -317)' : ''));
       G.hoodroll.setAttribute('transform', `translate(0 ${sec.hoodY.toFixed(2)})`);
     }
     G.shadow.setAttribute('rx', (cur.sh * (1 + Math.min(0, cur.y) / 90)).toFixed(1));
@@ -8541,6 +8782,15 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     // poing : une main à la hanche, l'autre pompe vers le ciel sur le beat
     poing: (b, f, s) => ({ al: 32, el: 105, ar: -140 + 25 * hit(f), er: 40 - 30 * hit(f), sq: 0.7 * hit(f), rot: -2 * s }),
     // glissé (façon moonwalk de côté) : le corps glisse, un pied à plat glisse, l'autre reste sur la pointe
+    // chouchou : SA danse, qu'on ne voit que sur son morceau préféré (8 temps : mains sur l'écran, petits pas bras ouverts, il pointe le ciel, petit tour sauté)
+    chouchou: (b, f, s) => {
+      const n = ((Math.floor(b) % 8) + 8) % 8, h = hit(f), up = Math.sin(Math.PI * f);
+      if (n < 2) return { al: 138, el: -27, ar: -138, er: -27, hd: 7 * s, rot: 2.5 * s, sq: 0.5 * h };
+      if (n < 4) { const L = n === 2; return { al: 95, ar: -95, el: 22, er: 22, rot: 5 * s, x: 4 * s, hl: L ? 9 * up : 0, hr: L ? 0 : 9 * up, sq: 0.4 * h }; }
+      if (n < 6) { const R = n === 4; return { al: R ? 32 : 150, el: R ? 105 : 0, ar: R ? -150 : -32, er: R ? 0 : 105, x: R ? 6 : -6, rot: R ? -3 : 3, hd: R ? 4 : -4, sq: 0.6 * h }; }
+      const p = smooth(clamp((((b % 8) + 8) % 8 - 6) / 2, 0, 1));
+      return { spin: p, al: 40, ar: -40, el: 95, er: 95, sq: 0.3 + 0.3 * h, y: -9 * Math.sin(Math.PI * p) };
+    },
     glisse: (b, f) => { const n = Math.floor(b), L = n % 2 === 0; return { x: 12 * Math.sin(Math.PI * b / 4), feet: { slide: L ? 'L' : 'R' }, hl: L ? 0 : 5, hr: L ? 5 : 0, al: 22, ar: -22, el: 62, er: 62, sq: 0.3 * hit(f), rot: 1.5 * Math.sin(Math.PI * b / 4) }; }
   };
   // familles de pas selon le tempo (lent < 92 BPM < moyen < 126 BPM < rapide) et l'énergie du passage
@@ -8563,7 +8813,13 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const bpm = half() ? bpmNow() / 2 : bpmNow(), tempo = bpm < 92 ? 'lent' : bpm < 126 ? 'moyen' : 'rapide';
     return tempo + (eSlow < 0.22 ? '_doux' : '_fort');
   }
+  let chouRun = 0;
   function pickMove(B) {                                    // pas suivant, jamais le même deux fois de suite, le tour rarement
+    if (favOn() && poolName() !== 'hype') {                 // son morceau : sa danse à lui, 2 phrases sur 3
+      if (danceMove !== 'chouchou') { prevMove = danceMove; danceMove = 'chouchou'; moveSince = B; chouRun = 1; return; }
+      if (chouRun < 2 || B - moveSince < 6) { chouRun++; return; }
+      chouRun = 0;
+    }
     const pool = POOLS[poolName()].filter(m => m !== danceMove && !(m === 'tour' && B - lastTour < 32));
     const m = pool[Math.floor(Math.random() * pool.length)] || 'groove';
     prevMove = danceMove; danceMove = m; moveSince = B;
@@ -8601,6 +8857,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const B = beatPos(), lyrics = typeof state !== 'undefined' && state && state.cascade === 'lyrics';
     if (B < hypeUntilB) return { face: B < hypeUntilB - 5 ? 'victoire' : 'kiffe', pose: 'danse' };
     if (lyrics) return { face: 'chante', pose: 'danse' };
+    if (favOn()) return { face: 'kiffe', pose: 'danse' };
     const phrase = Math.floor(B / 8);
     if (poolName().startsWith('lent')) return { face: 'kiffe', pose: 'danse' };
     if (eSlow >= 0.22 && phrase % 2 === 1) return { face: 'eq', pose: 'danse' };   // passage instrumental qui tape : l'écran devient un égaliseur
@@ -8609,6 +8866,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   function dancePose() {
     const raw = beatPos(), b = half() ? raw / 2 : raw;
     const phraseLen = half() ? 16 : 8, phrase = Math.floor(raw / phraseLen);
+    if (lastPhrase === -1 && favOn() && danceMove !== 'chouchou') { prevMove = danceMove; danceMove = 'chouchou'; moveSince = raw; chouRun = 1; }   // dès les premières notes
     if (phrase !== lastPhrase) { if (lastPhrase !== -1) pickMove(raw); lastPhrase = phrase; }
     const f = b - Math.floor(b), s = Math.sin(Math.PI * b), s2 = Math.sin(Math.PI * b / 2);
     const cur1 = DANCES[danceMove](b, f, s, s2), old = DANCES[prevMove](b, f, s, s2);
@@ -8814,7 +9072,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     vel.hd += 4; lastActivity = now();
   });
 
-  let start = null;
+  let start = null, lastPet = 0;
   root.addEventListener('pointerdown', e => {
     if (e.button !== 0 || root.classList.contains('lyr')) return;
     start = { px: e.clientX, py: e.clientY, x: pos.x, y: pos.y, moved: false, lx: e.clientX };
@@ -8845,8 +9103,10 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     } else {
       const n = now(); clicks = clicks.filter(c => n - c < 1200); clicks.push(n);
       if (clicks.length >= 3) { clicks = []; react('etourdi', 'etourdi', 2600, 5); }         // trop de clics : la tête lui tourne
+      else if (trust < 30 && Math.random() < 0.5) { blushUntil = now() + 1800; react('gene', 'gene', 1800, 5); }   // encore timide : il rougit
       else if (Math.random() < 0.3) react('clin', 'salut', 1800, 5);                         // clin d'œil
       else react('content', 'salut', 2600, 5);                                               // coucou
+      if (now() - lastPet > 20000) { lastPet = now(); trustAdd(1); }
     }
   }
   root.addEventListener('pointerup', release);
@@ -8904,15 +9164,33 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   map('agentBest agentMain allyCarry ultHoard allyUlts', ['clin', 'salut', 2600, 2]);
   map('lowHp', ['ouf', 'repos', 3000, 3]);
   map('lateNight', ['fatigue', 'etire', 3000, 2]);
+  // Clutch gagné : pas de retenue, il explose de joie (antenne qui rebondit dans tous les sens)
+  function celebrateClutch() {
+    if (now() - celebAt < 8000) return;
+    celebAt = now(); clutchAt = 0; winStreak++; trustAdd(2);
+    react('etoiles', 'fete', 4200, 5, false, 'fete'); antBounceUntil = now() + 4200;
+    say(pickOne(['ON l\u2019a fait !!', 'Quel clutch !! On est trop forts', 'On l\u2019a eu !! Je savais qu\u2019on y arriverait']), 3200);
+    setTimeout(() => react('victoire', 'flex', 2400, 4), 4200);
+  }
   window.addEventListener('boxscreen:quip', e => {
-    const d = e.detail || {}, r = BY_TYPE[d.type] || BY_KIND[d.kind] || BY_KIND[''];
+    const d = e.detail || {};
+    if (d.type === 'clutchNow') { clutchAt = now(); react('surpris', 'cordons', 500, 3); return; }   // 1 contre X : il serre les cordons et ne bouge plus
+    if (d.type === 'clutchWon') { celebrateClutch(); return; }
+    if (d.type === 'clutchLost') clutchAt = 0;
+    if (clutchAt && now() - clutchAt < 100000 && inRound) return;                                      // pendant le clutch, rien ne le fait bouger
+    const r = BY_TYPE[d.type] || BY_KIND[d.kind] || BY_KIND[''];
     react(r[0], r[1], r[2], r[3]);
     const box = document.querySelector('#valo-alerts, .valo-alerts'); if (box) glance(box, 1800);
   });
   window.addEventListener('boxscreen:round', e => {
     const won = !!(e.detail && e.detail.won);
+    if (won && clutchAt && now() - clutchAt < 100000) { lossStreak = 0; celebrateClutch(); return; }
+    clutchAt = 0;
+    if (won && now() - celebAt < 8000) return;                                          // déjà en train de fêter le clutch
     lossStreak = won ? 0 : lossStreak + 1;
-    if (won) react('victoire', 'victoire', 3200, 3);
+    winStreak = won ? winStreak + 1 : 0;
+    // manche gagnée : il est content pour NOUS (et l'antenne rebondit)
+    if (won) { antBounceUntil = now() + 1800; if (winStreak >= 3 || Math.random() < 0.25) react('etoiles', 'fete', 2800, 3); else react('victoire', 'victoire', 3200, 3); }
     else if (lossStreak >= 3) react('triste', 'triste', 6000, 3);
     else react('colere', 'repos', 3200, 3);
   });
@@ -8921,7 +9199,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     hud = { health: typeof h.health === 'number' ? h.health : null, spike: !!h.spike, shop: !!h.shop };
     const isDead = h.spectating === true && !h.shop;
     if (isDead && !dead) deadSince = now();
-    if (isDead && !dead) react('surpris', 'repos', 500, 3);   // le choc, puis KO
+    if (isDead && !dead) { react('surpris', 'repos', 500, 3); clutchAt = 0; }   // le choc, puis KO
     dead = isDead;
     inRound = !isDead && !h.shop;
   });
@@ -8930,12 +9208,24 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   window.addEventListener('boxscreen:hud', () => { hudSeen = now(); });
   setInterval(() => { if (now() - hudSeen > 8000) { dead = false; inRound = false; } }, 2000);
   // Nouveau morceau : il tend l'oreille ; musique coupée en pleine danse : il est déçu
+  // Son morceau chouchou : dès les premières notes, l'antenne se redresse (et il sort sa danse à lui)
+  let favSeen = '';
   setInterval(() => {
     if (typeof state === 'undefined' || !state) return;
     const tr = state.track || null;
-    if (lastTrack !== null && tr && tr !== lastTrack && !lyr.on) react('ecoute', 'oreille', 2200, 1);
+    if (tr && isFav() && favSeen !== tr && !lyr.on) { favSeen = tr; antPerkUntil = now() + 2600; react('ecoute', 'oreille', 1800, 2); trustAdd(1); }
+    else if (lastTrack !== null && tr && tr !== lastTrack && !lyr.on && !isFav()) react('ecoute', 'oreille', 2200, 1);
+    if (tr && !isFav()) favSeen = '';
     lastTrack = tr;
   }, 1000);
+  // En comp, il se croit dans le cinq : un petit mot quand ton agent est verrouillé
+  const flashEl = document.getElementById('valo-flash');
+  let flashWas = false, lastTeamTalk = 0;
+  if (flashEl) new MutationObserver(() => {
+    const on = flashEl.classList.contains('play');
+    if (flashWas && !on && now() - lastTeamTalk > 15 * 60000) { lastTeamTalk = now(); setTimeout(() => say(pickOne(['On est cinq. Six avec moi.', 'Compo validée. Moi, je fais soutien moral.', 'J\u2019ai mis mon sweat de match.']), 3200), 400); }
+    flashWas = on;
+  }).observe(flashEl, { attributes: true, attributeFilter: ['class'] });
   // Fin de morceau : dans les 3 dernières secondes, il salue comme un artiste (une fois par morceau)
   setInterval(() => {
     if (typeof state === 'undefined' || !state || lyr.on) return;
@@ -9014,8 +9304,15 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (!/fin de match/i.test(k)) return;
     // on attend la fin du balayage (il passe dessous) puis il réagit
     setTimeout(() => {
-      if (/victoire/i.test(res)) { react('fete', 'fete', 5000, 4); say('GG !', 2600); }
-      else if (/défaite|defaite/i.test(res)) react('triste', 'abattu', 4500, 4);
+      if (/victoire/i.test(res)) {
+        // match gagné : très, très content. C'est NOTRE victoire (et il les compte)
+        let n = 0; try { n = (+localStorage.getItem('phospho-victoires') || 0) + 1; localStorage.setItem('phospho-victoires', String(n)); } catch (e) {}
+        const msg = n === 1 ? 'Notre 1re victoire ensemble !!' : [5, 10, 25, 50, 75, 100].includes(n) || (n > 100 && n % 50 === 0) ? 'Notre ' + n + 'e victoire !!'
+          : pickOne(['ON a gagné !!', 'Victoire !! On est trop forts', 'GG ! On forme une sacrée équipe', 'ON L\u2019A FAIT !!']);
+        react('fete', 'fete', 5600, 4); antBounceUntil = now() + 5600; say(msg, 3800); trustAdd(3);
+        setTimeout(() => react('etoiles', 'flex', 2600, 4), 5600);
+      }
+      else if (/défaite|defaite/i.test(res)) { react('triste', 'abattu', 4500, 4); setTimeout(() => say(pickOne(['On aura la prochaine.', 'On reviendra plus forts.']), 2600), 1800); }
       else react('ouf', 'repos', 3000, 3);
     }, 1450);
   }).observe(wipeEl, { attributes: true, attributeFilter: ['class'] });
@@ -9036,15 +9333,123 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   const toastEl = document.getElementById('vd-toast');
   if (toastEl) new MutationObserver(() => { if (toastEl.classList.contains('show')) glance(toastEl, 1800); }).observe(toastEl, { attributes: true, attributeFilter: ['class'] });
 
-  // Survol : content tout de suite, gêné si la souris reste plus de 3 s sur lui
+  // Timidité : il suit ton curseur des yeux. Si tu reviens doucement vers lui, il détourne le regard une demi-seconde,
+  // puis il vérifie si t'es encore là. Plus il a confiance, moins il est timide (et plus tard, c'est lui qui se penche vers toi).
+  const idlePose = () => sitNow ? 'assis' : 'repos';
+  const shyOk = () => !dragging && !lyr.on && !root.hidden && !musicOn() && !(inRound && document.body.classList.contains('valo'))
+    && (!reaction || now() > reaction.until) && (shownFace === 'neutre' || shownFace === 'fatigue');
+  let prevD = null, prevAt = 0, wasNear = false, lastShy = 0, nearAcc = 0;
+  function shy(dx, blush) {
+    const dir = dx >= 0 ? 1 : -1;
+    lastShy = now(); shyDir = dir; shyUntil = now() + 550;
+    glanceX = -dir; glanceY = 0.35; glanceHd = -dir * 7; glanceUntil = now() + 550;       // il détourne le regard…
+    if (blush) blushUntil = now() + 1500;
+    setTimeout(() => { glanceX = dir * 0.9; glanceY = -0.1; glanceHd = dir * 2; glanceUntil = now() + 750; }, 560);   // …puis il vérifie si t'es encore là
+  }
+  window.addEventListener('pointermove', e => {
+    if (pos === null) return;
+    const t = now(), c = cursorNear(), d = c.d;
+    const v = prevD === null || t - prevAt > 250 ? 0 : (prevD - d) / Math.max(1, t - prevAt);   // vitesse d'approche (px/ms)
+    prevD = d; prevAt = t;
+    const near = d < c.R;
+    if (near && !wasNear && v > 0.02 && v < 0.7 && t - lastShy > 7000 && shyOk()) {
+      if (trust < 30) shy(c.dx, true);
+      else if (trust < 70 && Math.random() < 0.5) shy(c.dx, false);
+    }
+    wasNear = near;
+  }, { passive: true });
+  // le temps passé ensemble (curseur près de lui) fait monter la confiance : 1 point toutes les 30 s
+  setInterval(() => {
+    if (document.hidden || root.hidden || mouseX < 0 || now() - lastActivity > 15000) return;
+    const c = cursorNear();
+    if (c.d < c.R * 1.6) { nearAcc += 5; if (nearAcc >= 30) { nearAcc = 0; trustAdd(1); } }
+  }, 5000);
+  // Survol : timide au début (il rougit), content une fois en confiance
   root.addEventListener('pointerenter', () => {
     const busy = () => dragging || root.classList.contains('lyr') || musicOn() || (inRound && document.body.classList.contains('valo'));
     if (busy()) return;                                                       // pas pendant la danse ni pendant une manche
-    hoverAt = now(); react('content', 'repos', 1200, 1, true);
-    clearTimeout(hoverTimer); hoverTimer = setTimeout(() => { if (hoverAt && !busy()) react('gene', 'gene', 2400, 2, false); }, 3000);
+    hoverAt = now();
+    if (trust < 30) { blushUntil = now() + 1600; react('gene', idlePose(), 1400, 1, true); }
+    else react('content', idlePose(), 1200, 1, true);
+    clearTimeout(hoverTimer); hoverTimer = setTimeout(() => {
+      if (!hoverAt || busy()) return;
+      if (trust >= 70) react('kiffe', idlePose(), 2400, 1, true);
+      else { blushUntil = now() + 2400; react('gene', sitNow ? 'assis' : 'gene', 2400, 1, true); }
+    }, 3000);
   });
   root.addEventListener('pointerleave', () => { hoverAt = 0; clearTimeout(hoverTimer); });
   ['pointermove', 'keydown'].forEach(t => window.addEventListener(t, () => { lastActivity = now(); }, { passive: true }));
+
+  // La visite déplace uniquement sa présence à l'écran. Le miroir continue à dessiner le SVG.
+  const visitButton = document.getElementById('phospho-visit');
+  const feedback = document.getElementById('phospho-feedback');
+  let visiting = false, speechId = null, readingPet = false, switchingPet = false;
+  function locationChanged(on) {
+    visiting = !!on;
+    root.classList.toggle('on-desktop', visiting);
+    bulle.classList.toggle('on-desktop', visiting);
+    visitButton.textContent = visiting ? 'Rappeler Phospho du bureau' : 'Envoyer Phospho sur le bureau';
+  }
+  async function petAction(name, body) {
+    const response = await fetch('/api/phospho/' + name, {method:'POST',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Phospho est indisponible.');
+    return result;
+  }
+  visitButton.onclick = async () => {
+    visitButton.disabled = switchingPet = true;
+    try {
+      const result = await petAction('visit', {on:!visiting});
+      locationChanged(result.desktop);
+      feedback.textContent = visiting ? 'Double-clic sur Phospho pour le faire rentrer.' : '';
+    } catch (e) { feedback.textContent = e.message; }
+    finally { visitButton.disabled = switchingPet = false; }
+  };
+  root.title += ' · Maj + clic : visiter le bureau Windows';
+  root.addEventListener('pointerdown', e => {
+    if (e.shiftKey && e.button === 0 && !root.classList.contains('lyr')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      visitButton.click();
+    }
+  }, true);
+  async function readPet() {
+    if (readingPet || switchingPet || document.hidden) return;
+    readingPet = true;
+    try {
+      const response = await fetch('/api/phospho/companion', {cache:'no-store'});
+      if (!response.ok) return;
+      const pet = await response.json();
+      if (switchingPet) return;
+      locationChanged(pet.desktop);
+      document.getElementById('phospho-bets').textContent = pet.bets ? 'Paris gagnés · ' + pet.wins + '/' + pet.bets : '';
+      if (pet.text && speechId !== pet.id) {
+        speechId = pet.id;
+        if (!visiting) say(pet.text, 6000);
+      }
+    } finally { readingPet = false; }
+  }
+  setInterval(() => readPet().catch(() => {}), 1250);
+  readPet().catch(() => {});
+  for (const el of document.querySelectorAll('#lyrics-current .lyrics-context, #lyrics-current-line')) {
+    el.title = 'Apprendre cette parole à Phospho';
+    el.style.cursor = 'pointer';
+    el.tabIndex = 0;
+    async function teach() {
+      const d = liveLyrics;
+      const line = el.textContent.trim();
+      if (!d || !line || ![d.current_line, ...(d.before || []), ...(d.after || [])].includes(line)) return;
+      try {
+        const pet = await petAction('learn', {artist:d.artist, title:d.title, line});
+        react('concentre', 'hoche', 1300, 5);          // un petit hochement de tête : « c'est noté »
+        speechId = pet.id;
+        if (!visiting) say(pet.text, 3000);
+      } catch (e) { say(e.message, 3000); }
+    }
+    el.addEventListener('click', teach);
+    el.addEventListener('keydown', e => { if (['Enter',' '].includes(e.key)) { e.preventDefault(); teach(); } });
+  }
 
   // Touche B : cacher ou remontrer
   try { root.hidden = localStorage.getItem('bonhomme-hidden') === '1'; } catch (e) {}
@@ -9073,7 +9478,10 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const cx = cv.getContext('2d', { willReadFrequently: true });
     const ser = new XMLSerializer();
     let busy = false, lastSrc = '', lastSent = 0, off = true, pauseUntil = 0, warned = false;
-    const post = body => fetch(URL_, { method: 'POST', body, headers: body ? { 'Content-Type': 'application/octet-stream' } : {} });
+    // La couleur du thème (vert, rouge en Valorant) part avec chaque image : la bulle du bureau la reprend
+    const accent = () => getComputedStyle(document.body).getPropertyValue('--grn').trim();
+    const post = body => fetch(URL_, { method: 'POST', body, headers: Object.assign({ 'X-Phospho-Accent': accent() },
+      body ? { 'Content-Type': 'application/octet-stream' } : {}) });
     async function tick() {
       if (busy || performance.now() < pauseUntil) return;
       if (document.hidden) return;                                   // page cachée : il n'est plus animé, le boîtier le retire tout seul
@@ -9119,6 +9527,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       calage: timed ? 'horodaté par le serveur' : 'estimé', attenteMoyenneMs: Math.round(transit), avanceMs: lead }),
     lyricsData: d => { noteMedia(d); lyr.data = d; renderTv(d); },
     dire: (t, ms) => say(t, ms),
+    perso: () => ({ confiance: Math.round(trust), assis: sitNow, clutch: !!clutchAt, victoires: +(localStorage.getItem('phospho-victoires') || 0) }),
     lecture: () => ({ infos: mediaKnown(), morceau: mediaActive, enLecture: mediaPlaying(), danse: musicOn() }) };
   if (typeof window.lyricsOnlyRefresh === 'function') window.lyricsOnlyRefresh();
   setFace('neutre'); setHood();

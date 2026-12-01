@@ -3,6 +3,10 @@ from unittest.mock import patch
 import lyrics_source as source
 
 class LyricsTimingTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(source, "_backup_cache"))
+        self.enterContext(patch.object(source, "_flush_cache_if_dirty"))
+
     def test_intro_has_no_line_until_first_timestamp(self):
         self.assertEqual(source._current_idx([(10,'one'),(20,'two')],9.9),-1)
         self.assertEqual(source._current_idx([(10,'one'),(20,'two')],10),0)

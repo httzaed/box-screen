@@ -10,6 +10,7 @@ il disparaît du boîtier au bout de MAX_AGE secondes.
 """
 
 import io
+import re
 import threading
 import time
 
@@ -24,12 +25,20 @@ MAX_AGE = 3.0                           # secondes sans image avant de le retire
 _lock = threading.Lock()
 _img = None
 _seen = 0.0
+_accent = "#2bff88"                     # --grn du dashboard : vert, rouge pendant Valorant
 
 
-def receive(data: bytes) -> bool:
+def accent() -> str:
+    """Couleur du thème envoyée par la page avec chaque image (bord de la bulle sur le bureau)."""
+    return _accent
+
+
+def receive(data: bytes, color: str = None) -> bool:
     """Image PNG / WebP de Phospho. Corps vide = « rien n'a bougé » (garde la dernière). b"off" = le retirer."""
-    global _img, _seen
+    global _img, _seen, _accent
     now = time.monotonic()
+    if color and re.fullmatch(r"#[0-9a-fA-F]{6}", color.strip()):
+        _accent = color.strip().lower()
     if not data:
         with _lock:
             if _img is not None:

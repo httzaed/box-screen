@@ -4,27 +4,28 @@ Le dashboard envoie chaque alerte en POST /api/valorant/alert ; ce module la des
 toutes les frames envoyées au boîtier, quel que soit le mode (paroles, image, audio…),
 le temps de l'alerte (carte qui entre par la gauche), puis la retire. Rien ne change quand il n'y a pas d'alerte.
 
-    push(text, label, kind, life_ms)   met une alerte en file (2 en attente au plus)
+    push(text, label, kind, life_ms)   affiche la carte sélectionnée par le dashboard
     wrap(send_frame)                    enveloppe panel._send_frame pour dessiner l'alerte active
 """
 
 from __future__ import annotations
 
+import datetime as _dt
 import io
+import json
 import math
+import os
 import threading
 import time
-from collections import deque
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1920, 462
 ROTATE = 180                     # panel._image_to_jpeg tourne déjà chaque image de 180° (écran monté à l'envers)
 SLIDE = 0.35                     # secondes d'entrée et de sortie
-GAP = 0.8                        # pause entre deux alertes
 
 _lock = threading.Lock()
-_queue: deque = deque(maxlen=3)
 _current: dict | None = None
 _fonts: dict = {}
 
@@ -32,6 +33,10 @@ COLORS = {"good": (240, 237, 232), "bad": (255, 77, 94), "pc": (255, 179, 71), "
 FLASH = 0.28                     # durée du flash de couleur à l'entrée (secondes)
 SHAKE = 0.5                      # durée du tremblement des alertes « bad » et « epic »
 BG = (12, 6, 9)
+
+# Journal de toutes les alertes affichées (une ligne JSON par alerte), tourné au-delà de 5 Mo
+LOG_PATH = Path(__file__).resolve().parent / "alerts_log.jsonl"
+LOG_MAX = 5 * 1024 * 1024
 
 
 def _font(size: int, bold: bool = True):
@@ -56,23 +61,42 @@ def _font(size: int, bold: bool = True):
 
 
 def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6000) -> None:
+    global _current
     text = " ".join(str(text or "").split())[:180]
     if not text:
         return
     life = max(3.0, min(12.0, (life_ms or 6000) / 1000))
     with _lock:
-        _queue.append({"text": text, "label": str(label or "Commentaire")[:30], "kind": kind if kind in COLORS else "",
-                       "life": life})
+        _current = {"text": text, "label": str(label or "Commentaire")[:30], "kind": kind if kind in COLORS else "",
+                    "start": time.time(), "life": life}
+        entry = dict(_current)
+    _log(entry)
+
+
+def _log(a: dict) -> None:
+    """Ajoute l'alerte à alerts_log.jsonl, avec le match et la manche Valorant en cours s'il y en a un."""
+    line = {"t": _dt.datetime.fromtimestamp(a["start"]).isoformat(timespec="milliseconds"),
+            "label": a["label"], "kind": a["kind"], "text": a["text"], "life_s": a["life"]}
+    try:
+        import valorant_source
+        line.update(valorant_source.alert_context())
+    except Exception:
+        pass
+    try:
+        if LOG_PATH.exists() and LOG_PATH.stat().st_size > LOG_MAX:
+            os.replace(LOG_PATH, LOG_PATH.with_suffix(".jsonl.1"))
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(line, ensure_ascii=False, default=str) + "\n")
+    except Exception as e:
+        print(f"[ALERTES] Journal non écrit : {e}")
 
 
 def _tick(now: float) -> dict | None:
     """Alerte à dessiner maintenant (avec sa progression), en avançant la file si besoin."""
     global _current
     with _lock:
-        if _current and now > _current["start"] + _current["life"] + GAP:
+        if _current and now >= _current["start"] + _current["life"]:
             _current = None
-        if _current is None and _queue:
-            _current = dict(_queue.popleft(), start=now)
         return dict(_current) if _current else None
 
 
@@ -141,7 +165,7 @@ def overlay(img: Image.Image, now: float | None = None) -> Image.Image:
             d.line([(sx, sy), (sx + 46, sy - 46)], fill=col + (70,), width=4)
     # Barre de vie en bas
     left = max(0.0, 1 - t / life)
-    d.rectangle([0, H - 10, int((x1 - skew - 22) * left), H], fill=col + (255,))
+    d.rectangle([0, H - 10, max(0, int((x1 - skew - 22) * left)), H], fill=col + (255,))
     # Texte (il glisse avec la carte)
     tx = x1 - card_w + 60
     max_w = card_w - skew - 130

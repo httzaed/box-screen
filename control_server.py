@@ -370,6 +370,12 @@ class _Handler(BaseHTTPRequestHandler):
             if p in ("/","/index.html"):
                 self._send(200,"text/html; charset=utf-8",
                            (Path(__file__).parent / "phosphor_ui.html").read_text(encoding="utf-8"))
+            elif p=="/api/phospho/companion":
+                import phospho_desktop
+                import phospho_memory
+                result = phospho_memory.state(_lyrics_live_state)
+                result["desktop"] = phospho_desktop.active()
+                self._send(200, "application/json", json.dumps(result))
             elif p=="/api/health":
                 import os
                 import led_fans
@@ -572,13 +578,34 @@ class _Handler(BaseHTTPRequestHandler):
             parts=[urllib.parse.unquote(x) for x in urllib.parse.urlparse(self.path).path.split("/") if x]
             if len(parts)>=2 and parts[0]=="api":
                 k=parts[1]
+                if parts in (["api", "phospho", "visit"], ["api", "phospho", "learn"]):
+                    origin = self.headers.get("Origin")
+                    if (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host")
+                            or self.headers.get_content_type() != "application/json"):
+                        self._send(403, "application/json", '{"error":"Origine refusée"}')
+                        return
+                    try:
+                        body = _read_json_body(self)
+                        if parts[2] == "visit":
+                            import phospho_desktop
+                            if not isinstance(body.get("on"), bool):
+                                raise ValueError("Destination inconnue.")
+                            phospho_desktop.visit(body["on"], _lyrics_live_state)
+                            result = {"desktop": phospho_desktop.active()}
+                        else:
+                            import phospho_memory
+                            result = phospho_memory.state(_lyrics_live_state, lesson=body)
+                        self._send(200, "application/json", json.dumps(result))
+                    except ValueError as exc:
+                        self._send(400, "application/json", json.dumps({"error": str(exc)}))
+                    return
                 if k=="phospho" and len(parts)==3 and parts[2]=="frame":
                     # Image de Phospho envoyée par la page : recopiée sur l'écran du boîtier
                     try:
                         n=int(self.headers.get("Content-Length") or 0)
                         data=self.rfile.read(n) if n>0 else b""
                         import phospho_mirror
-                        phospho_mirror.receive(data)
+                        phospho_mirror.receive(data, self.headers.get("X-Phospho-Accent"))
                         self._send(200,"application/json",'{"ok":true}')
                     except Exception as e:
                         self._send(200,"application/json",json.dumps({'ok':False,'error':str(e)}))

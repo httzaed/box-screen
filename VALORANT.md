@@ -450,11 +450,15 @@ image, audio…), le temps de l'alerte : `panel_alerts.py`, branché dans `launc
 et la route POST `/api/valorant/alert`. Il faut que la page du dashboard soit ouverte (c'est elle qui
 décide des alertes). Police : Bahnschrift (Windows 10 et 11), sinon Arial gras.
 
-74 types d'alertes, 351 phrases (`Q` dans `phosphor_ui.html`). Le petit titre dit ce qui se passe
+Catalogue de commentaires (`Q` dans `phosphor_ui.html`). Le petit titre dit ce qui se passe
 (« ACE », « Clutch 1v3 », « Leur éco »…). Couleurs : blanc (bien), rouge (aïe), orange (PC),
 doré (énorme : ace, gros clutch, MVP, note S, remontada, rank up, série de 5 victoires).
 
 ### Le moteur : quoi et quand
+
+En escarmouche, un changement de score observé ouvre une fenêtre de 4,5 s pour une carte de 3 s. Les annonces couvrent une série de 3 ou 5 manches, une série adverse interrompue (au moins 3) et une égalisation après au moins 2 manches de retard. Un saut de score réinitialise la série. Le récap du duel utilise le score et les éliminations/morts de la partie terminée, même avec le filtre compétition actif.
+
+Les cartes en attente expirent aussi au changement de score, de match ou de phase du client. Le boîtier affiche directement la carte choisie. En compétition, le passage de 11–12 à 12–12 signale la balle de match sauvée.
 
 - Quoi : chaque alerte a un score. Base selon le type (doré 90, bien ou aïe 60, PC 50, neutre 40),
   -25 pour une alerte mineure, +10 pour une alerte en direct. On retire l'attente (1 point par seconde

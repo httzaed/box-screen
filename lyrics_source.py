@@ -2555,16 +2555,42 @@ def _apply_pending_choice(lyrics, artist: str, title: str):
     return lyrics
 
 
-def _lrclib_all(artist: str, title: str, timeout: float = 12.0) -> list:
+def _catalog_key(text: str) -> str:
+    import unicodedata
+    folded = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in folded if c.isalnum())
+
+
+def _catalog_artists(artist: str) -> list[str]:
+    cleaned = _clean_artist(artist)
+    # Une virgule peut appartenir au nom (« Tyler, The Creator »).
+    primary = re.split(r"\s+(?:feat\.?|ft\.?|featuring|x|&)\s+|;\s*|,\s+(?!the\s)",
+                       cleaned, maxsplit=1, flags=re.I)[0]
+    return list(dict.fromkeys(a for a in (artist, cleaned, primary) if a))
+
+
+def _lrclib_all(artist: str, title: str, timeout: float = 4.0) -> list:
     """Toutes les versions LRCLIB plausibles (get + search), sans doublon."""
     import urllib.request, urllib.parse, urllib.error, json as _json
     headers = {"User-Agent": "BoxScreen (https://github.com/) lyrics-sync"}
     found, seen = [], set()
+    artists = _catalog_artists(artist)
+    artist_keys = {_catalog_key(a) for a in artists} - {""}
+    titles = list(dict.fromkeys(t for t in (title, _search_title(title), *_clean_title(title)) if t))
+    title_keys = {_catalog_key(t) for t in titles} - {""}
+    deadline = time.monotonic() + 21
 
     def add(entry):
         if not isinstance(entry, dict):
             return
         if not (entry.get("syncedLyrics") or entry.get("plainLyrics")):
+            return
+        credits = _catalog_artists(entry.get("artistName") or "")
+        if not artist_keys.intersection(_catalog_key(a) for a in credits):
+            return
+        track = entry.get("trackName") or ""
+        if (_catalog_key(track) not in title_keys
+                and _fuzzy_match(title, track) < 0.88):
             return
         ident = entry.get("id") or (entry.get("artistName"), entry.get("trackName"), entry.get("duration"))
         if ident in seen:
@@ -2574,7 +2600,7 @@ def _lrclib_all(artist: str, title: str, timeout: float = 12.0) -> list:
 
     def get_json(url):
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=min(timeout, max(0.1, deadline - time.monotonic()))) as r:
             return _json.loads(r.read().decode())
 
     try:
@@ -2586,11 +2612,17 @@ def _lrclib_all(artist: str, title: str, timeout: float = 12.0) -> list:
     except Exception as e:
         print(f"[LYRICS]   menu lrclib /get: {e}")
 
-    queries = []
-    for variant in _clean_title(title)[:2]:
-        queries.append({"q": f"{artist} {variant}".strip()})
-    queries.append({"track_name": title})
+    queries = [{"artist_name": artist, "track_name": title}]
+    for variant in titles:
+        for credit in reversed(artists):
+            query = {"artist_name": credit, "track_name": variant}
+            if query not in queries:
+                queries.append(query)
+    queries.append({"q": f"{artists[-1]} {titles[-1]}"})
+    queries.append({"track_name": titles[-1]})
     for q in queries:
+        if time.monotonic() >= deadline:
+            break
         try:
             results = get_json("https://lrclib.net/api/search?" + urllib.parse.urlencode(q))
         except Exception as e:
@@ -2599,9 +2631,12 @@ def _lrclib_all(artist: str, title: str, timeout: float = 12.0) -> list:
         if not isinstance(results, list):
             continue
         for x in results:
-            if isinstance(x, dict) and _fuzzy_match(title, x.get("trackName") or "") >= 0.6:
-                add(x)
-    return found
+            add(x)
+    return sorted(found, key=lambda x: (
+        _catalog_key(x["trackName"]) == _catalog_key(title),
+        bool(x.get("syncedLyrics")),
+        _catalog_key(x["artistName"]) == _catalog_key(artist),
+    ), reverse=True)
 
 
 def _lyrics_signature(lines) -> tuple:
@@ -2640,7 +2675,7 @@ def list_lyrics_candidates(artist: str | None = None, title: str | None = None) 
 
     def from_lrclib():
         out = []
-        for data in _lrclib_all(artist, clean):
+        for data in _lrclib_all(artist, title):
             res = _result_to_lyrics(data)
             if res:
                 res.update(artistName=data.get("artistName"), trackName=data.get("trackName"),
@@ -2693,9 +2728,11 @@ def list_lyrics_candidates(artist: str | None = None, title: str | None = None) 
     items, rows, seen_sig = {}, [], set()
     for i, cand in enumerate(found):
         sig = _lyrics_signature(cand.get("synced"))
-        if not sig[0] or (cand.get("source"), cand.get("_kind"), sig) in seen_sig:
+        identity = (cand.get("source"), cand.get("_kind"), cand.get("artistName"), cand.get("trackName"),
+                    cand.get("albumName"), cand.get("duration"), tuple(map(tuple, cand.get("synced") or [])))
+        if not sig[0] or identity in seen_sig:
             continue
-        seen_sig.add((cand.get("source"), cand.get("_kind"), sig))
+        seen_sig.add(identity)
         try:
             score, _ = score_lyrics_candidate(cand, artist, title, media_duration, video_id)
         except Exception:
@@ -2715,12 +2752,12 @@ def list_lyrics_candidates(artist: str | None = None, title: str | None = None) 
             "score": round(score),
             "current": sig == current_sig,
         })
-    # Le meilleur score = ce que la recherche automatique affiche par défaut.
-    if rows:
-        best = max(rows, key=lambda r: (r["kind"] == "sync", r["score"]))
-        for r in rows:
-            r["best"] = r is best
-    rows.sort(key=lambda r: (r.get("best", False), r["current"], r["kind"] == "sync", r["score"]), reverse=True)
+    rows.sort(key=lambda r: (
+        bool(r["track"]) and _catalog_key(r["track"]) == _catalog_key(title),
+        r["kind"] == "sync", r["score"], r["current"],
+    ), reverse=True)
+    for i, row in enumerate(rows):
+        row["best"] = i == 0
 
     with _lock:
         _candidate_sets[token] = {"target": (target_artist, target_title), "items": items}
@@ -3104,6 +3141,7 @@ def _run():
                             "artist":      artist,
                             "title":       title,
                             "lines":       _display_lines(lyrics["synced"]),
+                            "_timed_lines": lyrics["synced"],
                             "current_idx": idx,
                             "position":    eff_pos,
                             "position_t":  time.monotonic(),
@@ -3271,12 +3309,16 @@ def _is_playing() -> bool:
         return False
 
 
-def get_state() -> dict | None:
+def get_state(*, timed_lines=False) -> dict | None:
     """Retourne l'état courant des paroles (copie), ou None si rien en lecture."""
     with _lock:
         if _state is None:
             return None
-        return dict(_state)
+        state = dict(_state)
+        raw = state.pop("_timed_lines", None)
+        if timed_lines and raw is not None:
+            state["lines"] = raw
+        return state
 
 
 def resync():
