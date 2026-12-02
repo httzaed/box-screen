@@ -38,7 +38,8 @@ class Verification(unittest.TestCase):
         self.assertEqual(split_wake("Phospho."), (True, ""))
         self.assertEqual(split_wake("Fous fous !"), (True, ""))                    # vrais essais du 2 décembre
         self.assertEqual(split_wake("Fous fous, quelle heure il est"), (True, "quelle heure il est"))
-        self.assertEqual(split_wake("Fosse faux"), (False, "Fosse faux"))
+        # « Fosse faux » était refusé ; le 2/12 au soir, c'est ainsi que Whisper écrivait tes vrais appels
+        self.assertEqual(split_wake("Fosse faux"), (True, ""))
         self.assertEqual(split_wake("Hey, Phospho, comment tu veux"), (True, "comment tu veux"))   # journal du 2/12
         self.assertEqual(split_wake("Hep Phospho !"), (True, ""))
 
@@ -56,10 +57,32 @@ class Verification(unittest.TestCase):
                 self.assertEqual(split_wake(text), (False, text))
                 self.assertEqual(split_wake(text, verified=True), (True, trailing))
 
+    def test_formes_du_soir_du_2_decembre(self):
+        """Vrais appels refusés à tort par la vérification (journal du 2/12, 17:38 à 18:30)."""
+        for text in ("Fousso...", "Fosso ?", "Fousso !", "Fusfo c'est", "Fausse-faire", "Fausseful ?",
+                     "Fous-t-vo", "Fausse fausse", "Fausse, faus", "Pousse-faux", "Pousse-vo", "Passe-faux ?"):
+            with self.subTest(text=text):
+                self.assertTrue(split_wake(text)[0], text)
+
+    def test_nom_retire_de_la_demande(self):
+        examples = (
+            ("Fus-Fo ? Qu'est-ce que c'est ?", "Qu'est-ce que c'est ?"),
+            ("Fausse foi ? J'écoute quoi ?", "J'écoute quoi ?"),
+            ("Fausse faux C'est quoi ce son ?", "C'est quoi ce son ?"),
+            ("Faut se... Faut se... Qu'est-ce que ce sont ?", "Qu'est-ce que ce sont ?"),   # nom répété
+            ("Fosfo, fais gaffe", "fais gaffe"),                                          # « fais » reste
+        )
+        for text, trailing in examples:
+            with self.subTest(text=text):
+                self.assertEqual(split_wake(text, verified=True), (True, trailing))
+        for text in ("Quelle heure est-il ?", "Fais une pause ?"):                           # rien à retirer
+            self.assertEqual(split_wake(text, verified=True), (False, text))
+
     def test_faux_reveils(self):
         for text in ("Envoie-moi la photo.", "Sophie arrive", "La fosse aux lions", "Phoenix flash mid",
                      "Allez on y va", "", "Il a dit Phospho tout à l'heure", "Bonsoir", "qu'est ce que", "4-2",
-                     "Faut faire", "Fausse photo", "Fiasco"):
+                     "Faut faire", "Fausse photo", "Fiasco", "Fous moi la paix", "Passe voir",
+                     "Pose-vous là", "Fais gaffe", "Fausse note", "Passe-moi le sel"):
             self.assertFalse(split_wake(text)[0], text)
 
 

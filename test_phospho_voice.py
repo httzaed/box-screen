@@ -192,6 +192,15 @@ class MotDeReveil(Dialogue):
         s = voice.status()
         self.assertEqual((s["wakes_today"], s["false_wakes_today"], s["phase"]), (1, 1, "repos"))
 
+    def test_j_ecoute_quoi(self):                                                  # journal du 2/12, 18:18
+        self.assertTrue(self.command("wake_ok", model=True)["ok"])
+        for question in ("J'écoute quoi ?", "Qu'est-ce que j'écoute ?"):
+            with self.subTest(question=question):
+                token = self.command("wake", score=0.8)["id"]
+                self.command("thinking", id=token)
+                self.assertEqual(self.command("heard", id=token, text=question)["text"], "Cards de Doja Cat")
+                self.command("done", id=token)
+
     def test_pas_de_reveil_en_competition_cache_ou_coupe(self):
         self.live.update(state="INGAME", queue_id="competitive")
         self.assertFalse(self.command("wake_ok", model=True)["ok"])

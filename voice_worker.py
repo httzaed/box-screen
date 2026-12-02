@@ -48,29 +48,60 @@ def api(action, timeout=6, **body):
 
 
 WAKE = re.compile(r"(?:e|ei|ep|dis|o|alo|ok|et|a)?fo?s?fo[a-z]{0,3}")   # formes après sound() : hé → e, hey → ei
+# Autres façons dont Whisper écrit ton « Phospho » (journal du 2 décembre, sans indice) :
+# Fausse fausse, Fausseful, Fausse-faire, Fous-t-vo, Fousso, Fosso, Pousse-faux, Passe-faux, Pousse-vo.
+# La fin du 2e morceau reste courte et sans t : « Fausse photo » reste refusé.
+WAKE_WIDE = re.compile(r"(?:e|ei|ep|dis|o|alo|ok|et|a)?(?:f[aeio]?s+[aeio]?t?[fv][aeio]+[sxlrie]{0,3}|fos+o|"
+                       r"p[aeio]s+e?[fv]ox?)")
 
 WAKE_VERIFIED = re.compile(r"(?:etil)?fot(?:se(?:voir|fotre)?|soit|sovent)")
+# Réveil déjà confirmé : un ou deux mots en f ou p, puis une ponctuation (« Fausse foi ? J'écoute quoi ? »)
+WAKE_LOOSE = re.compile(r"[fp][aeio]{1,2}[st][a-z]{0,6}")
 
 
 def sound(text):
-    """Écriture « à l'oreille » : Phospho, Fosfo, Fous fous, Phos pho → fosfo / fosfos."""
+    """Écriture « à l'oreille » : Phospho, Fosfo, Fous fous, Phos pho, Fus-Fo → fosfo / fosfos."""
     t = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
     t = re.sub(r"[^a-z]", "", t)
-    for a, b in (("ph", "f"), ("eau", "o"), ("au", "o"), ("ou", "o"), ("h", ""), ("z", "s"), ("y", "i")):
+    for a, b in (("ph", "f"), ("eau", "o"), ("au", "o"), ("ou", "o"), ("u", "o"), ("h", ""), ("z", "s"), ("y", "i")):
         t = t.replace(a, b)
     return re.sub(r"(.)\1+", r"\1", t)                  # lettres doublées : ss → s
 
 
-def split_wake(text, *, verified=False):
-    """Retire le nom en tête. Les formes ambiguës exigent un réveil déjà confirmé."""
+def _rest(tokens, k):
+    return " ".join(tokens[k:]).lstrip(" ,.!?…").strip()
+
+
+def _strip_once(text, verified):
+    """(True, la suite) si un nom reconnu ouvre la phrase, sinon (False, text)."""
     tokens = text.split()
     if verified:
         for k in range(min(5, len(tokens)), 1, -1):
             if WAKE_VERIFIED.fullmatch(sound("".join(tokens[:k]))):
-                return True, " ".join(tokens[k:]).lstrip(" ,.!?…").strip()
+                return True, _rest(tokens, k)
     for k in range(1, min(3, len(tokens)) + 1):
-        if WAKE.fullmatch(sound("".join(tokens[:k]))):
-            return True, " ".join(tokens[k:]).lstrip(" ,.!?…").strip()
+        joined = sound("".join(tokens[:k]))
+        if WAKE.fullmatch(joined) or WAKE_WIDE.fullmatch(joined):
+            return True, _rest(tokens, k)
+    return False, text
+
+
+def split_wake(text, *, verified=False):
+    """Retire le nom en tête. Les formes ambiguës exigent un réveil déjà confirmé.
+
+    Après un réveil confirmé, on retire aussi un nom répété (« Faut se... Faut se... ») et, en dernier
+    recours, un ou deux mots en f ou p suivis d'une ponctuation (« Fausse foi ? »)."""
+    found, rest = _strip_once(text, verified)
+    if not verified:
+        return found, rest
+    if found:
+        again, after = _strip_once(rest, True)
+        return True, after if again else rest
+    head = re.match(r"\s*(\S+(?:\s+\S+)?)\s*[?!,…]|\s*(\S+(?:\s+\S+)?)\.{2,}", text)
+    if head:
+        words = head.group(1) or head.group(2)
+        if WAKE_LOOSE.fullmatch(sound(words)) and text[head.end():].strip():
+            return True, text[head.end():].lstrip(" ,.!?…").strip()
     return False, text
 
 
