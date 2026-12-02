@@ -4,7 +4,9 @@ Mot de réveil : si models/phospho_wake.npz existe (train_wakeword.py) et que le
 le micro est écouté en continu, en mémoire seulement, pour repérer « Phospho » (phospho_wake.py).
 Chaque réveil est d'abord vérifié en silence : Whisper relit les 1,5 s d'avant et doit y entendre
 « Phospho » (ou « Hé Phospho »). Sinon c'est un faux réveil : Phospho ne bouge pas, le serveur le compte.
-Micro coupé : Phospho caché, partie compétitive, réglage coupé, ou pendant qu'il parle.
+Micro coupé : partie compétitive, réglage coupé, ou pendant qu'il parle. Phospho caché n'écoute que
+« Phospho, reviens » (le reste est ignoré par le serveur).
+Annonces sans question (fin de minuteur) : le serveur les donne par la même file que le raccourci.
 
 Enregistrer ta voix pour mieux reconnaître « Phospho » : python voice_worker.py --exemples
 Voir en direct ce que le détecteur entend (launcher arrêté) : python voice_worker.py --test-reveil
@@ -685,6 +687,23 @@ class Wake:
         return split_wake(text)[0], after, text, clip
 
 
+def say_aloud(order, speech):
+    """Annonce sans question (fin de minuteur) : synthèse puis lecture. Le micro est fermé pendant ce temps."""
+    try:
+        data = to_wav(*speech.synth(order["say"], order))
+        child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--jouer"],
+                                 stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        try:
+            child.stdin.write(data)
+            child.stdin.close()
+            child.wait(timeout=40)
+        except subprocess.TimeoutExpired:
+            child.terminate()
+            child.wait()
+    except Exception as exc:
+        print(f"[Voix] annonce impossible ({type(exc).__name__}: {exc})", flush=True)
+
+
 def poll_orders(orders, stop):
     """Demandes du raccourci clavier (appel long côté serveur)."""
     while not stop.is_set():
@@ -713,7 +732,9 @@ def main():
                 order = orders.get(timeout=0.5)
             except queue.Empty:
                 order = None
-            if order and not stop.is_set():
+            if order and not stop.is_set() and order.get("say"):
+                say_aloud(order, speech)
+            elif order and not stop.is_set():
                 interact(order["id"], speech, stop)
             elif wake.allowed():
                 wake.listen(orders, stop, speech)

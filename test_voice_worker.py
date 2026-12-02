@@ -3,7 +3,7 @@ import threading
 from types import SimpleNamespace
 from urllib.error import URLError
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import numpy as np
 import voice_worker
@@ -26,6 +26,23 @@ class Micro(unittest.TestCase):
         allowed = iter([True, False])
         with patch.dict(sys.modules, sounddevice=sd):
             self.assertIsNone(capture(lambda: next(allowed)))
+
+
+class Annonce(unittest.TestCase):
+    def test_fin_de_minuteur_lue_a_voix_haute(self):
+        speech = Mock()
+        speech.synth.return_value = (np.full(1600, 0.1, np.float32), RATE)
+        order = {"say": "Ding ! Les 5 minutes sont passées.", "voice": "fr_FR-tom-medium", "radio": False, "volume": 0.6}
+        with patch.object(voice_worker.subprocess, "Popen") as popen:
+            voice_worker.say_aloud(order, speech)
+        speech.synth.assert_called_once_with(order["say"], order)
+        popen.return_value.stdin.write.assert_called_once()
+        popen.return_value.wait.assert_called_once_with(timeout=40)
+
+    def test_erreur_de_voix_sans_planter(self):
+        speech = Mock()
+        speech.synth.side_effect = RuntimeError("voix absente")
+        voice_worker.say_aloud({"say": "Ding !"}, speech)                          # écrit l'erreur, continue
 
 
 class FinDePhraseAvecMusique(unittest.TestCase):

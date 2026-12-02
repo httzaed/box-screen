@@ -41,18 +41,41 @@ ticket = None
 deadline = 0
 note = ""
 hide_after_reply = False
+announcements = []               # phrases à dire sans question (fin de minuteur), prises par le worker
 # Mot de réveil : état vu par le worker, et compteurs du jour (jamais le texte entendu)
 wake = {"seen": -10.0, "listening": False, "model": False, "error": "", "day": "", "ok": 0, "faux": 0}
 
 
-def blocked():
-    if not settings["enabled"] or settings["hidden"]:
-        return True
+def _competitive():
     import valorant_source as valo
     with valo._lock:
         live = valo._state["live"]
         return live["state"] in ("PREGAME", "INGAME") and (
             live.get("ranked") is True or live.get("queue_id") in ("competitive", "", None))
+
+
+def blocked(allow_hidden=False):
+    """Micro coupé. allow_hidden : Phospho caché écoute quand même « Phospho, reviens » (mot de réveil)."""
+    if not settings["enabled"] or settings["hidden"] and not allow_hidden:
+        return True
+    return _competitive()
+
+
+def _in_game():
+    import valorant_source
+    with valorant_source._lock:
+        return valorant_source._state["live"].get("state") in ("PREGAME", "INGAME")
+
+
+def announce(text):
+    """Phospho dit une phrase sans qu'on lui ait rien demandé (fin de minuteur). Faux si la voix est coupée."""
+    with lock:
+        if not settings["spoken"] or _competitive():
+            return False
+        announcements.append(str(text)[:200])
+        del announcements[:-3]
+        lock.notify_all()
+        return True
 
 
 def _warm_llm():
@@ -74,7 +97,7 @@ def valid():
     if ticket and time.monotonic() > deadline:
         reset("Le service vocal n’a pas pris la demande." if phase == "demandé"
               else f"Délai dépassé pendant la phase {phase}.")
-    elif ticket and blocked():
+    elif ticket and blocked(allow_hidden=ticket == wake.get("ticket")):
         reset("Écoute interrompue : micro coupé, Phospho masqué ou partie compétitive.")
     return bool(ticket)
 
@@ -136,15 +159,18 @@ def command(action, body, read_music):
     global phase, deadline, ticket, hide_after_reply
     with lock:
         if action == "cmd":
-            lock.wait_for(lambda: phase == "demandé", timeout=3)
+            lock.wait_for(lambda: phase == "demandé" or (announcements and ticket is None), timeout=3)
             if valid() and phase == "demandé":
                 phase, deadline = "écoute", time.monotonic() + 12
                 return {"id": ticket}
+            if announcements and not valid():
+                return {"say": announcements.pop(0), "voice": settings["voice"], "radio": settings["radio"],
+                        "volume": settings["volume"]}
             return {}
         if action == "wake_ok":
             # Le worker demande chaque seconde s'il peut écouter le mot « Phospho »
             wake.update(seen=time.monotonic(), model=bool(body.get("model")), error=str(body.get("error") or "")[:160])
-            wake["listening"] = bool(settings["wake"] and wake["model"] and not valid() and not blocked())
+            wake["listening"] = bool(settings["wake"] and wake["model"] and not valid() and not blocked(allow_hidden=True))
             return {"ok": wake["listening"], "seuil": settings["wake_seuil"], "voix": settings["voice"],
                     "journal": journal_on()}
         if action == "wake_faux":
@@ -153,7 +179,7 @@ def command(action, body, read_music):
             wake["faux"] += 1
             return {}
         if action == "wake":
-            if not settings["wake"] or valid() or blocked():
+            if not settings["wake"] or valid() or blocked(allow_hidden=True):
                 return {}
             ticket = wake["ticket"] = secrets.token_hex(16)
             phase, deadline = "écoute", time.monotonic() + 14
@@ -172,6 +198,13 @@ def command(action, body, read_music):
             # ce temps pour que le dashboard puisse continuer à lire l'état.
             asked = ticket
             text = str(body.get("text", ""))[:400]
+            if settings["hidden"]:
+                # Caché, Phospho n'entend que « reviens » : le reste est ignoré, sans bulle ni voix
+                import phospho_reponses
+                found = phospho_reponses.match(text)
+                if not found or found["nom"] != "reviens":
+                    route.update(last="caché (ignoré)", question=None)
+                    return {}
             lock.release()
             try:
                 reply = answer(text, read_music)
@@ -182,7 +215,7 @@ def command(action, body, read_music):
             import phospho_memory
             display = strip_tags(reply)
             phospho_memory.speak(display)
-            hide_after_reply = _words(text) in HIDE_COMMANDS
+            hide_after_reply = route.get("question") == "cache_toi"
             phase, deadline = "réponse", time.monotonic() + 45
             return {**settings, "text": display, "speech_text": reply, "voie": route["last"],
                     "journal": journal_on()}
@@ -201,9 +234,6 @@ def command(action, body, read_music):
         return {}
 
 
-HIDE_COMMANDS = ("cache toi", "phospho cache toi", "gache toi", "phospho gache toi")
-
-
 def _words(text):
     words = unicodedata.normalize("NFKD", text.lower())
     words = "".join(char for char in words if not unicodedata.combining(char))
@@ -211,84 +241,27 @@ def _words(text):
 
 
 def answer(text, read_music):
-    route["last"] = "commande"
-    words = _words(text)
-    if not words:
+    """Les questions de base sont dans phospho_reponses.toml ; le reste part chez Ollama."""
+    import phospho_reponses
+    general = phospho_reponses.config()["general"]
+    route.update(last="commande", question=None)
+    if not _words(text):
         route["last"] = "rien entendu"
-        return "J’ai rien entendu. Tu réessaies ?"
-    if words in HIDE_COMMANDS:
-        return "Je me cache."
-    if words in ("reviens", "phospho reviens"):
-        configure({"hidden": False})
-        return "Coucou !"
-    if re.search(r"\b(note du jour|note d aujourd hui|dernier match|derniere partie)\b", words):
-        import valorant_source
-        snap = valorant_source.snapshot()
-        comp = bool(re.search(r"\b(comp|compet|competition|classe|classee)\b", words))
-        if re.search(r"\bnote\b", words):
-            day = (snap.get("today") or {}).get("competitive" if comp else "all") or {}
-            score = day.get("perf")
-            return f"Ta note du jour est de {score} sur mille." if score is not None else "Pas encore de note pour cette journée."
-        matches = snap.get("matches_comp" if comp else "matches") or []
-        if not matches:
-            return "Je n’ai pas encore le résultat de ton dernier match."
-        match = matches[0]
-        result = {"win": "Victoire", "loss": "Défaite", "draw": "Égalité"}.get(match.get("result"), "Dernier match")
-        where = f" sur <en>{strip_tags(match['map'])}</en>" if match.get("map") else ""
-        rounds = (match.get("rounds_won"), match.get("rounds_lost"))
-        score = f", {rounds[0]} à {rounds[1]}" if None not in rounds else ""
-        return result + where + score + "."
-    if re.search(r"\b(traduction|traduis|traduit|traduire)\b", words):
-        import lyrics_translate
-        on = not re.search(r"\b(coupe|desactive|enleve|arrete)\b", words)
-        lyrics_translate.set_enabled(on)
-        return "Traduction activée." if on else "Traduction coupée."
-    if re.search(r"\b(c est quoi (ce|le) (son|morceau|titre)|c est quoi (cette|la) (chanson|musique)|quelle musique"
-                 r"|quel (son|morceau|titre|artiste)|quelle chanson|qui chante|on ecoute quoi"
-                 r"|qu est ce qu on ecoute|j ecoute quoi|qu est ce que j ecoute|morceau en cours)\b", words) and not re.search(r"\bparoles\b", words):
-        track = read_music()
-        if track.get("title"):
-            title = strip_tags(track["title"])
-            artist = strip_tags(track.get("artist") or "")
-            return f"<titre>{title}</titre>" + (f" de <titre>{artist}</titre>" if artist else "")
-        return "Je ne vois aucun morceau en lecture."
-    if words in ("heure", "que l heure est il") or re.search(
-            r"\b(quelle heure|l heure qu il est|donne moi l heure|dis moi l heure)\b", words):
-        return time.strftime("Il est %H h %M.")
-    if re.search(r"\bparoles\b", words):
-        import render
-        on = not re.search(r"\b(enleve|cache|ferme|quitte)\b", words)
-        render.set_lyrics_only(on)
-        return "Les paroles sont sur le boîtier." if on else "J’ai rangé les paroles."
-    if re.search(r"\btemperature\b", words):
-        import pc_health
-        temp = (pc_health.snapshot().get("gpu") or {}).get("temp")
-        return f"La carte graphique est à {temp:g} degrés." if isinstance(temp, (int, float)) else "Je ne vois pas la température."
-    rr = (words == "rr" or bool(re.search(r"\b((mes|tes|des|combien (j ai )?de) rr|rr valorant)\b", words)))
-    tier = bool(re.search(r"\b((mon|ton|son|quel) rang|rang valorant)\b", words)) or words == "rang"
-    if rr or tier:
-        import valorant_source
-        rank = valorant_source.snapshot().get("rank") or {}
-        if rr:
-            return f"Tu as {rank['rr']} RR." if rank.get("rr") is not None else "Je ne vois pas tes RR."
-        return (f"Ton rang est <en>{strip_tags(rank['tier'])}</en>." if rank.get("tier")
-                else "Je ne vois pas ton rang.")
-
-    import valorant_source
-    with valorant_source._lock:
-        in_game = valorant_source._state["live"].get("state") in ("PREGAME", "INGAME")
+        return general["rien_entendu"]
+    found = phospho_reponses.match(text)
+    in_game = _in_game()
+    if found and not (found.get("hors_partie") and in_game):
+        route["question"] = found["nom"]
+        return phospho_reponses.respond(found, text, read_music)
     if in_game:
         route["last"] = "partie en cours"
-        return "Pas pendant une partie."
-    if words in ("ca va", "ca va bien", "comment ca va", "comment vas tu", "comment tu vas",
-                 "comment vas tu aujourd hui", "comment tu vas aujourd hui"):
-        return "Ça va, mes pixels sont réveillés. Et toi ?"
+        return general["en_partie"]
     free = free_answer(text, read_music)
     if free:
         route["last"] = "ollama"
         return free
     route["last"] = "aide (pas compris)"
-    return "Tu peux me demander « C’est quoi ce son ? » ou « Quelle heure est-il ? »."
+    return general["incompris"]
 
 
 def free_answer(text, read_music):

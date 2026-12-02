@@ -192,6 +192,35 @@ class MotDeReveil(Dialogue):
         s = voice.status()
         self.assertEqual((s["wakes_today"], s["false_wakes_today"], s["phase"]), (1, 1, "repos"))
 
+    def test_cache_n_entend_que_reviens(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(voice, "FILE", Path(folder) / "voice.json"):
+            voice.settings["hidden"] = True
+            self.assertFalse(voice.listen())                                         # raccourci coupé
+            self.assertTrue(self.command("wake_ok", model=True)["ok"])
+            token = self.command("wake", score=0.8)["id"]
+            self.command("thinking", id=token)
+            self.assertEqual(self.command("heard", id=token, text="C'est quoi ce son ?"), {})   # ignoré
+            self.memory.speak.assert_not_called()
+            self.command("done", id=token)
+            token = self.command("wake", score=0.8)["id"]
+            self.command("thinking", id=token)
+            self.assertEqual(self.command("heard", id=token, text="Reviens !")["text"], "Coucou !")
+            self.assertFalse(voice.status()["hidden"])
+            self.command("done", id=token)
+        self.reply.assert_not_called()
+
+    def test_annonce_du_minuteur_par_le_worker(self):
+        self.enterContext(patch.object(voice, "announcements", []))
+        self.assertTrue(voice.announce("Ding ! Les 5 minutes sont passées."))
+        order = self.command("cmd")
+        self.assertEqual(order["say"], "Ding ! Les 5 minutes sont passées.")
+        self.assertEqual((order["voice"], order["volume"]), (voice.settings["voice"], voice.settings["volume"]))
+        self.live.update(state="INGAME", queue_id="competitive")
+        self.assertFalse(voice.announce("Ding !"))                                   # jamais en compétition
+        self.live.update(state="MENUS")
+        voice.settings["spoken"] = False
+        self.assertFalse(voice.announce("Ding !"))                                   # réponse orale coupée
+
     def test_j_ecoute_quoi(self):                                                  # journal du 2/12, 18:18
         self.assertTrue(self.command("wake_ok", model=True)["ok"])
         for question in ("J'écoute quoi ?", "Qu'est-ce que j'écoute ?", "C'est quoi cette musique ?",
@@ -208,7 +237,7 @@ class MotDeReveil(Dialogue):
         self.assertEqual(self.command("wake"), {})
         self.live.update(state="MENUS")
         voice.settings["hidden"] = True
-        self.assertFalse(self.command("wake_ok", model=True)["ok"])
+        self.assertTrue(self.command("wake_ok", model=True)["ok"])                  # caché : écoute « reviens »
         voice.settings.update(hidden=False, wake=False)
         self.assertFalse(self.command("wake_ok", model=True)["ok"])
         self.assertEqual(self.command("wake"), {})
