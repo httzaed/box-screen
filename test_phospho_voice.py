@@ -1,17 +1,24 @@
+import json
 import sys
+import tempfile
+from pathlib import Path
 import threading
 import unittest
 from unittest.mock import Mock, patch
 
+import phospho_llm as llm
 import phospho_voice as voice
+from phospho_text import strip_tags
 
 
 class Dialogue(unittest.TestCase):
     def setUp(self):
         self.live = {"state": "MENUS", "queue_id": ""}
         self.memory = Mock()
-        valo = Mock(_lock=threading.Lock(), _state={"live": self.live})
-        self.enterContext(patch.dict(sys.modules, valorant_source=valo, phospho_memory=self.memory))
+        self.valo = Mock(_lock=threading.Lock(), _state={"live": self.live})
+        self.enterContext(patch.dict(sys.modules, valorant_source=self.valo, phospho_memory=self.memory))
+        self.enterContext(patch.object(voice, "_warm_llm"))
+        self.enterContext(patch.object(voice, "wake", dict(voice.wake, day="", ok=0, faux=0)))
         self.enterContext(patch.object(voice, "settings", dict(voice.defaults)))
         self.enterContext(patch("ia_workers.workers.status", return_value={"voix": "en marche"}))
         self.reply = self.enterContext(patch("phospho_llm.reply", return_value=None))
@@ -30,6 +37,7 @@ class Dialogue(unittest.TestCase):
         self.command("thinking", id=token)
         answer = self.command("heard", id=token, text="C’est quoi ce son ?")
         self.assertEqual(answer["text"], "Cards de Doja Cat")
+        self.assertEqual(answer["speech_text"], "<titre>Cards</titre> de <titre>Doja Cat</titre>")
         self.memory.speak.assert_called_once_with(answer["text"])
         self.command("done", id=token)
         self.assertEqual(voice.status()["phase"], "repos")
@@ -59,6 +67,114 @@ class Dialogue(unittest.TestCase):
         facts = self.reply.call_args[0][1]
         self.assertEqual(facts["morceau en cours"], "Cards de Doja Cat")
         self.assertIn("heure", facts)
+
+
+class VoiceRegressions(Dialogue):
+    def test_entire_words_and_explicit_questions(self):
+        self.valo.snapshot.return_value = {"rank": {"tier": "Or 2", "rr": 10}}
+        music = Mock(return_value={"title": "Cards", "artist": "Doja Cat"})
+        for text in ("Faut souvent qu'elle arrive-t-il.", "C'est orange", "C'est étrange", "Je suis heureux"):
+            with self.subTest(text=text):
+                self.assertIn("Tu peux", voice.answer(text, music))
+        self.valo.snapshot.assert_not_called()
+        self.assertEqual(voice.answer("son rang", music), "Ton rang est <en>Or 2</en>.")
+        self.assertEqual(voice.answer("Quel est mon rang ?", music), "Ton rang est <en>Or 2</en>.")
+        self.assertEqual(voice.answer("Combien j'ai de RR ?", music), "Tu as 10 RR.")
+        self.assertEqual(voice.answer("Mes RR ?", music), "Tu as 10 RR.")
+        self.assertRegex(voice.answer("Quelle heure est-il ?", music), r"^Il est \d{2} h \d{2}\.$")
+        self.assertEqual(voice.answer("C’est quoi ce son ?", music), "<titre>Cards</titre> de <titre>Doja Cat</titre>")
+
+    def test_map_and_rank_markup(self):
+        self.valo.snapshot.return_value = {"matches": [{"map": "Ascent", "result": "win",
+                                                        "rounds_won": 13, "rounds_lost": 7}],
+                                           "rank": {"tier": "Or 2", "rr": 10}}
+        music = lambda: {}
+        self.assertEqual(voice.answer("Mon dernier match ?", music), "Victoire sur <en>Ascent</en>, 13 à 7.")
+        self.assertEqual(voice.answer("Mon rang ?", music), "Ton rang est <en>Or 2</en>.")
+        self.assertEqual(voice.answer("Mes RR ?", music), "Tu as 10 RR.")
+
+    def test_free_response_markup_reaches_only_speech(self):
+        self.reply.return_value = "On écoute <en>Cards</en> de [[Doja Cat]]."
+        self.assertTrue(voice.listen())
+        token = self.command("cmd")["id"]
+        self.command("thinking", id=token)
+        response = self.command("heard", id=token, text="Qu'est-ce que tu écoutes ?")
+        self.assertEqual(response["speech_text"], self.reply.return_value)
+        self.assertEqual(response["text"], "On écoute Cards de Doja Cat.")
+        self.memory.speak.assert_called_once_with("On écoute Cards de Doja Cat.")
+
+    def test_hide_waits_until_the_worker_finishes(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(voice, "FILE", Path(folder) / "voice.json"):
+            voice.listen()
+            token = self.command("cmd")["id"]
+            self.command("thinking", id=token)
+            reply = self.command("heard", id=token, text="Cache-toi !")
+            self.assertEqual(reply["text"], "Je me cache.")
+            self.memory.speak.assert_called_once_with("Je me cache.")
+            self.assertTrue(self.command("check", id=token)["spoken"])
+            self.assertFalse(voice.status()["hidden"])
+            self.command("done", id="ancien")
+            self.assertFalse(voice.status()["hidden"])
+            self.command("done", id=token)
+            self.assertTrue(voice.status()["hidden"])
+            self.assertEqual(voice.status()["phase"], "repos")
+            self.assertFalse(self.command("check", id=token))
+
+    def test_transcribed_hide_command_replies_and_hides(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(voice, "FILE", Path(folder) / "voice.json"):
+            self.assertTrue(voice.listen())
+            token = self.command("cmd")["id"]
+            self.command("thinking", id=token)
+            reply = self.command("heard", id=token, text="Gâche-toi !")
+            self.assertEqual(reply["text"], "Je me cache.")
+            self.assertEqual(reply["voie"], "commande")
+            self.assertFalse(voice.status()["hidden"])
+            self.assertTrue(self.command("check", id=token)["spoken"])
+            self.command("done", id=token)
+            self.assertTrue(voice.status()["hidden"])
+        self.reply.assert_not_called()
+
+    def test_transcribed_time_question_bypasses_ollama(self):
+        self.assertRegex(voice.answer("Que l’heure est-il ?", lambda: {}), r"^Il est \d{2} h \d{2}\.$")
+        self.reply.assert_not_called()
+
+    def test_humeur_repond_directement(self):
+        for text in ("Ça va ?", "Comment tu vas ?", "Comment vas-tu aujourd’hui ?"):
+            with self.subTest(text=text):
+                self.assertEqual(voice.answer(text, lambda: {}), "Ça va, mes pixels sont réveillés. Et toi ?")
+                self.assertEqual(voice.route["last"], "commande")
+        self.reply.assert_not_called()
+
+    def test_free_question_in_swiftplay_without_loading_ollama(self):
+        for state in ("PREGAME", "INGAME"):
+            with self.subTest(state=state):
+                self.live.update(state=state, queue_id="swiftplay")
+                self.assertTrue(voice.listen())
+                token = self.command("cmd")["id"]
+                self.command("thinking", id=token)
+                self.assertEqual(self.command("heard", id=token, text="Comment tu vas ?")["text"],
+                                 "Pas pendant une partie.")
+                self.assertEqual(voice.answer("C’est quoi ce son ?", lambda: {}), "Je ne vois aucun morceau en lecture.")
+                self.command("done", id=token)
+        self.reply.assert_not_called()
+
+
+class AccentMarkup(unittest.TestCase):
+    def test_strip_tags_including_unclosed_and_raw_phonemes(self):
+        self.assertEqual(strip_tags("On écoute <titre>[[Cards]]</titre> de <en>Doja Cat."), "On écoute Cards de Doja Cat.")
+        self.assertEqual(strip_tags("Victoire sur <en Ascent"), "Victoire sur  Ascent")
+
+    def test_ollama_validates_visible_text_and_preserves_spoken_markup(self):
+        marked = "On écoute <en>Cards</en> de <en>Doja Cat</en>."
+        raw = json.dumps({"reponse": marked})
+        with patch.multiple(llm, settings=Mock(return_value={"enabled": True}),
+                            _in_game=Mock(return_value=False), available=Mock(return_value=True),
+                            _chat=Mock(return_value=raw)):
+            result = llm.reply("Quel morceau ?", {"morceau": "Cards de Doja Cat"})
+            self.assertEqual(result, marked)
+            self.assertIn("<en> et </en>", llm._chat.call_args.args[0][0]["content"])
+            llm._chat.return_value = json.dumps({"reponse": "On écoute <en>Cards et tu as 999 RR</en>."})
+            self.assertIsNone(llm.reply("Quel morceau ?", {"morceau": "Cards de Doja Cat"}))
 
 
 class MotDeReveil(Dialogue):
