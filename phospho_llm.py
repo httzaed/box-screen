@@ -159,6 +159,38 @@ def status():
 
 # ── Ollama ──────────────────────────────────────────────────────────────────
 
+class Interrupted(OSError):
+    """Phrase d'arrière-plan coupée parce que Hedi parle à Phospho."""
+
+
+_abort = threading.Event()           # posé par interrupt() : la génération d'arrière-plan s'arrête
+_local = threading.local()           # _local.background : on écrit une phrase d'arrière-plan (moments)
+
+
+def interrupt():
+    """Hedi parle à Phospho : la phrase écrite en arrière-plan est abandonnée, Ollama est libéré tout de suite
+    (fermer la connexion arrête son calcul). Elle sera retentée plus tard (prochaine écoute, 15 min…)."""
+    _abort.set()
+
+
+def _http_stream(path, body, timeout):
+    """Requête en flux : on lit Ollama ligne par ligne et on coupe dès que interrupt() est appelé."""
+    req = urllib.request.Request(API + path, data=json.dumps({**body, "stream": True}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    content, last = [], {}
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        for line in r:
+            if _abort.is_set():
+                raise Interrupted("question de Hedi")
+            if not line.strip():
+                continue
+            last = json.loads(line)
+            content.append(((last.get("message") or {}).get("content")) or "")
+    if _abort.is_set():
+        raise Interrupted("question de Hedi")
+    return {**last, "message": {"role": "assistant", "content": "".join(content)}}
+
+
 def _http(path, body=None, timeout=60):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(API + path, data=data, headers={"Content-Type": "application/json"})
@@ -193,14 +225,15 @@ def _chat(messages, schema, max_tokens=400, temperature=0.7, think=False):
     body = {"model": model, "messages": messages, "stream": False, "format": schema, "think": think,
             "keep_alive": s["keep_alive"], "options": {"temperature": temperature, "num_predict": max_tokens}}
     timeout = 180 if think else 60
+    send = _http_stream if getattr(_local, "background", False) else _http
     try:
-        out = _http("/api/chat", body, timeout=timeout)
+        out = send("/api/chat", body, timeout=timeout)
     except urllib.error.HTTPError as e:
         if e.code != 400:
             raise
         e.close()
         body.pop("think")
-        out = _http("/api/chat", body, timeout=timeout)
+        out = send("/api/chat", body, timeout=timeout)
     with _lock:
         _state["loaded"] = True
     return ((out or {}).get("message") or {}).get("content") or ""
@@ -375,7 +408,7 @@ def _draft(moment, facts):
     if _in_game():
         return [], None
     notes = judge([o["texte"] for o in out], facts) if out else None
-    if _in_game():
+    if _in_game() or _abort.is_set():
         return [], None
     if notes:
         for o, n in zip(out, notes):
@@ -452,6 +485,8 @@ def _ask(moment, facts):
         return None
     try:
         return _parse(_chat(messages, SCHEMA), "phrases") or []
+    except Interrupted:
+        return None
     except (OSError, ValueError) as e:
         with _lock:
             _state.update(error=f"génération impossible ({type(e).__name__})", checked=0.0)
@@ -485,6 +520,7 @@ def reply(question, facts):
 def warm():
     """Charge le modèle en mémoire en arrière-plan, dès que Phospho entend son nom : quand la question arrive,
     Ollama n'a plus à le recharger (plusieurs secondes). Rien pendant une partie, rien si c'est coupé."""
+    interrupt()                               # la question passe avant la phrase d'arrière-plan
     def run():
         try:
             if not settings()["enabled"] or _in_game() or not available():
@@ -643,6 +679,12 @@ def tick(now=None):
     with _lock:
         if now - _state["last_gen"] < GAP:
             return None
+    try:
+        import phospho_voice
+        if phospho_voice.phase != "repos":            # Hedi parle à Phospho : on ne lance rien maintenant
+            return None
+    except Exception:
+        pass
     # 1. Après un match (le premier match vu au démarrage sert seulement de repère)
     matches = _matches()
     if matches:
@@ -650,7 +692,11 @@ def tick(now=None):
         with _lock:
             seen, _state["match"] = _state["match"], newest.get("match_id")
         if seen is not None and newest.get("match_id") != seen:
-            return _generate("match", match_facts(newest), panel=True, now=now)
+            text = _generate("match", match_facts(newest), panel=True, now=now)
+            if text is None and _abort.is_set():
+                with _lock:
+                    _state["match"] = seen               # coupée par une question : retentée au prochain coup d'œil
+            return text
     # 2. Premier lancement de la journée (après 7 h)
     day = time.strftime("%Y-%m-%d", time.localtime(now))
     with _lock:
@@ -698,9 +744,14 @@ def tick(now=None):
 def _generate(moment, facts, panel=False, now=None):
     with _lock:
         _state["last_gen"] = now or time.time()
-    phrases, entry = _draft(moment, facts)
+    _abort.clear()
+    _local.background = True
     try:
-        if not phrases or _in_game():
+        phrases, entry = _draft(moment, facts)
+    finally:
+        _local.background = False
+    try:
+        if not phrases or _in_game() or _abort.is_set():
             return None
         best = phrases[0]
         _say(best["texte"], best["humeur"], panel=panel)

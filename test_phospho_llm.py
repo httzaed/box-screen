@@ -212,6 +212,54 @@ class Ecriture(Base):
             llm.configure({"enabled": "oui"})
 
 
+class PrioriteALaVoix(Base):
+    """Une phrase d'arrière-plan (morceau, match) ne doit jamais faire attendre une question à Phospho."""
+
+    def test_phrase_coupee_quand_hedi_parle_et_match_retente(self):
+        self.valo._state["matches"] = [dict(MATCH, match_id="m1")]
+        llm._state["day"] = time.strftime("%Y-%m-%d", time.localtime(1_000_000))
+        lines = [json.dumps({"message": {"content": c}}).encode() + b"\n" for c in ('{"phrases": [', '{"texte": "x"')]
+
+        class Stream:
+            def __init__(self):
+                self.closed = False
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                self.closed = True
+            def __iter__(self):
+                yield lines[0]
+                llm.interrupt()                                                  # Hedi dit « Phospho » ici
+                yield lines[1]
+
+        def open_(request, *, timeout):
+            url = urlsplit(request.full_url)
+            if url.path == "/api/chat":
+                self.assertTrue(json.loads(request.data)["stream"])               # arrière-plan : en flux
+                return Stream()
+            return FakeOllama.open(request, timeout=timeout)
+
+        with patch.dict(sys.modules, lyrics_source=Mock(get_state=Mock(return_value=None))), \
+                patch.object(llm.urllib.request, "urlopen", open_):
+            self.assertIsNone(llm.tick(now=1_000_000))                           # repère
+            self.valo._state["matches"] = [MATCH]
+            self.assertIsNone(llm.tick(now=1_000_200))                           # coupée
+        self.memory.speak.assert_not_called()
+        self.assertEqual(llm._state["match"], "m1")                              # le match sera retenté
+        self.assertEqual(llm._state["error"], "")                                # pas une panne
+
+    def test_rien_ne_demarre_pendant_une_question(self):
+        self.valo._state["matches"] = [dict(MATCH, match_id="m1")]
+        with patch.dict(sys.modules, phospho_voice=Mock(phase="écoute")):
+            self.assertIsNone(llm.tick(now=1_000_000))
+        self.assertIsNone(llm._state["match"])                                   # même pas regardé
+
+    def test_question_directe_jamais_en_flux(self):
+        FakeOllama.content = json.dumps({"reponse": "Il est 18 h 50."})
+        self.assertEqual(llm.reply("Quelle heure il est ?", {"heure": "18 h 50"}), "Il est 18 h 50.")
+        self.assertFalse(FakeOllama.bodies[-1]["stream"])
+
+
 class GardeDuModele(Base):
     def test_garde_10_min_hors_partie_puis_decharge_en_partie(self):
         FakeOllama.content = json.dumps({"reponse": "Il est 18 h 50."})
