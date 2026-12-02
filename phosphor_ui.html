@@ -6939,6 +6939,81 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       ['{aces} ace(s) et {clutches} clutchs au compteur. Le CV est solide.', '{clutches} clutchs et {aces} ace(s). Tu brilles quand tout le monde est mort.', 'Au compteur : {aces} ace(s), {clutches} clutchs. Les highlights, c’est toi.'],
     ],
   };
+  // Lore (source : wiki Valorant). Une phrase par sujet, tirées sans remise elles aussi.
+  const LORE = [
+    'Brimstone, agent 01, s’appelle Liam Byrne. Ancien pompier, puis forces spéciales.',
+    'Avant le Protocole, Viper (Sabine Callas) était directrice scientifique chez Kingdom.',
+    'Personne ne connaît le vrai nom d’Omen. Lui-même a perdu la mémoire.',
+    'Killjoy dirigeait la R&D de Kingdom à 18 ans. C’est elle qui a construit le téléporteur Alpha-Oméga.',
+    'Le casier de l’agent 08 est vide : numéro retiré, photo enlevée. Personne ne sait qui c’était.',
+    'Phoenix s’appelle Jamie Adeyemi et vient de Peckham, à Londres.',
+    'Jett, c’est Han Sunwoo, de Corée du Sud. Elle jure qu’elle n’y est pour rien dans l’incident de Venise.',
+    'Raze, c’est Tayane Alves, dite Tatá, de Bahia. Son combat : virer Kingdom de sa ville.',
+    'Fade a commencé par faire chanter le Protocole. Ils l’ont recrutée au lieu de l’arrêter.',
+    'Chamber, de son vrai nom Vincent Fabron, est français. Il a ramené les plans du téléporteur Alpha-Oméga.',
+    'C’est Neon qui fournit l’énergie du téléporteur Alpha-Oméga. Une batterie sur pattes.',
+    'Iso était un tueur à gages envoyé pour éliminer Omen. Il a fini par changer de camp.',
+    'KAY/O vient d’une autre ligne temporelle. Un robot anti-Radiants qui se bat avec des Radiants.',
+    'Gekko a été recruté après avoir volé des radivores dans un labo Kingdom à Los Angeles.',
+    'La base du Protocole est cachée sur une île volcanique. Adresse non communiquée.',
+    'Le Protocole a pris une base aux Scions d’Hourglass sur l’île Jan Mayen. La même île qu’Abyss.',
+    'En entrant au Protocole, chaque agent laisse sa vie d’avant et prend un nom de code.',
+    'La radianite de la Terre Alpha brille en vert. Celle de la Terre Oméga brille en orange.',
+    'Pearl et Lotus sont sur la Terre Oméga. Là-bas, c’est le Protocole qui attaque.',
+    'Le Nexus de la Terre Alpha a été détruit. Personne ne sait comment.',
+    'La Terre Oméga manque de radianite. C’est pour ça que la Légion vient la voler sur Alpha.',
+    'Dans la cinématique DUELISTS, le sac de Jett Oméga affichait « Earth 67 ». Riot dit que ça n’aurait pas dû rester.',
+    'Le REALM n’existe que sur la Terre Alpha. ATLAS, que sur la Terre Oméga.',
+    'Sova s’appelait Filin avant le Protocole. C’est lui qui a sorti Deadlock de la Chambre forte, au Svalbard.',
+    'Breach est né sans bras. Il était en cavale quand le Protocole l’a recruté.',
+    'Reyna, de son vrai nom Zyanya Mondragón, tient un refuge pour enfants.',
+    'Omen a fait entrer Clove au Protocole. Clove a ensuite décrypté un journal d’Hourglass.',
+    'Veto a protégé Mary Adeyemi en se faisant passer pour son garde du corps. Adeyemi, comme Phoenix.',
+    'Breeze est dans le triangle des Bermudes, Haven à Thimphu au Bhoutan, Icebox sur l’île Bennett en Russie.',
+  ];
+  // Hush, le main : sujet à part, pour qu’il revienne aussi souvent que les autres
+  const LORE_HUSH = [
+    'Hush vient du Guangdong, sur la côte sud de la Chine. Troisième agente chinoise après Sage et Iso.',
+    'Hush porte le numéro 31 mais c’est la 30e agente jouable. La faute au casier 08, toujours vide.',
+    'Hush a été dévoilée le 18 octobre 2026 à Shanghai, en ouverture de la finale des Champions.',
+    'Hush est la 9e Duelliste du jeu. Ton main a de la concurrence à la maison.',
+    'Passif de Hush, Télékinésie : elle ramasse armes et spike de plus loin. Les autres se baissent encore.',
+    'Une des répliques de maîtrise de Hush : « I Am Soup ». Cherche pas.',
+    'Le Flow de Hush va moins vite que le dash de Jett. Plus classe, par contre.',
+  ];
+  // Pour ton meilleur agent et ta meilleure map
+  const LORE_AGENT = {
+    Brimstone: 'Liam Byrne, des États-Unis', Viper: 'Sabine Callas, des États-Unis', Killjoy: 'Klara Böhringer, d’Allemagne',
+    Cypher: 'Amir El Amari, du Maroc', Sova: 'Sasha Novikov, de Russie', Sage: 'Wei Ling Ying, de Chine',
+    Phoenix: 'Jamie Adeyemi, d’Angleterre', Jett: 'Han Sunwoo, de Corée du Sud', Reyna: 'Zyanya Mondragón, du Mexique',
+    Raze: 'Tayane Alves, du Brésil', Breach: 'Erik Torsten, de Suède', Skye: 'Kirra Foster, d’Australie',
+    Yoru: 'Kiritani Ryo, du Japon', Astra: 'Efia Danso, du Ghana', Chamber: 'Vincent Fabron, de France',
+    Neon: 'Tala Nicole Dimaapi Valdez, des Philippines', Fade: 'Hazal Eyletmez, de Turquie', Harbor: 'Varun Batra, d’Inde',
+    Gekko: 'Mateo Armendáriz De la Fuente, des États-Unis', Deadlock: 'Iselin Solem, de Norvège', Iso: 'Li Zhao Yu, de Chine',
+    Clove: 'Ollie Baird, d’Écosse', Waylay: 'Ariya Saengkaew, de Thaïlande',
+  };
+  const LORE_MAP = {
+    Bind: ['Rabat, au Maroc', 'Alpha'], Haven: ['Thimphu, au Bhoutan', 'Alpha'], Split: ['Tokyo', 'Alpha'],
+    Ascent: ['Venise', 'Alpha'], Icebox: ['l’île Bennett, en Russie', 'Alpha'], Breeze: ['le triangle des Bermudes', 'Alpha'],
+    Fracture: ['Santa Fe, au Nouveau-Mexique', 'Alpha'], Pearl: ['Lisbonne', 'Oméga'], Lotus: ['les Ghâts occidentaux, en Inde', 'Oméga'],
+    Sunset: ['Los Angeles', 'Alpha'], Abyss: ['l’île Jan Mayen, en Norvège', 'Alpha'], Corrode: ['le Mont-Saint-Michel', 'Oméga'],
+  };
+  // Tirage sans remise mémorisé dans le navigateur : survit aux rechargements et se partage entre les pages ouvertes.
+  function bagNext(name, items) {
+    if (!items.length) return null;
+    let bag = [];
+    try { bag = JSON.parse(localStorage.getItem('valo-bag-' + name) || '[]'); } catch (e) {}
+    bag = (Array.isArray(bag) ? bag : []).filter(x => items.includes(x));
+    if (!bag.length) {
+      bag = items.slice().sort(() => Math.random() - 0.5);
+      let prev = null; try { prev = localStorage.getItem('valo-bag-last-' + name); } catch (e) {}
+      if (bag.length > 1 && bag[bag.length - 1] === prev) bag.unshift(bag.pop());   // pas deux fois le même à la suite
+    }
+    const x = bag.pop();
+    try { localStorage.setItem('valo-bag-' + name, JSON.stringify(bag)); localStorage.setItem('valo-bag-last-' + name, x); } catch (e) {}
+    return x;
+  }
+  function factLast() { try { return +localStorage.getItem('valo-fact-last') || 0; } catch (e) { return 0; } }
 
   let lv = { key: '', a: 0, e: 0, seq: [], maxDeficit: 0, maxLead: 0, half: false, mpUs: false, mpThem: false, ot: false, cb: false, blown: false };
   let compoSeen = '';
@@ -7086,21 +7161,33 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       const d = new Date();
       quip('late', Q.lateNight, { h: d.getHours() + ' h ' + String(d.getMinutes()).padStart(2, '0') }, '', 7200000, 'Il est tard');
     }
-    // Fun fact de temps en temps dans les menus (toutes les 12 minutes)
-    if (st === 'MENUS' && stats && stats.games && Date.now() - lastQuipFact > 720000) {
+    // Fun fact de temps en temps dans les menus (toutes les 12 minutes, toutes pages confondues).
+    // Le sujet est tiré sans remise : tous les sujets passent avant qu'un revienne.
+    if (st === 'MENUS' && stats && stats.games && Date.now() - Math.max(lastQuipFact, factLast()) > 720000) {
       lastQuipFact = Date.now();
-      const facts = [], du = stats.duels || {}, sd = stats.sides || {}, pt = stats.party || {}, cbb = ((stats.combos || {}).best || [])[0];
-      if (sd.pistol != null) facts.push(pick(Q.fact[0]));
-      if (stats.kast != null) facts.push(pick(Q.fact[1]));
-      if (sd.atk != null && sd.def != null) facts.push(pick(Q.fact[2]));
-      if ((stats.spike || {}).plants) facts.push(pick(Q.fact[3]));
-      if (cbb) facts.push(pick(Q.fact[4]));
-      if (pt.solo && pt.group && pt.solo.games && pt.group.games) facts.push(pick(Q.fact[5]));
-      if (du.multis) facts.push(pick(Q.fact[6]));
-      quip('fact' + lastQuipFact, facts, {
+      try { localStorage.setItem('valo-fact-last', String(lastQuipFact)); } catch (e) {}
+      const du = stats.duels || {}, sd = stats.sides || {}, pt = stats.party || {}, cbb = ((stats.combos || {}).best || [])[0];
+      const topics = {};
+      if (sd.pistol != null) topics.pistol = Q.fact[0];
+      if (stats.kast != null) topics.kast = Q.fact[1];
+      if (sd.atk != null && sd.def != null) topics.sides = Q.fact[2];
+      if ((stats.spike || {}).plants) topics.plants = Q.fact[3];
+      if (cbb) topics.combo = Q.fact[4];
+      if (pt.solo && pt.group && pt.solo.games && pt.group.games) topics.party = Q.fact[5];
+      if (du.multis) topics.multis = Q.fact[6];
+      // Lore : deux sujets (général et Hush) pour peser autant que les stats, plus ton agent et ta map
+      topics.lore = 'lore'; topics.lorehush = 'lorehush';
+      if (cbb && LORE_AGENT[cbb.agent]) topics.loreagent = ['Ton agent fétiche, ' + cbb.agent + ', s’appelle en vrai ' + LORE_AGENT[cbb.agent] + '.'];
+      if (cbb && LORE_MAP[cbb.map]) topics.loremap = ['Ta meilleure map, ' + cbb.map + ', se trouve à ' + LORE_MAP[cbb.map][0] + ', sur la Terre ' + LORE_MAP[cbb.map][1] + '.'];
+      const id = bagNext('fact', Object.keys(topics));
+      let list = topics[id];
+      if (list === 'lore') list = [bagNext('lore', LORE)];
+      if (list === 'lorehush') list = [bagNext('lorehush', LORE_HUSH)];
+      quip('fact' + id + lastQuipFact, list, {
         pistol: sd.pistol, kast: stats.kast, atk: sd.atk, def: sd.def, plants: (stats.spike || {}).plants,
         combo: cbb ? cbb.agent + ' sur ' + cbb.map : '', cwr: cbb ? cbb.winrate : '',
-        solo: (pt.solo || {}).winrate, group: (pt.group || {}).winrate, aces: (du.multis || {}).ACE || 0, clutches: du.clutches || 0 }, '', 0, 'Fun fact');
+        solo: (pt.solo || {}).winrate, group: (pt.group || {}).winrate, aces: (du.multis || {}).ACE || 0, clutches: du.clutches || 0 },
+        '', 0, id.startsWith('lore') ? 'Lore' : 'Fun fact');
     }
   }
   // ── Alertes en direct, d'après la lecture de l'écran (valo_hud, /api/valorant/screen) ──

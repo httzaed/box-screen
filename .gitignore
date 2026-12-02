@@ -15,6 +15,11 @@ ambience_settings.json
 youtube_oauth.json
 youtube_quota_backoff.json
 lyrics_cache.json
+lyrics_cache.json.migrated
+lyrics_cache.db
+lyrics_cache.db-wal
+lyrics_cache.db-shm
+lyrics_cache.db.bak
 cookies.txt
 valorant_config.json
 valorant_cache.json
@@ -75,3 +80,10 @@ phospho_llm.json
 phospho_voice.json
 phospho_lines.json
 phospho_llm_log.jsonl*
+phospho_voice_log.jsonl*
+pc_health_log.jsonl*
+*.before-*.html
+*.before-*.toml
+*.log.*
+*.zip
+Claude outputs/

@@ -685,13 +685,36 @@ def _open_stream(queue_out, running_flag):
     Rouvre la capture si la sortie Windows par défaut change en cours de route.
     """
     verbose = True
-    try:
-        while running_flag[0]:
-            if _open_wasapi(queue_out, running_flag, verbose) != "reopen":
-                return
+    opened_once = False
+    last_warn = 0.0
+    while running_flag[0]:
+        try:
+            result = _open_wasapi(queue_out, running_flag, verbose)
+            opened_once = True
+        except Exception as e:
+            if not opened_once:
+                print(f"[BPM] PyAudioWPatch indisponible ({e}), fallback mic")
+                break
+            # La capture a déjà marché : la sortie est juste absente un moment
+            # (casque Bluetooth qui se reconnecte...). On réessaie, sans passer au micro.
+            if time.monotonic() - last_warn > 60:
+                print(f"[BPM] réouverture de la capture impossible ({e}) : nouvel essai toutes les 3 s")
+                last_warn = time.monotonic()
+            time.sleep(3.0)
             verbose = False
-    except Exception as e:
-        print(f"[BPM] PyAudioWPatch indisponible ({e}), fallback mic")
+            continue
+        if not running_flag[0]:
+            return
+        if result != "reopen":
+            # Le flux s'est arrêté tout seul (sortie audio perdue ou changée).
+            # Avant, la capture s'arrêtait là pour de bon : plus de beats jusqu'au redémarrage.
+            if time.monotonic() - last_warn > 60:
+                print("[BPM] capture coupée (sortie audio perdue ?) : réouverture")
+                last_warn = time.monotonic()
+            time.sleep(1.0)
+        verbose = False
+    if not running_flag[0]:
+        return
 
     # Fallback sounddevice
     try:

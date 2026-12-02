@@ -14,6 +14,11 @@ from urllib.request import Request, urlopen
 # stable-ts affiche « Adjustment » même avec verbose=None, et « Failed to align the last N words »
 # est déjà traité (la ligne garde son minutage estimé). Hérité par le sous-processus de calcul.
 os.environ["TQDM_DISABLE"] = "1"
+# Le rattrapage du karaoké tourne en fond pendant des heures : peu de cœurs, et la priorité la plus basse
+# (voir start_calculation), pour que le jeu, la voix et le reste passent toujours avant.
+CORES = max(1, (os.cpu_count() or 4) // 4)
+for _var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+    os.environ.setdefault(_var, str(CORES))
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 warnings.filterwarnings("ignore", category=UserWarning)
 
@@ -89,6 +94,8 @@ def word_times(line, pieces):
 
 
 def align(job, directory):
+    import torch
+    torch.set_num_threads(CORES)
     import stable_whisper
     import whisper
     from yt_dlp import YoutubeDL
@@ -168,8 +175,9 @@ def compute(job, directory):
 
 def start_calculation(job, directory):
     Path(directory, "job.json").write_text(json.dumps(job), encoding="utf-8")
+    flags = getattr(subprocess, "IDLE_PRIORITY_CLASS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--calcul", directory],
-                            stdin=subprocess.DEVNULL)
+                            stdin=subprocess.DEVNULL, creationflags=flags)
 
 
 def run(stop):

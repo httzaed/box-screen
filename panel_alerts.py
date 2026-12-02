@@ -31,6 +31,10 @@ _pending: list[dict] = []
 _last_seen: dict[str, float] = {}
 QUEUE_MAX = 5
 DUPLICATE_SECONDS = 60
+# Fun facts et lore : un seul toutes les 10 minutes, même si plusieurs pages du dashboard en envoient
+FACT_LABELS = {"Fun fact", "Lore"}
+FACT_GAP_SECONDS = 600
+_last_fact: float | None = None
 _fonts: dict = {}
 
 COLORS = {"good": (240, 237, 232), "bad": (255, 77, 94), "pc": (255, 179, 71), "epic": (255, 200, 60), "": (208, 2, 27)}
@@ -77,6 +81,11 @@ def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6
         _last_seen[text] = now
         if duplicate:
             return
+        global _last_fact
+        if label in FACT_LABELS:
+            if _last_fact is not None and now - _last_fact < FACT_GAP_SECONDS:
+                return
+            _last_fact = now
 
         context = {}
         try:

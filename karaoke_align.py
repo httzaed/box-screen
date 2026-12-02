@@ -28,6 +28,26 @@ def clean(raw):
 
 VALIDATION = 6          # version des règles : un rejet plus ancien est retenté une fois
 MIN_FIT_LINES = 4       # en dessous, impossible de mesurer un décalage d'ensemble fiable
+IDLE_BACKLOG = 300      # s sans clavier ni souris avant de rattraper l'historique (le morceau en cours, lui, passe toujours)
+
+
+def user_idle():
+    """Secondes depuis la dernière action au clavier ou à la souris (Windows), None si inconnu.
+    Le journal de santé du 2 décembre montrait le calcul à 100 % du processeur et 150 W de carte graphique
+    toutes les minutes : le rattrapage de l'historique attend maintenant que le PC soit inutilisé."""
+    try:
+        import ctypes
+
+        class LastInput(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+        info = LastInput()
+        info.cbSize = ctypes.sizeof(LastInput)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return None
+        return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000
+    except Exception:
+        return None
 INLIER = 1.25           # écart toléré (s) entre une ligne recalée et l'heure LRC
 MAX_SHIFT = 30.0        # écart toléré avec le décalage déjà réglé pour ce morceau
 OVERLAP = 0.15          # chevauchement entre deux mots corrigé sans rejeter la ligne
@@ -234,6 +254,14 @@ def job():
             else:
                 _status.update(etat="aligné" if entry.get("karaoke_aligned") else "estimé")
             return None
+        idle = user_idle()
+        if idle is not None and idle < IDLE_BACKLOG:
+            mine = [c for c in candidates if c[0] == current_key]
+            if not mine:                                       # rien pour le morceau en cours : on attend
+                _status.pop("titre", None)
+                _status.update(etat="rattrapage en pause (PC utilisé)")
+                return None
+            candidates = mine
         key, sig = candidates[0]
         entry = cache[key]
         calibrated = entry.get("offset_source") in ("auto", "manual")

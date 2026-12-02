@@ -9,6 +9,10 @@ Sources :
     nvidia-smi                  GPU NVIDIA : charge, température, VRAM, puissance, fréquence, ventilateur
     LibreHardwareMonitor        (optionnel) température CPU, si son serveur web est activé
                                 (Options > Remote Web Server > Run, port 8085)
+
+Journal : pc_health_log.jsonl (hors git), une ligne toutes les 10 s (processeur, mémoire, carte graphique,
+températures, les 5 processus les plus gourmands). Les processus Python portent le nom de leur script
+(« python (align_worker.py calcul) ») pour savoir lequel consomme. Au-delà de 5 Mo : l'ancien passe en .1.
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ import threading
 import time
 import urllib.request
 from collections import deque
+from pathlib import Path
 
 try:
     import psutil
@@ -30,6 +35,9 @@ except ImportError:          # psutil est déjà utilisé par render.py, mais on
 HIST = 90                    # secondes d'historique pour les courbes
 GAME_EXE = "valorant-win64-shipping.exe"
 LHM_URL = "http://127.0.0.1:8085/data.json"
+LOG = Path(__file__).resolve().with_name("pc_health_log.jsonl")
+LOG_EVERY = 10               # secondes entre deux lignes du journal
+LOG_MAX = 5 * 1024 * 1024
 
 _lock = threading.Lock()
 _started = False
@@ -37,6 +45,7 @@ _hist = {"cpu": deque(maxlen=HIST), "gpu": deque(maxlen=HIST), "ram": deque(maxl
 _state: dict = {"ok": False, "error": None, "updated": 0.0}
 _proc_cache: dict = {}
 _slow_pids: set = set()         # processus protégés, trop coûteux à mesurer
+_labels: dict = {}              # pid → nom affiché (les Python avec leur script)
 _SLOW_PROC_S = 0.005             # au-delà de 5 ms pour un processus : on arrête de le mesurer
 
 
@@ -156,7 +165,7 @@ def _procs() -> tuple[list[dict], dict | None]:
             except Exception:
                 pass
             continue
-        name = (cached.info or {}).get("name") or ""
+        name = _label(cached, (cached.info or {}).get("name") or "")
         # Les programmes protégés (services Windows, anti-triche…) obligent psutil à relire
         # la liste de tous les processus à chaque mesure, en bloquant le reste du programme
         # (images du boîtier, LEDs). On les repère une fois, puis on ne les mesure plus.
@@ -180,8 +189,35 @@ def _procs() -> tuple[list[dict], dict | None]:
     for pid in list(_proc_cache):
         if pid not in seen:
             _proc_cache.pop(pid, None)
+            _labels.pop(pid, None)
     _slow_pids.intersection_update(seen)
     return top_processes(rows), game
+
+
+def _label(proc, name: str) -> str:
+    """python.exe → « python (align_worker.py calcul) » : plusieurs scripts tournent sous le même nom."""
+    if not name.lower().startswith("python"):
+        return name
+    pid = proc.pid
+    if pid not in _labels:
+        try:
+            args = proc.cmdline()
+            script = next((os.path.basename(a) for a in args[1:] if a.lower().endswith(".py")), None)
+            extra = " calcul" if "--calcul" in args else " voix" if "--jouer" in args else ""
+            _labels[pid] = f"python ({script}{extra}).exe" if script else name
+        except Exception:
+            _labels[pid] = name
+    return _labels[pid]
+
+
+def _log(entry: dict) -> None:
+    try:
+        if LOG.exists() and LOG.stat().st_size > LOG_MAX:
+            LOG.replace(LOG.with_name(LOG.name + ".1"))
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
 
 
 def _disks() -> list[dict]:
@@ -246,6 +282,14 @@ def _loop() -> None:
                     "procs": procs, "game": game,
                     "uptime_s": round(t0 - psutil.boot_time()),
                 })
+            if tick % LOG_EVERY == 0:
+                g = gpu or {}
+                _log({"t": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(t0)),
+                      "cpu": round(cpu, 1), "cpu_max_coeur": round(max(cores)) if cores else None,
+                      "cpu_temp": cpu_temp, "ram": round(vm.percent, 1),
+                      "gpu": g.get("util"), "gpu_temp": g.get("temp"), "vram_mo": g.get("vram_used_mb"),
+                      "gpu_w": g.get("power_w"), "jeu": game,
+                      "top": [[p["name"], p["cpu"], p["ram_mb"]] for p in procs]})
         except Exception as e:
             with _lock:
                 _state.update({"ok": False, "error": str(e)[:200]})
@@ -253,13 +297,20 @@ def _loop() -> None:
         time.sleep(max(0.1, 1.0 - (time.time() - t0)))
 
 
-def snapshot() -> dict:
+def start() -> None:
+    """Lance la mesure en fond (une fois). Appelé au démarrage du serveur, pour que le journal tourne
+    même sans dashboard ouvert."""
     global _started
+    if psutil is None or _started:
+        return
+    _started = True
+    threading.Thread(target=_loop, name="pc-health", daemon=True).start()
+
+
+def snapshot() -> dict:
     if psutil is None:
         return {"ok": False, "error": "psutil absent : python3 -m pip install psutil"}
-    if not _started:
-        _started = True
-        threading.Thread(target=_loop, name="pc-health", daemon=True).start()
+    start()
     with _lock:
         out = dict(_state)
         out["hist"] = {k: list(v) for k, v in _hist.items()}

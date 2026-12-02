@@ -14,6 +14,8 @@ from phospho_text import strip_tags
 class Dialogue(unittest.TestCase):
     def setUp(self):
         self.live = {"state": "MENUS", "queue_id": ""}
+        # Le parcours vocal compare la variante simple. Le tirage est testé à part.
+        self.enterContext(patch("phospho_reponses.random.choice", side_effect=lambda options: options[0]))
         self.memory = Mock()
         self.valo = Mock(_lock=threading.Lock(), _state={"live": self.live})
         self.enterContext(patch.dict(sys.modules, valorant_source=self.valo, phospho_memory=self.memory))
@@ -77,8 +79,8 @@ class VoiceRegressions(Dialogue):
             with self.subTest(text=text):
                 self.assertIn("Tu peux", voice.answer(text, music))
         self.valo.snapshot.assert_not_called()
-        self.assertEqual(voice.answer("son rang", music), "Ton rang est <en>Or 2</en>.")
-        self.assertEqual(voice.answer("Quel est mon rang ?", music), "Ton rang est <en>Or 2</en>.")
+        self.assertEqual(voice.answer("son rang", music), "Ton rang est Or 2.")
+        self.assertEqual(voice.answer("Quel est mon rang ?", music), "Ton rang est Or 2.")
         self.assertEqual(voice.answer("Combien j'ai de RR ?", music), "Tu as 10 RR.")
         self.assertEqual(voice.answer("Mes RR ?", music), "Tu as 10 RR.")
         self.assertRegex(voice.answer("Quelle heure est-il ?", music), r"^Il est \d{2} h \d{2}\.$")
@@ -90,7 +92,7 @@ class VoiceRegressions(Dialogue):
                                            "rank": {"tier": "Or 2", "rr": 10}}
         music = lambda: {}
         self.assertEqual(voice.answer("Mon dernier match ?", music), "Victoire sur <en>Ascent</en>, 13 à 7.")
-        self.assertEqual(voice.answer("Mon rang ?", music), "Ton rang est <en>Or 2</en>.")
+        self.assertEqual(voice.answer("Mon rang ?", music), "Ton rang est Or 2.")
         self.assertEqual(voice.answer("Mes RR ?", music), "Tu as 10 RR.")
 
     def test_free_response_markup_reaches_only_speech(self):

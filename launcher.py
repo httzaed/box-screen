@@ -4,6 +4,7 @@ Panel launcher — switche entre les modes avec Ctrl+Shift+Fleche
   Ctrl+Shift+Gauche : mode précédent
   Ctrl+Shift+Haut   : HUD style suivant   (full -> terminal -> clock -> split -> tiles -> matrix)
   Ctrl+Shift+Bas    : HUD style précédent
+  Ctrl+Alt+V        : simule Valorant ouvert dans les menus (écran + dashboard), re-appuyer pour revenir
 
 Modes    (contenu/fond) : ascii_vhs, video, image
 HUD styles (rendu HUD)  : full, terminal, clock, split, tiles, matrix
@@ -137,6 +138,18 @@ _last_applied_led = None    # Pour éviter de reapply la même config LED
 # Helpers communs
 # ══════════════════════════════════════════════════════════════════════════
 
+def _effective_hud() -> str:
+    """HUD à dessiner (_mode_lock tenu) : « lyrics » quand Valorant est simulé (Ctrl+Alt+V),
+    pour que la frame passe par render.py, qui dessine alors l'écran Valorant."""
+    hud = HUD_STYLES[_hud_idx]
+    try:
+        import valorant_source
+        if valorant_source.forced():
+            return "lyrics"
+    except Exception:
+        pass
+    return hud
+
 def _fit_crop(img: Image.Image) -> Image.Image:
     src_ratio = img.width / img.height
     dst_ratio = WIDTH / HEIGHT
@@ -153,7 +166,7 @@ def _send(img: Image.Image):
     try:
         # Obtenir le HUD actuel de manière thread-safe
         with _mode_lock:
-            hud = HUD_STYLES[_hud_idx]
+            hud = _effective_hud()
 
         if hud == "tiles":
             _panel.send_image(render_tiles.build_frame(bg=img), fit=False)
@@ -310,7 +323,7 @@ def _image_loop(stop):
 
         # Obtenir le HUD actuel de manière thread-safe
         with _mode_lock:
-            hud = HUD_STYLES[_hud_idx]
+            hud = _effective_hud()
 
         # audio_viz et lyrics: toujours refresh (real-time)
         # autres: refresh si seconde écoulée OU si le HUD a changé
@@ -369,7 +382,7 @@ def _blank_loop(stop):
 
         # Obtenir le HUD actuel de manière thread-safe
         with _mode_lock:
-            hud = HUD_STYLES[_hud_idx]
+            hud = _effective_hud()
 
         # audio_viz et lyrics: toujours refresh (real-time)
         # autres: refresh si seconde écoulée OU si le HUD a changé
@@ -603,6 +616,17 @@ def _resync_lyrics():
     except Exception as e:
         print(f"[LYRICS] Erreur resync: {e}")
 
+def _toggle_valorant():
+    """Ctrl+Alt+V : simule Valorant ouvert dans les menus (boîtier + dashboard), ou revient à la normale."""
+    try:
+        import valorant_source
+        on = valorant_source.toggle_forced()
+        print(f"  >  valorant simulé -> {'oui' if on else 'non'}")
+        # Prévient le dashboard tout de suite (sinon il attend son relevé suivant, jusqu'à 3 s)
+        control_server._sse_broadcast("valorant_changed", {"simulated": on})
+    except Exception as e:
+        print(f"[VALORANT] Erreur bascule simulation: {e}")
+
 def _resync_youtube():
     """Force resync via YouTube timecode via Ctrl+Shift+R"""
     try:
@@ -742,6 +766,7 @@ def _auto_tick():
 def _setup_hotkeys():
     from phospho_voice import listen
     ctrl_shift = 0x0002 | 0x0004
+    ctrl_alt = 0x0002 | 0x0001
     register_hotkeys([
         (ctrl_shift, 0x27, lambda: _switch(+1)),
         (ctrl_shift, 0x25, lambda: _switch(-1)),
@@ -749,6 +774,7 @@ def _setup_hotkeys():
         (ctrl_shift, 0x28, lambda: _switch_hud(-1)),
         (ctrl_shift, ord("L"), _resync_lyrics),
         (ctrl_shift, ord("R"), _resync_youtube),
+        (ctrl_alt, ord("V"), _toggle_valorant),
         (ctrl_shift, 0x20, listen),
     ])
 
@@ -865,6 +891,7 @@ if __name__ == "__main__":
     print("+" + "-"*W + "+")
     print(f"|  ctrl+shift+left/right  -> mode{' '*(W-28)}|")
     print(f"|  ctrl+shift+up/down    -> hud style{' '*(W-32)}|")
+    print(f"|  ctrl+alt+v            -> simule valorant{' '*(W-38)}|")
     print(f"|  ctrl+c                -> quit{' '*(W-26)}|")
     print("+" + "-"*W + "+")
     print()

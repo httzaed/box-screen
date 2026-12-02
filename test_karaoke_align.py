@@ -19,11 +19,19 @@ class Alignement(unittest.TestCase):
         wrapped.load_history.return_value = [{"artist": "A", "title": "favori", "duration": 120}] * 5
         self.enterContext(patch.dict(sys.modules, lyrics_source=lyrics, wrapped=wrapped))
         self.game = self.enterContext(patch.object(align, "in_game", return_value=False))
+        self.idle = self.enterContext(patch.object(align, "user_idle", return_value=3600))   # PC inutilisé
         self.enterContext(patch.object(align, "_active", None))
         self.enterContext(patch.object(align, "_startup_deadline", 0))
         self.enterContext(patch.object(align, "_status", {}))
         self.result = {"source": "audio", "duration": 120,
                        "lines": {"0": [[0, 5, 2, 2.4], [6, 11, 2.4, 3.2]]}}
+
+    def test_pc_utilise_seulement_le_morceau_en_cours(self):
+        self.idle.return_value = 20
+        job = align.job()
+        self.assertTrue(job is None or job["title"] == "actuel")
+        if job is None:
+            self.assertEqual(align.status()["etat"], "rattrapage en pause (PC utilisé)")
 
     def test_priorite_cache_et_lecture(self):
         job = align.job()

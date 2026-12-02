@@ -64,9 +64,11 @@ class Workers:
                     if name == "voix":
                         from phospho_voice import SECRET
                         env["PHOSPHO_VOICE_KEY"] = SECRET
+                    # Le karaoké est un rattrapage de fond : priorité basse. La voix garde la priorité normale.
+                    priority = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if name == "karaoke" else 0
                     self.children[name] = subprocess.Popen(
                         [str(PYTHON), str(ROOT / script)], cwd=ROOT, env=env, stdin=subprocess.PIPE,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | priority)
                     self.states[name] = "en marche"
                 except OSError as exc:
                     self.states[name] = f"erreur : {exc}"

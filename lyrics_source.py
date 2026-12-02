@@ -507,10 +507,15 @@ def _clean_title(title: str) -> list[str]:
     return candidates
 
 
-# ── Cache lyrics persistant (JSON) ─────────────────────────────────────────────────────
-_CACHE_FILE = "lyrics_cache.json"
+# ── Cache lyrics persistant (SQLite) ───────────────────────────────────────────────────
+# Une ligne par morceau dans lyrics_cache.db : une sauvegarde n'écrit que les morceaux
+# qui ont changé, au lieu de réécrire tout le fichier (6 Mo en JSON).
+# L'ancien lyrics_cache.json est importé une seule fois puis renommé en .migrated.
+_CACHE_FILE = "lyrics_cache.json"   # ancien format, lu seulement pour la migration
+_CACHE_DB = "lyrics_cache.db"
 _cache_lock = threading.RLock()  # réentrant : certaines fonctions sauvegardent en le tenant déjà
 _cache_dirty = False  # flag pour savoir si on doit sauvegarder
+_saved_rows: dict = {}  # clé -> JSON tel qu'il est dans la base (sert à repérer ce qui a changé)
 
 
 def _plain_from_synced(synced) -> str:
@@ -524,67 +529,111 @@ def _plain_from_synced(synced) -> str:
     return "\n".join(out)
 
 
+def _cache_db_path():
+    return Path(__file__).parent / _CACHE_DB
+
+
+def _db_connect():
+    import sqlite3
+    con = sqlite3.connect(str(_cache_db_path()), timeout=10)
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("PRAGMA synchronous=NORMAL")
+    con.execute("CREATE TABLE IF NOT EXISTS songs (key TEXT PRIMARY KEY, data TEXT NOT NULL)")
+    return con
+
+
+def _entry_to_json(entry) -> str:
+    """Version compacte pour le disque : sans le texte brut en double, sans espaces."""
+    import json as _json
+    if isinstance(entry, dict) and entry.get("synced") and "plain" in entry:
+        entry = {k: v for k, v in entry.items() if k != "plain"}
+    return _json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
+
+
+def _migrate_json(con) -> int:
+    """Importe l'ancien lyrics_cache.json dans la base (une seule fois)."""
+    import json as _json, os as _os
+    path = _cache_db_path().with_name(_CACHE_FILE)
+    if not path.exists():
+        return 0
+    data = _json.loads(path.read_text(encoding='utf-8'))
+    rows = [(k, _entry_to_json(v)) for k, v in data.items()]
+    with con:
+        con.executemany("INSERT OR REPLACE INTO songs (key, data) VALUES (?, ?)", rows)
+    _os.replace(path, path.with_name(_CACHE_FILE + ".migrated"))
+    print(f"[LYRICS] cache migré vers SQLite : {len(rows)} chansons ({_CACHE_FILE} renommé en .migrated)")
+    return len(rows)
+
+
 def _load_cache() -> dict:
-    """Charge le cache depuis le fichier JSON."""
-    import json as _json, pathlib
-    path = pathlib.Path(__file__).parent / _CACHE_FILE
+    """Charge le cache depuis lyrics_cache.db (migre l'ancien JSON au premier lancement)."""
+    import json as _json
+    global _saved_rows
     try:
-        if path.exists():
-            data = _json.loads(path.read_text(encoding='utf-8'))
-            # Sur disque, « plain » n'est plus écrit quand « synced » existe (doublon) :
-            # on le reconstruit en mémoire pour le reste du code.
-            for entry in data.values():
+        con = _db_connect()
+        try:
+            if con.execute("SELECT COUNT(*) FROM songs").fetchone()[0] == 0:
+                _migrate_json(con)
+            data, saved = {}, {}
+            for key, raw in con.execute("SELECT key, data FROM songs"):
+                try:
+                    entry = _json.loads(raw)
+                except ValueError:
+                    print(f"[LYRICS] entrée illisible ignorée : {key}")
+                    continue
+                # Sur disque, « plain » n'est pas écrit quand « synced » existe (doublon) :
+                # on le reconstruit en mémoire pour le reste du code.
                 if isinstance(entry, dict) and entry.get("synced") and not entry.get("plain"):
                     entry["plain"] = _plain_from_synced(entry["synced"])
-            print(f"[LYRICS] cache chargé: {len(data)} chansons")
-            return data
+                data[key] = entry
+                saved[key] = raw
+        finally:
+            con.close()
+        _saved_rows = saved
+        print(f"[LYRICS] cache chargé: {len(data)} chansons")
+        return data
     except Exception as e:
         print(f"[LYRICS] erreur chargement cache: {e}")
     return {}
 
 
-def _cache_to_json(cache: dict) -> str:
-    """Version compacte pour le disque : sans le texte brut en double, sans espaces."""
-    import json as _json
+def _changed_rows(cache: dict):
+    """(lignes à écrire, clés à supprimer) par rapport à ce qui est déjà dans la base."""
     for attempt in range(3):
         try:
-            slim = {}
-            for key, entry in list(cache.items()):
-                if isinstance(entry, dict) and entry.get("synced") and "plain" in entry:
-                    entry = {k: v for k, v in entry.items() if k != "plain"}
-                slim[key] = entry
-            return _json.dumps(slim, ensure_ascii=False, separators=(",", ":"))
+            items = list(cache.items())
+            upserts = []
+            for key, entry in items:
+                raw = _entry_to_json(entry)
+                if _saved_rows.get(key) != raw:
+                    upserts.append((key, raw))
+            removed = [k for k in _saved_rows if k not in cache]
+            return upserts, removed
         except RuntimeError:  # dict modifié par un autre thread pendant la copie
             time.sleep(0.05)
     raise RuntimeError("cache modifié en continu, sauvegarde reportée")
 
 
 def _save_cache(cache: dict):
-    """Sauvegarde le cache (écriture atomique, fichier temporaire unique).
-
-    Avant : tous les threads écrivaient le même lyrics_cache.json.tmp, d'où
-    « The process cannot access the file ». Maintenant un seul thread écrit à
-    la fois (_cache_lock), le fichier temporaire est propre à chaque écriture,
-    et le remplacement est retenté si Windows tient le fichier un instant.
-    """
-    import pathlib, os as _os
-    path = pathlib.Path(__file__).parent / _CACHE_FILE
-    tmp_path = path.with_name(f"{_CACHE_FILE}.{_os.getpid()}.{threading.get_ident()}.tmp")
+    """Écrit dans la base les seuls morceaux ajoutés ou modifiés (une transaction)."""
     try:
-        tmp_path.write_text(_cache_to_json(cache), encoding='utf-8')
-        for attempt in range(5):
-            try:
-                _os.replace(tmp_path, path)
-                return True
-            except PermissionError:
-                time.sleep(0.2 * (attempt + 1))
-        raise PermissionError("lyrics_cache.json occupé par un autre programme")
+        upserts, removed = _changed_rows(cache)
+        if not upserts and not removed:
+            return True
+        con = _db_connect()
+        try:
+            with con:
+                con.executemany("INSERT OR REPLACE INTO songs (key, data) VALUES (?, ?)", upserts)
+                con.executemany("DELETE FROM songs WHERE key = ?", [(k,) for k in removed])
+        finally:
+            con.close()
+        for key, raw in upserts:
+            _saved_rows[key] = raw
+        for key in removed:
+            _saved_rows.pop(key, None)
+        return True
     except Exception as e:
         print(f"[LYRICS] erreur sauvegarde cache: {e}")
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
         return False
 
 
@@ -769,16 +818,22 @@ def _flush_cache_later():
 
 
 def _backup_cache():
-    """Copie de secours du cache (lyrics_cache.json.bak), au plus une fois par heure."""
+    """Copie de secours de la base (lyrics_cache.db.bak), au plus une fois par heure."""
     global _cache_backup_at
     if time.monotonic() - _cache_backup_at < _CACHE_BACKUP_EVERY:
         return
     try:
-        import shutil, pathlib
-        cache_file = pathlib.Path(__file__).parent / _CACHE_FILE
-        if cache_file.exists():
-            shutil.copy2(cache_file, cache_file.with_suffix('.json.bak'))
-            _cache_backup_at = time.monotonic()
+        import sqlite3
+        if not _cache_db_path().exists():
+            return
+        src = _db_connect()
+        dst = sqlite3.connect(str(_cache_db_path().with_name(_CACHE_DB + ".bak")))
+        try:
+            src.backup(dst)   # copie cohérente même pendant une écriture
+        finally:
+            dst.close()
+            src.close()
+        _cache_backup_at = time.monotonic()
     except Exception:
         pass  # ne pas bloquer si la copie échoue
 
