@@ -113,6 +113,14 @@ class Companion:
 _companion = None
 
 
+def speak(text):
+    global _companion
+    with _lock:
+        if _companion is None:
+            _companion = Companion(FILE)
+        _companion.say(text, time.time())
+
+
 def state(read_music, lesson=None):
     global _companion
     with _lock:

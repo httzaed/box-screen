@@ -457,6 +457,8 @@ class Calibrator:
         import karaoke
         import lyrics_source as ls
         s = self.song
+        if ls.aligned_for(s.lines, s.artist, s.title):
+            return
         vz = _detrend(measured, mask, BIN)
         if vz is None:
             return

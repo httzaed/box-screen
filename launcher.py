@@ -740,6 +740,7 @@ def _auto_tick():
 # ══════════════════════════════════════════════════════════════════════════
 
 def _setup_hotkeys():
+    from phospho_voice import listen
     ctrl_shift = 0x0002 | 0x0004
     register_hotkeys([
         (ctrl_shift, 0x27, lambda: _switch(+1)),
@@ -748,6 +749,7 @@ def _setup_hotkeys():
         (ctrl_shift, 0x28, lambda: _switch_hud(-1)),
         (ctrl_shift, ord("L"), _resync_lyrics),
         (ctrl_shift, ord("R"), _resync_youtube),
+        (ctrl_shift, 0x20, listen),
     ])
 
 
@@ -843,6 +845,9 @@ if __name__ == "__main__":
 
     control_server.start(_switch, _switch_hud, _get_state, _set_led_fn, _auto_override_cb)
 
+    from ia_workers import workers
+    workers.start()
+
     W = 44
     print()
     print("+" + "-"*W + "+")
@@ -886,6 +891,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\nArrêt")
     finally:
+        workers.stop()
         if _current_stop: _current_stop.set()
         if _led_stop:     _led_stop.set()
         # Attendre la fin de l'image en cours avant de fermer l'écran : une image coupée en plein

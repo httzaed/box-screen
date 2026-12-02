@@ -181,3 +181,47 @@ les jours peuvent être décalés. `totals.approx_share` dit quelle part de la p
   (fichier `stop-request`, 5 s) avant de forcer, et après 3 blocages de suite il arrête de tout relancer.
   `GET /api/panel` donne l'état de l'écran ; le dashboard affiche « Écran du boîtier injoignable » après
   8 s sans écran. Tests : `test_panel_recover.py`, `test_launcher_watchdog.py`, `test_phospho_solo.py`.
+
+## Karaoké aligné : règles v4 (2 décembre, 4 h)
+
+Premier passage : 34 morceaux alignés, 68 rejetés. Corrections :
+
+- La vidéo réellement écoutée (`vid` de `listening_history.jsonl`) est alignée en priorité, au lieu d'une
+  version cherchée sur YouTube. Si elle n'est plus disponible : recherche sur 3 requêtes (titre nettoyé
+  des « clip officiel », « lyrics », « visualizer »…), 6 résultats chacune, durée à 2 s près.
+- Recalage (`karaoke_align._fit`) : quand toutes les lignes sont décalées d'autant (intro plus longue,
+  LRC décalé), les heures sont ramenées sur celles du LRC au lieu de rejeter le morceau. Une petite
+  différence de vitesse (±5 %) est aussi corrigée. Stocké dans `karaoke_aligned.recalage` (`lrc = a × audio + b`).
+  Il faut au moins 4 lignes pour mesurer un décalage ; au-delà de 30 s, ce n'est pas la même version.
+- Un mot mal placé (hors de l'audio, à l'envers) n'écarte plus que sa ligne, qui garde le minutage estimé.
+  Petits chevauchements (0,15 s) et léger dépassement de la fin (0,5 s) corrigés.
+- Découpage des mots (`align_worker.word_times`) : les morceaux renvoyés par l'alignement sont retrouvés
+  caractère par caractère dans la ligne (« j'ai » coupé en « j' » + « ai », ponctuation collée).
+- Il faut au moins la moitié des lignes alignées pour garder le morceau.
+- Retentatives : tout rejet d'avant les règles v4 est retenté une fois ; une erreur réseau (403…)
+  est retentée le lendemain. `py -3.12 ia_setup.py maj` met yt-dlp à jour (YouTube refuse les vieilles versions).
+
+### Règles v5 (2 décembre, 4 h 40)
+
+Au relancement, les rejets restants étaient presque tous « lignes décalées » : l'alignement sur tout le
+morceau d'un coup se perdait (refrains répétés, longs instrumentaux), et la vérification ignorait le
+décalage et la vitesse déjà réglés pour le morceau (Stardust : 52 s et 0,984).
+
+- Alignement ligne par ligne (`align_worker.align`) : la voix est isolée une fois (demucs), puis chaque
+  ligne est alignée seule dans une fenêtre autour de l'endroit où elle tombe dans l'audio,
+  `lrc × speed + offset`, avec 1,5 s de marge (4 s si le morceau n'a pas encore été calé).
+- La vérification part de ces mêmes réglages (`lrc = audio / speed - offset / speed`), puis essaie un
+  décalage ou une vitesse légèrement différents s'ils expliquent mieux les lignes. Tolérance 1,25 s par ligne.
+- Tout rejet d'avant v5 est retenté une fois.
+
+### Règles v6 (2 décembre, 4 h 45)
+
+- Premiers essais en v5 : Doechii passe de 24/74 lignes perdues (jusqu'à 33 s) à 15/74 (au plus 4,7 s),
+  mais restait rejeté par la règle des 20 %. Chaque ligne ayant sa propre fenêtre, une ligne ratée
+  (chœurs, ad-libs) ne dit plus rien des autres : le morceau n'est rejeté que si moins de 60 % des lignes
+  collent (autre version, remix : Toxic « DJibouti Dub »).
+- Une ligne dont les mots sont improbables (mots non trouvés, entassés en fin de fenêtre : « Failed to align
+  the last N words ») garde son minutage estimé au lieu de faire rejeter le morceau.
+- Fenêtre allongée d'1 s après la ligne (une ligne chantée déborde souvent sur la suivante).
+- Plus de barres de progression dans `launcher-watchdog.log` (stable-ts `verbose=None`, yt-dlp `noprogress`).
+

@@ -3146,6 +3146,7 @@ def _run():
                             "position":    eff_pos,
                             "position_t":  time.monotonic(),
                             "playing":     _is_playing(),
+                            "align_state": _align_state(artist, title, lyrics["synced"]),
                             "karaoke":     _karaoke_for(lyrics["synced"], idx, artist, title),
                             "translation": _translation_for(lyrics["synced"], idx, artist, title),
                             "raw_position": raw_pos,
@@ -3275,6 +3276,31 @@ def _translation_for(synced, idx, artist, title):
     return (lines[idx] or None) if 0 <= idx < len(lines) else None
 
 
+_aligned_sig_cache = (None, None)
+
+
+def _align_state(artist, title, synced):
+    if aligned_for(synced, artist, title):
+        return "Karaoké aligné"
+    entry = _get_disk_cache().get(_cache_key(artist, title), {})
+    failure = entry.get("align_failure")
+    if failure:
+        return "Échec : " + failure["raison"]
+    return "Karaoké estimé"
+
+
+def aligned_for(synced, artist, title):
+    global _aligned_sig_cache
+    data = _get_disk_cache().get(_cache_key(artist, title), {}).get("karaoke_aligned")
+    if data:
+        if synced is not _aligned_sig_cache[0]:
+            from karaoke_align import signature
+            _aligned_sig_cache = (synced, signature(synced))
+        if data.get("sig") == _aligned_sig_cache[1]:
+            return data
+    return None
+
+
 def _learned_for(synced, artist, title):
     data = _get_disk_cache().get(_cache_key(artist, title), {}).get("karaoke_learned")
     if data and data.get("sig") == lyrics_sig(synced):
@@ -3289,7 +3315,8 @@ def _karaoke_for(synced, idx, artist="", title=""):
             or _karaoke_cache.get("version") != _karaoke_version):
         try:
             import karaoke
-            info = karaoke.for_line(synced, idx, _learned_for(synced, artist, title))
+            info = karaoke.for_line(synced, idx, _learned_for(synced, artist, title),
+                                    aligned_for(synced, artist, title))
         except Exception as e:
             print(f"[LYRICS] karaoké indisponible : {e}")
             info = None

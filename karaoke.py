@@ -208,7 +208,7 @@ def _learned_words(raw_text, start, nxt, idx, learned):
     return None
 
 
-def for_line(lines, idx, learned=None):
+def for_line(lines, idx, learned=None, aligned=None):
     """Infos karaoké de la ligne idx d'une liste [(heure, texte brut), ...].
 
     learned : ce que lyrics_calibrator a appris sur la voix de ce morceau (facultatif)."""
@@ -220,6 +220,11 @@ def for_line(lines, idx, learned=None):
         if lines[j][0] is not None:
             nxt = lines[j][0]
             break
+    if aligned:
+        words = aligned.get("lines", {}).get(str(idx))
+        if words:
+            return {"text": " ".join(strip_tags(raw).split()), "start": start, "end": words[-1][3],
+                    "words": words, "exact": True, "aligned": True}
     got = _learned_words(raw, start, nxt, idx, learned) if start is not None else None
     if got:
         text, words, end = got

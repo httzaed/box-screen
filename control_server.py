@@ -175,7 +175,7 @@ def _lyrics_live_state():
             # Karaoké : mots minutés de la ligne en cours (voir karaoke.py) ; le navigateur
             # fait avancer la position lui-même entre deux envois quand "playing" est vrai.
             "karaoke": raw.get("karaoke"), "playing": bool(raw.get("playing")),
-            "translation": raw.get("translation"),
+            "align_state": raw.get("align_state"), "translation": raw.get("translation"),
             "position_age": (round(time.monotonic() - raw["position_t"], 3)
                              if raw.get("position_t") is not None else None),
             "lines": lines[:5]}
@@ -375,7 +375,26 @@ class _Handler(BaseHTTPRequestHandler):
                 import phospho_memory
                 result = phospho_memory.state(_lyrics_live_state)
                 result["desktop"] = phospho_desktop.active()
+                import phospho_voice
+                voice_state = phospho_voice.status()
+                result["voice_phase"] = voice_state["phase"]
+                result["voice_hidden"] = voice_state["hidden"]
                 self._send(200, "application/json", json.dumps(result))
+            elif p == "/api/align/status":
+                import karaoke_align
+                self._send(200, "application/json", json.dumps(karaoke_align.status()))
+            elif p == "/api/align/job":
+                if self.client_address[0] != "127.0.0.1" or self.headers.get("Origin"):
+                    self._send(403, "application/json", "null")
+                    return
+                import karaoke_align
+                self._send(200, "application/json", json.dumps(karaoke_align.job()))
+            elif p == "/api/voice/status":
+                import phospho_voice
+                self._send(200, "application/json", json.dumps(phospho_voice.status()))
+            elif p=="/api/ia/status":
+                from ia_workers import workers
+                self._send(200, "application/json", json.dumps(workers.status()))
             elif p=="/api/health":
                 import os
                 import led_fans
@@ -595,6 +614,46 @@ class _Handler(BaseHTTPRequestHandler):
             parts=[urllib.parse.unquote(x) for x in urllib.parse.urlparse(self.path).path.split("/") if x]
             if len(parts)>=2 and parts[0]=="api":
                 k=parts[1]
+                if k == "voice" and len(parts) == 3:
+                    import phospho_voice as voice
+                    action = parts[2]
+                    origin = self.headers.get("Origin")
+                    size = int(self.headers.get("Content-Length", 0))
+                    if (self.client_address[0] != "127.0.0.1" or not 0 < size <= 16384
+                            or self.headers.get_content_type() != "application/json"
+                            or (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"))):
+                        self._send(403, "application/json", "{}")
+                        return
+                    body = _read_json_body(self)
+                    if action == "listen":
+                        result = {"ok": voice.listen()}
+                    elif action == "settings":
+                        try:
+                            voice.configure(body)
+                        except ValueError:
+                            self._send(400, "application/json", "{}")
+                            return
+                        result = voice.status()
+                    elif (not origin and voice.secrets.compare_digest(
+                            self.headers.get("X-Phospho-Worker", ""), voice.SECRET)):
+                        result = voice.command(action, body, _lyrics_live_state)
+                    else:
+                        self._send(403, "application/json", "{}")
+                        return
+                    self._send(200, "application/json", json.dumps(result))
+                    return
+                if parts in (["api", "align", "result"], ["api", "align", "heartbeat"]):
+                    if (self.client_address[0] != "127.0.0.1" or self.headers.get("Origin")
+                            or self.headers.get_content_type() != "application/json"
+                            or not 0 < int(self.headers.get("Content-Length", 0)) <= 2_000_000):
+                        self._send(403, "application/json", "false")
+                        return
+                    import karaoke_align
+                    body = _read_json_body(self)
+                    ok = (karaoke_align.finish(body) if parts[2] == "result"
+                          else karaoke_align.heartbeat(body.get("id")))
+                    self._send(200, "application/json", json.dumps(ok))
+                    return
                 if parts in (["api", "phospho", "visit"], ["api", "phospho", "learn"]):
                     origin = self.headers.get("Origin")
                     if (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host")

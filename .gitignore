@@ -69,3 +69,8 @@ translate_settings.json
 wrapped_panel_state.json
 phospho_memory.json
 phospho_kit/
+.phospho-ia/
+models/
+phospho_llm.json
+phospho_voice.json
+phospho_lines.json
