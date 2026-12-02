@@ -44,33 +44,78 @@ erreur = "Ça n’a pas marché, désolé."
 [[question]]
 nom = "aide"
 dit = ["tu sais faire quoi", "qu est ce que tu sais faire", "tu sers a quoi", "=aide",
-       "qu est ce que je peux te demander", "je peux te demander quoi", "quelles questions", "tes commandes"]
-reponse = ["Demande-moi le son en cours, combien de fois tu l’as écouté, ton artiste de la semaine, tes RR, ton bilan du jour, ta meilleure map, ce qui fait ramer le PC, ou dis « suivant », « pause » ou « minuteur cinq minutes »."]
+       "qu est ce que je peux te demander", "je peux te demander quoi", "quelles questions", "tes commandes",
+       "Je peux te poser quoi comme questions ?",
+       "Vas-y, dis-moi ce que tu sais faire",
+       "Rappelle-moi tes commandes",
+]
+reponse = [
+    "Tu peux dire « Quelle heure est-il ? », « C'est quoi ce son ? » ou « Comment va le PC ? »",
+    "Pour tes stats, essaie « Mon bilan du jour », « J'en suis où en RR ? » ou « Mon son le plus écouté ».",
+    "Pour agir, dis « Suivant », « Pause » ou « Lance un minuteur de cinq minutes ».",
+]
 
 [[question]]
 nom = "cache_toi"
-dit = ["=cache toi", "=gache toi", "=garche toi", "=planque toi", "=disparais", "=va te cacher"]
-motifs = ['^\w*(ch|sh)e toi$']
-reponse = ["Je me cache."]
+dit = ["=cache toi", "=gache toi", "=garche toi", "=planque toi", "=disparais", "=va te cacher",
+       "=Est-ce que tu peux te cacher ?",
+       "=Tu peux te cacher s'il te plaît ?",
+       "=Cache-toi s'il te plaît",
+]
+motifs = ['^(phospho )?(cache|gache|garche|cash|kache|planque) ?toi( s il te plait)?$']
+reponse = [
+    "Je me cache.",
+    "Je file me planquer.",
+    "Hop, je rentre dans mes pixels.",
+]
 action = "cacher"
 
 [[question]]
 nom = "reviens"
-dit = ["=reviens", "=reviens phospho", "=montre toi", "=tu peux revenir", "=reapparais"]
-reponse = ["Coucou !"]
+dit = ["=reviens", "=reviens phospho", "=montre toi", "=tu peux revenir", "=reapparais",
+       "=Est-ce que tu peux revenir ?",
+       "=Reviens s'il te plaît",
+       "=Tu peux te remontrer ?",
+]
+reponse = [
+    "Coucou !",
+    "Je suis de retour.",
+    "Me revoilà. Il faisait tout noir là-bas.",
+]
 action = "revenir"
 
 [[question]]
 nom = "ca_va"
 dit = ["=ca va", "=ca va bien", "=comment ca va", "=comment vas tu", "=comment tu vas",
-       "=comment vas tu aujourd hui", "=comment tu vas aujourd hui"]
-reponse = ["Ça va, mes pixels sont réveillés. Et toi ?"]
+       "=comment vas tu aujourd hui", "=comment tu vas aujourd hui",
+       "=Est-ce que ça va ?",
+       "=Comment ça va aujourd'hui ?",
+       "=T'as la forme ?",
+       "=Ça va aujourd hui ?",
+       "=Faut se voir comment tu vas ?",
+       "=Faut se voir comment tu vas aujourd'hui.",
+       "=Faut soit... Comment tu vas aujourd'hui ?",
+       "=Et il faut se foutre comment tu vas aujourd'hui.",
+]
+reponse = [
+    "Ça va, mes pixels sont réveillés. Et toi ?",
+    "Ça va bien, merci.",
+    "Je suis en forme. Mes pixels se sont levés du bon pied.",
+]
 hors_partie = true
 
 [[question]]
 nom = "paris"
-dit = ["combien de paris", "tes paris", "paris gagnes", "tu as gagne combien de paris"]
-reponse = ["J’ai gagné {gagnes} paris sur {total}."]
+dit = ["combien de paris", "tes paris", "paris gagnes", "tu as gagne combien de paris",
+       "Combien de paris t'as gagnés ?",
+       "T'en es où dans tes paris ?",
+       "T'as gagné combien de fois tes paris ?",
+]
+reponse = [
+    "J’ai gagné {gagnes} paris sur {total}.",
+    "Mon bilan ? {gagnes} paris gagnés sur {total}.",
+    "{gagnes} paris gagnés sur {total}. Mon petit côté devin se défend.",
+]
 sinon = "Je n’ai encore fait aucun pari."
 donnees = "paris"
 
@@ -79,15 +124,31 @@ donnees = "paris"
 
 [[question]]
 nom = "heure"
-dit = ["=heure", "quelle heure", "que l heure est il", "l heure qu il est", "donne moi l heure", "dis moi l heure"]
-reponse = ["Il est {heure}."]
+dit = ["=heure", "quelle heure", "que l heure est il", "l heure qu il est", "donne moi l heure", "dis moi l heure",
+       "=Il est quelle heure déjà ?",
+       "=Tu peux me donner l'heure ?",
+]
+reponse = [
+    "Il est {heure}.",
+    "Là, il est {heure}.",
+    "À ma petite horloge, il est {heure}.",
+]
 donnees = "horloge"
 
 [[question]]
 nom = "date"
 dit = ["on est quel jour", "quel jour on est", "quel jour sommes nous", "quelle date", "on est le combien",
-       "c est quel jour"]
-reponse = ["On est {jour}."]
+       "c est quel jour",
+       "=On est le combien déjà ?",
+       "=C'est quoi la date aujourd'hui ?",
+       "=C'est quel jour aujourd'hui ?",
+       "=Dis-moi la date du jour",
+]
+reponse = [
+    "On est {jour}.",
+    "Aujourd'hui, c'est {jour}.",
+    "Mon calendrier dit {jour}.",
+]
 donnees = "horloge"
 
 
@@ -99,17 +160,32 @@ dit = ["c est quoi ce son", "c est quoi le son", "c est quoi ce morceau", "c est
        "c est quoi ce titre", "c est quoi le titre", "c est quoi cette chanson", "c est quoi la chanson",
        "c est quoi cette musique", "c est quoi la musique", "quelle musique", "quel son", "quel morceau",
        "quel titre", "quel artiste", "quelle chanson", "qui chante", "on ecoute quoi", "qu est ce qu on ecoute",
-       "j ecoute quoi", "qu est ce que j ecoute", "morceau en cours"]
+       "j ecoute quoi", "qu est ce que j ecoute", "morceau en cours",
+       "=C'est quoi déjà ce morceau ?",
+       "=Dis-moi ce qui tourne là",
+       "=Tu peux me dire ce qui joue ?",
+]
 sans = ["paroles"]
-reponse = ["<titre>{titre}</titre>{de_artiste}"]
+reponse = [
+    "<titre>{titre}</titre>{de_artiste}",
+    "Tu écoutes <titre>{titre}</titre>{de_artiste}.",
+    "Dans tes oreilles, c'est <titre>{titre}</titre>{de_artiste}.",
+]
 sinon = "Je ne vois aucun morceau en lecture."
 donnees = "morceau"
 
 [[question]]
 nom = "morceau_ecoutes"
 dit = ["combien de fois j ai ecoute", "combien de fois je l ai ecoute", "je l ai ecoute combien de fois",
-       "combien de fois je l ai mis", "depuis quand j ecoute", "depuis quand je l ecoute", "combien d ecoutes"]
-reponse = ["Tu as écouté <titre>{titre}</titre> {fois}, depuis le {depuis}."]
+       "combien de fois je l ai mis", "depuis quand j ecoute", "depuis quand je l ecoute", "combien d ecoutes",
+       "Combien de fois j'ai passé ce son ?",
+       "Ça fait combien de fois que j'écoute ce morceau ?",
+]
+reponse = [
+    "Tu as écouté <titre>{titre}</titre> {fois}, depuis le {depuis}.",
+    "Depuis le {depuis}, tu as passé <titre>{titre}</titre> {fois}.",
+    "<titre>{titre}</titre> au compteur : {fois} depuis le {depuis}. Je tiens les comptes.",
+]
 sinon = "Je ne trouve pas ce son dans ton historique."
 donnees = "morceau_ecoutes"
 
@@ -117,35 +193,99 @@ donnees = "morceau_ecoutes"
 nom = "paroles_ligne"
 dit = ["il a dit quoi", "elle a dit quoi", "il dit quoi", "elle dit quoi", "ils disent quoi",
        "qu est ce qu il dit", "qu est ce qu elle dit", "qu est ce qu il a dit", "qu est ce qu elle a dit",
-       "c est quoi la phrase", "la phrase en cours"]
-reponse = ["<titre>{ligne}</titre>"]
+       "c est quoi la phrase", "la phrase en cours",
+       "=C'est quoi les paroles à cet instant ?",
+       "=Répète la dernière ligne de la chanson",
+       "=Elle vient de dire quoi ?",
+       "=Qu'est-ce qu'il vient de chanter ?",
+]
+reponse = [
+    "<titre>{ligne}</titre>",
+    "La ligne, c'est <titre>{ligne}</titre>.",
+    "Tends l'oreille. <titre>{ligne}</titre>.",
+]
 sinon = "Je n’ai pas de paroles pour ce son."
 donnees = "paroles"
 
 [[question]]
 nom = "traduction_on"
-dit = ["traduction", "traduis", "traduit", "traduire"]
-reponse = ["Traduction activée."]
+dit = [
+    "=Traduction",
+    "=Traduis",
+    "=Traduit",
+    "=Traduire",
+    "Traduis les paroles",
+    "Traduis moi les paroles",
+    "Active la traduction",
+    "Affiche la traduction",
+    "Mets la traduction",
+    "=Tu peux traduire cette chanson ?",
+]
+reponse = [
+    "Traduction activée.",
+    "La traduction est affichée.",
+    "J’affiche la traduction. Tu peux suivre sur le boîtier.",
+]
 action = "traduction_on"
 
 [[question]]
 nom = "traduction_off"
-dit = ["traduction", "traduis", "traduit", "traduire"]
-avec = ["coupe", "desactive", "enleve", "arrete"]
-reponse = ["Traduction coupée."]
+dit = [
+    "Coupe la traduction",
+    "Désactive la traduction",
+    "Enlève la traduction",
+    "Arrête la traduction",
+    "Retire la traduction",
+    "=Sans la traduction s'il te plaît",
+    "Désactive traduction",
+    "Arrête de traduire",
+    "Arrête de traduire les paroles",
+    "Enlève-moi la traduction",
+]
+reponse = [
+    "Traduction coupée.",
+    "J'ai masqué la traduction.",
+    "On repasse aux paroles en version originale.",
+]
 action = "traduction_off"
 
 [[question]]
 nom = "paroles_on"
-dit = ["paroles"]
-reponse = ["Les paroles sont sur le boîtier."]
+dit = [
+    "=Paroles",
+    "=Parole",
+    "=La parole",
+    "Mets les paroles",
+    "Affiche les paroles",
+    "Montre les paroles",
+    "=Active le mode paroles",
+    "=On met les paroles sur le boîtier ?",
+    "=les paroles",
+]
+reponse = [
+    "Les paroles sont sur le boîtier.",
+    "J'affiche les paroles sur le boîtier.",
+    "Prêt pour le karaoké ? Les paroles sont sur le boîtier.",
+]
 action = "paroles_on"
 
 [[question]]
 nom = "paroles_off"
-dit = ["paroles"]
-avec = ["enleve", "cache", "ferme", "quitte"]
-reponse = ["J’ai rangé les paroles."]
+dit = [
+    "Enlève les paroles",
+    "Cache les paroles",
+    "Ferme les paroles",
+    "Quitte les paroles",
+    "Coupe les paroles",
+    "Désactive les paroles",
+    "Range les paroles",
+    "Enlève-moi les paroles",
+]
+reponse = [
+    "J’ai rangé les paroles.",
+    "Les paroles sont masquées.",
+    "Rideau sur le karaoké.",
+]
 action = "paroles_off"
 
 
@@ -154,41 +294,93 @@ action = "paroles_off"
 [[question]]
 nom = "suivant"
 dit = ["=suivant", "=next", "=passe", "=zappe", "son suivant", "morceau suivant", "chanson suivante",
-       "passe au suivant", "passe le son", "change de son", "zappe le son"]
-reponse = ["Suivant."]
+       "passe au suivant", "passe le son", "change de son", "zappe le son",
+       "=Passe au son d'après",
+       "=Mets le morceau d'après",
+       "=Vas-y, passe",
+       "=Est-ce que tu peux passer ce morceau ?",
+       "=Son d'après",
+]
+reponse = [
+    "Suivant.",
+    "Je passe au morceau suivant.",
+    "Hop, au suivant.",
+]
 action = "media_suivant"
 
 [[question]]
 nom = "precedent"
 dit = ["=precedent", "son precedent", "morceau precedent", "chanson precedente", "reviens en arriere",
-       "remets le son d avant"]
-reponse = ["Je remets le précédent."]
+       "remets le son d avant",
+       "=Remets le morceau d'avant",
+       "=Repasse le son précédent",
+       "=Le son d'avant s'il te plaît",
+       "=Est-ce que tu peux remettre le titre d'avant ?",
+]
+reponse = [
+    "Je remets le précédent.",
+    "Retour au morceau précédent.",
+    "Petit retour en arrière. Je remets le son d'avant.",
+]
 action = "media_precedent"
 
 [[question]]
 nom = "pause"
 dit = ["=pause", "=stop", "mets pause", "met pause", "mets en pause", "arrete la musique", "coupe la musique",
-       "stoppe la musique"]
-reponse = ["Pause."]
+       "stoppe la musique",
+       "=Mets la musique sur pause",
+       "=Tu peux faire pause ?",
+       "=Pause la musique",
+       "=Mets sur pause",
+]
+reponse = [
+    "Pause.",
+    "La musique est en pause.",
+    "Petite pause pour les oreilles.",
+]
 action = "media_pause"
 
 [[question]]
 nom = "lecture"
 dit = ["=play", "=lecture", "relance la musique", "remets la musique", "reprends la musique", "enleve la pause",
-       "mets play"]
-reponse = ["C’est reparti."]
+       "mets play",
+       "=Reprends la lecture",
+       "=Remets le son en route",
+       "=Tu peux reprendre la lecture ?",
+]
+reponse = [
+    "C’est reparti.",
+    "La lecture reprend.",
+    "Allez, on remet l'ambiance.",
+]
 action = "media_lecture"
 
 [[question]]
 nom = "volume_plus"
-dit = ["monte le son", "monte le volume", "augmente le son", "augmente le volume", "=plus fort", "mets plus fort"]
-reponse = ["J’ai monté le son."]
+dit = ["monte le son", "monte le volume", "augmente le son", "augmente le volume", "=plus fort", "mets plus fort",
+       "=Un peu plus fort",
+       "=Mets le son un peu plus fort",
+       "=Tu peux monter le volume de la musique ?",
+]
+reponse = [
+    "J’ai monté le son.",
+    "Volume augmenté.",
+    "Je monte le volume. Ça va mieux comme ça ?",
+]
 action = "volume_plus"
 
 [[question]]
 nom = "volume_moins"
-dit = ["baisse le son", "baisse le volume", "diminue le son", "diminue le volume", "=moins fort", "mets moins fort"]
-reponse = ["J’ai baissé le son."]
+dit = ["baisse le son", "baisse le volume", "diminue le son", "diminue le volume", "=moins fort", "mets moins fort",
+       "=Un peu moins fort",
+       "=Mets le son un peu moins fort",
+       "=Tu peux baisser le volume de la musique ?",
+]
+reponse = [
+    "J’ai baissé le son.",
+    "Volume baissé.",
+    "Je baisse le son. On se parle tout doux.",
+]
 action = "volume_moins"
 
 
@@ -197,41 +389,86 @@ action = "volume_moins"
 [[question]]
 nom = "artiste_semaine"
 dit = ["artiste de la semaine", "qui j ai le plus ecoute", "artiste le plus ecoute", "mon artiste prefere",
-       "quel artiste j ai le plus ecoute", "quel artiste j ecoute le plus"]
-reponse = ["Cette semaine, c’est <titre>{artiste}</titre> : {artiste_temps} d’écoute."]
+       "quel artiste j ai le plus ecoute", "quel artiste j ecoute le plus",
+       "=Cette semaine j'ai le plus écouté qui ?",
+       "=C'est qui mon top artiste de la semaine ?",
+       "=Qui j'ai le plus mis cette semaine ?",
+       "=Mon top artiste cette semaine",
+]
+reponse = [
+    "Cette semaine, c’est <titre>{artiste}</titre> : {artiste_temps} d’écoute.",
+    "Ton artiste le plus écouté cette semaine ? <titre>{artiste}</titre>, avec {artiste_temps} d'écoute.",
+    "Cette semaine, <titre>{artiste}</titre> mène la danse avec {artiste_temps} d'écoute.",
+]
 sinon = "Pas encore assez d’écoutes cette semaine."
 donnees = "wrapped_semaine"
 
 [[question]]
 nom = "artiste_mois"
 dit = ["artiste du mois", "qui j ai le plus ecoute", "artiste le plus ecoute", "quel artiste j ai le plus ecoute",
-       "quel artiste j ecoute le plus"]
+       "quel artiste j ecoute le plus",
+       "=Ce mois-ci j'ai le plus écouté qui ?",
+       "=C'est qui mon top artiste ce mois-ci ?",
+       "=Qui j'ai le plus mis ce mois-ci ?",
+       "=Mon top artiste ce mois ci",
+]
 avec = ["mois"]
-reponse = ["Ce mois-ci, c’est <titre>{artiste}</titre> : {artiste_temps} d’écoute."]
+reponse = [
+    "Ce mois-ci, c’est <titre>{artiste}</titre> : {artiste_temps} d’écoute.",
+    "<titre>{artiste}</titre> est ton artiste le plus écouté ce mois-ci, avec {artiste_temps} d'écoute.",
+    "En tête ce mois-ci, <titre>{artiste}</titre>. Tu l'as écouté pendant {artiste_temps}.",
+]
 sinon = "Pas encore assez d’écoutes ce mois-ci."
 donnees = "wrapped_mois"
 
 [[question]]
 nom = "son_semaine"
 dit = ["son de la semaine", "morceau de la semaine", "titre de la semaine", "mon son le plus ecoute",
-       "quel son j ai le plus ecoute", "quel morceau j ai le plus ecoute", "son le plus ecoute"]
-reponse = ["Cette semaine, c’est <titre>{son}</titre> de <titre>{son_artiste}</titre>, {son_fois}."]
+       "quel son j ai le plus ecoute", "quel morceau j ai le plus ecoute", "son le plus ecoute",
+       "=Cette semaine j'ai mis quel titre en boucle ?",
+       "=J'ai saigné quel morceau cette semaine ?",
+       "=C'est quoi mon top son cette semaine ?",
+       "=Le morceau que j'ai le plus passé cette semaine",
+]
+reponse = [
+    "Cette semaine, c’est <titre>{son}</titre> de <titre>{son_artiste}</titre>, {son_fois}.",
+    "Ton morceau le plus joué cette semaine, c'est <titre>{son}</titre> de <titre>{son_artiste}</titre>. Tu l'as passé {son_fois}.",
+    "<titre>{son}</titre> de <titre>{son_artiste}</titre> prend la couronne cette semaine. Tu l'as mis {son_fois}.",
+]
 sinon = "Pas encore assez d’écoutes cette semaine."
 donnees = "wrapped_semaine"
 
 [[question]]
 nom = "son_mois"
-dit = ["son du mois", "morceau du mois", "titre du mois", "mon son le plus ecoute", "son le plus ecoute"]
+dit = ["son du mois", "morceau du mois", "titre du mois", "mon son le plus ecoute", "son le plus ecoute",
+       "=Ce mois-ci j'ai mis quel titre en boucle ?",
+       "=J'ai saigné quel morceau ce mois-ci ?",
+       "=C'est quoi mon top son ce mois-ci ?",
+       "=Quel morceau j'ai le plus écouté ce mois-ci ?",
+       "=Quel son j'ai le plus écouté ce mois-ci ?",
+]
 avec = ["mois"]
-reponse = ["Ce mois-ci, c’est <titre>{son}</titre> de <titre>{son_artiste}</titre>, {son_fois}."]
+reponse = [
+    "Ce mois-ci, c’est <titre>{son}</titre> de <titre>{son_artiste}</titre>, {son_fois}.",
+    "Tu as passé <titre>{son}</titre> de <titre>{son_artiste}</titre> {son_fois}. C'est ton top du mois.",
+    "Ce mois-ci, la couronne va à <titre>{son}</titre> de <titre>{son_artiste}</titre>. Tu l'as passé {son_fois}.",
+]
 sinon = "Pas encore assez d’écoutes ce mois-ci."
 donnees = "wrapped_mois"
 
 [[question]]
 nom = "temps_ecoute"
 dit = ["combien de temps j ai ecoute", "temps d ecoute", "combien j ai ecoute de musique",
-       "j ai ecoute combien de temps"]
-reponse = ["{total_temps} de musique cette semaine, sur {total_sons} sons différents."]
+       "j ai ecoute combien de temps",
+       "=En tout j'ai écouté combien de musique cette semaine ?",
+       "=Ça fait combien d'heures de musique cette semaine ?",
+       "=J'en suis à combien d'heures de musique cette semaine ?",
+]
+reponse = [
+    "{total_temps} de musique cette semaine, sur {total_sons} sons différents.",
+    "Tu as écouté {total_temps} de musique cette semaine, avec {total_sons} morceaux différents.",
+    "Au compteur cette semaine : {total_temps} de musique et {total_sons} titres différents.",
+]
 sinon = "Pas encore d’écoute cette semaine."
 donnees = "wrapped_semaine"
 
@@ -240,82 +477,174 @@ donnees = "wrapped_semaine"
 
 [[question]]
 nom = "rr"
-dit = ["=rr", "mes rr", "tes rr", "des rr", "combien de rr", "combien j ai de rr", "rr valorant"]
-reponse = ["Tu as {rr} RR."]
+dit = ["=rr", "mes rr", "tes rr", "des rr", "combien de rr", "combien j ai de rr", "rr valorant",
+       "=J'en suis où en RR ?",
+       "=J'ai combien de points de ranked ?",
+       "=J'ai combien de RR ?",
+]
+reponse = [
+    "Tu as {rr} RR.",
+    "Tu es à {rr} RR.",
+    "Le compteur est à {rr} RR.",
+]
 sinon = "Je ne vois pas tes RR."
 donnees = "valorant_rang"
 
 [[question]]
 nom = "rang"
-dit = ["=rang", "mon rang", "ton rang", "son rang", "quel rang", "rang valorant"]
-reponse = ["Ton rang est <en>{rang}</en>."]
+dit = ["=rang", "mon rang", "ton rang", "son rang", "quel rang", "rang valorant",
+       "=Je suis quel rank ?",
+       "=C'est quoi mon rank déjà ?",
+       "=J'en suis où en rank sur Valo ?",
+       "=Je suis classé où sur Valorant ?",
+]
+reponse = [
+    "Ton rang est {rang}.",
+    "Tu es classé {rang}.",
+    "Ton badge du moment, c'est {rang}.",
+]
 sinon = "Je ne vois pas ton rang."
 donnees = "valorant_rang"
 
 [[question]]
 nom = "rr_manquants"
 dit = ["combien pour monter", "il me manque combien", "combien il me manque", "pour rank up",
-       "avant de monter", "pour passer au rang", "prochain rang"]
-reponse = ["Il te manque {rr_manquants} RR pour passer <en>{rang_suivant}</en>."]
+       "avant de monter", "pour passer au rang", "prochain rang",
+       "=J'suis à combien du rank up ?",
+       "=Il me reste combien de RR avant de changer de rang ?",
+       "=Ça me prend combien de RR pour monter ?",
+]
+reponse = [
+    "Il te manque {rr_manquants} RR pour passer {rang_suivant}.",
+    "Pour atteindre {rang_suivant}, il te faut encore {rr_manquants} RR.",
+    "Encore {rr_manquants} RR et le badge {rang_suivant} est à toi.",
+]
 sinon = "Je ne sais pas combien il te manque."
 donnees = "valorant_rang"
 
 [[question]]
 nom = "note_jour"
-dit = ["note du jour", "note d aujourd hui", "ma note"]
-reponse = ["Ta note du jour est de {note} sur mille."]
+dit = ["note du jour", "note d aujourd hui", "ma note",
+       "=Tu m'as mis combien aujourd'hui ?",
+       "=C'est quoi ma perf sur Valo aujourd'hui ?",
+       "=Je suis à combien en note sur Valo ?",
+]
+reponse = [
+    "Ta note du jour est de {note} sur mille.",
+    "Pour tes parties d'aujourd'hui, tu as une note de {note} sur mille.",
+    "Aujourd'hui, le tableau affiche {note} sur mille pour tes parties.",
+]
 sinon = "Pas encore de note pour cette journée."
 donnees = "valorant_note"
 
 [[question]]
 nom = "note_jour_comp"
-dit = ["note du jour", "note d aujourd hui", "ma note"]
-avec = ["comp", "compet", "competition", "classe", "classee"]
-reponse = ["Ta note du jour en compétition est de {note} sur mille."]
+dit = ["note du jour", "note d aujourd hui", "ma note",
+       "=Tu m'as mis combien aujourd'hui en comp ?",
+       "=C'est quoi ma perf en ranked aujourd'hui ?",
+       "=Je suis à combien en note en classée ?",
+       "=Ma note en compétition",
+]
+avec = ["comp", "compet", "competition", "classe", "classee", "ranked"]
+reponse = [
+    "Ta note du jour en compétition est de {note} sur mille.",
+    "Pour tes parties classées aujourd'hui, tu as une note de {note} sur mille.",
+    "En comp aujourd'hui, le tableau affiche {note} sur mille.",
+]
 sinon = "Pas encore de note en compétition aujourd’hui."
 donnees = "valorant_note_comp"
 
 [[question]]
 nom = "dernier_match"
-dit = ["dernier match", "derniere partie", "derniere game"]
-reponse = ["{resultat}{sur_map}{score}."]
+dit = ["dernier match", "derniere partie", "derniere game",
+       "=J'ai gagné la dernière ?",
+       "=Comment s'est passée ma dernière sur Valo ?",
+       "=La dernière game, ça a donné quoi ?",
+       "=C'était quoi mon dernier résultat sur Valorant ?",
+]
+reponse = [
+    "{resultat}{sur_map}{score}.",
+    "Ton dernier match ? {resultat}{sur_map}{score}.",
+    "Voilà le résultat de ta dernière partie. {resultat}{sur_map}{score}.",
+]
 sinon = "Je n’ai pas encore le résultat de ton dernier match."
 donnees = "valorant_dernier"
 
 [[question]]
 nom = "dernier_match_comp"
-dit = ["dernier match", "derniere partie", "derniere game"]
-avec = ["comp", "compet", "competition", "classe", "classee"]
-reponse = ["{resultat}{sur_map}{score}."]
+dit = ["dernier match", "derniere partie", "derniere game",
+       "=J'ai gagné la dernière en comp ?",
+       "=Ça a donné quoi ma dernière ranked ?",
+       "=La dernière game en comp, ça a donné quoi ?",
+       "=C'était quoi mon dernier résultat en classée ?",
+]
+avec = ["comp", "compet", "competition", "classe", "classee", "ranked"]
+reponse = [
+    "{resultat}{sur_map}{score}.",
+    "En classée, ça donne {resultat}{sur_map}{score}.",
+    "Voilà le résultat de ta dernière classée. {resultat}{sur_map}{score}.",
+]
 sinon = "Je n’ai pas encore le résultat de ton dernier match classé."
 donnees = "valorant_dernier_comp"
 
 [[question]]
 nom = "bilan_jour"
 dit = ["mon bilan", "bilan du jour", "ma journee", "j en suis ou aujourd hui", "combien de parties aujourd hui",
-       "combien de games aujourd hui", "combien de victoires", "mes games du jour", "mes parties du jour"]
-reponse = ["Aujourd’hui : {bilan}{rr_jour}."]
+       "combien de games aujourd hui", "combien de victoires", "mes games du jour", "mes parties du jour",
+       "=J'en suis où sur Valo aujourd'hui ?",
+       "=Vas-y, dis-moi où j'en suis aujourd'hui sur Valorant",
+       "=Ça donne quoi mes games aujourd'hui ?",
+]
+reponse = [
+    "Aujourd’hui : {bilan}{rr_jour}.",
+    "Ton bilan aujourd'hui, c'est {bilan}{rr_jour}.",
+    "Au compteur aujourd'hui : {bilan}{rr_jour}.",
+]
 sinon = "Pas encore de partie aujourd’hui."
 donnees = "valorant_jour"
 
 [[question]]
 nom = "meilleure_map"
-dit = ["meilleure map", "ma meilleure carte", "quelle map je gagne le plus", "sur quelle map je gagne"]
-reponse = ["Ta meilleure map {periode}, c’est <en>{map}</en> : {map_victoires} % de victoires sur {map_parties} parties."]
+dit = ["meilleure map", "ma meilleure carte", "quelle map je gagne le plus", "sur quelle map je gagne",
+       "=Je win le plus sur quelle map ?",
+       "=J'ai le meilleur winrate sur quelle map ?",
+       "=Sur quelle map je m'en sors le mieux ?",
+]
+reponse = [
+    "Ta meilleure map {periode}, c’est <en>{map}</en> : {map_victoires} % de victoires sur {map_parties} parties.",
+    "Ta map la plus solide {periode}, c'est <en>{map}</en>. {map_victoires} % de victoires en {map_parties} parties.",
+    "Tu as tes repères sur <en>{map}</en>. {map_victoires} % de victoires en {map_parties} parties, {periode}.",
+]
 sinon = "Pas encore assez de parties pour le dire."
 donnees = "valorant_meilleurs"
 
 [[question]]
 nom = "pire_map"
-dit = ["pire map", "plus mauvaise map", "quelle map je devrais eviter", "quelle map j evite"]
-reponse = ["Ta pire map {periode}, c’est <en>{pire_map}</en> : {pire_map_victoires} % de victoires sur {pire_map_parties} parties."]
+dit = ["pire map", "plus mauvaise map", "quelle map je devrais eviter", "quelle map j evite",
+       "=Sur quelle map je perds le plus ?",
+       "=C'est quoi ma map maudite ?",
+       "=Sur quelle map je galère le plus ?",
+]
+reponse = [
+    "Ta pire map {periode}, c’est <en>{pire_map}</en> : {pire_map_victoires} % de victoires sur {pire_map_parties} parties.",
+    "La map où tu as le plus de mal {periode}, c'est <en>{pire_map}</en>. {pire_map_victoires} % de victoires sur {pire_map_parties} parties.",
+    "<en>{pire_map}</en> te donne du fil à retordre {periode}. {pire_map_victoires} % de victoires en {pire_map_parties} parties. Ça se travaille.",
+]
 sinon = "Pas encore assez de parties pour le dire."
 donnees = "valorant_meilleurs"
 
 [[question]]
 nom = "meilleur_agent"
-dit = ["meilleur agent", "avec quel agent je gagne", "quel agent je joue le mieux", "mon agent le plus fort"]
-reponse = ["Ton meilleur agent {periode}, c’est <en>{agent}</en> : {agent_victoires} % de victoires sur {agent_parties} parties."]
+dit = ["meilleur agent", "avec quel agent je gagne", "quel agent je joue le mieux", "mon agent le plus fort",
+       "=Avec qui je win le plus sur Valo ?",
+       "=J'ai le meilleur winrate avec quel agent ?",
+       "=Avec quel perso je m'en sors le mieux sur Valo ?",
+]
+reponse = [
+    "Ton meilleur agent {periode}, c’est <en>{agent}</en> : {agent_victoires} % de victoires sur {agent_parties} parties.",
+    "Avec <en>{agent}</en>, tu signes ton meilleur résultat {periode}. {agent_victoires} % de victoires en {agent_parties} parties.",
+    "<en>{agent}</en>, c'est ton choix le plus solide {periode}. {agent_victoires} % de victoires sur {agent_parties} parties.",
+]
 sinon = "Pas encore assez de parties pour le dire."
 donnees = "valorant_meilleurs"
 
@@ -324,37 +653,87 @@ donnees = "valorant_meilleurs"
 
 [[question]]
 nom = "temperature"
-dit = ["temperature", "la carte graphique chauffe", "le pc chauffe"]
-reponse = ["La carte graphique est à {gpu_temp} degrés."]
+dit = ["=temperature", "la carte graphique chauffe", "le pc chauffe",
+       "=Elle est à combien la carte graphique ?",
+       "=Combien de degrés pour le GPU ?",
+       "=Il est à combien de degrés le GPU ?",
+       "=Tempé GPU",
+       "temperature du pc",
+       "temperature de la carte graphique",
+]
+reponse = [
+    "La carte graphique est à {gpu_temp} degrés.",
+    "Je lis {gpu_temp} degrés sur la carte graphique.",
+    "Côté carte graphique, le thermomètre est à {gpu_temp} degrés.",
+]
 sinon = "Je ne vois pas la température."
 donnees = "pc"
 
 [[question]]
 nom = "processeur"
-dit = ["processeur", "=cpu", "le cpu", "charge du pc"]
-reponse = ["Le processeur est à {cpu} %."]
+dit = ["=processeur", "=cpu", "le cpu", "charge du pc",
+       "=Le proco est à combien ?",
+       "=Il bosse à combien le processeur ?",
+       "=Combien de pour cent de CPU ?",
+       "=Utilisation CPU",
+       "le processeur",
+       "charge du processeur",
+       "mon processeur",
+]
+reponse = [
+    "Le processeur est à {cpu} %.",
+    "Ton processeur tourne à {cpu} %.",
+    "Du côté du processeur, le compteur affiche {cpu} %.",
+]
 sinon = "Je ne vois pas le processeur."
 donnees = "pc"
 
 [[question]]
 nom = "ram"
-dit = ["=ram", "la ram", "memoire vive", "ma ram"]
-reponse = ["La RAM est à {ram} %, soit {ram_go} Go."]
+dit = ["=ram", "la ram", "memoire vive", "ma ram",
+       "=Je suis à combien de RAM ?",
+       "=Combien de RAM j'utilise ?",
+       "=J'utilise combien de mémoire vive ?",
+       "=Ma RAM en est où ?",
+]
+reponse = [
+    "La RAM est à {ram} %, soit {ram_go} Go.",
+    "Tu utilises {ram_go} gigaoctets de RAM, soit {ram} %.",
+    "Dans la RAM, on a {ram_go} gigaoctets occupés. Ça fait {ram} %.",
+]
 sinon = "Je ne vois pas la RAM."
 donnees = "pc"
 
 [[question]]
 nom = "qui_rame"
 dit = ["qu est ce qui rame", "pourquoi ca rame", "pourquoi le pc rame", "le pc rame", "qui consomme",
-       "qu est ce qui consomme", "pourquoi le pc est lent", "ca lag", "qu est ce qui prend du processeur"]
-reponse = ["C’est {top_nom} qui consomme le plus : {top_cpu} % du processeur. Le processeur est à {cpu} %, la RAM à {ram} %."]
+       "qu est ce qui consomme", "pourquoi le pc est lent", "ca lag", "qu est ce qui prend du processeur",
+       "=Qu'est-ce qui fait ramer mon PC ?",
+       "=Qui bouffe le plus de CPU ?",
+       "=Qu'est-ce qui plombe les perfs du PC ?",
+       "=Ça rame à cause de quoi sur le PC ?",
+]
+reponse = [
+    "C’est {top_nom} qui consomme le plus : {top_cpu} % du processeur. Le processeur est à {cpu} %, la RAM à {ram} %.",
+    "{top_nom} est en tête avec {top_cpu} % du processeur. Au total, le processeur est à {cpu} % et la RAM à {ram} %.",
+    "Le plus gourmand, c'est {top_nom}, à {top_cpu} % du processeur. Le processeur est à {cpu} % et la RAM à {ram} %.",
+]
 sinon = "Je ne vois pas ce qui consomme."
 donnees = "pc"
 
 [[question]]
 nom = "etat_pc"
-dit = ["comment va le pc", "etat du pc", "sante du pc", "le pc va bien"]
-reponse = ["Processeur à {cpu} %, RAM à {ram} %, carte graphique à {gpu_temp} degrés."]
+dit = ["comment va le pc", "etat du pc", "sante du pc", "le pc va bien",
+       "=Il va comment mon PC ?",
+       "=Tout va bien sur le PC ?",
+       "=Fais-moi le point sur le PC",
+       "=Vas-y, fais le bilan du PC",
+]
+reponse = [
+    "Processeur à {cpu} %, RAM à {ram} %, carte graphique à {gpu_temp} degrés.",
+    "Ton processeur est à {cpu} %, ta RAM à {ram} % et ta carte graphique à {gpu_temp} degrés.",
+    "Petit tour du PC. Processeur à {cpu} %. RAM à {ram} %. Carte graphique à {gpu_temp} degrés.",
+]
 sinon = "Je ne vois pas l’état du PC."
 donnees = "pc"
 
@@ -363,21 +742,48 @@ donnees = "pc"
 
 [[question]]
 nom = "minuteur"
-dit = ["minuteur", "=timer", "rappelle moi dans", "previens moi dans", "compte a rebours", "lance un chrono"]
-reponse = ["Minuteur de {duree} lancé."]
+dit = ["minuteur", "=timer", "rappelle moi dans", "previens moi dans", "compte a rebours", "lance un chrono",
+       "Mets un timer",
+       "Lance un timer",
+       "Mets un chrono de",
+       "Tu peux mettre un timer",
+]
+reponse = [
+    "Minuteur de {duree} lancé.",
+    "C'est parti pour {duree}. Je te fais signe à la fin.",
+    "Je lance le compte à rebours. {duree} au compteur.",
+]
 sinon = "Je n’ai pas compris la durée. Dis par exemple « minuteur cinq minutes »."
 action = "minuteur_lancer"
 
 [[question]]
 nom = "minuteur_reste"
-dit = ["il reste combien", "combien de temps il reste", "temps restant", "le minuteur en est ou"]
-reponse = ["Il reste {reste}."]
+dit = ["il reste combien", "combien de temps il reste", "temps restant", "le minuteur en est ou",
+       "Combien de temps sur le minuteur",
+       "Combien de temps sur le timer",
+       "Il reste quoi sur le chrono",
+       "=Il reste du temps au minuteur ?",
+]
+reponse = [
+    "Il reste {reste}.",
+    "Il reste {reste} au minuteur.",
+    "Encore {reste} avant la sonnerie.",
+]
 sinon = "Pas de minuteur en cours."
 donnees = "minuteur"
 
 [[question]]
 nom = "minuteur_annuler"
-dit = ["annule le minuteur", "arrete le minuteur", "stop le minuteur", "coupe le minuteur", "annule le timer"]
-reponse = ["Minuteur annulé."]
+dit = ["annule le minuteur", "arrete le minuteur", "stop le minuteur", "coupe le minuteur", "annule le timer",
+       "Arrête le timer",
+       "Annule le chrono",
+       "Stoppe le minuteur",
+       "=Zappe le timer",
+]
+reponse = [
+    "Minuteur annulé.",
+    "J'ai annulé le minuteur.",
+    "Je range le chrono.",
+]
 sinon = "Pas de minuteur en cours."
 action = "minuteur_annuler"

@@ -1,9 +1,11 @@
 """Questions de base de Phospho (phospho_reponses.toml + phospho_reponses.py)."""
+import re
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -14,7 +16,9 @@ def ask(text, music=None):
     """La réponse texte (balises comprises) à une question, comme Phospho la dirait."""
     found = rep.match(text)
     assert found, f"pas reconnu : {text}"
-    return rep.respond(found, text, lambda: music or {})
+    # Les tests de données vérifient la réponse simple, placée en premier.
+    with patch.object(rep.random, "choice", side_effect=lambda options: options[0]):
+        return rep.respond(found, text, lambda: music or {})
 
 
 class Fichier(unittest.TestCase):
@@ -40,6 +44,206 @@ class Fichier(unittest.TestCase):
             "Cache-toi !": "cache_toi", "Garche-toi.": "cache_toi", "Phospho, reviens !": "reviens",
             "Reviens en arrière": "precedent", "Ça va ?": "ca_va", "Tu sais faire quoi ?": "aide",
             "Que l’heure est-il ?": "heure", "On est quel jour ?": "date",
+            "Je peux te poser quoi comme questions ?": "aide",
+            "Vas-y, dis-moi ce que tu sais faire": "aide",
+            "Rappelle-moi tes commandes": "aide",
+            "Est-ce que tu peux te cacher ?": "cache_toi",
+            "Tu peux te cacher s'il te plaît ?": "cache_toi",
+            "Cache-toi s'il te plaît": "cache_toi",
+            "Est-ce que tu peux revenir ?": "reviens",
+            "Reviens s'il te plaît": "reviens",
+            "Tu peux te remontrer ?": "reviens",
+            "Est-ce que ça va ?": "ca_va",
+            "Comment ça va aujourd'hui ?": "ca_va",
+            "T'as la forme ?": "ca_va",
+            "Ça va aujourd hui ?": "ca_va",
+            "Faut se voir comment tu vas ?": "ca_va",
+            "Faut se voir comment tu vas aujourd'hui.": "ca_va",
+            "Faut soit... Comment tu vas aujourd'hui ?": "ca_va",
+            "Et il faut se foutre comment tu vas aujourd'hui.": "ca_va",
+            "Combien de paris t'as gagnés ?": "paris",
+            "T'en es où dans tes paris ?": "paris",
+            "T'as gagné combien de fois tes paris ?": "paris",
+            "Il est quelle heure déjà ?": "heure",
+            "Tu peux me donner l'heure ?": "heure",
+            "On est le combien déjà ?": "date",
+            "C'est quoi la date aujourd'hui ?": "date",
+            "C'est quel jour aujourd'hui ?": "date",
+            "Dis-moi la date du jour": "date",
+            "C'est quoi déjà ce morceau ?": "morceau",
+            "Dis-moi ce qui tourne là": "morceau",
+            "Tu peux me dire ce qui joue ?": "morceau",
+            "Combien de fois j'ai passé ce son ?": "morceau_ecoutes",
+            "Ça fait combien de fois que j'écoute ce morceau ?": "morceau_ecoutes",
+            "C'est quoi les paroles à cet instant ?": "paroles_ligne",
+            "Répète la dernière ligne de la chanson": "paroles_ligne",
+            "Elle vient de dire quoi ?": "paroles_ligne",
+            "Qu'est-ce qu'il vient de chanter ?": "paroles_ligne",
+            "Traduction": "traduction_on",
+            "Traduis": "traduction_on",
+            "Traduit": "traduction_on",
+            "Traduire": "traduction_on",
+            "Traduis moi les paroles": "traduction_on",
+            "Active la traduction": "traduction_on",
+            "Affiche la traduction": "traduction_on",
+            "Mets la traduction": "traduction_on",
+            "Tu peux traduire cette chanson ?": "traduction_on",
+            "Coupe la traduction": "traduction_off",
+            "Désactive la traduction": "traduction_off",
+            "Enlève la traduction": "traduction_off",
+            "Arrête la traduction": "traduction_off",
+            "Retire la traduction": "traduction_off",
+            "Sans la traduction s'il te plaît": "traduction_off",
+            "Désactive traduction": "traduction_off",
+            "Arrête de traduire": "traduction_off",
+            "Arrête de traduire les paroles": "traduction_off",
+            "Enlève-moi la traduction": "traduction_off",
+            "Paroles": "paroles_on",
+            "Affiche les paroles": "paroles_on",
+            "Montre les paroles": "paroles_on",
+            "Active le mode paroles": "paroles_on",
+            "On met les paroles sur le boîtier ?": "paroles_on",
+            "Cache les paroles": "paroles_off",
+            "Ferme les paroles": "paroles_off",
+            "Quitte les paroles": "paroles_off",
+            "Coupe les paroles": "paroles_off",
+            "Désactive les paroles": "paroles_off",
+            "Range les paroles": "paroles_off",
+            "Enlève-moi les paroles": "paroles_off",
+            "Passe au son d'après": "suivant",
+            "Mets le morceau d'après": "suivant",
+            "Vas-y, passe": "suivant",
+            "Est-ce que tu peux passer ce morceau ?": "suivant",
+            "Son d'après": "suivant",
+            "Remets le morceau d'avant": "precedent",
+            "Repasse le son précédent": "precedent",
+            "Le son d'avant s'il te plaît": "precedent",
+            "Est-ce que tu peux remettre le titre d'avant ?": "precedent",
+            "Mets la musique sur pause": "pause",
+            "Tu peux faire pause ?": "pause",
+            "Pause la musique": "pause",
+            "Mets sur pause": "pause",
+            "Reprends la lecture": "lecture",
+            "Remets le son en route": "lecture",
+            "Tu peux reprendre la lecture ?": "lecture",
+            "Un peu plus fort": "volume_plus",
+            "Mets le son un peu plus fort": "volume_plus",
+            "Tu peux monter le volume de la musique ?": "volume_plus",
+            "Un peu moins fort": "volume_moins",
+            "Mets le son un peu moins fort": "volume_moins",
+            "Tu peux baisser le volume de la musique ?": "volume_moins",
+            "Cette semaine j'ai le plus écouté qui ?": "artiste_semaine",
+            "C'est qui mon top artiste de la semaine ?": "artiste_semaine",
+            "Qui j'ai le plus mis cette semaine ?": "artiste_semaine",
+            "Mon top artiste cette semaine": "artiste_semaine",
+            "Ce mois-ci j'ai le plus écouté qui ?": "artiste_mois",
+            "C'est qui mon top artiste ce mois-ci ?": "artiste_mois",
+            "Qui j'ai le plus mis ce mois-ci ?": "artiste_mois",
+            "Mon top artiste ce mois ci": "artiste_mois",
+            "Cette semaine j'ai mis quel titre en boucle ?": "son_semaine",
+            "J'ai saigné quel morceau cette semaine ?": "son_semaine",
+            "C'est quoi mon top son cette semaine ?": "son_semaine",
+            "Le morceau que j'ai le plus passé cette semaine": "son_semaine",
+            "Ce mois-ci j'ai mis quel titre en boucle ?": "son_mois",
+            "J'ai saigné quel morceau ce mois-ci ?": "son_mois",
+            "C'est quoi mon top son ce mois-ci ?": "son_mois",
+            "Quel morceau j'ai le plus écouté ce mois-ci ?": "son_mois",
+            "Quel son j'ai le plus écouté ce mois-ci ?": "son_mois",
+            "En tout j'ai écouté combien de musique cette semaine ?": "temps_ecoute",
+            "Ça fait combien d'heures de musique cette semaine ?": "temps_ecoute",
+            "J'en suis à combien d'heures de musique cette semaine ?": "temps_ecoute",
+            "J'en suis où en RR ?": "rr",
+            "J'ai combien de points de ranked ?": "rr",
+            "J'ai combien de RR ?": "rr",
+            "Je suis quel rank ?": "rang",
+            "C'est quoi mon rank déjà ?": "rang",
+            "J'en suis où en rank sur Valo ?": "rang",
+            "Je suis classé où sur Valorant ?": "rang",
+            "J'suis à combien du rank up ?": "rr_manquants",
+            "Il me reste combien de RR avant de changer de rang ?": "rr_manquants",
+            "Ça me prend combien de RR pour monter ?": "rr_manquants",
+            "Tu m'as mis combien aujourd'hui ?": "note_jour",
+            "C'est quoi ma perf sur Valo aujourd'hui ?": "note_jour",
+            "Je suis à combien en note sur Valo ?": "note_jour",
+            "Tu m'as mis combien aujourd'hui en comp ?": "note_jour_comp",
+            "C'est quoi ma perf en ranked aujourd'hui ?": "note_jour_comp",
+            "Je suis à combien en note en classée ?": "note_jour_comp",
+            "Ma note en compétition": "note_jour_comp",
+            "J'ai gagné la dernière ?": "dernier_match",
+            "Comment s'est passée ma dernière sur Valo ?": "dernier_match",
+            "La dernière game, ça a donné quoi ?": "dernier_match",
+            "C'était quoi mon dernier résultat sur Valorant ?": "dernier_match",
+            "J'ai gagné la dernière en comp ?": "dernier_match_comp",
+            "Ça a donné quoi ma dernière ranked ?": "dernier_match_comp",
+            "La dernière game en comp, ça a donné quoi ?": "dernier_match_comp",
+            "C'était quoi mon dernier résultat en classée ?": "dernier_match_comp",
+            "J'en suis où sur Valo aujourd'hui ?": "bilan_jour",
+            "Vas-y, dis-moi où j'en suis aujourd'hui sur Valorant": "bilan_jour",
+            "Ça donne quoi mes games aujourd'hui ?": "bilan_jour",
+            "Je win le plus sur quelle map ?": "meilleure_map",
+            "J'ai le meilleur winrate sur quelle map ?": "meilleure_map",
+            "Sur quelle map je m'en sors le mieux ?": "meilleure_map",
+            "Sur quelle map je perds le plus ?": "pire_map",
+            "C'est quoi ma map maudite ?": "pire_map",
+            "Sur quelle map je galère le plus ?": "pire_map",
+            "Avec qui je win le plus sur Valo ?": "meilleur_agent",
+            "J'ai le meilleur winrate avec quel agent ?": "meilleur_agent",
+            "Avec quel perso je m'en sors le mieux sur Valo ?": "meilleur_agent",
+            "Elle est à combien la carte graphique ?": "temperature",
+            "Combien de degrés pour le GPU ?": "temperature",
+            "Il est à combien de degrés le GPU ?": "temperature",
+            "Tempé GPU": "temperature",
+            "Le proco est à combien ?": "processeur",
+            "Il bosse à combien le processeur ?": "processeur",
+            "Combien de pour cent de CPU ?": "processeur",
+            "Utilisation CPU": "processeur",
+            "Je suis à combien de RAM ?": "ram",
+            "Combien de RAM j'utilise ?": "ram",
+            "J'utilise combien de mémoire vive ?": "ram",
+            "Ma RAM en est où ?": "ram",
+            "Qu'est-ce qui fait ramer mon PC ?": "qui_rame",
+            "Qui bouffe le plus de CPU ?": "qui_rame",
+            "Qu'est-ce qui plombe les perfs du PC ?": "qui_rame",
+            "Ça rame à cause de quoi sur le PC ?": "qui_rame",
+            "Il va comment mon PC ?": "etat_pc",
+            "Tout va bien sur le PC ?": "etat_pc",
+            "Fais-moi le point sur le PC": "etat_pc",
+            "Vas-y, fais le bilan du PC": "etat_pc",
+            "Mets un timer": "minuteur",
+            "Lance un timer": "minuteur",
+            "Mets un chrono de": "minuteur",
+            "Tu peux mettre un timer": "minuteur",
+            "Combien de temps sur le minuteur": "minuteur_reste",
+            "Combien de temps sur le timer": "minuteur_reste",
+            "Il reste quoi sur le chrono": "minuteur_reste",
+            "Il reste du temps au minuteur ?": "minuteur_reste",
+            "Arrête le timer": "minuteur_annuler",
+            "Annule le chrono": "minuteur_annuler",
+            "Stoppe le minuteur": "minuteur_annuler",
+            "Zappe le timer": "minuteur_annuler",
+            "C'est quelle heure ?": "heure",
+            "Faut se foutre quelle heure est-il ?": "heure",
+            "Fausse foi ? J'écoute quoi ?": "morceau",
+            "Fausse faux C'est quoi ce son ?": "morceau",
+            "Minuteur, une minute.": "minuteur",
+            "Est-ce que tu peux mettre un timer de cinq minutes ?": "minuteur",
+            "Lance un timer de trente secondes": "minuteur",
+            "Combien de temps sur le minuteur de la cuisine ?": "minuteur_reste",
+            "Active la traduction des paroles": "traduction_on",
+            "Coupe les paroles et la traduction": "paroles_off",
+            "Coupe la traduction des paroles": "traduction_off",
+            "Les paroles": "paroles_on",
+            "Cash-toi !": "cache_toi",
+            "Phospho, kache-toi s’il te plaît.": "cache_toi",
+            "Planquetoi": "cache_toi",
+            "Température": "temperature",
+            "Température du PC": "temperature",
+            "Température de la carte graphique": "temperature",
+            "La carte graphique chauffe": "temperature",
+            "Processeur": "processeur",
+            "Le processeur": "processeur",
+            "Charge du processeur": "processeur",
+            "Mon processeur": "processeur",
         }
         for text, name in cases.items():
             with self.subTest(text=text):
@@ -47,9 +251,60 @@ class Fichier(unittest.TestCase):
 
     def test_phrases_qui_partent_chez_ollama(self):
         for text in ("Qu'est-ce qui se passe ?", "Parle plus fort", "C'est orange", "Je suis heureux",
-                     "Faut souvent qu'elle arrive-t-il.", "Ne te cache pas", "Qu'est-ce que tu écoutes ?"):
+                     "Faut souvent qu'elle arrive-t-il.", "Ne te cache pas", "Qu'est-ce que tu écoutes ?",
+                     "Dépêche-toi !",
+                     "Lâche-toi",
+                     "Fiche-toi de moi",
+                     "La température dehors",
+                     "C’est quoi un processeur ?",
+                     "Couche-toi !",
+                     "Les paroles de ce discours me touchent.",
+                     "Je lis une traduction du roman.",
+                     "Il a traduit un roman.",
+                     "Arrête de me parler de cette traduction.",
+                     "Cette chanson est sans paroles.",
+                     "Un peu plus fort serait mieux pour ta voix.",
+                     "Le son d'après me rappelle un film.",
+                     "Fausse foi, qu'est-ce que tu écoutes ?",):
             with self.subTest(text=text):
                 self.assertIsNone(rep.match(text))
+
+
+    def test_exemples_de_l_aide(self):
+        help_question = rep.match("Tu sais faire quoi ?")
+        for answer in help_question["reponses"]:
+            examples = re.findall(r"«\s*([^»]+?)\s*»", answer)
+            self.assertTrue(examples)
+            for example in examples:
+                with self.subTest(example=example):
+                    question = rep.match(example)
+                    self.assertIsNotNone(question)
+                    self.assertNotEqual(question["nom"], "aide")
+
+    def test_variantes_de_reponse_disponibles(self):
+        for question in rep.config()["questions"]:
+            with self.subTest(question=question["nom"]):
+                variants = question["reponses"]
+                self.assertIn(len(variants), (2, 3, 4))
+                self.assertEqual(len(set(variants)), len(variants))
+                with ExitStack() as stack:
+                    for kind, table in (("donnees", rep.SOURCES), ("action", rep.ACTIONS)):
+                        key = question.get(kind)
+                        if key:
+                            _, fields = table[key]
+                            sample = dict.fromkeys(fields, "exemple")
+                            stack.enter_context(patch.dict(table, {key: (Mock(return_value=sample), fields)}))
+                    for index, variant in enumerate(variants):
+                        with self.subTest(variant=variant):
+                            def choose(options):
+                                self.assertEqual(options, variants)
+                                return options[index]
+
+                            with patch.object(rep.random, "choice", side_effect=choose) as choice:
+                                rendered = rep.respond(question, "", lambda: {})
+                            choice.assert_called_once()
+                            self.assertTrue(rendered.strip())
+                            self.assertNotRegex(rendered, r"\{[^}]+\}")
 
 
 class Rechargement(unittest.TestCase):
@@ -93,8 +348,8 @@ class Sources(unittest.TestCase):
     def test_rr_manquants_et_rang(self):
         self.valo.snapshot.return_value = {"rank": {"tier": "Or 2", "rr": 40, "tier_id": 13}}
         self.valo.tier_info.return_value = ("Or 3", "#fff")
-        self.assertEqual(ask("Il me manque combien pour monter ?"), "Il te manque 60 RR pour passer <en>Or 3</en>.")
-        self.assertEqual(ask("Mon rang ?"), "Ton rang est <en>Or 2</en>.")
+        self.assertEqual(ask("Il me manque combien pour monter ?"), "Il te manque 60 RR pour passer Or 3.")
+        self.assertEqual(ask("Mon rang ?"), "Ton rang est Or 2.")
         self.valo.snapshot.return_value = {"rank": None}
         self.assertEqual(ask("Il me manque combien pour monter ?"), "Je ne sais pas combien il te manque.")
 
@@ -106,6 +361,18 @@ class Sources(unittest.TestCase):
         self.assertEqual(ask("Mon bilan du jour"), "Aujourd’hui : 0 victoire et 1 défaite.")
         self.valo.snapshot.return_value = {"today": {"all": {"games": 0}}}
         self.assertEqual(ask("Mon bilan du jour"), "Pas encore de partie aujourd’hui.")
+
+    def test_resultats_de_match_dans_toutes_les_variantes(self):
+        for phrase, source in (("Dernière game", "matches"), ("Ça a donné quoi ma dernière ranked ?", "matches_comp")):
+            question = rep.match(phrase)
+            for outcome, label in (("win", "Victoire"), ("loss", "Défaite"), ("draw", "Égalité")):
+                self.valo.snapshot.return_value = {source: [{"result": outcome, "map": "Ascent",
+                                                            "rounds_won": 13, "rounds_lost": 11}]}
+                for index in range(len(question["reponses"])):
+                    with self.subTest(phrase=phrase, outcome=outcome, variante=index):
+                        with patch.object(rep.random, "choice", side_effect=lambda variants: variants[index]):
+                            text = rep.respond(question, phrase, lambda: {})
+                        self.assertIn(f"{label} sur <en>Ascent</en>, 13 à 11", text)
 
     def test_meilleure_map_et_agent(self):
         self.valo._state["stats"] = {"season_all": {
@@ -152,6 +419,18 @@ class Sources(unittest.TestCase):
     def test_paroles_en_cours(self):
         self.assertEqual(ask("Il a dit quoi ?", {"current_line": "I'm his, he's mine"}), "<titre>I'm his, he's mine</titre>")
         self.assertEqual(ask("Il a dit quoi ?", {"current_line": ""}), "Je n’ai pas de paroles pour ce son.")
+
+
+class RetouchesDuSoir(unittest.TestCase):
+    def test_parole_au_singulier(self):                                    # Whisper, 2/12 19:53
+        for text in ("Parole", "La parole"):
+            with self.subTest(text=text):
+                self.assertEqual(rep.match(text)["nom"], "paroles_on")
+
+    def test_minuteur_d_une_minute(self):
+        self.addCleanup(lambda: rep._minuteur_annuler(None))
+        with patch.object(rep.random, "choice", side_effect=lambda options: options[0]):
+            self.assertEqual(ask("Minuteur, une minute."), "Minuteur de 1 minute lancé.")
 
 
 class Actions(unittest.TestCase):

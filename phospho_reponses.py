@@ -59,11 +59,11 @@ def _secondes(s):
     """Secondes → « 4 minutes 10 », « 30 secondes »."""
     s = max(0, int(round(s)))
     if s < 60:
-        return "une seconde" if s == 1 else f"{s} secondes"
+        return "1 seconde" if s == 1 else f"{s} secondes"          # « Minuteur de 1 seconde », pas « de une »
     m, r = divmod(s, 60)
     if m >= 60:
         return _duree(m)
-    return (("une minute" if m == 1 else f"{m} minutes") + (f" {r:02d}" if r else ""))
+    return (("1 minute" if m == 1 else f"{m} minutes") + (f" {r:02d}" if r else ""))
 
 
 def _pluriel(n, mot):
