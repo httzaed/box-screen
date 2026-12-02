@@ -194,7 +194,8 @@ class MotDeReveil(Dialogue):
 
     def test_j_ecoute_quoi(self):                                                  # journal du 2/12, 18:18
         self.assertTrue(self.command("wake_ok", model=True)["ok"])
-        for question in ("J'écoute quoi ?", "Qu'est-ce que j'écoute ?"):
+        for question in ("J'écoute quoi ?", "Qu'est-ce que j'écoute ?", "C'est quoi cette musique ?",
+                         "Quelle musique ?"):
             with self.subTest(question=question):
                 token = self.command("wake", score=0.8)["id"]
                 self.command("thinking", id=token)

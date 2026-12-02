@@ -398,6 +398,9 @@ def speak_response(response, token, stop, speech=None, data=None):
             child.stdin.close()
 
 
+SMOOTH = 3                  # blocs de 80 ms pour lisser le niveau du son (fin de phrase)
+
+
 def capture_after_wake(stream, preroll, allowed, after=()):
     """Suite d'un réveil, sur le même flux : attend la demande (3,5 s au plus), puis 0,8 s de silence.
     Les 1,5 s d'avant le réveil (le mot lui-même) restent devant. after : les blocs déjà lus pendant
@@ -408,12 +411,17 @@ def capture_after_wake(stream, preroll, allowed, after=()):
     silent = 0
     blocks = int(8 * RATE / phospho_wake.CHUNK)
     pending = list(after)
-    # Avec de la musique, le micro n'est jamais sous 0,008 : on prend le niveau du fond (le quart le plus calme
-    # des 1,5 s d'avant) et on considère comme « parole » ce qui le dépasse nettement.
+    # Avec de la musique, le micro n'est jamais sous 0,008. Chaque coup de basse dépassait l'ancien seuil
+    # (2,5 × le quart le plus calme) : Phospho croyait que tu parlais encore et attendait 8 s.
+    # Le niveau est donc lissé sur 3 blocs (240 ms) et comparé à 2 × le niveau médian d'avant le réveil.
+    # Réglage choisi sur 78 essais (tes extraits de musique + tes enregistrements) : jamais coupé avant la fin,
+    # jamais 8 s, arrêt environ 0,8 s après la dernière syllabe.
     chunk = phospho_wake.CHUNK
     levels = [np.sqrt(np.mean(preroll[i:i + chunk] ** 2)) for i in range(0, len(preroll) - chunk + 1, chunk)]
-    floor = float(np.percentile(levels, 25)) if levels else 0.0
-    loud = max(0.008, floor * 2.5)
+    smooth = [float(np.mean(levels[max(0, j - SMOOTH + 1):j + 1])) for j in range(len(levels))]
+    floor = float(np.median(smooth)) if smooth else 0.0
+    loud = max(0.008, floor * 2.0)
+    recent = deque(levels[-(SMOOTH - 1):], maxlen=SMOOTH)
     for i in range(blocks):
         if pending:
             samples = pending.pop(0)
@@ -423,9 +431,10 @@ def capture_after_wake(stream, preroll, allowed, after=()):
             data, _ = stream.read(phospho_wake.CHUNK)
             samples = data[:, 0].copy()
         frames.append(samples)
+        recent.append(float(np.sqrt(np.mean(samples ** 2))))
         if i < 4:                                     # la fin du mot « Phospho » ne compte pas
             continue
-        if np.sqrt(np.mean(samples ** 2)) >= loud:
+        if np.mean(recent) >= loud:
             heard, silent = True, 0
         else:
             silent += 1

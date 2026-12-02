@@ -243,7 +243,7 @@ def answer(text, read_music):
         on = not re.search(r"\b(coupe|desactive|enleve|arrete)\b", words)
         lyrics_translate.set_enabled(on)
         return "Traduction activée." if on else "Traduction coupée."
-    if re.search(r"\b(c est quoi (ce|le) (son|morceau|titre)|c est quoi (cette|la) chanson"
+    if re.search(r"\b(c est quoi (ce|le) (son|morceau|titre)|c est quoi (cette|la) (chanson|musique)|quelle musique"
                  r"|quel (son|morceau|titre|artiste)|quelle chanson|qui chante|on ecoute quoi"
                  r"|qu est ce qu on ecoute|j ecoute quoi|qu est ce que j ecoute|morceau en cours)\b", words) and not re.search(r"\bparoles\b", words):
         track = read_music()

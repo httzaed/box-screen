@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import voice_worker
-from voice_worker import EN_VOICE, RATE, Speech, Wake, capture, split_lang, split_wake
+from voice_worker import EN_VOICE, RATE, Speech, Wake, capture, capture_after_wake, split_lang, split_wake
 
 
 class Micro(unittest.TestCase):
@@ -26,6 +26,28 @@ class Micro(unittest.TestCase):
         allowed = iter([True, False])
         with patch.dict(sys.modules, sounddevice=sd):
             self.assertIsNone(capture(lambda: next(allowed)))
+
+
+class FinDePhraseAvecMusique(unittest.TestCase):
+    """Musique au micro : basse à 0,06 un bloc sur deux, 0,02 entre deux. Avant, chaque basse passait pour
+    de la parole et l'écoute durait 8 s (journal du 2/12 : 5 demandes sur 32)."""
+    def test_fin_reperee_malgre_les_basses(self):
+        block = lambda level: np.full((1280, 1), level, np.float32)
+        music = [block(0.06 if n % 2 else 0.02) for n in range(200)]
+        preroll = np.concatenate([b[:, 0] for b in music[:18]])
+        speech = [block(0.25)] * 15                                       # 1,2 s de question
+        stream = MagicMock()
+        stream.read.side_effect = [(b, False) for b in [block(0.06)] * 4 + speech + music]
+        audio = capture_after_wake(stream, preroll, lambda: True)
+        after_speech = (len(audio) - len(preroll)) / RATE - 1.52           # 4 blocs de fin de mot + la question
+        self.assertLess(after_speech, 1.2)
+
+    def test_piece_calme_inchangee(self):
+        block = lambda level: np.full((1280, 1), level, np.float32)
+        stream = MagicMock()
+        stream.read.side_effect = [(b, False) for b in [block(0.0)] * 4 + [block(0.2)] * 10 + [block(0.0)] * 90]
+        audio = capture_after_wake(stream, np.zeros(RATE * 3 // 2, np.float32), lambda: True)
+        self.assertLess((len(audio) - RATE * 3 // 2) / RATE, 2.2)
 
 
 class Verification(unittest.TestCase):
