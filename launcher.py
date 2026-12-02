@@ -847,6 +847,11 @@ if __name__ == "__main__":
 
     from ia_workers import workers
     workers.start()
+    try:
+        import phospho_llm  # phrases écrites par Phospho (Ollama, si installé)
+        phospho_llm.start()
+    except Exception as e:
+        print(f"[Phospho] phrases écrites indisponibles : {e}")
 
     W = 44
     print()

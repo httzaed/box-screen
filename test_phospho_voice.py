@@ -14,6 +14,7 @@ class Dialogue(unittest.TestCase):
         self.enterContext(patch.dict(sys.modules, valorant_source=valo, phospho_memory=self.memory))
         self.enterContext(patch.object(voice, "settings", dict(voice.defaults)))
         self.enterContext(patch("ia_workers.workers.status", return_value={"voix": "en marche"}))
+        self.reply = self.enterContext(patch("phospho_llm.reply", return_value=None))
         voice.reset()
         self.addCleanup(voice.reset)
 
@@ -50,3 +51,11 @@ class Dialogue(unittest.TestCase):
             self.assertIn("activée", voice.answer("Traduis les paroles", lambda: {}))
             trans.set_enabled.assert_called_once_with(True)
         self.assertIn("Tu peux", voice.answer("ouvre un navigateur", lambda: {}))
+
+    def test_question_libre_par_le_modele_local(self):
+        self.reply.return_value = "Cards de Doja Cat, encore elle."
+        self.assertEqual(voice.answer("tu me conseilles quoi pour ce soir", lambda: {"artist": "Doja Cat", "title": "Cards"}),
+                         "Cards de Doja Cat, encore elle.")
+        facts = self.reply.call_args[0][1]
+        self.assertEqual(facts["morceau en cours"], "Cards de Doja Cat")
+        self.assertIn("heure", facts)

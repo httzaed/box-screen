@@ -389,6 +389,10 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 import karaoke_align
                 self._send(200, "application/json", json.dumps(karaoke_align.job()))
+            elif p == "/api/phospho/llm":
+                import phospho_llm
+                phospho_llm.available()
+                self._send(200, "application/json", json.dumps(phospho_llm.status()))
             elif p == "/api/voice/status":
                 import phospho_voice
                 self._send(200, "application/json", json.dumps(phospho_voice.status()))
@@ -653,6 +657,21 @@ class _Handler(BaseHTTPRequestHandler):
                     ok = (karaoke_align.finish(body) if parts[2] == "result"
                           else karaoke_align.heartbeat(body.get("id")))
                     self._send(200, "application/json", json.dumps(ok))
+                    return
+                if parts == ["api", "phospho", "llm"]:
+                    origin = self.headers.get("Origin")
+                    if (self.client_address[0] != "127.0.0.1"
+                            or origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host")
+                            or self.headers.get_content_type() != "application/json"):
+                        self._send(403, "application/json", "{}")
+                        return
+                    import phospho_llm
+                    try:
+                        result = phospho_llm.configure(_read_json_body(self))
+                    except ValueError:
+                        self._send(400, "application/json", "{}")
+                        return
+                    self._send(200, "application/json", json.dumps(result))
                     return
                 if parts in (["api", "phospho", "visit"], ["api", "phospho", "learn"]):
                     origin = self.headers.get("Origin")

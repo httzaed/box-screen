@@ -103,7 +103,16 @@ def command(action, body, read_music):
             phase, deadline = "réflexion", time.monotonic() + 90
             return {"ok": True}
         if action == "heard" and phase == "réflexion":
-            reply = answer(str(body.get("text", ""))[:400], read_music)
+            # La réponse peut passer par le modèle local (quelques secondes) : on libère le verrou pendant
+            # ce temps pour que le dashboard puisse continuer à lire l'état.
+            asked = ticket
+            lock.release()
+            try:
+                reply = answer(str(body.get("text", ""))[:400], read_music)
+            finally:
+                lock.acquire()
+            if ticket != asked or phase != "réflexion":
+                return {}
             import phospho_memory
             phospho_memory.speak(reply)
             phase, deadline = "réponse", time.monotonic() + 45
@@ -164,4 +173,32 @@ def answer(text, read_music):
         import valorant_source
         rank = valorant_source.snapshot().get("rank") or {}
         return f"Tu as {rank['rr']} RR." if rank.get("rr") is not None else "Je ne vois pas tes RR."
+    free = free_answer(text, read_music)
+    if free:
+        return free
     return "Tu peux me demander « C’est quoi ce son ? » ou « Quelle heure est-il ? »."
+
+
+def free_answer(text, read_music):
+    """Question libre : le modèle local répond à partir de faits réels (phospho_llm), ou None."""
+    try:
+        import phospho_llm
+        facts = {"heure": time.strftime("%H h %M")}
+        track = read_music() or {}
+        if track.get("title"):
+            facts["morceau en cours"] = track["title"] + (" de " + track["artist"] if track.get("artist") else "")
+        matches = phospho_llm._matches()
+        if matches:
+            m = phospho_llm.match_facts(matches[0])
+            facts["dernier match"] = ", ".join(f"{k} {v}" for k, v in m.items() if v not in (None, ""))
+        import valorant_source
+        with valorant_source._lock:
+            rank = dict(valorant_source._state.get("rank") or {})
+        if rank.get("tier"):
+            facts["rang"] = rank["tier"]
+        if rank.get("rr") is not None:
+            facts["RR"] = rank["rr"]
+        return phospho_llm.reply(text, facts)
+    except Exception as exc:
+        print(f"[Voix] réponse libre impossible : {exc}", flush=True)
+        return None
