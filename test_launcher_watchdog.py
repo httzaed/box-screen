@@ -62,6 +62,25 @@ class LauncherWatchdogTests(unittest.TestCase):
         child.terminate.assert_called_once()
         child.kill.assert_called_once()
 
+    def test_graceful_stop_first(self):
+        # Le launcher reçoit la demande d'arrêt, finit son image et sort : pas de terminate
+        with tempfile.TemporaryDirectory() as tmp:
+            req = Path(tmp) / 'stop-request'
+            child = Mock()
+            child.poll.side_effect = [None, 75]
+            child.wait.return_value = 75
+            stop_child(child, req)
+            self.assertTrue(req.exists())
+            child.terminate.assert_not_called()
+
+    def test_graceful_stop_ignored_then_forced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            child = Mock()
+            child.poll.return_value = None
+            child.wait.side_effect = [subprocess.TimeoutExpired('launcher', 5), 0]
+            stop_child(child, Path(tmp) / 'stop-request')
+            child.terminate.assert_called_once()
+
     def test_old_launcher_found_by_port(self):
         out = """
 Connexions actives

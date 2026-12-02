@@ -5,8 +5,10 @@ La page (phosphor_ui.html) dessine Phospho dans une image ~15 fois par seconde e
 à POST /api/phospho/frame. Ici on garde la dernière image reçue ; render.py la colle,
 toujours au même endroit, en bas à droite de l'écran (paroles, visu, ASCII).
 
-Si la page est fermée ou cachée, ou si Phospho est caché (touche B), plus rien n'arrive :
-il disparaît du boîtier au bout de MAX_AGE secondes.
+Si Phospho est caché (touche B) ou que sa tête devient l'écran des paroles (P), la page envoie « off » :
+il disparaît du boîtier (et le reste après un redémarrage).
+Si la page dort (fermée, cachée, jeu en plein écran), plus rien n'arrive : au bout de MAX_AGE secondes,
+phospho_solo prend le relais et l'anime tout seul avec ses visages exportés.
 """
 
 import io
@@ -26,6 +28,35 @@ _lock = threading.Lock()
 _img = None
 _seen = 0.0
 _accent = "#2bff88"                     # --grn du dashboard : vert, rouge pendant Valorant
+_valo_seen = -99.0                      # dernier collage sur l'écran Valorant (tenue rouge en autonome)
+
+
+def _off_flag():
+    import phospho_solo
+    return phospho_solo.KIT_DIR / "hidden"
+
+
+def _set_off(on: bool) -> None:
+    """Caché avec la touche B : gardé sur le disque, pour qu'il ne réapparaisse pas tout seul."""
+    global _off
+    if on == _off:
+        return
+    _off = on
+    try:
+        f = _off_flag()
+        if on:
+            f.parent.mkdir(exist_ok=True)
+            f.touch()
+        else:
+            f.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+try:
+    _off = _off_flag().exists()
+except Exception:
+    _off = False
 
 
 def accent() -> str:
@@ -47,6 +78,7 @@ def receive(data: bytes, color: str = None) -> bool:
     if data.strip() == b"off":
         with _lock:
             _img = None
+        _set_off(True)
         return True
     if len(data) == SIZE[0] * SIZE[1] * 4:          # pixels bruts RGBA envoyés par la page
         im = Image.frombytes("RGBA", SIZE, data)
@@ -59,15 +91,31 @@ def receive(data: bytes, color: str = None) -> bool:
     with _lock:
         _img = im
         _seen = now
+    _set_off(False)
     return True
 
 
 def current():
-    """Dernière image de Phospho, ou None si elle est trop vieille."""
+    """Image de Phospho : celle de la page si elle est récente, sinon Phospho autonome (None s'il est caché)."""
     with _lock:
-        if _img is None or time.monotonic() - _seen > MAX_AGE:
-            return None
-        return _img
+        if _img is not None and time.monotonic() - _seen <= MAX_AGE:
+            return _img
+    if _off:
+        return None
+    try:
+        import phospho_solo
+        return phospho_solo.frame("valo" if time.monotonic() - _valo_seen < 1.5 else "normal")
+    except Exception as e:
+        if time.monotonic() - getattr(current, "_err", -99) > 60:
+            current._err = time.monotonic()
+            print(f"[PHOSPHO] autonome en erreur : {e}")
+        return None
+
+
+def from_page() -> bool:
+    """Vrai si l'image vient de la page (donc pas de Phospho autonome)."""
+    with _lock:
+        return _img is not None and time.monotonic() - _seen <= MAX_AGE
 
 
 def active() -> bool:
@@ -92,6 +140,9 @@ def _sized(im, size):
 
 def paste(frame: Image.Image, size=SIZE, margin_right=MARGIN_RIGHT) -> Image.Image:
     """Renvoie une copie de l'image avec Phospho collé en bas à droite (ou l'image telle quelle)."""
+    global _valo_seen
+    if size == VALO_SIZE:
+        _valo_seen = time.monotonic()
     im = current()
     if im is None or frame is None:
         return frame

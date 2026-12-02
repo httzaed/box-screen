@@ -485,6 +485,49 @@ MODE_FNS = {
 _current_stop   = None
 _current_thread = None
 
+_PANEL_RETRY_S = 10      # écran injoignable : nouvel essai toutes les 10 s
+
+def _panel_recover(stop, err):
+    """Rouvre l'écran après une erreur USB, sans arrêter le reste (paroles, dashboard, LEDs).
+
+    3 essais rapprochés, puis un essai toutes les 10 s tant que l'écran ne répond pas.
+    Pendant ce temps le programme signale au watchdog qu'il est vivant : pas de redémarrage en boucle.
+    Renvoie False si le mode a été arrêté entre-temps.
+    """
+    _panel_mod.mark_error(err)
+    attempt = 0
+    while not stop.is_set():
+        attempt += 1
+        _panel_mod.still_alive()
+        try:
+            _panel.reopen()
+            _panel_mod.status["reconnects"] += 1
+            print(f"[PANEL] Écran reconnecté (essai {attempt})")
+            return True
+        except Exception as e:
+            if attempt == 3:
+                print("[PANEL] Écran injoignable : débranche le câble USB de l'écran, attends 5 s et rebranche-le. "
+                      f"Nouvel essai toutes les {_PANEL_RETRY_S} s. ({type(e).__name__}: {e})")
+        _panel_mod.still_alive()
+        stop.wait(2 if attempt < 3 else _PANEL_RETRY_S)
+    return False
+
+def _run_mode(fn, stop):
+    """Lance un mode ; une erreur USB rouvre l'écran et relance le mode au lieu de couper l'affichage."""
+    while not stop.is_set():
+        if not _panel._initialized and not _panel_recover(stop, "écran non connecté"):
+            return
+        try:
+            fn(stop)
+            return                                   # arrêt normal (changement de mode, fermeture)
+        except Exception as e:
+            if stop.is_set():
+                return
+            print(f"[PANEL] Erreur pendant l'envoi ({type(e).__name__}: {e}) : reconnexion de l'écran")
+            _panel.close()
+            if not _panel_recover(stop, e):
+                return
+
 def _start_mode(idx):
     global _current_stop, _current_thread, _led_stop, _led_thread
 
@@ -506,7 +549,7 @@ def _start_mode(idx):
 
     name = MODES[idx % len(MODES)]
     stop = threading.Event()
-    t    = threading.Thread(target=MODE_FNS[name], args=(stop,), daemon=True)
+    t    = threading.Thread(target=_run_mode, args=(MODE_FNS[name], stop), daemon=True, name=f"mode-{name}")
     _current_stop   = stop
     _current_thread = t
     t.start()
@@ -721,7 +764,13 @@ if __name__ == "__main__":
         _mode_idx, _hud_idx = MODES.index("audio"), HUD_STYLES.index("lyrics")
 
     print("Démarrage du panel...")
-    _panel = Panel()
+    # Si l'écran ne répond pas au démarrage, le reste tourne quand même :
+    # le mode réessaie de l'ouvrir toutes les 10 s (voir _run_mode).
+    _panel = Panel(connect=False)
+    try:
+        _panel.reopen()
+    except Exception as e:
+        print(f"[PANEL] Écran pas prêt au démarrage ({type(e).__name__}: {e}) : nouvel essai en arrière-plan")
     render.psutil.cpu_percent(interval=None)
     render_tiles._rates()
     render_matrix._rates()
@@ -818,11 +867,20 @@ if __name__ == "__main__":
     except ImportError:
         pass
 
+    # Le watchdog demande un arrêt propre en créant ce fichier (au lieu de couper le processus en pleine image)
+    import os as _os
+    _hb = _os.environ.get("BOX_SCREEN_HEARTBEAT")
+    _stop_req = Path(_hb).with_name("stop-request") if _hb else None
+    _exit_code = 0
     try:
         while True:
             # Auto-mode tick
             if _auto_enabled:
                 _auto_tick()
+            if _stop_req is not None and _stop_req.exists():
+                print("[LAUNCHER] Arrêt demandé par le watchdog")
+                _exit_code = 75
+                break
 
             time.sleep(0.5)
     except KeyboardInterrupt:
@@ -830,6 +888,9 @@ if __name__ == "__main__":
     finally:
         if _current_stop: _current_stop.set()
         if _led_stop:     _led_stop.set()
+        # Attendre la fin de l'image en cours avant de fermer l'écran : une image coupée en plein
+        # envoi laisse l'écran bloqué jusqu'à ce qu'on le débranche.
+        if _current_thread: _current_thread.join(timeout=3)
         if _LED:          _led.shutdown()
         _panel.close()
         # Flush lyrics cache et arrêt propre des sources
@@ -841,3 +902,5 @@ if __name__ == "__main__":
             _lyrics.stop()
         except:
             pass
+    if _exit_code:
+        _sys.exit(_exit_code)

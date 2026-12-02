@@ -11,6 +11,9 @@ import time
 ROOT = Path(__file__).resolve().parent
 STARTUP_GRACE = 60
 FRAME_TIMEOUT = 30
+MAX_STALL_KILLS = 3    # après 3 redémarrages de suite pour écran bloqué, on arrête de tuer le launcher
+STABLE_RUN = 300       # un launcher qui a tenu 5 min remet le compteur à zéro
+GRACEFUL_WAIT = 5      # secondes laissées au launcher pour finir son image et fermer l'écran
 WATCHDOG_PORT = 7422   # verrou : un seul launcher surveille a la fois
 DASHBOARD_PORT = 7420  # control_server (page Phosphor + /api)
 
@@ -45,7 +48,15 @@ def stalled(heartbeat, started, now):
         return True
 
 
-def stop_child(child):
+def stop_child(child, stop_request=None):
+    """Arrête le launcher : d'abord en lui demandant (il finit l'image en cours et ferme l'écran),
+    puis de force s'il ne répond pas. Une image coupée en plein envoi bloque l'écran."""
+    if child.poll() is None and stop_request is not None:
+        try:
+            Path(stop_request).touch()
+            child.wait(timeout=GRACEFUL_WAIT)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     if child.poll() is None:
         child.terminate()
         try:
@@ -135,15 +146,26 @@ def main(args=None):
         return 0
     remove_stale_tmp_dirs()
     child = None
+    stop_request = None
     delay = 1
+    stall_kills = 0
     try:
         with tempfile.TemporaryDirectory(prefix='.launcher-', dir=ROOT) as tmp:
             heartbeat = Path(tmp) / 'frame-heartbeat'
+            stop_request = Path(tmp) / 'stop-request'
             env = dict(os.environ, BOX_SCREEN_HEARTBEAT=str(heartbeat),
                        PYTHONIOENCODING='utf-8')
             while True:
                 heartbeat.unlink(missing_ok=True)
+                stop_request.unlink(missing_ok=True)
                 started = time.time()
+                # Écran bloqué plusieurs fois de suite : on laisse tourner le reste (paroles, dashboard,
+                # LEDs) au lieu de tout relancer en boucle, et le dashboard demande de rebrancher l'écran.
+                watch_stall = stall_kills < MAX_STALL_KILLS
+                env.pop('BOX_SCREEN_PANEL_NOTE', None)
+                if not watch_stall:
+                    env['BOX_SCREEN_PANEL_NOTE'] = ("L'écran s'est bloqué plusieurs fois de suite. "
+                                                    "Débranche son câble USB, attends 5 s et rebranche-le.")
                 with (ROOT / 'launcher-watchdog.log').open('a', encoding='utf-8') as log:
                     log.write(time.strftime('\n%Y-%m-%d %H:%M:%S') + ' Demarrage launcher\n')
                     log.flush()
@@ -155,19 +177,27 @@ def main(args=None):
                         text=True, encoding='utf-8', errors='replace')
                     reader = threading.Thread(target=mirror_output, args=(child.stdout, log), daemon=True)
                     reader.start()
+                    if not watch_stall:
+                        log.write(f'Ecran bloque {stall_kills} fois de suite : plus de redemarrage pour ca, '
+                                  'le reste tourne (rebrancher l ecran)\n')
+                        announce("Ecran bloque plusieurs fois : rebranche son cable USB. Le reste continue de tourner.")
                     try:
                         while child.poll() is None:
                             time.sleep(2)
-                            if stalled(heartbeat, started, time.time()):
+                            now = time.time()
+                            if not watch_stall and not stalled(heartbeat, started, now) and now - started >= STARTUP_GRACE:
+                                watch_stall, stall_kills = True, 0      # l'écran envoie de nouveau des images
+                            if watch_stall and stalled(heartbeat, started, now):
                                 announce('Connexion ecran bloquee : redemarrage launcher.')
                                 log.write(time.strftime('%Y-%m-%d %H:%M:%S')
-                                          + f' Ecran sans image depuis {FRAME_TIMEOUT}s : arret force du launcher\n')
+                                          + f' Ecran sans image depuis {FRAME_TIMEOUT}s : arret du launcher\n')
                                 log.flush()
-                                stop_child(child)
+                                stall_kills = stall_kills + 1 if now - started < STABLE_RUN + STARTUP_GRACE else 1
+                                stop_child(child, stop_request)
                                 break
                     finally:
                         if child.poll() is None:
-                            stop_child(child)
+                            stop_child(child, stop_request)
                         reader.join()
                     code = child.wait()
                     # Normal shutdown, including Ctrl+C delivered to the child.
@@ -177,12 +207,14 @@ def main(args=None):
                     announce(f'Launcher arrete ({code}). Nouvelle tentative dans {delay}s.')
                 if time.time() - started >= 120:
                     delay = 1
+                if time.time() - started >= STABLE_RUN + STARTUP_GRACE and watch_stall:
+                    stall_kills = 0
                 time.sleep(delay)
                 delay = min(10, delay * 2)
     except KeyboardInterrupt:
         return 0
     finally:
         if child is not None:
-            stop_child(child)
+            stop_child(child, stop_request)
         mutex.close()
 

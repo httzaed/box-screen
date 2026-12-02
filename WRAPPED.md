@@ -158,3 +158,26 @@ les jours peuvent être décalés. `totals.approx_share` dit quelle part de la p
 - BPM mémorisé par morceau : `bpm_memory.json` (médiane des 30 dernières mesures).
 - Spike Valorant : les ventilateurs se vident en rouge pendant 45 s (`led_fans._spike_fans`).
 - Écran du boîtier : envoi USB dans un fil à part (`launcher._audio_loop`), ~28 images/s.
+
+## Ajouts du 2 décembre
+
+- Phospho chante sur la voix : `window.karaokeVoice()` (bloc Karaoké de `phosphor_ui.html`) dit si un mot
+  est chanté en ce moment et à quel point la bouche s'ouvre (environ une ouverture par syllabe). La face
+  `chante` l'utilise ; sans mots minutés, la bouche reste sur le beat. Pendant un passage instrumental
+  (plus de 0,6 s avant la ligne ou 0,8 s après), il danse sans chanter (`kiffe`).
+- Phospho et les alertes : alerte dorée, il saute (`alertJump`) ; alerte rouge, il s'effondre (KO 1,3 s)
+  puis fait sa réaction habituelle.
+- Phospho autonome (`phospho_solo.py`) : la page exporte une fois ses visages (2 tenues × 18 visages,
+  `POST /api/phospho/kit/<tenue>-<visage>`, gardés dans `phospho_kit/`, hors git). Quand la page dort
+  (jeu en plein écran, onglet caché ou fermé), `phospho_mirror.current()` passe la main au serveur, qui
+  l'anime : respiration, rebond sur le beat, bouche sur les mots, saut et effondrement sur les alertes du
+  boîtier, et en partie : concentré, stressé (spike), KO puis supporter (mort), pièces (achat).
+  Ré-export seulement si le dessin, la couleur ou la capuche changent (`GET /api/phospho/kit`).
+  Caché avec B : retenu sur le disque (`phospho_kit/hidden`), il ne revient pas tout seul.
+- Écran du boîtier : une erreur USB ne coupe plus l'affichage. `launcher._run_mode` rouvre l'écran
+  (3 essais rapprochés, puis toutes les 10 s) et relance le mode ; pendant ce temps, le programme dit au
+  watchdog qu'il est vivant. Écran absent au démarrage : le reste tourne quand même. À l'arrêt, le
+  launcher attend la fin de l'image en cours avant de fermer l'écran. Le watchdog demande un arrêt propre
+  (fichier `stop-request`, 5 s) avant de forcer, et après 3 blocages de suite il arrête de tout relancer.
+  `GET /api/panel` donne l'état de l'écran ; le dashboard affiche « Écran du boîtier injoignable » après
+  8 s sans écran. Tests : `test_panel_recover.py`, `test_launcher_watchdog.py`, `test_phospho_solo.py`.

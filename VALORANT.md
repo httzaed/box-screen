@@ -391,10 +391,15 @@ réplication) et se ferme à la fin. Échap (ou « Dashboard ») bascule avec le
   chez eux et pas de spike posée par eux = manche gagnée.
 - `valorant_source.win_model()` relit le fichier s'il change ; la page le reçoit dans la clé `model` de
   `/api/valorant`. Sans fichier, la page garde ses coefficients intégrés et n'affiche pas la manche en cours.
-- Pas encore pris en compte : l'argent lu dans Tab. L'API Riot ne donne pas l'argent de début de manche,
-  donc il faut d'abord l'enregistrer sur tes parties : c'est le journal `valorant_screen_rounds.json`
-  (premier et dernier tableau Tab vus à chaque manche, par match). À ajouter au réglage quand il couvrira
-  une centaine de matchs.
+- L'argent (`eco`, ajouté le 2 décembre) : l'historique HenrikDev garde l'équipement acheté par chaque
+  équipe à chaque manche (`eco_us`, `eco_them`, en centaines de crédits), sur tous les matchs classés.
+  Un 3e modèle ajoute l'écart d'équipement, log((toi + 500) / (eux + 500)), au modèle « manche suivante ».
+  Sur 199 matchs : 5,9 % de mieux qu'un 50/50, contre 4,0 % sans l'argent. Il est écrit dans `eco`
+  (avec `eco_table`, quelques repères) seulement s'il fait mieux sur les matchs mis de côté.
+  Pas encore utilisé en direct (`"live": false`) : l'écran ne lit pas l'équipement des équipes.
+  Le tableau Tab donne les crédits restants après l'achat pour ton équipe et l'argent de début de manche
+  en face, ce qui ne correspond pas à l'équipement (comparé sur les 17 matchs du journal
+  `valorant_screen_rounds.json`).
 - Tests : `test_valorant_calibrate.py` (matchs simulés).
 - Les deux équipes : agents, rôles, niveaux visibles, ton groupe, et le compte par rôle.
 - En bas : attaque et défense sur la map, ton agent ici, ta journée, ta série, ton rang.
@@ -509,6 +514,23 @@ Lecture de l'écran pour les alertes : la page relit `/api/valorant/screen` chaq
 partie (même si l'écran En partie est caché). Une lecture des joueurs en vie ne compte que si la
 suivante dit la même chose, pour qu'une erreur de lecture ne déclenche rien. La manche se conclut quand
 le score du client Riot change ; une manche pas vue à l'écran ne donne aucune alerte.
+Dès que le score lu à l'écran change (4 à 8 s avant le client Riot), la manche est marquée finie
+(`r.over`) : l'écran de fin de manche ne compte plus. Le retournement demande au moins 1 joueur en vie
+chez vous au pire moment (gagner à 0, c'est la spike : alerte à part).
+
+### Vérifier les alertes (`verify_alerts.py`)
+
+- `python verify_alerts.py` compare chaque alerte de `alerts_log.jsonl` à ce que l'écran a lu pendant la
+  manche (`valorant_screen_log.jsonl`). `--jours 1` : seulement les dernières 24 h. `--tout` : affiche
+  aussi les alertes justes.
+- Vérifiées : Retournement (avec le « X contre Y » du texte), Clutch en cours, Clutch, Avantage gâché,
+  Retake, Post-plant, Sans toi, Save, Éclair. Une alerte de fin de manche est comparée à la manche de son
+  numéro et à celle d'avant (elle part souvent quand la suivante a commencé).
+- Signale aussi les doublons : la même alerte affichée plusieurs fois dans une partie.
+- Premier passage (1er décembre) : 23 justes, 1 fausse (retournement « 0 contre 2 », corrigé), 45 doublons.
+  Les doublons tombent presque tous vers hh:mm:54 : une page du dashboard cachée, que Chrome ne fait
+  tourner qu'une fois par minute, renvoie ses alertes en retard.
+- Tests : `test_verify_alerts.py`.
 
 ## Lecture de l'écran (expérimental)
 

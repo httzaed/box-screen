@@ -13,13 +13,33 @@ _heartbeat_path = os.environ.get("BOX_SCREEN_HEARTBEAT")
 _last_heartbeat = 0.0
 
 
+# État de l'écran, lu par le dashboard (GET /api/panel) : connecté ou non, dernière erreur.
+status = {"ok": False, "error": None, "since": time.time(), "reconnects": 0}
+
+
 def _frame_delivered():
     """Report successful USB transfers, including cached frames from launcher."""
     global _last_heartbeat
     now = time.monotonic()
+    if not status["ok"]:
+        status.update(ok=True, error=None, since=time.time())
     if _heartbeat_path and now - _last_heartbeat >= 1:
         Path(_heartbeat_path).touch()
         _last_heartbeat = now
+
+
+def still_alive():
+    """Le programme tourne et s'occupe de l'écran (reconnexion en cours) : le watchdog ne doit pas le tuer."""
+    global _last_heartbeat
+    if _heartbeat_path:
+        Path(_heartbeat_path).touch()
+        _last_heartbeat = time.monotonic()
+
+
+def mark_error(err) -> None:
+    if status["ok"] or status["error"] is None:
+        status["since"] = time.time()
+    status.update(ok=False, error=f"{type(err).__name__}: {err}"[:200] if isinstance(err, BaseException) else str(err)[:200])
 
 # ── Diagnostic écran (logo Thermalright) ───────────────────────────────────
 # Écrit dans le log : les trous entre deux images, les erreurs USB, ce que
@@ -343,21 +363,28 @@ def _send_frame(ep_out, ep_in, jpeg_data: bytes):
 # ── API publique ───────────────────────────────────────────────────────────
 
 class Panel:
-    def __init__(self):
+    def __init__(self, connect: bool = True):
         self._dev = None
         self._intf = None
         self._ep_out = None
         self._ep_in = None
         self._initialized = False
         self._frame_count = 0
+        if connect:
+            self.reopen()
+
+    def reopen(self):
+        """(Re)connecte l'écran : reset USB, interface, poignée de main. Lève une erreur si l'écran ne répond pas."""
+        self._cleanup()
         try:
             self._dev, self._intf, self._ep_out, self._ep_in = _open_device()
             _handshake(self._ep_out, self._ep_in)
             time.sleep(0.2)  # Stabilisation après handshake
             self._initialized = True
             print(f"Panel connecté — {WIDTH}x{HEIGHT} JPEG")
-        except Exception:
+        except Exception as e:
             self._cleanup()
+            mark_error(e)
             raise
 
     def send_image(self, img: Image.Image, fit: bool = False):

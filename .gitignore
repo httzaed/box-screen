@@ -68,3 +68,4 @@ translate_models/
 translate_settings.json
 wrapped_panel_state.json
 phospho_memory.json
+phospho_kit/

@@ -7102,7 +7102,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
   // Une lecture de « joueurs en vie » ne compte que si la précédente disait la même chose (anti-erreur de lecture).
   const fmtCr = c => Number(c).toLocaleString('fr-FR');
   const newRound = (a, b) => ({ a, b, prev: '', last: null, maxAdv: null, maxAt: null, minAdv: null, minAt: null,
-    clutch: 0, deadAfterClutch: false, dead: false, deathAlive: null, hp: null, spike: false, timer: null, ultFull: null });
+    clutch: 0, deadAfterClutch: false, over: false, dead: false, deathAlive: null, hp: null, spike: false, timer: null, ultFull: null });
   let sr = { key: '', a: 0, b: 0, r: null, fdStreak: 0, ultStreak: 0, eco: {}, threat: {} };
   function screenRoundEnd(r, won, side) {
     if (!r.last) return;                                      // manche pas vue à l'écran
@@ -7112,7 +7112,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       else if (won) quip('cs' + id, Q.spikeSaved, {}, 'good', 0, 'Clutch', false, TTL);
       else if (r.clutch <= 2) quip('cl' + id, Q.clutchLost, { vs: r.clutch }, 'bad', 0, 'Clutch', true, TTL);
     } else if (!won && r.maxAdv >= 3) quip('thr' + id, Q.threw, { us: r.maxAt[0], them: r.maxAt[1] }, 'bad', 0, 'Avantage gâché', false, TTL);
-    else if (won && r.minAdv <= -2 && r.minAt[0] <= 3) quip('rev' + id, Q.turnaround, { us: r.minAt[0], them: r.minAt[1] }, r.minAdv <= -3 ? 'epic' : 'good', 0, 'Retournement', false, TTL);
+    else if (won && r.minAdv <= -2 && r.minAt[0] >= 1 && r.minAt[0] <= 3) quip('rev' + id, Q.turnaround, { us: r.minAt[0], them: r.minAt[1] }, r.minAdv <= -3 ? 'epic' : 'good', 0, 'Retournement', false, TTL);
     else if (won && r.spike && side === 'defense') quip('rt' + id, Q.retake, {}, 'good', 0, 'Retake', false, TTL);
     else if (!won && r.spike && side === 'attack') quip('pl' + id, Q.plantLost, {}, 'bad', 0, 'Post-plant', true, TTL);
     else if (won && !r.spike && side === 'defense' && r.timer != null && r.timer <= 5 && r.last[1] > 0)
@@ -7136,6 +7136,8 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     if (sr.ultStreak === 3 || sr.ultStreak === 6) quip('uh' + id, Q.ultHoard, { n: sr.ultStreak }, '', 0, 'Ton ultime', false, TTL);
   }
   function screenRoundTick(r, H) {
+    // Le score lu à l'écran a déjà changé : la manche est finie, l'écran de fin ne compte plus
+    if (r.over || (Array.isArray(H.score) && H.score[0] != null && H.score[1] != null && +H.score[0] + +H.score[1] > r.a + r.b)) { r.over = true; return; }
     if (r.ultFull === null && H.spectating === false && Array.isArray(H.ult) && H.ult[1]) r.ultFull = H.ult[0] >= H.ult[1];
     if (H.spike) r.spike = true;
     if (H.timer != null && !H.spike) r.timer = +H.timer;
@@ -7179,6 +7181,9 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       sr.a = a; sr.b = b; sr.r = newRound(a, b);
     }
     if (!S || !S.active) return;
+    // Fin de manche vue à l'écran (4 à 8 s avant le client Riot) : on arrête de suivre la manche
+    const HS = S.hud && S.hud.score;
+    if (sr.r && Array.isArray(HS) && HS[0] != null && HS[1] != null && +HS[0] + +HS[1] > a + b) sr.r.over = true;
     if (S.fresh && S.hud) window.dispatchEvent(new CustomEvent('boxscreen:hud', { detail: S.hud }));
     const H = S.hud, pistol = n === 1 || n === half + 1, ot = n > 2 * half;
     // Menu d'achat : beaucoup d'argent, pense aux autres
@@ -8362,7 +8367,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   let offline = false, hot = false, inRound = false, lossStreak = 0, hud = {};
   // Lecture / pause : on suit la position de lecture donnée par Windows (envoyée avec les paroles ~20 fois par seconde).
   // Elle avance pendant la lecture et se fige en pause. Le serveur, lui, dit « playing » dès que les paroles sont chargées.
-  let mediaSeenAt = 0, mediaActive = false, mediaActiveAt = 0, mediaPos = null, mediaMovedAt = 0;
+  let mediaSeenAt = 0, mediaActive = false, mediaActiveAt = 0, mediaPos = null, mediaMovedAt = 0, mediaPosAt = 0;
   function noteMedia(d) {
     if (!d) return;
     mediaSeenAt = now();
@@ -8370,6 +8375,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (mediaActive) mediaActiveAt = now();
     const p = d.raw_position ?? d.position;
     if (typeof p === 'number' && isFinite(p)) {
+      mediaPosAt = now();
       if (mediaPos !== null && Math.abs(p - mediaPos) > 0.015) mediaMovedAt = now();
       mediaPos = p;
     }
@@ -8377,13 +8383,15 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   const mediaKnown = () => now() - mediaSeenAt < 5000;                 // les infos de lecture arrivent bien
   const mediaHere = () => now() - mediaActiveAt < 1200;                 // un morceau est ouvert (un paquet vide isolé ne compte pas)
   const mediaPlaying = () => mediaHere() && now() - mediaMovedAt < 700;  // et sa position a bougé il y a moins de 0,7 s
+  // Morceau sans paroles : le serveur n'envoie pas de position. Dans ce cas, impossible de voir la pause : on se fie aux beats.
+  const mediaPosKnown = () => now() - mediaPosAt < 2500;
   // Musique = un morceau est vraiment en lecture ET des beats arrivent (en pause, les sons du jeu ou d'une vidéo ne comptent pas).
   // Aucun morceau signalé à Windows : il danse quand même après 15 s de beats continus (appli qui ne prévient pas Windows), sauf en mode Valorant.
   // Sans infos de lecture du tout (flux coupé), on se contente des beats comme avant.
   function musicOn() {
     const beats = now() - lastBeat < 3000;
     if (!mediaKnown()) return now() - lastBeat < 4000;
-    if (mediaHere()) return mediaPlaying() && beats;
+    if (mediaHere()) return mediaPosKnown() ? mediaPlaying() && beats : beats;
     return beats && now() - Math.max(musicStart, mediaActiveAt) > 15000 && !document.body.classList.contains('valo');
   }
   let deadSince = 0, cpuMax = false, ramFull = false, cpuHigh = 0, glanceUntil = 0, glanceX = 0, glanceY = 0, glanceHd = 0, hoverAt = 0, hoverTimer = null;
@@ -8398,7 +8406,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   const offs = [];
   try { const s = localStorage.getItem('phospho-avance'), l = +s; if (s !== null && s !== '' && l >= -300 && l <= 300) lead = l; } catch (e) {}
   // structure du morceau : énergie rapide / lente (tout le spectre et basses), break et drop
-  let musicStart = 0, eFast = 0, eSlow = 0, bFast = 0, bSlow = 0, section = 'normal', breakSince = 0, hypeUntilB = -1, lastDropB = -99, dropJump = 0;
+  let musicStart = 0, eFast = 0, eSlow = 0, bFast = 0, bSlow = 0, section = 'normal', breakSince = 0, hypeUntilB = -1, lastDropB = -99, dropJump = 0, alertJump = 0;
   // mouvements secondaires (ressorts)
   const sec = { antA: 0, antV: 0, strA: 0, strV: 0, hoodY: 0, hoodV: 0, px: 0, pvx: 0, py: 0, pvy: 0, tx: 0, tvx: 0 };
   let shownBack = false;
@@ -8624,6 +8632,10 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const dancing = w.pose === 'danse' && !reduce.matches;
     let robot = false; feetCmd = null;
     if (dancing) { const d = dancePose(); robot = d.robot; feetCmd = d.feet || null; delete d.robot; delete d.feet; Object.assign(target, d); }
+    if (alertJump > 0) {                                                 // saut d'une alerte dorée (0,65 s)
+      target.y = Math.min(target.y, -34 * Math.sin(Math.PI * alertJump)); target.al = 120; target.ar = -120; target.el = 10; target.er = 10;
+      alertJump = Math.max(0, alertJump - dt * 16.67 / 650);
+    }
     if (dropJump > 0) { target.y = Math.min(target.y, -30 * Math.sin(Math.PI * dropJump)); target.al = 120; target.ar = -120; target.el = 10; target.er = 10; }
     if (w.pose === 'salut') target.er += Math.sin(t / 110) * 26;
     if (w.pose === 'flex') { target.el += Math.sin(t / 150) * 10; target.er += Math.sin(t / 150 + 1.2) * 10; }
@@ -8856,7 +8868,11 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (section === 'break' && !reduce.matches) return { face: 'surpris', pose: 'attente' };
     const B = beatPos(), lyrics = typeof state !== 'undefined' && state && state.cascade === 'lyrics';
     if (B < hypeUntilB) return { face: B < hypeUntilB - 5 ? 'victoire' : 'kiffe', pose: 'danse' };
-    if (lyrics) return { face: 'chante', pose: 'danse' };
+    if (lyrics) {
+      // il chante quand la voix chante (mots minutés du karaoké), et danse sans chanter pendant les passages instrumentaux
+      const kv = typeof window.karaokeVoice === 'function' ? window.karaokeVoice(performance.now()) : null;
+      return { face: kv && kv.gap ? 'kiffe' : 'chante', pose: 'danse' };
+    }
     if (favOn()) return { face: 'kiffe', pose: 'danse' };
     const phrase = Math.floor(B / 8);
     if (poolName().startsWith('lent')) return { face: 'kiffe', pose: 'danse' };
@@ -8997,7 +9013,9 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     }
     // chante : la bouche s'ouvre sur chaque beat, la note flotte
     if (face === 'chante') {
-      const k = still ? 0.4 : Math.exp(-(n - lastBeat) / 160);
+      const kv = typeof window.karaokeVoice === 'function' ? window.karaokeVoice(performance.now()) : null;
+      // la bouche suit les mots chantés ; sans mots minutés, elle s'ouvre sur le beat
+      const k = kv ? (kv.singing ? 0.15 + 0.85 * kv.open : 0.05) : still ? 0.4 : Math.exp(-(n - lastBeat) / 160);
       G.sing.setAttribute('ry', (5 + 10 * k).toFixed(1));
       G.note.setAttribute('transform', `translate(0 ${(Math.sin(t / 300) * 5).toFixed(1)})`);
     }
@@ -9069,6 +9087,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     hoodPref[m] = hoodPref[m] === 'up' ? 'down' : 'up';
     try { localStorage.setItem('bonhomme-hood', JSON.stringify(hoodPref)); } catch (err) {}
     setHood(); sfx('capuche');
+    window.dispatchEvent(new Event('phospho:hood'));                     // le boîtier reprend la capuche choisie
     vel.hd += 4; lastActivity = now();
   });
 
@@ -9179,7 +9198,11 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (d.type === 'clutchLost') clutchAt = 0;
     if (clutchAt && now() - clutchAt < 100000 && inRound) return;                                      // pendant le clutch, rien ne le fait bouger
     const r = BY_TYPE[d.type] || BY_KIND[d.kind] || BY_KIND[''];
-    react(r[0], r[1], r[2], r[3]);
+    if (d.kind === 'epic') alertJump = 1;                                // alerte dorée : il saute
+    if (d.kind === 'bad') {                                              // alerte rouge : il s'effondre, puis réagit
+      react('ko', 'ko', 1300, Math.max(3, r[3]), false, 'ko');
+      setTimeout(() => react(r[0], r[1], r[2], r[3]), 1300);
+    } else react(r[0], r[1], r[2], r[3]);
     const box = document.querySelector('#valo-alerts, .valo-alerts'); if (box) glance(box, 1800);
   });
   window.addEventListener('boxscreen:round', e => {
@@ -9257,7 +9280,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   }, 1500);
   // Pause en pleine danse : il est déçu (vérifié 4 fois par seconde)
   setInterval(() => {
-    const playing = mediaKnown() ? mediaPlaying() : now() - lastBeat < 4000;
+    const playing = mediaKnown() && mediaPosKnown() ? mediaPlaying() : now() - lastBeat < 4000;
     if (wasPlaying && !playing && now() - lastBeat < 4000 && !lyr.on) react('triste', 'triste', 1800, 1);
     wasPlaying = playing && now() - lastBeat < 4000;
   }, 250);
@@ -9477,7 +9500,8 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const cv = document.createElement('canvas'); cv.width = OW; cv.height = OH;
     const cx = cv.getContext('2d', { willReadFrequently: true });
     const ser = new XMLSerializer();
-    let busy = false, lastSrc = '', lastSent = 0, off = true, pauseUntil = 0, warned = false;
+    // off : null au chargement, pour prévenir le serveur même si Phospho était déjà caché (sinon il l'animerait tout seul)
+    let busy = false, lastSrc = '', lastSent = 0, off = null, pauseUntil = 0, warned = false;
     // La couleur du thème (vert, rouge en Valorant) part avec chaque image : la bulle du bureau la reprend
     const accent = () => getComputedStyle(document.body).getPropertyValue('--grn').trim();
     const post = body => fetch(URL_, { method: 'POST', body, headers: Object.assign({ 'X-Phospho-Accent': accent() },
@@ -9487,7 +9511,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       if (document.hidden) return;                                   // page cachée : il n'est plus animé, le boîtier le retire tout seul
       const t = performance.now();
       if (root.hidden || lyr.on || tv.classList.contains('on')) {
-        if (!off) { off = true; lastSrc = ''; post('off').catch(() => {}); }
+        if (off !== true) { off = true; lastSrc = ''; post('off').catch(() => {}); }
         return;
       }
       busy = true;
@@ -9531,6 +9555,67 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     lecture: () => ({ infos: mediaKnown(), morceau: mediaActive, enLecture: mediaPlaying(), danse: musicOn() }) };
   if (typeof window.lyricsOnlyRefresh === 'function') window.lyricsOnlyRefresh();
   setFace('neutre'); setHood();
+
+  // ── Phospho autonome : ses visages exportés en images, une fois (phospho_kit/ côté serveur) ──
+  // Quand la page dort (jeu en plein écran, onglet caché ou fermé), le serveur l'anime lui-même avec ces images
+  // sur le boîtier et sur le bureau. Ré-export seulement si le dessin, la couleur ou la capuche changent.
+  (function kit() {
+    const pristine = root.querySelector('svg').cloneNode(true);       // debout au repos, avant toute animation
+    const KIT_V = 1, OW = 300, OH = 386;
+    const FACES = ['neutre', 'concentre', 'stress', 'inquiet', 'chante', 'chante2', 'kiffe', 'content', 'victoire', 'etoiles',
+      'triste', 'ko', 'colere', 'surpris', 'pieces', 'supporter', 'fatigue', 'veille'];
+    const OUTFITS = {
+      normal: () => {
+        const g = document.body.classList.contains('valo') ? '' : getComputedStyle(document.body).getPropertyValue('--grn').trim();
+        return { l: '#4fc486', m: '#1d7347', d: '#0a2e1c', s: g || '#2bff88', g: '#03140b' };
+      },
+      valo: () => ({ l: '#e0525c', m: '#94202b', d: '#3a080e', s: '#ff2b3f', g: '#160407' })
+    };
+    function svgFor(outfit, face) {
+      const s = pristine.cloneNode(true), shown = face === 'chante2' ? 'chante' : face;
+      s.querySelectorAll('[data-face]').forEach(g => g.setAttribute('display', g.dataset.face === shown ? 'inline' : 'none'));
+      const up = hoodPref[outfit] === 'up' ? 'up' : 'down';
+      s.querySelectorAll('[data-hood]').forEach(g => g.setAttribute('display', g.dataset.hood === up ? 'inline' : 'none'));
+      const aw = s.querySelector('#bxm-antwrap'); if (aw) aw.setAttribute('transform', up === 'up' ? 'translate(0 -22)' : '');
+      const m = s.querySelector('#bxm-sing'); if (m) m.setAttribute('ry', face === 'chante2' ? '15' : '5');
+      ['bxm-glasses', 'bxm-blush', 'bxm-stool', 'bxm-back', 'bxm-tback', 'bxm-wave', 'bxm-steam'].forEach(id => {
+        const e = s.querySelector('#' + id); if (e) e.setAttribute('display', 'none');
+      });
+      const v = OUTFITS[outfit]();
+      const css = `svg{--bx-l:${v.l};--bx-m:${v.m};--bx-d:${v.d};--bx-s:${v.s};--bx-g:${v.g}}` + (face === 'veille' ? '#bxm-screen{opacity:.55}' : '');
+      return new XMLSerializer().serializeToString(s).replace('<svg', `<svg width="${OW}" height="${OH}"`).replace('>', `><style>${css}</style>`);
+    }
+    const version = () => [KIT_V, JSON.stringify(hoodPref), OUTFITS.normal().s, pristine.outerHTML.length].join('|');
+    let running = false;
+    async function exportKit(force) {
+      if (running) return;
+      running = true;
+      try {
+        const ver = version();
+        if (!force) {
+          const r = await fetch('/api/phospho/kit', { cache: 'no-store' });
+          if (r.ok && (await r.json()).version === ver) return;
+        }
+        const cv = document.createElement('canvas'); cv.width = OW; cv.height = OH;
+        const cx = cv.getContext('2d');
+        for (const outfit of Object.keys(OUTFITS)) for (const face of FACES) {
+          const url = URL.createObjectURL(new Blob([svgFor(outfit, face)], { type: 'image/svg+xml' }));
+          try { const img = new Image(); img.src = url; await img.decode(); cx.clearRect(0, 0, OW, OH); cx.drawImage(img, 0, 0, OW, OH); }
+          finally { URL.revokeObjectURL(url); }
+          const png = await new Promise(res => cv.toBlob(res, 'image/png'));
+          const r = await fetch('/api/phospho/kit/' + outfit + '-' + face, { method: 'POST', body: png, headers: { 'Content-Type': 'image/png' } });
+          if (!r.ok) throw new Error('kit refusé');
+          await new Promise(res => setTimeout(res, 40));            // une image à la fois : la page reste fluide
+        }
+        await fetch('/api/phospho/kit/version', { method: 'POST', body: ver, headers: { 'Content-Type': 'text/plain' } });
+      } catch (e) { console.warn('[Phospho] export des visages pour le boîtier :', e); }
+      finally { running = false; }
+    }
+    setTimeout(() => exportKit(false), 8000);
+    window.addEventListener('phospho:hood', () => setTimeout(() => exportKit(false), 600));
+    window.phosphoKit = () => exportKit(true);
+  })();
+
   requestAnimationFrame(frame);
 })();
 </script>
@@ -9634,6 +9719,23 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     });
   }
 
+  // Pour Phospho : la voix chante-t-elle en ce moment, et sa bouche doit-elle être ouverte ?
+  // null = pas de mots minutés (il garde alors sa bouche sur le beat).
+  window.karaokeVoice = nowMs => {
+    if (!k || target === null || !playing) return null;
+    const pos = clockPos !== null ? clockPos + (nowMs - clockAt) / 1000 : target + Math.min(1.5, (nowMs - at) / 1000);
+    const w = k.words, first = w[0][2], lastEnd = w[w.length - 1][3];
+    // entre deux lignes ou pendant un passage instrumental : il ne chante pas
+    if (pos < first - 0.6 || pos > lastEnd + 0.8) return { singing: false, open: 0, gap: true };
+    for (const [, , t0, t1] of w) {
+      if (pos >= t0 - 0.03 && pos < t1 + 0.03) {
+        const d = Math.max(t1 - t0, 0.08), f = Math.min(1, Math.max(0, (pos - t0) / d));
+        const n = Math.max(1, Math.round(d / 0.22));             // à peu près une ouverture par syllabe
+        return { singing: true, open: Math.abs(Math.sin(Math.PI * f * n)), gap: false };
+      }
+    }
+    return { singing: false, open: 0, gap: false };                // petite respiration entre deux mots
+  };
   function frame(nowMs) {
     requestAnimationFrame(frame);
     if (!k || target === null) return;
@@ -9739,6 +9841,29 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     b.textContent = 'Envoyé ✓'; setTimeout(() => { b.textContent = 'Sur le boîtier'; }, 2500);
   });
   close.before(b);
+})();
+</script>
+<script>
+/* Écran du boîtier injoignable : bandeau « rebranche l'écran » (GET /api/panel toutes les 5 s) */
+(function () {
+  const el = document.createElement('div');
+  el.id = 'panel-down'; el.hidden = true; el.setAttribute('role', 'status');
+  el.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;max-width:min(720px,92vw);'
+    + 'padding:10px 16px;border:1px solid #ff4d5e;border-radius:8px;background:rgba(20,4,8,.94);color:#ffd9dd;'
+    + 'font:600 14px/1.4 "Box Terminal",Consolas,monospace;box-shadow:0 0 18px rgba(255,77,94,.35);pointer-events:none';
+  document.body.appendChild(el);
+  async function poll() {
+    try {
+      const r = await fetch('/api/panel', { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      // Une coupure de moins de 8 s est une simple reconnexion : rien à faire
+      const down = d.ok === false && (d.note || d.for_s >= 8);
+      if (down) el.textContent = 'Écran du boîtier injoignable. ' + (d.note || 'Débranche son câble USB, attends 5 s et rebranche-le. Les paroles, les LED et le dashboard continuent.');
+      el.hidden = !down;
+    } catch (e) {}
+  }
+  poll(); setInterval(poll, 5000);
 })();
 </script>
 </body></html>

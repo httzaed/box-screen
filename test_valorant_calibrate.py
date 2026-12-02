@@ -82,6 +82,38 @@ def test_live_not_published_without_timeline():
     assert model["live"] is None and model["report"]["live"]["rounds"] == 0
 
 
+def test_eco_model_with_money():
+    """L'équipement décide en partie de la manche : le modèle avec l'argent doit le voir et être publié."""
+    rng = random.Random(3)
+    hist = _sim_history(70)
+    for r in hist["rows"].values():
+        seq = r["detail"]["seq"]
+        eu, et = [], []
+        for c in seq:
+            rich = rng.random() < (0.75 if c == "V" else 0.25)       # l'équipe la mieux équipée gagne plus souvent
+            eu.append(39 if rich else 12)
+            et.append(12 if rich else 39)
+        r["detail"]["eco_us"], r["detail"]["eco_them"] = eu, et
+    old = vc.MIN_LIVE_ROUNDS
+    vc.MIN_LIVE_ROUNDS = 500
+    try:
+        model = vc.calibrate(sorted(hist["rows"].values(), key=lambda r: r["at"]))
+    finally:
+        vc.MIN_LIVE_ROUNDS = old
+    assert model.get("eco"), model["report"]["eco"]
+    assert model["eco"]["w"]["loadout"] > 0 and model["eco"]["live"] is False
+    rep = model["report"]["eco"]
+    assert rep["gain_pct"] > rep["gain_pct_sans_argent"]
+    t = model["eco_table"]
+    assert t["full buy contre leur éco"] > 0.5 > t["ton éco contre leur full buy"]
+    assert "Avec l'argent" in vc.report_text(model)
+
+
+def test_eco_skipped_without_money():
+    model = vc.calibrate(sorted(_sim_history(40)["rows"].values(), key=lambda r: r["at"]))
+    assert "eco" not in model and model["report"]["eco"]["rounds"] == 0
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

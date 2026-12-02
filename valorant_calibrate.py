@@ -7,6 +7,10 @@ Lit l'historique local (valorant_history.json, matchs classés) et calcule deux 
 2. « Manche en cours » : chance de gagner la manche en cours d'après les joueurs en vie
    de chaque côté et la spike (posée par toi ou par eux). Il demande l'historique au
    format 6 (chronologie des manches) : au moins MIN_LIVE_ROUNDS manches.
+3. « Manche suivante avec l'argent » : le modèle 1 plus l'équipement acheté par chaque équipe
+   (eco_us / eco_them de l'historique, en centaines de crédits). Publié dans "eco" s'il fait
+   mieux que le modèle 1 sur des matchs mis de côté. Pas encore utilisé en direct : l'écran
+   ne lit pas l'équipement des équipes (Tab montre les crédits restants après l'achat).
 
 Chaque modèle est validé sur des matchs mis de côté (validation croisée par match).
 Le résultat va dans valorant_model.json, lu par valorant_source et la page.
@@ -38,6 +42,8 @@ MIN_LIVE_ROUNDS = 1000         # en dessous, le modèle « manche en cours » n'
 FOLDS = 5
 NEXT_FEATS = ["bias", "pistol", "bonusW", "bonusL", "r3WW", "r3LL", "prev"]
 LIVE_FEATS = ["bias", "pre", "diff", "ratio", "plantUs", "plantThem", "def"]
+ECO_FEATS = NEXT_FEATS + ["loadout"]
+ECO_SMOOTH = 5                 # +500 crédits de chaque côté : une manche à 0 reste lisible
 _EV = re.compile(r"([kdpf])(\d+)")
 
 
@@ -118,6 +124,34 @@ def next_rows(matches: list[dict]):
             Y.append(1.0 if c == "V" else 0.0)
             G.append(g)
     return np.array(X), np.array(Y), np.array(G)
+
+
+# ── Manche suivante avec l'argent ────────────────────────────────────────────
+def loadout_feature(eco_us: float, eco_them: float) -> float:
+    """Écart d'équipement : log((chez toi + 500) / (chez eux + 500)), valeurs en centaines de crédits."""
+    return math.log((eco_us + ECO_SMOOTH) / (eco_them + ECO_SMOOTH))
+
+
+def eco_rows(matches: list[dict]):
+    """Manches dont on connaît l'équipement des deux équipes. Renvoie (X sans argent, X avec, Y, G)."""
+    XB, XE, Y, G = [], [], [], []
+    for g, m in enumerate(matches):
+        det = m["detail"]
+        seq, eu, et = det["seq"], det.get("eco_us"), det.get("eco_them")
+        if not eu or not et or len(eu) != len(seq) or len(et) != len(seq):
+            continue
+        for i, c in enumerate(seq):
+            if eu[i] is None or et[i] is None:
+                continue
+            prev = None if i == 0 else seq[i - 1] == "V"
+            h0 = 0 if i < HALF else HALF if i < 2 * HALF else None
+            f2 = seq[h0:i][:2] if h0 is not None else None
+            base = next_features(i, prev, f2)
+            XB.append(base)
+            XE.append(base + [loadout_feature(float(eu[i]), float(et[i]))])
+            Y.append(1.0 if c == "V" else 0.0)
+            G.append(g)
+    return np.array(XB), np.array(XE), np.array(Y), np.array(G)
 
 
 # ── Manche en cours ──────────────────────────────────────────────────────────
@@ -232,8 +266,38 @@ def calibrate(matches: list[dict]) -> dict:
         if ll_live < ll_pre:
             model["live"] = dict(zip(LIVE_FEATS, [round(float(b), 4) for b in beta_live]))
             model["live_table"] = live_table(beta_live)
+    # 3. Manche suivante avec l'argent (équipement des deux équipes)
+    XB, XE, EY, EG = eco_rows(matches)
+    rep["eco"] = {"rounds": int(len(EY)), "needed": MIN_LIVE_ROUNDS}
+    if len(EY) >= MIN_LIVE_ROUNDS:
+        PB, PE = np.zeros(len(EY)), np.zeros(len(EY))
+        for f in range(FOLDS):
+            tr, te = folds[EG] != f, folds[EG] == f
+            PB[te] = sig(XB[te] @ fit_logistic(XB[tr], EY[tr]))
+            PE[te] = sig(XE[te] @ fit_logistic(XE[tr], EY[tr]))
+        ll_b, ll_e = logloss(PB, EY), logloss(PE, EY)
+        rep["eco"].update({"logloss": round(ll_e, 4), "logloss_sans_argent": round(ll_b, 4),
+                           "gain_pct": round(100 * (1 - ll_e / ll_flat), 1),
+                           "gain_pct_sans_argent": round(100 * (1 - ll_b / ll_flat), 1)})
+        if ll_e < ll_b:
+            beta_eco = fit_logistic(XE, EY)
+            model["eco"] = {"w": dict(zip(ECO_FEATS, [round(float(b), 4) for b in beta_eco])),
+                            "loadout": f"log((équipement chez toi + {ECO_SMOOTH * 100}) / (équipement chez eux + "
+                                       f"{ECO_SMOOTH * 100})), équipement en centaines de crédits",
+                            "live": False}
+            model["eco_table"] = eco_table(beta_eco)
     model["report"] = rep
     return model
+
+
+def eco_table(beta: np.ndarray) -> dict:
+    """Repères lisibles : une manche au milieu de la mi-temps, manche d'avant inconnue."""
+    out = {}
+    for us, them, name in ((39, 39, "full buy des deux côtés"), (39, 12, "full buy contre leur éco"),
+                           (12, 39, "ton éco contre leur full buy"), (25, 39, "force buy contre full buy")):
+        x = next_features(6, None, None) + [loadout_feature(us, them)]
+        out[name] = round(float(sig(np.dot(x, beta))), 3)
+    return out
 
 
 def live_table(beta: np.ndarray) -> dict:
@@ -262,6 +326,16 @@ def report_text(model: dict) -> str:
     else:
         lines.append(f"Manche en cours : pas assez de manches avec chronologie ({lv['rounds']} sur {lv['needed']}). "
                      f"Relance Box Screen pour que le rattrapage passe l'historique au format 6.")
+    ec = r.get("eco") or {}
+    if "gain_pct" in ec:
+        etat = ("publié (pas encore utilisé en direct : l'écran ne lit pas l'équipement)" if model.get("eco")
+                else "pas publié (ne fait pas mieux)")
+        lines.append(f"Avec l'argent (équipement des deux équipes) : {ec['rounds']} manches, {ec['gain_pct']} % de mieux "
+                     f"qu'un 50/50, contre {ec['gain_pct_sans_argent']} % sans l'argent : {etat}")
+        for k, v in (model.get("eco_table") or {}).items():
+            lines.append(f"  {k} : {round(100 * v)} %")
+    elif ec:
+        lines.append(f"Avec l'argent : pas assez de manches où l'équipement est connu ({ec['rounds']} sur {ec['needed']}).")
     return "\n".join(lines)
 
 

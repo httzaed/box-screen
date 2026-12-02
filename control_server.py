@@ -529,6 +529,23 @@ class _Handler(BaseHTTPRequestHandler):
                 except Exception as e:
                     print(f"[API] Error getting Valorant recap: {e}")
                     self._send(500,"application/json",json.dumps({"ok":False,"error":str(e)[:200]}))
+            elif p=="/api/phospho/kit":
+                try:
+                    import phospho_solo
+                    self._send(200,"application/json",json.dumps({"version":phospho_solo.version(),"ready":phospho_solo.ready()}))
+                except Exception as e:
+                    self._send(200,"application/json",json.dumps({"version":"","error":str(e)[:200]}))
+            elif p=="/api/panel":
+                # État de l'écran du boîtier : connecté ou non (bandeau « rebranche l'écran » du dashboard)
+                try:
+                    import os as _os, time as _t
+                    import panel as _pm
+                    st = dict(_pm.status)
+                    st["for_s"] = round(_t.time() - st.get("since", _t.time()))
+                    st["note"] = _os.environ.get("BOX_SCREEN_PANEL_NOTE")
+                    self._send(200,"application/json",json.dumps(st))
+                except Exception as e:
+                    self._send(200,"application/json",json.dumps({"ok":None,"error":str(e)[:200]}))
             elif p=="/api/pc":
                 # Santé du PC (CPU, RAM, GPU, disques, réseau, processus) pour le dashboard
                 try:
@@ -598,6 +615,19 @@ class _Handler(BaseHTTPRequestHandler):
                         self._send(200, "application/json", json.dumps(result))
                     except ValueError as exc:
                         self._send(400, "application/json", json.dumps({"error": str(exc)}))
+                    return
+                if k=="phospho" and len(parts)==4 and parts[2]=="kit":
+                    # Visages de Phospho exportés par la page : il s'anime tout seul quand la page dort
+                    try:
+                        n=int(self.headers.get("Content-Length") or 0)
+                        if n<=0 or n>4_000_000: raise ValueError("Image vide ou trop grosse.")
+                        data=self.rfile.read(n)
+                        import phospho_solo
+                        if parts[3]=="version": phospho_solo.set_version(data.decode("utf-8","replace"))
+                        else: phospho_solo.save(parts[3], data)
+                        self._send(200,"application/json",'{"ok":true}')
+                    except Exception as e:
+                        self._send(400,"application/json",json.dumps({'ok':False,'error':str(e)[:200]}))
                     return
                 if k=="phospho" and len(parts)==3 and parts[2]=="frame":
                     # Image de Phospho envoyée par la page : recopiée sur l'écran du boîtier
