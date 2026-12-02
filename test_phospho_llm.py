@@ -33,6 +33,9 @@ class FakeOllama:
             if cls.refuse_think and "think" in body:
                 raise HTTPError(request.full_url, 400, "think not supported", None, io.BytesIO())
             payload = {"message": {"role": "assistant", "content": cls.content}}
+        elif url.path == "/api/generate" and request.get_method() == "POST":
+            cls.bodies.append(json.loads(request.data))
+            payload = {"done": True}
         else:
             raise AssertionError(f"Requête inattendue : {request.full_url}")
         return io.BytesIO(json.dumps(payload).encode())
@@ -207,6 +210,26 @@ class Ecriture(Base):
         self.assertEqual(FakeOllama.bodies, [])
         with self.assertRaises(ValueError):
             llm.configure({"enabled": "oui"})
+
+
+class GardeDuModele(Base):
+    def test_garde_10_min_hors_partie_puis_decharge_en_partie(self):
+        FakeOllama.content = json.dumps({"reponse": "Il est 18 h 50."})
+        self.assertEqual(llm.reply("Quelle heure il est ?", {"heure": "18 h 50"}), "Il est 18 h 50.")
+        self.assertEqual(FakeOllama.bodies[-1]["keep_alive"], "10m")
+        self.assertTrue(llm._state["loaded"])
+        llm._state["day"] = time.strftime("%Y-%m-%d", time.localtime(1_000_000))
+        with patch.dict(sys.modules, lyrics_source=Mock(get_state=Mock(return_value=None))):
+            sent = len(FakeOllama.bodies)
+            self.assertIsNone(llm.tick(now=1_000_000))                               # menus : il reste chargé
+            self.assertEqual(len(FakeOllama.bodies), sent)
+            self.live["state"] = "PREGAME"                                           # sélection d'agent
+            self.assertIsNone(llm.tick(now=1_000_015))
+            self.assertEqual(FakeOllama.bodies[-1], {"model": "qwen3.5:9b", "keep_alive": 0})
+            self.assertFalse(llm._state["loaded"])
+            sent = len(FakeOllama.bodies)
+            llm.tick(now=1_000_030)                                                  # une seule fois
+            self.assertEqual(len(FakeOllama.bodies), sent)
 
 
 class Moments(Base):

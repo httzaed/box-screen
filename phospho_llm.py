@@ -41,7 +41,7 @@ LINES = ROOT / "phospho_lines.json"
 LOG = ROOT / "phospho_llm_log.jsonl"          # une ligne par écriture : faits, propositions, rejets, notes (hors git)
 LOG_MAX = 5 * 1024 * 1024                     # au-delà : l'ancien passe en .1
 API = "http://127.0.0.1:11434"
-DEFAULTS = {"enabled": True, "models": ["qwen3.5:9b", "gemma3:4b", "qwen3:4b"], "keep_alive": "30s"}
+DEFAULTS = {"enabled": True, "models": ["qwen3.5:9b", "gemma3:4b", "qwen3:4b"], "keep_alive": "10m"}
 MAX_LEN = 90
 REPLY_LEN = 160
 REPEAT_DAYS = 30
@@ -106,7 +106,8 @@ MOMENTS = {
 
 _lock = threading.Lock()
 _state = {"available": None, "checked": 0.0, "model": None, "last": "", "last_at": 0.0, "error": "",
-          "last_gen": 0.0, "match": None, "day": None, "day_retry_at": 0.0, "track": None, "track_at": 0.0}
+          "last_gen": 0.0, "match": None, "day": None, "day_retry_at": 0.0, "track": None, "track_at": 0.0,
+          "loaded": False}
 _thread = None
 _stop = threading.Event()
 
@@ -200,7 +201,25 @@ def _chat(messages, schema, max_tokens=400, temperature=0.7, think=False):
         e.close()
         body.pop("think")
         out = _http("/api/chat", body, timeout=timeout)
+    with _lock:
+        _state["loaded"] = True
     return ((out or {}).get("message") or {}).get("content") or ""
+
+
+def _unload():
+    """Sort le modèle de la carte graphique (partie qui démarre, phrases coupées). Vrai si c'est fait.
+    S'il n'est pas chargé, rien. Si Ollama ne répond pas, on réessaiera au prochain coup d'œil (15 s)."""
+    with _lock:
+        model, loaded = _state["model"], _state["loaded"]
+    if not loaded or not model:
+        return False
+    try:
+        _http("/api/generate", {"model": model, "keep_alive": 0}, timeout=10)
+    except (OSError, ValueError):
+        return False
+    with _lock:
+        _state["loaded"] = False
+    return True
 
 
 def _parse(content, key):
@@ -472,7 +491,9 @@ def warm():
                 return
             with _lock:
                 model = _state["model"]
-            _http("/api/generate", {"model": model, "prompt": "", "keep_alive": "2m"}, timeout=60)
+            _http("/api/generate", {"model": model, "prompt": "", "keep_alive": settings()["keep_alive"]}, timeout=60)
+            with _lock:
+                _state["loaded"] = True
         except Exception:
             pass
     threading.Thread(target=run, daemon=True, name="phospho-llm-warm").start()
@@ -614,7 +635,10 @@ def _day_facts(now):
 def tick(now=None):
     """Un coup d'œil aux moments ; écrit et dit au plus une phrase. Renvoie la phrase dite, ou None."""
     now = now or time.time()
-    if not settings()["enabled"] or _in_game():
+    # Hors partie, le modèle reste chargé 10 min (réponses en 1 à 2 s). Dès qu'une partie démarre
+    # (sélection d'agent comprise), on le sort de la carte graphique : elle est pour le jeu.
+    if _in_game() or not settings()["enabled"]:
+        _unload()
         return None
     with _lock:
         if now - _state["last_gen"] < GAP:
