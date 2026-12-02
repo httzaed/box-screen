@@ -977,9 +977,26 @@ def _valorant_panel() -> tuple:
         return None, None
 
 
+def _valo_forced() -> bool:
+    """Valorant simulé dans les menus (Ctrl+Alt+V) : son écran passe devant tout le reste."""
+    try:
+        import valorant_source as _vs
+        return _vs.forced()
+    except Exception:
+        return False
+
+
+# Secondes de pause (Windows dit « rien ne joue ») avant de quitter les paroles.
+# Laisse le temps à YouTube ou Spotify d'enchaîner le morceau suivant.
+PAUSE_TO_IDLE_S = 6.0
+
+
 def _get_lyrics_cascade_mode() -> str:
     """Cascade du layout lyrics : lyrics -> valorant (jeu ouvert) -> audio (viz) -> idle.
-    Valorant en mode « priority » passe avant les paroles. Visu forcée l'écarte sinon."""
+    Valorant en mode « priority » passe avant les paroles. Visu forcée l'écarte sinon.
+    Valorant simulé (Ctrl+Alt+V) passe devant tout, même jeu fermé."""
+    if _valo_forced():
+        return "valorant"
     if _lyrics_only:
         return "lyrics"
     v_mode, v_prio = _valorant_panel()
@@ -990,25 +1007,39 @@ def _get_lyrics_cascade_mode() -> str:
         import bpm_source
         state = _ls.get_state()
         force = get_force_viz()
-        # Attendre 15 secondes de silence continu avant de réafficher l'ASCII.
+        # Musique arrêtée -> écran d'attente.
+        # Windows (ou l'extension YouTube) dit si une musique joue. Quand Windows dit
+        # clairement « rien ne joue » (pause, fin du morceau), on passe en attente
+        # après quelques secondes, même si du son est capté : ce son vient alors d'un
+        # jeu, d'un appel ou d'une vidéo, pas de la musique. Avant, ce son suffisait
+        # à garder les paroles du dernier morceau à l'écran.
+        # On ne regarde le son capté que si Windows ne répond pas.
         import time
         audio_level = bpm_source.get_level()
         silent_long = False
-        # Le niveau capté peut rester à zéro alors que la musique joue (sortie audio
-        # différente de celle écoutée, volume de l'appli très bas). On ne parle de
-        # silence que si ni Windows ni l'extension YouTube ne signalent une lecture.
         try:
             import smtc
-            music_on = bool(smtc.music_playing()) or _ls.youtube_playing()
+            windows_says = smtc.music_playing()   # True / False / None si Windows ne répond pas
         except Exception:
-            music_on = False
-        if audio_level < 0.01 and not music_on:
+            windows_says = None
+        try:
+            youtube_on = _ls.youtube_playing()
+        except Exception:
+            youtube_on = False
+        music_on = bool(windows_says) or youtube_on
+        if music_on:
+            quiet, delay = False, 0.0
+        elif windows_says is False:
+            quiet, delay = True, PAUSE_TO_IDLE_S
+        else:
+            quiet, delay = audio_level < 0.01, 15.0
+        if quiet:
             now = time.monotonic()
             silence_since = getattr(_get_lyrics_cascade_mode, '_silence_since', None)
             if silence_since is None:
                 silence_since = now
                 _get_lyrics_cascade_mode._silence_since = now
-            if now - silence_since >= 15.0:
+            if now - silence_since >= delay:
                 silent_long = True
         else:
             _get_lyrics_cascade_mode._silence_since = None
@@ -1027,8 +1058,9 @@ def _get_lyrics_cascade_mode() -> str:
         if key != getattr(_get_lyrics_cascade_mode, '_last_key', None):
             _get_lyrics_cascade_mode._last_key = key
             loading = state.get('loading', False) if state else False
+            musique = "oui" if music_on else ("inconnu" if windows_says is None else "non")
             print(f"[CASCADE] mode={result} force={force} lines={len(lines)} loading={loading} "
-                  f"level={audio_level:.3f} musique={'oui' if music_on else 'non'} valorant={v_mode}")
+                  f"level={audio_level:.3f} musique={musique} valorant={v_mode}")
         return result
     except ImportError:
         return "valorant" if v_mode else "idle"
@@ -1075,7 +1107,10 @@ def _build_frame_base() -> Image.Image:
             build_frame._wp_err = time.monotonic()
 
     # ── Cascade calculée une seule fois par frame ────────────────────────────
-    cascade_mode = _get_lyrics_cascade_mode() if LAYOUT == "lyrics" else None
+    if LAYOUT == "lyrics":
+        cascade_mode = _get_lyrics_cascade_mode()
+    else:
+        cascade_mode = "valorant" if _valo_forced() else None
     _frame_mode = cascade_mode
     if cascade_mode == "valorant":
         if background_override is not None:

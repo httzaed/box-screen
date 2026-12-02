@@ -448,7 +448,10 @@ class _Handler(BaseHTTPRequestHandler):
                         state["track"] = f"{lyrics_state.get('artist', '')} - {lyrics_state.get('title', '')}"
                         state["position"] = lyrics_state.get('raw_position') or lyrics_state.get('position', 0) or 0
                         state["duration"] = lyrics_source.get_duration()
-                        state["playing"] = not lyrics_state.get('loading', False)
+                        # Vrai seulement si la lecture avance (avant : vrai dès qu'un
+                        # morceau était connu, même en pause ou terminé).
+                        state["playing"] = (bool(lyrics_state.get('playing'))
+                                            and not lyrics_state.get('loading', False))
                     else:
                         state["track"] = None
                         state["position"] = 0
