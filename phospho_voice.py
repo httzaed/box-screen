@@ -12,7 +12,7 @@ SECRET = secrets.token_urlsafe(32)
 VOICES = ("fr_FR-tom-medium", "fr_FR-siwis-medium")
 lock = threading.Condition()
 defaults = {"enabled": True, "spoken": True, "radio": True, "hidden": False,
-            "volume": 0.65, "voice": VOICES[0]}
+            "volume": 0.65, "voice": VOICES[0], "wake": True, "wake_seuil": 0.0}
 try:
     settings = {**defaults, **json.loads(FILE.read_text(encoding="utf-8"))}
 except (OSError, ValueError):
@@ -21,6 +21,8 @@ phase = "repos"
 ticket = None
 deadline = 0
 note = ""
+# Mot de réveil : état vu par le worker, et compteurs du jour (jamais le texte entendu)
+wake = {"seen": -10.0, "listening": False, "model": False, "error": "", "day": "", "ok": 0, "faux": 0}
 
 
 def blocked():
@@ -51,9 +53,9 @@ def configure(body):
     with lock:
         for key, value in body.items():
             if key not in defaults or type(value) is not type(defaults[key]):
-                if key != "volume" or type(value) not in (int, float):
+                if key not in ("volume", "wake_seuil") or type(value) not in (int, float):
                     raise ValueError("Réglage vocal inconnu")
-            if key == "volume" and not 0 <= value <= 1 or key == "voice" and value not in VOICES:
+            if key in ("volume", "wake_seuil") and not 0 <= value <= 1 or key == "voice" and value not in VOICES:
                 raise ValueError("Valeur vocale inconnue")
         updated = {**settings, **body}
         if updated != settings:
@@ -65,10 +67,20 @@ def configure(body):
         lock.notify_all()
 
 
+def _wake_day():
+    day = time.strftime("%Y-%m-%d")
+    if wake["day"] != day:
+        wake.update(day=day, ok=0, faux=0)
+
+
 def status():
     with lock:
         valid()
-        return {**settings, "phase": phase, "note": note}
+        _wake_day()
+        listening = wake["listening"] and time.monotonic() - wake["seen"] < 4
+        return {**settings, "phase": phase, "note": note, "wake_listening": listening,
+                "wake_model": wake["model"], "wake_error": wake["error"],
+                "wakes_today": wake["ok"], "false_wakes_today": wake["faux"]}
 
 
 def listen():
@@ -87,7 +99,7 @@ def listen():
 
 
 def command(action, body, read_music):
-    global phase, deadline
+    global phase, deadline, ticket
     with lock:
         if action == "cmd":
             lock.wait_for(lambda: phase == "demandé", timeout=3)
@@ -95,6 +107,23 @@ def command(action, body, read_music):
                 phase, deadline = "écoute", time.monotonic() + 12
                 return {"id": ticket}
             return {}
+        if action == "wake_ok":
+            # Le worker demande chaque seconde s'il peut écouter le mot « Phospho »
+            wake.update(seen=time.monotonic(), model=bool(body.get("model")), error=str(body.get("error") or "")[:160])
+            wake["listening"] = bool(settings["wake"] and wake["model"] and not valid() and not blocked())
+            return {"ok": wake["listening"], "seuil": settings["wake_seuil"]}
+        if action == "wake_faux":
+            # Réveil que Whisper n'a pas confirmé : invisible pour Hedi, seulement compté
+            _wake_day()
+            wake["faux"] += 1
+            return {}
+        if action == "wake":
+            if not settings["wake"] or valid() or blocked():
+                return {}
+            ticket = wake["ticket"] = secrets.token_hex(16)
+            phase, deadline = "écoute", time.monotonic() + 14
+            lock.notify_all()
+            return {"id": ticket}
         if not valid() or body.get("id") != ticket:
             return {}
         if action == "check":
@@ -118,6 +147,13 @@ def command(action, body, read_music):
             phase, deadline = "réponse", time.monotonic() + 45
             return {**settings, "text": reply}
         if action == "done":
+            if body.get("faux") is True:
+                _wake_day()
+                wake["faux"] += 1
+                print(f"[Voix] faux réveil ignoré ({wake['faux']} aujourd'hui)", flush=True)
+            elif ticket == wake.get("ticket"):
+                _wake_day()
+                wake["ok"] += 1
             reset(str(body.get("note", ""))[:140])
         return {}
 

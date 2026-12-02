@@ -74,3 +74,4 @@ models/
 phospho_llm.json
 phospho_voice.json
 phospho_lines.json
+phospho_llm_log.jsonl*

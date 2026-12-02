@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         FakeOllama.models, FakeOllama.content, FakeOllama.refuse_think, FakeOllama.bodies = ["qwen3.5:9b"], "", False, []
-        self.enterContext(patch.multiple(llm, CONFIG=tmp / "llm.json", LINES=tmp / "lines.json",
+        self.enterContext(patch.multiple(llm, CONFIG=tmp / "llm.json", LINES=tmp / "lines.json", LOG=tmp / "log.jsonl",
                                          API=f"http://127.0.0.1:{self.server.server_port}"))
         self.live = {"state": "MENUS"}
         self.valo = Mock(_lock=threading.Lock(), _state={"live": self.live, "matches": []})
@@ -81,6 +81,55 @@ class Garde(Base):
         self.assertEqual(llm._parse('Voilà :\n```json\n{"phrases": ["a"]}\n```', "phrases"), ["a"])
         self.assertEqual(llm._parse('<think>hmm</think>{"reponse": "ok"}', "reponse"), "ok")
         self.assertIsNone(llm._parse("pas de json", "phrases"))
+
+
+class Creuses(Base):
+    def test_phrase_creuse_rejetee_et_meilleure_en_premier(self):
+        facts = llm.match_facts(MATCH)
+        self.assertEqual(llm.check("Allez, la prochaine est pour toi !", facts, concrete=True)[1],
+                         "creuse (aucun fait précis)")
+        self.assertEqual(llm.check("Bonjour Hedi, 13h42 déjà !", {"jour": "mercredi"}, concrete=True)[1],
+                         "chiffre inventé")
+        self.assertEqual(llm.check("Mercredi, on commence bien la journée.", {"jour": "mercredi"}, concrete=True)[1],
+                         "creuse (aucun fait précis)")
+        self.answer("C'est parti, Jett va se refaire.", "18 kills et pas MVP ? Le serveur te doit des excuses.",
+                    "Allez, on lâche rien !")
+        out = [o["texte"] for o in llm.write("match", facts)]
+        self.assertEqual(out, ["18 kills et pas MVP ? Le serveur te doit des excuses.", "C'est parti, Jett va se refaire."])
+
+    def test_nombres_en_lettres_et_sens_du_match(self):
+        facts = {"morceau en boucle hier": "D GA de LinLin", "écoutes de ce morceau hier": 7}
+        self.assertEqual(llm.check("D GA en boucle sept fois, carrément.", facts, concrete=True)[1], "")
+        self.assertEqual(llm.check("Vingt fois D GA, carrément.", facts, concrete=True)[1], "chiffre inventé")
+        m = llm.match_facts(dict(MATCH, result="win", rounds_won=13, rounds_lost=1, kills=12, deaths=5))
+        self.assertEqual((m["lecture du score"], m["bilan perso"]), ("victoire écrasante", "deux fois plus de kills que de morts"))
+
+    def test_relecture_ecarte_le_non_sens(self):
+        facts = llm.match_facts(MATCH)
+        FakeOllama.content = json.dumps({"phrases": [{"texte": t, "humeur": "taquin"} for t in (
+            "Ascent t'a pas réussi, le bus est parti sans toi.", "9 à 13, la revanche est pour ce soir ?",
+            "18 kills sur Ascent, Jett était en forme.")], "notes": [2, 8, 7]})
+        out = [o["texte"] for o in llm.write("match", facts)]
+        self.assertEqual(out, ["9 à 13, la revanche est pour ce soir ?", "18 kills sur Ascent, Jett était en forme."])
+        self.assertEqual(FakeOllama.bodies[-1]["options"]["temperature"], 0)        # relecture sans hasard
+        entry = json.loads(llm.LOG.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(entry["moment"], "match")
+        self.assertEqual(entry["dite"], "9 à 13, la revanche est pour ce soir ?")
+        self.assertEqual([p.get("rejet") for p in entry["propositions"]], ["relecture 2/10", None, None])
+        self.assertEqual(entry["faits"]["map"], "Ascent")
+
+    def test_faits_du_jour_sans_heure(self):
+        plays = [{"t": 1_000_000 - 86400 + i * 60, "artist": "Theodora", "title": "GO!"} for i in range(3)]
+        with patch.dict(sys.modules, wrapped=Mock(load_history=Mock(return_value=plays))):
+            facts = llm._day_facts(1_000_000)
+        self.assertNotIn("heure", facts)
+        self.assertEqual(facts["artiste le plus écouté hier"], "Theodora")
+        self.assertEqual(facts["morceau en boucle hier"], "GO! de Theodora")
+        self.assertIn(facts["moment"], ("matin", "après-midi", "soir"))
+        self.assertEqual(llm.valid("3 fois GO! hier, Theodora te verse un salaire ?", facts, concrete=True),
+                         "3 fois GO! hier, Theodora te verse un salaire ?")
+        with patch.dict(sys.modules, wrapped=Mock(load_history=Mock(return_value=[]))):
+            self.assertEqual(llm._day_facts(1_000_000)["musique hier"], "aucune")
 
 
 class Ecriture(Base):
