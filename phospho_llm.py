@@ -29,6 +29,8 @@ import re
 import threading
 import time
 import unicodedata
+
+from phospho_text import strip_tags
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -47,6 +49,7 @@ TICK = 15                 # s entre deux coups d'œil aux moments
 GAP = 120                 # s au moins entre deux générations
 TRACK_PLAYS = 5           # un morceau « très écouté »
 TRACK_WEEK = 7 * 86400
+DAY_RETRY = 15 * 60       # après un échec, laisse passer les autres moments
 
 ALLOWED_NAMES = {"phospho", "hedi", "hedji", "valorant", "box", "screen",
                  "mvp", "ace", "gg", "rr", "hs", "elo", "clutch", "ok"}     # mots de jeu courants
@@ -82,6 +85,15 @@ SYSTEM = (
     "aucun moment (« ce midi », « hier soir ») et ne cite pas de date en chiffres.\n"
     "Réponds uniquement en JSON."
 )
+REPLY_SYSTEM = (
+    "Tu es Phospho, le petit bonhomme de l'écran de Hedi. Tu le tutoies, tu es drôle et bienveillant. "
+    f"Réponds directement à sa question en français familier, en une ou deux phrases et {REPLY_LEN} caractères au plus. "
+    "Pour une question sur ton humeur ou ce que tu fais, réponds en personnage, sans parler de ses statistiques. "
+    "Utilise les faits fournis seulement s'ils répondent à la question. Recopie exactement les chiffres utilisés. "
+    "Si une information te manque, dis-le simplement. Pas d'insulte, d'emoji ni de hashtag. "
+    "Entoure les mots et titres anglais de <en> et </en> pour leur prononciation. Réponds uniquement en JSON."
+)
+
 SCHEMA = {"type": "object", "properties": {"phrases": {"type": "array", "items": {
     "type": "object", "properties": {"texte": {"type": "string"}, "humeur": {"type": "string", "enum": list(MOODS)}},
     "required": ["texte", "humeur"]}}}, "required": ["phrases"]}
@@ -94,7 +106,7 @@ MOMENTS = {
 
 _lock = threading.Lock()
 _state = {"available": None, "checked": 0.0, "model": None, "last": "", "last_at": 0.0, "error": "",
-          "last_gen": 0.0, "match": None, "day": None, "track": None, "track_at": 0.0}
+          "last_gen": 0.0, "match": None, "day": None, "day_retry_at": 0.0, "track": None, "track_at": 0.0}
 _thread = None
 _stop = threading.Event()
 
@@ -171,20 +183,23 @@ def available():
     return model is not None
 
 
-def _chat(messages, schema, max_tokens=400, temperature=0.7):
-    """Contenu texte de la réponse. think=false (Qwen) ; repli sans think pour un modèle qui ne le gère pas."""
+def _chat(messages, schema, max_tokens=400, temperature=0.7, think=False):
+    """Contenu texte de la réponse. Sans réflexion par défaut (rapide) ; avec think=True le modèle réfléchit
+    avant de répondre (plus lent, plus juste). Repli sans le champ think pour un modèle qui ne le gère pas."""
     s = settings()
     with _lock:
         model = _state["model"]
-    body = {"model": model, "messages": messages, "stream": False, "format": schema, "think": False,
+    body = {"model": model, "messages": messages, "stream": False, "format": schema, "think": think,
             "keep_alive": s["keep_alive"], "options": {"temperature": temperature, "num_predict": max_tokens}}
+    timeout = 180 if think else 60
     try:
-        out = _http("/api/chat", body)
+        out = _http("/api/chat", body, timeout=timeout)
     except urllib.error.HTTPError as e:
         if e.code != 400:
             raise
+        e.close()
         body.pop("think")
-        out = _http("/api/chat", body)
+        out = _http("/api/chat", body, timeout=timeout)
     return ((out or {}).get("message") or {}).get("content") or ""
 
 
@@ -214,9 +229,9 @@ def _facts_text(facts):
 WORDS = {w: str(i) for i, w in enumerate("zero un deux trois quatre cinq six sept huit neuf dix onze douze treize "
                                          "quatorze quinze seize dix-sept dix-huit dix-neuf vingt".split())}
 WORDS.update(trente="30", quarante="40", cinquante="50", soixante="60", cent="100", mille="1000")
-del WORDS["un"], WORDS["zero"]                     # « un » est surtout un article
+del WORDS["un"], WORDS["zero"], WORDS["neuf"]                     # « un » est surtout un article
 WORDS.update({w: str(i) for i, w in enumerate("deuxieme troisieme quatrieme cinquieme sixieme septieme "
-                                              "huitieme neuvieme dixieme".split(), 2)}, second="2", seconde="2")
+                                              "huitieme neuvieme dixieme".split(), 2)})
 
 
 def _numbers(text):
@@ -230,12 +245,17 @@ def _numbers(text):
     return found
 
 
+def _clean_line(text):
+    text = " ".join(text.strip().strip("\"«»“”").split())
+    text = re.sub(r"([?!])\.+$", r"\1", text)                     # « pause ?. » → « pause ? »
+    return text
+
+
 def check(text, facts, extra="", max_len=MAX_LEN, used=None, concrete=False):
     """(phrase nettoyée, "") si elle passe tous les garde-fous, sinon (phrase, raison du rejet)."""
     if not isinstance(text, str):
         return "", "pas du texte"
-    text = " ".join(text.strip().strip("\"«»“”").split())
-    text = re.sub(r"([?!])\.+$", r"\1", text)                     # « pause ?. » → « pause ? »
+    text = _clean_line(strip_tags(text))
     if not 6 <= len(text) <= max_len:
         return text, "longueur"
     if EMOJI.search(text) or "#" in text:
@@ -310,12 +330,19 @@ def _remember(text):
 # ── Écrire ──────────────────────────────────────────────────────────────────
 
 def write(moment, facts):
-    """Phrases validées pour ce moment (liste de {"texte", "humeur"}), ou [] (Ollama absent, rien de valable)."""
-    if not settings()["enabled"] or not available():
-        return []
+    """Renvoie les phrases validées, sans les afficher."""
+    out, entry = _draft(moment, facts)
+    if entry is not None:
+        _log(entry)
+    return out
+
+
+def _draft(moment, facts):
+    if not settings()["enabled"] or _in_game() or not available():
+        return [], None
     raw = _ask(moment, facts)
     if raw is None:
-        return []
+        return [], None
     used, out, proposals = _used(), [], []
     for item in raw:
         text = item.get("texte") if isinstance(item, dict) else item
@@ -326,7 +353,11 @@ def write(moment, facts):
         proposals.append({"texte": clean, "rejet": why} if why else {"texte": clean})
         if not why:
             out.append({"texte": clean, "humeur": mood if mood in MOODS else "content"})
-    notes = judge([o["texte"] for o in out], facts) if len(out) > 1 else None
+    if _in_game():
+        return [], None
+    notes = judge([o["texte"] for o in out], facts) if out else None
+    if _in_game():
+        return [], None
     if notes:
         for o, n in zip(out, notes):
             o["note"] = n
@@ -340,9 +371,8 @@ def write(moment, facts):
     out.sort(key=lambda o: (o.get("note", 0), score(o["texte"], facts)), reverse=True)   # la meilleure en premier
     with _lock:
         model = _state["model"]
-    _log({"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "moment": moment, "modele": model, "faits": facts,
-          "propositions": proposals, "dite": out[0]["texte"] if out else None})
-    return out
+    return out, {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "moment": moment, "modele": model, "faits": facts,
+                 "propositions": proposals, "retenue": out[0]["texte"] if out else None, "dite": None}
 
 
 def _log(entry):
@@ -359,6 +389,9 @@ def _log(entry):
 JUDGE_MIN = 7
 JUDGE = (
     "Tu relis des phrases écrites pour Phospho, un petit bonhomme taquin qui parle à Hedi. Note chacune de 0 à 10. "
+    "Pour chaque phrase, demande-toi : un pote dirait-il vraiment ça à voix haute ? Est-ce que chaque affirmation "
+    "est vraie d'après les faits (attention : la première écoute est la date où Hedi a découvert le morceau, pas "
+    "sa date de sortie) ? "
     "0 à 3 : n'a pas de sens, métaphore bizarre, phrase bancale, contredit les faits, ou rabaisse Hedi. "
     "4 à 6 : correcte mais plate. 7 à 10 : se comprend du premier coup, vraie selon les faits, drôle ou touchante, "
     "qu'un pote dirait vraiment. Sois sévère. Réponds uniquement en JSON."
@@ -374,8 +407,10 @@ def judge(texts, facts):
     messages = [{"role": "system", "content": JUDGE},
                 {"role": "user", "content": f"Faits :\n{lines}\n\nPhrases :\n{listing}\n\n"
                  f'Format : {{"notes": [une note par phrase, dans l\'ordre, {len(texts)} notes]}}'}]
+    if _in_game():
+        return None
     try:
-        notes = _parse(_chat(messages, JUDGE_SCHEMA, max_tokens=80, temperature=0), "notes")
+        notes = _parse(_chat(messages, JUDGE_SCHEMA, max_tokens=2500, temperature=0, think=True), "notes")
     except (OSError, ValueError):
         return None
     if not isinstance(notes, list) or len(notes) != len(texts):
@@ -394,6 +429,8 @@ def _ask(moment, facts):
                  "Écris 6 phrases différentes que Phospho pourrait dire maintenant. Chacune reprend un fait "
                  "précis de la liste, et elles ne partent pas toutes du même fait. "
                  'Format : {"phrases": [{"texte": "...", "humeur": "content|taquin|encourage|fatigue"}]}'}]
+    if _in_game():
+        return None
     try:
         return _parse(_chat(messages, SCHEMA), "phrases") or []
     except (OSError, ValueError) as e:
@@ -407,24 +444,48 @@ def reply(question, facts):
     if not settings()["enabled"] or _in_game() or not available():
         return None
     lines = "\n".join(f"- {k} : {v}" for k, v in facts.items() if v not in (None, "", []))
-    messages = [{"role": "system", "content": SYSTEM.replace(f"{MAX_LEN} caractères", f"{REPLY_LEN} caractères")},
-                {"role": "user", "content": f"Hedi te demande à voix haute : « {question} »\nFaits :\n{lines}\n\n"
-                 "Réponds en une ou deux phrases courtes. Si les faits ne permettent pas de répondre, dis-le "
-                 'avec humour, sans rien inventer. Format : {"reponse": "..."}'}]
+    messages = [{"role": "system", "content": REPLY_SYSTEM},
+                {"role": "user", "content": f"Hedi te demande à voix haute : « {question} »\n"
+                 f"Faits facultatifs :\n{lines}\n\n"
+                 'Format : {"reponse": "..."}'}]
+    if _in_game():
+        return None
     try:
         text = _parse(_chat(messages, REPLY_SCHEMA, max_tokens=200), "reponse")
     except (OSError, ValueError):
         return None
-    return valid(text, facts, extra=question, max_len=REPLY_LEN)
+    if not isinstance(text, str):
+        return None
+    plain = strip_tags(text)
+    clean = valid(plain, facts, extra=question, max_len=REPLY_LEN)
+    if clean is None:
+        return None
+    return _clean_line(text) if plain != text else clean
+
+
+def warm():
+    """Charge le modèle en mémoire en arrière-plan, dès que Phospho entend son nom : quand la question arrive,
+    Ollama n'a plus à le recharger (plusieurs secondes). Rien pendant une partie, rien si c'est coupé."""
+    def run():
+        try:
+            if not settings()["enabled"] or _in_game() or not available():
+                return
+            with _lock:
+                model = _state["model"]
+            _http("/api/generate", {"model": model, "prompt": "", "keep_alive": "2m"}, timeout=60)
+        except Exception:
+            pass
+    threading.Thread(target=run, daemon=True, name="phospho-llm-warm").start()
 
 
 def _say(text, mood="content", panel=False):
     import phospho_memory
+    text = strip_tags(text)
     phospho_memory.speak(text)
     if panel:
         try:
             import panel_alerts
-            panel_alerts.push(text, "Phospho", {"taquin": "", "encourage": "good", "fatigue": ""}.get(mood, "good"), 8000)
+            panel_alerts.push(text, "Phospho", "" if mood == "fatigue" else "good", 8000)
         except Exception:
             pass
     _remember(text)
@@ -438,9 +499,11 @@ def _in_game():
     try:
         import valorant_source
         with valorant_source._lock:
-            return valorant_source._state["live"].get("state") in ("PREGAME", "INGAME")
+            live = valorant_source._state["live"]
+            state = live["state"]
+            return state != "MENUS" and not (state is None and live.get("running") is False)
     except Exception:
-        return False
+        return True
 
 
 def _matches():
@@ -486,8 +549,18 @@ def _track_facts(artist, title):
     if len(plays) < TRACK_PLAYS:
         return None
     first = min(p.get("t", time.time()) for p in plays)
-    return {"titre": title, "artiste": artist, "nombre d'écoutes": len(plays),
-            "première écoute": _date(first), "jours depuis la première écoute": int((time.time() - first) // 86400)}
+    return {"titre": _clean_title(title), "artiste": artist, "nombre d'écoutes par Hedi": len(plays),
+            "date où Hedi l'a écouté pour la première fois": _date(first),
+            "jours depuis que Hedi l'a découvert": int((time.time() - first) // 86400)}
+
+
+# Ce qui encombre un titre YouTube : « [music video] », « (Official Audio) », « (Live Session) »…
+JUNK = re.compile(r"\s*[\(\[][^\)\]]*(clip|officiel|official|video|vidéo|visuali[sz]er|lyrics?|paroles|audio|"
+                  r"\bhd\b|\bhq\b|4k|live|session|music)[^\)\]]*[\)\]]", re.I)
+
+
+def _clean_title(title):
+    return " ".join(JUNK.sub(" ", str(title)).split()) or str(title)
 
 
 MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
@@ -557,15 +630,23 @@ def tick(now=None):
     # 2. Premier lancement de la journée (après 7 h)
     day = time.strftime("%Y-%m-%d", time.localtime(now))
     with _lock:
-        new_day = _state["day"] != day and time.localtime(now).tm_hour >= 7
-        if new_day:
-            _state["day"] = day
-    if new_day:
+        check_day = _state["day"] != day and now >= _state["day_retry_at"]
+    if check_day and time.localtime(now).tm_hour >= 7:
         data = _load(LINES, {})
         if data.get("day") != day:
+            with _lock:
+                _state["day_retry_at"] = now + DAY_RETRY
+            text = _generate("journee", _day_facts(now), now=now)
+            if text is None:
+                return None
+            data = _load(LINES, {})     # _say() a aussi pu modifier ce fichier
             data["day"] = day
             _save(LINES, data)
-            return _generate("journee", _day_facts(now), now=now)
+            with _lock:
+                _state["day"] = day
+            return text
+        with _lock:
+            _state["day"] = day
     # 3. Morceau très écouté qui démarre
     try:
         import lyrics_source
@@ -581,21 +662,29 @@ def tick(now=None):
         if changed and now - said >= TRACK_WEEK:
             facts = _track_facts(st["artist"], st["title"])
             if facts:
-                data.setdefault("tracks", {})[key] = now
-                _save(LINES, data)
-                return _generate("morceau", facts, now=now)
+                text = _generate("morceau", facts, now=now)
+                if text is not None:
+                    data = _load(LINES, {})
+                    data.setdefault("tracks", {})[key] = now
+                    _save(LINES, data)
+                return text
     return None
 
 
 def _generate(moment, facts, panel=False, now=None):
     with _lock:
         _state["last_gen"] = now or time.time()
-    phrases = write(moment, facts)
-    if not phrases:
-        return None
-    best = phrases[0]
-    _say(best["texte"], best["humeur"], panel=panel)
-    return best["texte"]
+    phrases, entry = _draft(moment, facts)
+    try:
+        if not phrases or _in_game():
+            return None
+        best = phrases[0]
+        _say(best["texte"], best["humeur"], panel=panel)
+        entry["dite"] = best["texte"]
+        return best["texte"]
+    finally:
+        if entry is not None:
+            _log(entry)
 
 
 def _history_matches():
@@ -655,7 +744,7 @@ def _essai(moment):
             print(f"  rejetée ({why}) : {clean}")
         else:
             kept.append(clean)
-    notes = judge(kept, facts) if len(kept) > 1 else None
+    notes = judge(kept, facts) if kept else None
     rows = [(n, t) for n, t in zip(notes, kept)] if notes else [(None, t) for t in kept]
     for n, text in sorted(rows, key=lambda r: (r[0] or 0, score(r[1], facts)), reverse=True):
         if n is None:

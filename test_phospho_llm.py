@@ -1,42 +1,41 @@
+import io
 import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import phospho_llm as llm
 
 
-class FakeOllama(BaseHTTPRequestHandler):
-    """Faux Ollama : /api/tags et /api/chat, réponse réglée par le test."""
+class FakeOllama:
+    """Réponses HTTP simulées au niveau de urlopen, sans port réseau."""
     models = ["qwen3.5:9b"]
     content = ""
     refuse_think = False
     bodies = []
 
-    def log_message(self, *a):
-        pass
-
-    def _json(self, code, data):
-        raw = json.dumps(data).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
-
-    def do_GET(self):
-        self._json(200, {"models": [{"name": m} for m in self.models]})
-
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        FakeOllama.bodies.append(body)
-        if self.refuse_think and "think" in body:
-            return self._json(400, {"error": "think not supported"})
-        self._json(200, {"message": {"role": "assistant", "content": self.content}})
+    @classmethod
+    def open(cls, request, *, timeout):
+        url = urlsplit(request.full_url)
+        if url.netloc != "127.0.0.1:11434":
+            raise URLError("Ollama indisponible")
+        if url.path == "/api/tags" and request.get_method() == "GET":
+            payload = {"models": [{"name": m} for m in cls.models]}
+        elif url.path == "/api/chat" and request.get_method() == "POST":
+            body = json.loads(request.data)
+            cls.bodies.append(body)
+            if cls.refuse_think and "think" in body:
+                raise HTTPError(request.full_url, 400, "think not supported", None, io.BytesIO())
+            payload = {"message": {"role": "assistant", "content": cls.content}}
+        else:
+            raise AssertionError(f"Requête inattendue : {request.full_url}")
+        return io.BytesIO(json.dumps(payload).encode())
 
 
 MATCH = {"match_id": "m2", "map": "Ascent", "agent": "Jett", "mode": "Compétition", "result": "loss",
@@ -45,14 +44,11 @@ MATCH = {"match_id": "m2", "map": "Ascent", "agent": "Jett", "mode": "Compétiti
 
 class Base(unittest.TestCase):
     def setUp(self):
-        tmp = Path(tempfile.mkdtemp())
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         FakeOllama.models, FakeOllama.content, FakeOllama.refuse_think, FakeOllama.bodies = ["qwen3.5:9b"], "", False, []
+        self.enterContext(patch.object(llm.urllib.request, "urlopen", FakeOllama.open))
         self.enterContext(patch.multiple(llm, CONFIG=tmp / "llm.json", LINES=tmp / "lines.json", LOG=tmp / "log.jsonl",
-                                         API=f"http://127.0.0.1:{self.server.server_port}"))
+                                         API="http://127.0.0.1:11434", _state=dict(llm._state)))
         self.live = {"state": "MENUS"}
         self.valo = Mock(_lock=threading.Lock(), _state={"live": self.live, "matches": []})
         self.memory = Mock()
@@ -60,7 +56,7 @@ class Base(unittest.TestCase):
         self.enterContext(patch.dict(sys.modules, valorant_source=self.valo, phospho_memory=self.memory,
                                      panel_alerts=self.alerts))
         llm._state.update(available=None, checked=0.0, model=None, last="", last_at=0.0, error="",
-                          last_gen=0.0, match=None, day=None, track=None)
+                          last_gen=0.0, match=None, day=None, day_retry_at=0.0, track=None)
 
     def answer(self, *phrases):
         FakeOllama.content = json.dumps({"phrases": [{"texte": t, "humeur": "taquin"} for t in phrases]})
@@ -76,6 +72,13 @@ class Garde(Base):
         self.assertIsNone(llm.valid("Bravo 🎉 vraiment", facts))
         self.assertIsNone(llm.valid("Quel idiot ce Jett", facts))
         self.assertIsNone(llm.valid("x" * 120, facts))
+
+    def test_neuf_et_seconde_ne_declenchent_pas_le_filtre(self):
+        for phrase in ("Du neuf sur Ascent.", "Ascent, donne-moi une seconde.", "Un second regard sur Ascent."):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(llm.valid(phrase, {"map": "Ascent"}), phrase)
+        self.assertIsNone(llm.valid("9 kills sur Ascent.", {"map": "Ascent"}))
+        self.assertIsNone(llm.valid("Dix kills sur Ascent.", {"map": "Ascent"}))
 
     def test_json_entoure_de_texte(self):
         self.assertEqual(llm._parse('Voilà :\n```json\n{"phrases": ["a"]}\n```', "phrases"), ["a"])
@@ -114,9 +117,19 @@ class Creuses(Base):
         self.assertEqual(FakeOllama.bodies[-1]["options"]["temperature"], 0)        # relecture sans hasard
         entry = json.loads(llm.LOG.read_text(encoding="utf-8").splitlines()[-1])
         self.assertEqual(entry["moment"], "match")
-        self.assertEqual(entry["dite"], "9 à 13, la revanche est pour ce soir ?")
+        self.assertEqual(entry["retenue"], "9 à 13, la revanche est pour ce soir ?")
+        self.assertIsNone(entry["dite"])
         self.assertEqual([p.get("rejet") for p in entry["propositions"]], ["relecture 2/10", None, None])
         self.assertEqual(entry["faits"]["map"], "Ascent")
+
+    def test_une_phrase_est_relue_et_peut_etre_rejetee(self):
+        phrase = "18 kills sur Ascent, Jett était en forme."
+        FakeOllama.content = json.dumps({"phrases": [{"texte": phrase}], "notes": [3]})
+        self.assertEqual(llm.write("match", llm.match_facts(MATCH)), [])
+        self.assertEqual(FakeOllama.bodies[-1]["format"], llm.JUDGE_SCHEMA)
+        entry = json.loads(llm.LOG.read_text(encoding="utf-8"))
+        self.assertEqual(entry["propositions"][0]["rejet"], "relecture 3/10")
+        self.assertIsNone(entry["dite"])
 
     def test_faits_du_jour_sans_heure(self):
         plays = [{"t": 1_000_000 - 86400 + i * 60, "artist": "Theodora", "title": "GO!"} for i in range(3)]
@@ -137,7 +150,7 @@ class Ecriture(Base):
         self.answer("9 à 13, la prochaine est pour toi.", "Tu as fait 40 kills, légende.", "9 à 13, la prochaine est pour toi.")
         out = llm.write("match", llm.match_facts(MATCH))
         self.assertEqual([o["texte"] for o in out], ["9 à 13, la prochaine est pour toi."])
-        body = FakeOllama.bodies[-1]
+        body = FakeOllama.bodies[0]
         self.assertFalse(body["think"])
         self.assertIn("format", body)
         llm._remember(out[0]["texte"])
@@ -157,6 +170,35 @@ class Ecriture(Base):
         FakeOllama.models = ["llama3:8b"]
         llm._state["checked"] = 0.0
         self.assertFalse(llm.available())
+
+    def test_etat_illisible_bloque_ollama_valorant_ferme_autorise(self):
+        for live in ({}, {"running": True, "state": None}, None, {"state": "INCONNU"}):
+            with self.subTest(live=live):
+                self.valo._state["live"] = live
+                self.assertTrue(llm._in_game())
+                self.assertEqual(llm.write("match", llm.match_facts(MATCH)), [])
+                self.assertIsNone(llm.reply("Comment tu vas ?", {}))
+        self.assertEqual(FakeOllama.bodies, [])
+        self.valo._state["live"] = {"running": False, "state": None}
+        self.assertFalse(llm._in_game())
+
+    def test_partie_qui_commence_avant_la_relecture(self):
+        def generate(*args):
+            self.live["state"] = "INGAME"
+            return ["18 kills sur Ascent, Jett était en forme."]
+        with patch.object(llm, "_ask", side_effect=generate), patch.object(llm, "judge") as judge:
+            self.assertIsNone(llm._generate("match", llm.match_facts(MATCH), panel=True))
+            judge.assert_not_called()
+        self.memory.speak.assert_not_called()
+
+    def test_partie_qui_commence_pendant_la_relecture(self):
+        self.answer("18 kills sur Ascent, Jett était en forme.")
+        def review(*args):
+            self.live["state"] = "PREGAME"
+            return [9]
+        with patch.object(llm, "judge", side_effect=review):
+            self.assertIsNone(llm._generate("match", llm.match_facts(MATCH), panel=True))
+        self.memory.speak.assert_not_called()
 
     def test_desactive(self):
         llm.configure({"enabled": False})
@@ -179,8 +221,59 @@ class Moments(Base):
             self.answer("9 à 13 sur Ascent, on se refait ça.")
             self.assertEqual(llm.tick(now=1_000_200), "9 à 13 sur Ascent, on se refait ça.")
         self.memory.speak.assert_called_once_with("9 à 13 sur Ascent, on se refait ça.")
+        self.assertEqual(self.alerts.push.call_args.args[2], "good")
+        entry = json.loads(llm.LOG.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(entry["dite"], "9 à 13 sur Ascent, on se refait ça.")
         self.assertEqual(self.alerts.push.call_args[0][:2], ("9 à 13 sur Ascent, on se refait ça.", "Phospho"))
         self.assertIsNone(llm.tick(now=1_000_210))                                   # pause entre deux
+
+    def test_jour_reessaye_apres_echec_et_enregistre_apres_la_bulle(self):
+        now = time.mktime((2026, 12, 2, 10, 0, 0, 0, 0, -1))
+        phrase = "1 morceau hier, on reprend ?"
+        self.memory.speak.side_effect = lambda text: self.assertNotIn("day", llm._load(llm.LINES, {}))
+        with patch.object(llm, "_day_facts", return_value={"morceaux écoutés hier": 1}):
+            self.assertIsNone(llm.tick(now=now))
+            self.assertNotIn("day", llm._load(llm.LINES, {}))
+            self.answer(phrase)
+            self.assertEqual(llm.tick(now=now + llm.DAY_RETRY), phrase)
+        saved = llm._load(llm.LINES, {})
+        self.assertEqual(saved["day"], "2026-12-02")
+        self.assertIn(llm._fold(phrase), saved["used"])
+        self.memory.speak.assert_called_once_with(phrase)
+
+    def test_morceau_reessaye_a_la_prochaine_ecoute_apres_echec(self):
+        now = time.mktime((2026, 12, 2, 10, 0, 0, 0, 0, -1))
+        llm._save(llm.LINES, {"day": "2026-12-02", "tracks": {"autre|chanson": now}})
+        first_track = {"playing": True, "title": "Gorilla", "artist": "Little Simz"}
+        lyrics = Mock(get_state=Mock(return_value=first_track))
+        facts = {"titre": "Gorilla", "artiste": "Little Simz"}
+        phrase = "Encore Gorilla, Little Simz connaît la route."
+        self.memory.speak.side_effect = lambda text: self.assertNotIn("little simz|gorilla", llm._load(llm.LINES, {})["tracks"])
+        with patch.dict(sys.modules, lyrics_source=lyrics), patch.object(
+                llm, "_track_facts", side_effect=lambda artist, title: facts if title == "Gorilla" else None):
+            self.assertIsNone(llm.tick(now=now))
+            self.assertNotIn("little simz|gorilla", llm._load(llm.LINES, {})["tracks"])
+            lyrics.get_state.return_value = dict(first_track, title="Autre titre")
+            self.assertIsNone(llm.tick(now=now + llm.GAP))
+            lyrics.get_state.return_value = first_track
+            self.answer(phrase)
+            self.assertEqual(llm.tick(now=now + llm.GAP + 1), phrase)
+        saved = llm._load(llm.LINES, {})
+        self.assertEqual(saved["tracks"]["little simz|gorilla"], now + llm.GAP + 1)
+        self.assertEqual(saved["tracks"]["autre|chanson"], now)
+        self.assertIn(llm._fold(phrase), saved["used"])
+
+    def test_reponse_libre_a_une_consigne_de_conversation(self):
+        FakeOllama.content = json.dumps({"reponse": "Ça va, je fais clignoter mes pixels."})
+        facts = {"dernier match": "Ascent, score 9 à 13"}
+        self.assertEqual(llm.reply("Comment tu vas ?", facts), "Ça va, je fais clignoter mes pixels.")
+        messages = FakeOllama.bodies[-1]["messages"]
+        prompt = messages[0]["content"]
+        self.assertNotEqual(prompt, llm.SYSTEM)
+        self.assertNotIn("Chaque phrase part", prompt)
+        self.assertIn("sans parler de ses statistiques", prompt)
+        self.assertIn("<en> et </en>", prompt)
+        self.assertIn("Faits facultatifs", messages[1]["content"])
 
     def test_reponse_libre(self):
         FakeOllama.content = json.dumps({"reponse": "Ton dernier match ? 9 à 13 sur Ascent."})
