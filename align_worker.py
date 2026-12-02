@@ -1,0 +1,214 @@
+"""Aligne un morceau dans un processus qui peut être arrêté au lancement du jeu."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import warnings
+from urllib.request import Request, urlopen
+
+# Pas de barres de progression ni d'avertissements à chaque ligne dans launcher-watchdog.log :
+# stable-ts affiche « Adjustment » même avec verbose=None, et « Failed to align the last N words »
+# est déjà traité (la ligne garde son minutage estimé). Hérité par le sous-processus de calcul.
+os.environ["TQDM_DISABLE"] = "1"
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+warnings.filterwarnings("ignore", category=UserWarning)
+
+from karaoke_align import clean
+
+
+def api(route, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    request = Request("http://127.0.0.1:7420/api/align/" + route, data=data,
+                      headers={"Content-Type": "application/json"})
+    with urlopen(request, timeout=5) as response:
+        return json.load(response)
+
+
+# Ce qui encombre un titre YouTube et gêne la recherche de la version audio
+JUNK = re.compile(r"[\(\[][^\)\]]*(clip|officiel|official|video|vidéo|visuali[sz]er|lyrics?|paroles|audio|"
+                  r"hd|hq|4k|live|session|color|music)[^\)\]]*[\)\]]", re.I)
+
+
+def search_terms(artist, title):
+    base = " ".join(JUNK.sub(" ", title).split()) or title
+    return [f"{artist} {base} audio", f"{artist} {base}", f"{artist} {base} topic"]
+
+
+def pick_url(ydl, job):
+    """La vidéo écoutée si on la connaît, sinon une version de la même durée (à 2 s près)."""
+    vid = job.get("video_id") or ""
+    if re.fullmatch(r"[a-zA-Z0-9_-]{11}", vid):
+        try:
+            info = ydl.extract_info("https://www.youtube.com/watch?v=" + vid, download=False)
+            if info.get("duration") and abs(info["duration"] - job["duration"]) <= 2:
+                return info["webpage_url"]
+        except Exception:
+            pass                                   # vidéo retirée ou privée : on cherche une autre version
+    seen = set()
+    for query in search_terms(job["artist"], job["title"]):
+        found = ydl.extract_info("ytsearch6:" + query, download=False).get("entries") or []
+        for e in found:
+            if not e or e.get("id") in seen:
+                continue
+            seen.add(e.get("id"))
+            if e.get("duration") and abs(e["duration"] - job["duration"]) <= 2:
+                return e["webpage_url"]
+    raise ValueError("Aucune version de la bonne durée")
+
+
+def word_times(line, pieces):
+    """Heures de chaque mot de la ligne (découpage par espaces) à partir des morceaux renvoyés par
+    l'alignement, qui découpe parfois autrement (« j'ai » en « j' » + « ai », ponctuation collée…).
+
+    pieces : [(texte, début, fin)]. On repère chaque morceau dans la ligne, dans l'ordre, puis chaque mot
+    prend le début de son premier caractère minuté et la fin du dernier. None si un mot reste sans heure."""
+    at = [None] * len(line)
+    pos = 0
+    folded = line.casefold()
+    for text, t0, t1 in pieces:
+        piece = text.strip().casefold()
+        if not piece:
+            continue
+        k = folded.find(piece, pos)
+        if k < 0:
+            continue                               # morceau introuvable : les autres suffisent souvent
+        for c in range(k, k + len(piece)):
+            at[c] = (t0, t1)
+        pos = k + len(piece)
+    out = []
+    for m in re.finditer(r"\S+", line):
+        times = [at[c] for c in range(m.start(), m.end()) if at[c] is not None]
+        if not times:
+            return None
+        out.append([m.start(), m.end(), min(t for t, _ in times), max(t for _, t in times)])
+    return out
+
+
+def align(job, directory):
+    import stable_whisper
+    import whisper
+    from yt_dlp import YoutubeDL
+    opts = {"quiet": True, "noprogress": True, "noplaylist": True, "format": "bestaudio/best",
+            "outtmpl": str(Path(directory) / "audio.%(ext)s"),
+            # Comme lyrics_source : solveur des défis JS de YouTube (avec deno) et cookies du projet.
+            # Sans eux, YouTube refuse le téléchargement (HTTP 403).
+            "remote_components": ["ejs:github"]}
+    cookies = Path(__file__).resolve().with_name("cookies.txt")
+    if cookies.is_file():
+        opts["cookiefile"] = str(cookies)
+    with YoutubeDL(opts) as ydl:
+        url = pick_url(ydl, job)
+        info = ydl.extract_info(url, download=True)
+        if abs(info["duration"] - job["duration"]) > 2:
+            raise ValueError("Durée différente")
+        path = ydl.prepare_filename(info)
+    sr = whisper.audio.SAMPLE_RATE
+    model = stable_whisper.load_model("small")
+    audio = whisper.load_audio(path)
+    duration = len(audio) / sr
+    voice = vocals(path, audio, sr)
+    # Où tombe chaque ligne dans cet audio : heure LRC × vitesse + décalage, les réglages qui servent
+    # déjà à afficher les paroles de ce morceau (audio = lrc × speed + offset, voir lyrics_source).
+    offset, speed = float(job.get("offset") or 0.0), float(job.get("speed") or 1.0)
+    pad = 1.5 if job.get("calibrated") else 4.0
+    lines = [(i, t * speed + offset, clean(raw)) for i, (t, raw) in enumerate(job["lines"]) if clean(raw)]
+    # Langue : sur une partie chantée, après l'intro.
+    start = int(max(0.0, lines[0][1]) * sr)
+    mel = whisper.log_mel_spectrogram(whisper.pad_or_trim(voice[start:])).to(model.device)
+    _, probabilities = model.detect_language(mel)
+    language = max(probabilities, key=probabilities.get)
+    output = {}
+    # Ligne par ligne, chacune dans sa fenêtre : l'alignement ne peut plus se perdre sur tout le morceau
+    # (refrains répétés, longs passages instrumentaux).
+    for k, (i, at, line) in enumerate(lines):
+        nxt = lines[k + 1][1] if k + 1 < len(lines) else at + 8
+        w0 = max(0.0, at - pad)
+        # +1 s après la marge : une ligne chantée déborde souvent sur l'heure LRC de la suivante
+        w1 = min(duration, max(at + 1.0, min(nxt, at + 12)) + pad + 1.0)
+        if w1 - w0 < 0.5:
+            continue
+        clip = voice[int(w0 * sr):int(w1 * sr)]
+        try:
+            res = model.align(clip, line, language=language, regroup=False, vad=False, verbose=None)
+        except Exception:
+            continue
+        if not res:
+            continue
+        pieces = [(w.word, w.start + w0, w.end + w0) for seg in res.segments for w in seg.words]
+        words = word_times(line, pieces)
+        if words:                                  # sinon cette ligne garde le minutage estimé
+            output[str(i)] = words
+    return {"source": info["id"], "duration": duration, "lines": output}
+
+
+def vocals(path, audio, sr):
+    """La voix seule (demucs), une fois pour tout le morceau ; le mix complet si demucs échoue."""
+    try:
+        from stable_whisper.audio.demucs import demucs_audio
+        out = demucs_audio(path, output_sr=sr, verbose=None)
+        voice = out.cpu().numpy() if hasattr(out, "cpu") else out
+        voice = voice.reshape(-1).astype("float32")
+        return voice if len(voice) else audio
+    except Exception as exc:
+        print(f"[Karaoké] demucs indisponible, alignement sur le mix complet : {exc}", flush=True)
+        return audio
+
+
+def compute(job, directory):
+    try:
+        result = align(job, directory)
+    except Exception as exc:
+        result = {"error": str(exc)[:160]}
+    Path(directory, "result.json").write_text(json.dumps(result), encoding="utf-8")
+
+
+def start_calculation(job, directory):
+    Path(directory, "job.json").write_text(json.dumps(job), encoding="utf-8")
+    return subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--calcul", directory],
+                            stdin=subprocess.DEVNULL)
+
+
+def run(stop):
+    while not stop.is_set():
+        try:
+            job = api("job")
+            if job:
+                with tempfile.TemporaryDirectory() as directory:
+                    if not api("heartbeat", {"id": job["id"]}):
+                        continue
+                    child = start_calculation(job, directory)
+                    try:
+                        while child.poll() is None:
+                            if stop.wait(1) or not api("heartbeat", {"id": job["id"]}):
+                                break
+                        else:
+                            path = Path(directory, "result.json")
+                            result = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"error": "Calcul interrompu"}
+                            api("result", {**result, "id": job["id"]})
+                    finally:
+                        if child.poll() is None:
+                            child.terminate()
+                        child.wait()
+        except (OSError, ValueError) as exc:
+            print(f"[Karaoké] Échange avec le serveur ou calcul interrompu : {exc}", flush=True)
+        stop.wait(2)
+
+
+def wait_for_stop(stop):
+    while os.read(sys.stdin.fileno(), 1):
+        pass
+    stop.set()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--calcul":
+        directory = sys.argv[2]
+        compute(json.loads(Path(directory, "job.json").read_text(encoding="utf-8")), directory)
+        sys.exit(0)
+    stop = threading.Event()
+    threading.Thread(target=wait_for_stop, args=(stop,), daemon=True).start()
+    run(stop)
