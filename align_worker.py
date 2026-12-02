@@ -206,6 +206,9 @@ def wait_for_stop(stop):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--calcul":
+        # stable-ts force sa barre « Adjustment » (une par ligne de paroles) malgré TQDM_DISABLE :
+        # dans le calcul, la sortie d'erreur part à la poubelle. Les erreurs restent dans result.json.
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
         directory = sys.argv[2]
         compute(json.loads(Path(directory, "job.json").read_text(encoding="utf-8")), directory)
         sys.exit(0)

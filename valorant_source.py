@@ -3999,6 +3999,30 @@ def set_panel(mode: str) -> bool:
     return True
 
 
+# Valorant simulé à la main (Ctrl+Alt+V dans launcher.py) : jeu fermé, tout se passe comme si
+# Valorant était ouvert dans les menus (écran du boîtier, dashboard en mode Valo, stats).
+# Rang, RR et derniers matchs viennent du cache, rafraîchis par HenrikDev. Si le jeu est
+# vraiment ouvert, ce sont ses vraies données qui s'affichent. Pas enregistré au redémarrage.
+_forced = {"on": False}
+
+
+def forced() -> bool:
+    return _forced["on"]
+
+
+def toggle_forced() -> bool:
+    """Active ou coupe la simulation « Valorant ouvert dans les menus ». Retourne le nouvel état."""
+    with _lock:
+        _forced["on"] = not _forced["on"]
+        on = _forced["on"]
+    if on:
+        if _thread is None:
+            start()
+        refresh_now()          # rang et matchs frais si le dernier passage date un peu
+    print(f"[VALORANT] Simulation menus : {'oui' if on else 'non'}")
+    return on
+
+
 def _live_is_fresh(live: dict) -> bool:
     return bool(live.get("running")) and time.time() - float(live.get("updated") or 0) < _LIVE_STALE_S
 
@@ -4008,9 +4032,11 @@ def panel_mode() -> str | None:
     if _thread is None:
         start()
     with _lock:
+        live = _state["live"]
+        if _forced["on"] and not _live_is_fresh(live):
+            return "menu"                  # simulation : jeu fermé, on fait comme s'il était dans les menus
         if not _cfg.get("enabled", True) or _cfg.get("panel") == "off":
             return None
-        live = _state["live"]
         if not _live_is_fresh(live):
             return None
         return "live" if live.get("state") in ("PREGAME", "INGAME") else "menu"
@@ -4034,8 +4060,12 @@ def _snap(keys=None) -> dict:
         snap["panel"] = _cfg.get("panel", "after_lyrics")
         snap["configured"] = bool(_api_key())
     snap["live"]["running"] = _live_is_fresh(snap["live"])
+    snap["live"]["simulated"] = False
     if not snap["live"]["running"]:
         snap["live"]["state"] = None
+        if _forced["on"]:
+            # Simulation (Ctrl+Alt+V) : jeu fermé, présenté comme ouvert dans les menus
+            snap["live"].update({"running": True, "state": "MENUS", "simulated": True})
     # Sans HenrikDev, on garde au moins le rang vu dans la présence locale (sans RR)
     if snap["rank"] is None and snap["live"].get("tier_id"):
         name, color = tier_info(snap["live"]["tier_id"])
@@ -4074,7 +4104,9 @@ def alert_context() -> dict:
     """Partie en cours au moment d'une alerte (pour alerts_log.jsonl) : match, manche, map, agent."""
     with _lock:
         scr, live = _state["screen"], _state["live"]
-        return {"match": scr.get("match"), "round": scr.get("round"),
+        in_game = live.get("state") == "INGAME"
+        return {"match": scr.get("match") if in_game else None,
+                "round": scr.get("round") if in_game else None,
                 "map": live.get("map") or None, "agent": live.get("agent") or None}
 
 

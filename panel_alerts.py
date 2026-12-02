@@ -27,6 +27,10 @@ SLIDE = 0.35                     # secondes d'entrée et de sortie
 
 _lock = threading.Lock()
 _current: dict | None = None
+_pending: list[dict] = []
+_last_seen: dict[str, float] = {}
+QUEUE_MAX = 5
+DUPLICATE_SECONDS = 60
 _fonts: dict = {}
 
 COLORS = {"good": (240, 237, 232), "bad": (255, 77, 94), "pc": (255, 179, 71), "epic": (255, 200, 60), "": (208, 2, 27)}
@@ -61,27 +65,36 @@ def _font(size: int, bold: bool = True):
 
 
 def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6000) -> None:
-    global _current
-    text = " ".join(str(text or "").split())[:180]
+    text = " ".join(str(text or "").split())
     if not text:
         return
     life = max(3.0, min(12.0, (life_ms or 6000) / 1000))
     with _lock:
-        _current = {"text": text, "label": str(label or "Commentaire")[:30], "kind": kind if kind in COLORS else "",
-                    "start": time.time(), "life": life}
-        entry = dict(_current)
-    _log(entry)
+        now = time.monotonic()
+        for expired in [key for key, seen in _last_seen.items() if now - seen >= DUPLICATE_SECONDS]:
+            del _last_seen[expired]
+        duplicate = text in _last_seen
+        _last_seen[text] = now
+        if duplicate:
+            return
+
+        context = {}
+        try:
+            import valorant_source
+            context = valorant_source.alert_context()
+        except Exception:
+            pass
+        _pending.append({"text": text[:180], "label": str(label or "Commentaire")[:30],
+                         "kind": kind if kind in COLORS else "", "life": life, "context": context})
+        if len(_pending) > QUEUE_MAX:
+            _pending.pop(0)
 
 
 def _log(a: dict) -> None:
     """Ajoute l'alerte à alerts_log.jsonl, avec le match et la manche Valorant en cours s'il y en a un."""
     line = {"t": _dt.datetime.fromtimestamp(a["start"]).isoformat(timespec="milliseconds"),
             "label": a["label"], "kind": a["kind"], "text": a["text"], "life_s": a["life"]}
-    try:
-        import valorant_source
-        line.update(valorant_source.alert_context())
-    except Exception:
-        pass
+    line.update(a["context"])
     try:
         if LOG_PATH.exists() and LOG_PATH.stat().st_size > LOG_MAX:
             os.replace(LOG_PATH, LOG_PATH.with_suffix(".jsonl.1"))
@@ -97,6 +110,12 @@ def _tick(now: float) -> dict | None:
     with _lock:
         if _current and now >= _current["start"] + _current["life"]:
             _current = None
+        if _current is None and _pending:
+            index = next((i for i, a in enumerate(_pending)
+                          if a["kind"] in ("epic", "bad") and a["context"].get("round") is not None), 0)
+            _current = _pending.pop(index)
+            _current["start"] = now
+            _log(_current)
         return dict(_current) if _current else None
 
 

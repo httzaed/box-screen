@@ -1,0 +1,152 @@
+"""Alertes du boîtier, sans lancer le dashboard ni Valorant."""
+import io
+import json
+import tempfile
+import unittest
+from email.message import Message
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from PIL import Image, ImageChops
+
+import control_server
+import panel_alerts as alerts
+import phospho_mirror
+import valorant_source
+
+
+class PanelAlertTests(unittest.TestCase):
+    def setUp(self):
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        self.log = Path(temp) / "alerts.jsonl"
+        self.enterContext(patch.multiple(alerts, _current=None, _pending=[], _last_seen={}, LOG_PATH=self.log))
+        self.clock = self.enterContext(patch.object(alerts.time, "monotonic", return_value=0))
+        self.context = self.enterContext(patch.object(valorant_source, "alert_context", return_value={}))
+
+    def entries(self):
+        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def test_queue_does_not_interrupt_and_logs_only_cards_that_start(self):
+        frame = Image.new("RGB", (alerts.W, alerts.H))
+        alerts.push("Carte en cours", life_ms=3000)
+        self.assertIsNone(ImageChops.difference(alerts.overlay(frame, now=10), frame).getbbox())
+        self.assertIsNotNone(ImageChops.difference(alerts.overlay(frame, now=10.4), frame).getbbox())
+        alerts.push("Carte suivante", life_ms=3000)
+        self.assertEqual(alerts._tick(12.99)["text"], "Carte en cours")
+        self.assertEqual([item["text"] for item in self.entries()], ["Carte en cours"])
+        self.assertEqual(alerts._tick(13)["start"], 13)
+        self.assertEqual(alerts._tick(15.99)["text"], "Carte suivante")
+        self.assertIsNone(alerts._tick(16))
+        self.assertEqual([item["text"] for item in self.entries()], ["Carte en cours", "Carte suivante"])
+
+    def test_queue_drops_the_oldest_waiting_alert_even_if_urgent(self):
+        alerts.push("Carte en cours", life_ms=3000)
+        alerts._tick(10)
+        self.context.return_value = {"match": "m1", "round": 3}
+        alerts.push("Urgente mais ancienne", kind="epic", life_ms=3000)
+        for i in range(5):
+            alerts.push(f"Carte {i}", life_ms=3000)
+        self.assertEqual([alerts._tick(now)["text"] for now in range(13, 26, 3)],
+                         [f"Carte {i}" for i in range(5)])
+        self.assertIsNone(alerts._tick(28))
+        self.assertEqual(len(self.entries()), 6)
+
+    def test_round_alerts_go_first_in_arrival_order_and_keep_their_context(self):
+        alerts.push("Carte en cours", life_ms=3000)
+        alerts._tick(10)
+        alerts.push("Alerte normale", life_ms=3000)
+        alerts.push("Rang au menu", kind="bad", life_ms=3000)
+        self.context.return_value = {"match": "m1", "round": 3}
+        alerts.push("Manche perdue", kind="bad", life_ms=3000)
+        alerts.push("Clutch", kind="epic", life_ms=3000)
+        self.context.return_value = {"match": "m1", "round": 4}
+        self.assertEqual(alerts._tick(12.99)["text"], "Carte en cours")
+        self.assertEqual([alerts._tick(now)["text"] for now in range(13, 23, 3)],
+                         ["Manche perdue", "Clutch", "Alerte normale", "Rang au menu"])
+        self.assertEqual([item.get("round") for item in self.entries()], [None, 3, 3, None, None])
+
+    def test_duplicate_is_neither_queued_nor_logged_within_60_seconds(self):
+        alerts.push("Même alerte", label="Page 1", life_ms=3000)
+        self.clock.return_value = 59
+        alerts.push("Même alerte", label="Page 2", kind="epic", life_ms=3000)
+        self.assertEqual(alerts._tick(70)["label"], "Page 1")
+        self.assertIsNone(alerts._tick(73))
+        self.assertEqual(len(self.entries()), 1)
+
+        self.clock.return_value = 119
+        alerts.push("Même alerte", label="Page 2", life_ms=3000)
+        self.assertEqual(alerts._tick(129)["label"], "Page 2")
+        self.assertEqual(len(self.entries()), 2)
+
+
+class PanelPostTests(unittest.TestCase):
+    def setUp(self):
+        self.push = self.enterContext(patch.object(alerts, "push"))
+        self.receive = self.enterContext(patch.object(phospho_mirror, "receive"))
+
+    def post(self, path, *, peer="127.0.0.1", origin=None, content_type=None, body=b""):
+        handler = object.__new__(control_server._Handler)
+        handler.path = path
+        handler.client_address = (peer, 12345)
+        handler.headers = Message()
+        handler.headers["Host"] = "localhost:7420"
+        handler.headers["Content-Length"] = str(len(body))
+        if origin is not None:
+            handler.headers["Origin"] = origin
+        if content_type is not None:
+            handler.headers["Content-Type"] = content_type
+        handler.rfile = io.BytesIO(body)
+        handler._send = Mock()
+        handler.do_POST()
+        handler._send.assert_called_once()
+        return handler._send.call_args.args[0]
+
+    def test_both_routes_reject_lan_and_wrong_origin(self):
+        for path in ("/api/valorant/alert", "/api/phospho/frame"):
+            for peer, origin in (("192.168.1.40", None), ("192.168.1.40", "http://localhost:7420"),
+                                 ("127.0.0.1", "http://other.example"), ("127.0.0.1", "http://localhost:7421"),
+                                 ("127.0.0.1", "null"), ("127.0.0.1", "http://[")):
+                with self.subTest(path=path, peer=peer, origin=origin):
+                    self.assertEqual(self.post(path, peer=peer, origin=origin, content_type="application/json"), 403)
+        self.push.assert_not_called()
+        self.receive.assert_not_called()
+
+    def test_alert_requires_json_and_accepts_local_requests(self):
+        path = "/api/valorant/alert"
+        body = b'{"text":"Une alerte","life_ms":3000}'
+        with self.subTest("missing content type"):
+            self.assertEqual(self.post(path, body=body), 403)
+        with self.subTest("plain text"):
+            self.assertEqual(self.post(path, body=body, content_type="text/plain"), 403)
+        self.push.assert_not_called()
+        for origin in (None, "http://localhost:7420"):
+            with self.subTest(origin=origin):
+                self.assertEqual(self.post(path, origin=origin, body=body,
+                                           content_type="application/json; charset=utf-8"), 200)
+                self.push.assert_called_with("Une alerte", "Commentaire", "", 3000)
+        self.assertEqual(self.push.call_count, 2)
+
+    def test_frame_accepts_binary_from_local_page(self):
+        path = "/api/phospho/frame"
+        for origin in (None, "http://localhost:7420"):
+            with self.subTest(origin=origin):
+                self.assertEqual(self.post(path, origin=origin, body=b"\x00\xff",
+                                           content_type="application/octet-stream"), 200)
+                self.receive.assert_called_with(b"\x00\xff", None)
+        self.assertEqual(self.receive.call_count, 2)
+
+
+class AlertContextTests(unittest.TestCase):
+    def test_match_and_round_only_when_ingame(self):
+        state = {"screen": {"match": "m1", "round": 3}, "live": {"map": "Ascent", "agent": "Jett"}}
+        with patch.object(valorant_source, "_state", state):
+            for mode in ("MENUS", "PREGAME", None, "INGAME"):
+                with self.subTest(state=mode):
+                    state["live"]["state"] = mode
+                    match, round_number = ("m1", 3) if mode == "INGAME" else (None, None)
+                    self.assertEqual(valorant_source.alert_context(),
+                                     {"match": match, "round": round_number, "map": "Ascent", "agent": "Jett"})
+
+
+if __name__ == "__main__":
+    unittest.main()

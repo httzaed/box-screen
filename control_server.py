@@ -613,6 +613,20 @@ class _Handler(BaseHTTPRequestHandler):
             print(f"[HTTP] GET error: {e}")
             self._send(500,"text/plain",f"Error: {e}")
 
+    def _local_panel_post(self) -> bool:
+        if self.client_address[0] != "127.0.0.1":
+            return False
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True
+        try:
+            url = urllib.parse.urlsplit(origin)
+        except ValueError:
+            return False
+        return (url.scheme in ("http", "https") and bool(url.netloc)
+                and url.netloc == self.headers.get("Host")
+                and not (url.path or url.query or url.fragment))
+
     def do_POST(self):
         try:
             parts=[urllib.parse.unquote(x) for x in urllib.parse.urlparse(self.path).path.split("/") if x]
@@ -708,6 +722,9 @@ class _Handler(BaseHTTPRequestHandler):
                         self._send(400,"application/json",json.dumps({'ok':False,'error':str(e)[:200]}))
                     return
                 if k=="phospho" and len(parts)==3 and parts[2]=="frame":
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
                     # Image de Phospho envoyée par la page : recopiée sur l'écran du boîtier
                     try:
                         n=int(self.headers.get("Content-Length") or 0)
@@ -813,6 +830,10 @@ class _Handler(BaseHTTPRequestHandler):
                         valorant_source.refresh_now()
                         self._send(200,"application/json",'{"ok":true}')
                     elif parts[2]=="alert":
+                        if (not self._local_panel_post()
+                                or self.headers.get_content_type() != "application/json"):
+                            self._send(403, "application/json", "{}")
+                            return
                         # Alerte « commentaire » du dashboard : affichée en grand sur l'écran du boîtier
                         n = int(self.headers.get("Content-Length") or 0)
                         try:
@@ -1399,6 +1420,13 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
         http_server = ThreadingHTTPServer(("0.0.0.0", PORT), _Handler)
         threading.Thread(target=http_server.serve_forever, daemon=True, name='http_server').start()
         print(f"[Dashboard] http://localhost:{PORT} (HTTPServer mode)")
+
+        # Santé du PC : mesure et journal dès le démarrage (pc_health_log.jsonl), même sans dashboard ouvert
+        try:
+            import pc_health
+            pc_health.start()
+        except Exception as e:
+            print(f"[PC] santé du PC indisponible : {e}")
 
         # Start SSE broadcaster for real-time state updates
         _sse_start()
