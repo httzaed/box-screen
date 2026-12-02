@@ -1,4 +1,7 @@
 """Restart launcher after a crash or a stalled LCD transfer."""
+from contextlib import closing
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
 import socket
@@ -9,6 +12,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parent
+LOG_MAX = 5 * 1024 * 1024
 STARTUP_GRACE = 60
 FRAME_TIMEOUT = 30
 MAX_STALL_KILLS = 3    # après 3 redémarrages de suite pour écran bloqué, on arrête de tuer le launcher
@@ -21,6 +25,14 @@ DASHBOARD_PORT = 7420  # control_server (page Phosphor + /api)
 def announce(message):
     if sys.stdout is not None:
         print(message, flush=True)
+
+
+class WatchdogLog(RotatingFileHandler):
+    """Journal compatible avec write()/flush(), sans ajouter de retour à la ligne."""
+    terminator = ""
+
+    def write(self, text):
+        self.handle(logging.makeLogRecord({"msg": text, "args": ()}))
 
 
 def mirror_output(stream, log):
@@ -166,7 +178,8 @@ def main(args=None):
                 if not watch_stall:
                     env['BOX_SCREEN_PANEL_NOTE'] = ("L'écran s'est bloqué plusieurs fois de suite. "
                                                     "Débranche son câble USB, attends 5 s et rebranche-le.")
-                with (ROOT / 'launcher-watchdog.log').open('a', encoding='utf-8') as log:
+                with closing(WatchdogLog(ROOT / 'launcher-watchdog.log', maxBytes=LOG_MAX,
+                                         backupCount=1, encoding='utf-8')) as log:
                     log.write(time.strftime('\n%Y-%m-%d %H:%M:%S') + ' Demarrage launcher\n')
                     log.flush()
                     announce('Demarrage launcher — surveillance active. Ctrl+C pour arreter.')

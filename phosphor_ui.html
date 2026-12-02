@@ -7249,7 +7249,9 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     if (!d || !d.ok) return;
     const g = d.gpu, c = d.cpu || {}, r = d.ram || {};
     if (g && g.temp >= 83) quip('gpuhot', Q.gpuHot, { t: Math.round(g.temp) }, 'pc', 900000);
-    if (c.pct >= 97) quip('cpumax', Q.cpuMax, { p: Math.round(c.pct) }, 'pc', 900000);
+    const cpuSamples = d.hist?.cpu?.slice(-3) || [];
+    if (cpuSamples.length === 3 && cpuSamples.every(pct => Number.isFinite(pct) && pct >= 97))
+      quip('cpumax', Q.cpuMax, { p: Math.round(c.pct) }, 'pc', 900000);
     if (r.pct >= 92) quip('ramfull', Q.ramFull, { p: Math.round(r.pct) }, 'pc', 1800000);
   };
 

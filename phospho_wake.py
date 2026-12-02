@@ -1,4 +1,4 @@
-"""Mot de réveil « Phospho » : repère le mot dans le flux du micro, sans rien enregistrer.
+"""Mot de réveil « Phospho » : repère le mot dans le flux du micro.
 
 Chaîne (la même qu'openWakeWord) :
   son 16 kHz → mel (melspectrogram.onnx) → une empreinte toutes les 80 ms (embedding_model.onnx,
@@ -7,7 +7,9 @@ Chaîne (la même qu'openWakeWord) :
 
 La tête est entraînée par train_wakeword.py. Les deux modèles .onnx viennent du paquet openwakeword
 (installé dans .phospho-ia par « py -3.12 ia_setup.py voix »), ou d'un dossier models/wake/.
-Tout reste en mémoire : aucun son n'est écrit sur le disque.
+Ce détecteur traite le son en mémoire. Pendant le journal temporaire, le service vocal peut garder
+des extraits WAV de faux réveils où Whisper n'a reconnu aucune parole. Ces contre-exemples sont
+écrits dans models/phospho_exemples/ (300 au maximum).
 """
 from collections import deque
 from pathlib import Path
@@ -27,11 +29,12 @@ CLIP = 2.0              # s : durée des extraits d'entraînement (donne au moin
 def resources():
     """Dossier qui contient melspectrogram.onnx et embedding_model.onnx."""
     candidates = [ROOT / "models" / "wake"]
-    try:
-        import openwakeword
-        candidates.append(Path(openwakeword.__file__).parent / "resources" / "models")
-    except ImportError:
-        pass
+    # On cherche le dossier du paquet sans l'importer : son import charge scikit-learn et scipy, et ce
+    # chargement se bloquait dans le service vocal lancé par le launcher (2 décembre).
+    import importlib.util
+    spec = importlib.util.find_spec("openwakeword")
+    for folder in (spec.submodule_search_locations or []) if spec else []:
+        candidates.append(Path(folder) / "resources" / "models")
     for folder in candidates:
         if (folder / "melspectrogram.onnx").is_file() and (folder / "embedding_model.onnx").is_file():
             return folder

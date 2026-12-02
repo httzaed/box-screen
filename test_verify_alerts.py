@@ -49,6 +49,31 @@ class VerifyTests(unittest.TestCase):
         self.assertIn("DOUBLON x2", out)
         self.assertIn("1 pas vérifiables", out)
 
+    def test_previous_round_cannot_make_current_round_alert_true(self):
+        items = [alert("31:51", 6, "Retournement", "good", "On gagne à 2 contre 4 !")]
+        out = va.verify(items, SCREEN, show_ok=True)
+        self.assertIn("FAUSSE      20:31:51 manche 6", out)
+        self.assertIn("0 justes, 1 fausses", out)
+
+    def test_live_clutch_only_uses_current_round(self):
+        items = [alert("31:52", 7, "Clutch en cours", "epic", "1 contre 2 !")]
+        out = va.verify(items, SCREEN)
+        self.assertIn("0 justes, 1 fausses", out)
+
+    def test_duplicates_only_within_60_seconds_even_in_unordered_log(self):
+        items = [alert(at, 5, "Info", "good", "Même remarque.") for at in
+                 ("32:10", "30:10", "31:09.999", "32:09.999", "34:00")]
+        out = va.verify(items, SCREEN)
+        self.assertEqual(out.count("DOUBLON x2"), 2)
+        self.assertIn("2 en double", out)
+        self.assertIn("Une seule page", out)
+
+    def test_fast_round_without_timer_is_uncertain(self):
+        round_data = {"alive": [], "won": True, "timer": None}
+        self.assertIsNone(va._check("Éclair", "good", "Manche éclair", round_data))
+        self.assertIs(va._check("Éclair", "good", "Manche éclair", dict(round_data, timer=69)), False)
+        self.assertIs(va._check("Éclair", "good", "Manche éclair", dict(round_data, timer=70)), True)
+
 
 if __name__ == "__main__":
     unittest.main()

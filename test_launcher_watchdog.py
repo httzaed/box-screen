@@ -1,3 +1,4 @@
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +8,7 @@ import io
 import subprocess
 import os
 
-from launcher_watchdog import stalled, stop_child, mirror_output, listening_pids, remove_stale_tmp_dirs
+from launcher_watchdog import WatchdogLog, stalled, stop_child, mirror_output, listening_pids, remove_stale_tmp_dirs
 
 
 class LauncherWatchdogTests(unittest.TestCase):
@@ -36,6 +37,30 @@ class LauncherWatchdogTests(unittest.TestCase):
         with patch('sys.stdout', None):
             mirror_output(io.StringIO('Demarrage\n'), log)
         self.assertEqual(log.getvalue(), 'Demarrage\n')
+
+    def test_large_existing_log_is_rotated_on_the_first_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'launcher-watchdog.log'
+            previous = b'x' * 40
+            path.write_bytes(previous)
+            with closing(WatchdogLog(path, maxBytes=32, backupCount=1, encoding='utf-8')) as log:
+                log.write('Demarrage\n')
+            self.assertEqual(path.read_text(encoding='utf-8'), 'Demarrage\n')
+            self.assertEqual(path.with_suffix('.log.1').read_bytes(), previous)
+
+    def test_rotation_during_child_output_keeps_only_one_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'launcher-watchdog.log'
+            backup = path.with_suffix('.log.1')
+            backup.write_text('vieux journal', encoding='utf-8')
+            first = 'première ligne\n'
+            second = 'deuxième ligne\n'
+            with patch('sys.stdout', None), closing(
+                    WatchdogLog(path, maxBytes=25, backupCount=1, encoding='utf-8')) as log:
+                mirror_output(io.StringIO(first + second), log)
+            self.assertEqual(backup.read_text(encoding='utf-8'), first)
+            self.assertEqual(path.read_text(encoding='utf-8'), second)
+            self.assertFalse(path.with_suffix('.log.2').exists())
 
     def test_startup_grace(self):
         self.assertFalse(stalled(Path('missing-heartbeat'), 100, 159))
