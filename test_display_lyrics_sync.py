@@ -9,7 +9,7 @@ import control_server
 
 class DisplaySyncTests(unittest.TestCase):
     def frame(self, state, cached_offset):
-        with patch.object(lyrics_source,'get_state',return_value=state), patch.object(lyrics_source,'get_song_offset',return_value=cached_offset), patch.object(render.time,'monotonic',return_value=100), patch.object(render,'background_override',Image.new('RGB',(1920,462))), patch.object(render,'_get_lyrics_bg',return_value=None):
+        with patch.object(lyrics_source,'get_state',return_value=state), patch.object(lyrics_source,'get_song_offset',return_value=cached_offset), patch.object(render.time,'monotonic',return_value=100), patch.object(render,'background_override',Image.new('RGB',(1920,462))):
             return render._draw_lyrics_hud(Image.new('RGB',(1920,462))).tobytes()
 
     def state(self,idx=1):

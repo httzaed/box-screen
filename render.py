@@ -26,40 +26,6 @@ REFRESH_RATE = 1.0
 _force_viz = False
 _force_viz_lock = threading.Lock()
 
-# ── Fond image pour les lyrics (lines.jpg) ──────────────────────────────────
-_LYRICS_BG_PATH = pathlib.Path(__file__).parent / "lines.jpg"
-_lyrics_bg_cache: "Image.Image | None" = None
-_lyrics_bg_retry_at = 0.0
-_lyrics_bg_error_logged = False
-
-def _get_lyrics_bg() -> "Image.Image | None":
-    """Charge lines.jpg, recadré en cover sur WIDTH×HEIGHT (RGBA), mis en cache."""
-    global _lyrics_bg_cache, _lyrics_bg_retry_at, _lyrics_bg_error_logged
-    if _lyrics_bg_cache is not None:
-        return _lyrics_bg_cache
-    if time.monotonic() < _lyrics_bg_retry_at:
-        return None
-    try:
-        with Image.open(_LYRICS_BG_PATH) as source:
-            src = source.convert("RGBA")
-    except Exception as e:
-        if not _lyrics_bg_error_logged:
-            print(f"[RENDER] Fond lyrics indisponible, utilisation du fond animé: {e}")
-            _lyrics_bg_error_logged = True
-        # Permet d'ajouter le fond à chaud sans tenter une lecture à chaque frame.
-        _lyrics_bg_retry_at = time.monotonic() + 30.0
-        return None
-    _lyrics_bg_error_logged = False
-    # Cover: redimensionne en gardant le ratio puis recadre au centre
-    sw, sh = src.size
-    scale = max(WIDTH / sw, HEIGHT / sh)
-    nw, nh = int(sw * scale + 0.5), int(sh * scale + 0.5)
-    src = src.resize((nw, nh), Image.LANCZOS)
-    left = (nw - WIDTH) // 2
-    top  = (nh - HEIGHT) // 2
-    _lyrics_bg_cache = src.crop((left, top, left + WIDTH, top + HEIGHT))
-    return _lyrics_bg_cache
-
 # ── Palette (depuis palette.json si disponible) ────────────────────────────
 _p = pathlib.Path(__file__).parent / "palette.json"
 try:
@@ -719,12 +685,8 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
             overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
             od = ImageDraw.Draw(overlay)
         else:
-            # fond lines.jpg (fallback art animé) assombri + lyrics
-            bg = _get_lyrics_bg()
-            if bg is not None:
-                bg_layer = bg.copy()
-            else:
-                bg_layer = _animated_abstract_art(time_now)
+            # fond animé assombri + lyrics
+            bg_layer = _animated_abstract_art(time_now)
             # Assombrit le fond pour la lisibilité du texte
             # Optimisation: paste() est ~50% plus rapide que alpha_composite()
             dim_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 70))
