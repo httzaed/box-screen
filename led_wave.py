@@ -75,14 +75,16 @@ def _ensure_server() -> bool:
             print("[LED] Connexion au client OpenRGB...")
             from openrgb import OpenRGBClient
             client = OpenRGBClient()   # connexion dans le constructeur
-            print(f"[LED] {len(client.devices)} devices détectés")
+            devices = client.devices
+            names = "".join(f"\n[LED]   • {device.name}" for device in devices)
+            print(f"[LED] {len(devices)} devices détectés{names}")
 
-            for d in client.devices:
+            for d in devices:
                 if "TUF" in d.name or "B550" in d.name or "Aura" in d.name:
                     _device = d
                     break
             if _device is None:
-                _device = client.devices[0]
+                _device = devices[0]
             # set_mode : essaie "direct" puis "Direct" (sensibilité à la casse selon version)
             try:
                 _device.set_mode("direct")

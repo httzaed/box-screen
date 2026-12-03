@@ -11,6 +11,8 @@ import tempfile
 import threading
 import time
 
+from launcher_console import ConsoleOutput, enable_style, format_line
+
 ROOT = Path(__file__).resolve().parent
 LOG_MAX = 5 * 1024 * 1024
 STARTUP_GRACE = 60
@@ -22,8 +24,11 @@ WATCHDOG_PORT = 7422   # verrou : un seul launcher surveille a la fois
 DASHBOARD_PORT = 7420  # control_server (page Phosphor + /api)
 
 
-def announce(message):
-    if sys.stdout is not None:
+def announce(message, category="WATCHDOG", *, console=None):
+    if console is not None:
+        console.write(f"[{category}] {message}\n" if console.styled else f"{message}\n")
+    elif sys.stdout is not None:
+        message = format_line(f"[{category}] {message}", styled=enable_style(sys.stdout))
         print(message, flush=True)
 
 
@@ -35,20 +40,18 @@ class WatchdogLog(RotatingFileHandler):
         self.handle(logging.makeLogRecord({"msg": text, "args": ()}))
 
 
-def mirror_output(stream, log):
+def mirror_output(stream, log, console=None):
     """Keep the terminal visible while retaining restart diagnostics on disk."""
+    output = console if console is not None else ConsoleOutput(sys.stdout)
     try:
         for line in stream:
             log.write(line)
             log.flush()
-            if sys.stdout is not None:
-                try:
-                    sys.stdout.write(line)
-                    sys.stdout.flush()
-                except (OSError, UnicodeError):
-                    pass
+            output.write(line)
     finally:
         stream.close()
+        if console is None:
+            output.finish()
 
 
 def stalled(heartbeat, started, now):
@@ -157,6 +160,7 @@ def main(args=None):
         announce(f'Launcher est deja surveille (port {WATCHDOG_PORT} occupe).')
         return 0
     remove_stale_tmp_dirs()
+    console = None
     child = None
     stop_request = None
     delay = 1
@@ -165,11 +169,18 @@ def main(args=None):
         with tempfile.TemporaryDirectory(prefix='.launcher-', dir=ROOT) as tmp:
             heartbeat = Path(tmp) / 'frame-heartbeat'
             stop_request = Path(tmp) / 'stop-request'
+            valorant_flag = Path(tmp) / 'valorant-theme'
+            now_playing = Path(tmp) / 'now-playing.json'
+            console = ConsoleOutput(sys.stdout, valorant_flag, now_playing_path=now_playing)
             env = dict(os.environ, BOX_SCREEN_HEARTBEAT=str(heartbeat),
                        PYTHONIOENCODING='utf-8')
+            if console.styled:
+                env['BOX_SCREEN_VALORANT_FLAG'] = str(valorant_flag)
+                env['BOX_SCREEN_NOW_PLAYING'] = str(now_playing)
             while True:
                 heartbeat.unlink(missing_ok=True)
                 stop_request.unlink(missing_ok=True)
+                valorant_flag.unlink(missing_ok=True)
                 started = time.time()
                 # Écran bloqué plusieurs fois de suite : on laisse tourner le reste (paroles, dashboard,
                 # LEDs) au lieu de tout relancer en boucle, et le dashboard demande de rebrancher l'écran.
@@ -182,18 +193,19 @@ def main(args=None):
                                          backupCount=1, encoding='utf-8')) as log:
                     log.write(time.strftime('\n%Y-%m-%d %H:%M:%S') + ' Demarrage launcher\n')
                     log.flush()
-                    announce('Demarrage launcher — surveillance active. Ctrl+C pour arreter.')
+                    announce('BOX SCREEN  /  Surveillance active · Ctrl+C pour arrêter', 'LAUNCHER', console=console)
                     child = subprocess.Popen(
                         [sys.executable, '-u', str(ROOT / 'launcher.py'),
                          '--launcher-child', *(args or [])],
                         cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                         text=True, encoding='utf-8', errors='replace')
-                    reader = threading.Thread(target=mirror_output, args=(child.stdout, log), daemon=True)
+                    reader = threading.Thread(target=mirror_output, args=(child.stdout, log, console), daemon=True)
                     reader.start()
                     if not watch_stall:
                         log.write(f'Ecran bloque {stall_kills} fois de suite : plus de redemarrage pour ca, '
                                   'le reste tourne (rebrancher l ecran)\n')
-                        announce("Ecran bloque plusieurs fois : rebranche son cable USB. Le reste continue de tourner.")
+                        announce("Écran bloqué plusieurs fois : rebranche son câble USB. Le reste continue de tourner.",
+                                 'WARN', console=console)
                     try:
                         while child.poll() is None:
                             time.sleep(2)
@@ -201,7 +213,7 @@ def main(args=None):
                             if not watch_stall and not stalled(heartbeat, started, now) and now - started >= STARTUP_GRACE:
                                 watch_stall, stall_kills = True, 0      # l'écran envoie de nouveau des images
                             if watch_stall and stalled(heartbeat, started, now):
-                                announce('Connexion ecran bloquee : redemarrage launcher.')
+                                announce('Connexion écran bloquée : redémarrage du launcher.', 'WARN', console=console)
                                 log.write(time.strftime('%Y-%m-%d %H:%M:%S')
                                           + f' Ecran sans image depuis {FRAME_TIMEOUT}s : arret du launcher\n')
                                 log.flush()
@@ -213,11 +225,12 @@ def main(args=None):
                             stop_child(child, stop_request)
                         reader.join()
                     code = child.wait()
+                    console.clear_now_playing()
                     # Normal shutdown, including Ctrl+C delivered to the child.
                     if code in (0, 130, -1073741510, 3221225786):
                         return 0
                     log.write(f'Processus termine ({code}), relance dans {delay}s\n')
-                    announce(f'Launcher arrete ({code}). Nouvelle tentative dans {delay}s.')
+                    announce(f'Launcher arrêté ({code}). Nouvelle tentative dans {delay}s.', 'WARN', console=console)
                 if time.time() - started >= 120:
                     delay = 1
                 if time.time() - started >= STABLE_RUN + STARTUP_GRACE and watch_stall:
@@ -230,4 +243,6 @@ def main(args=None):
         if child is not None:
             stop_child(child, stop_request)
         mutex.close()
+        if console is not None:
+            console.finish()
 

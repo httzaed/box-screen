@@ -879,22 +879,11 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"[Phospho] phrases écrites indisponibles : {e}")
 
-    W = 44
-    print()
-    print("+" + "-"*W + "+")
-    print(f"|  BOX SCREEN" + " "*(W-12) + "|")
-    print("+" + "-"*W + "+")
-    auto_label = "AUTO" if _auto_enabled else "MANUAL"
-    print(f"|  mode  : {auto_label + ' / ' + MODES[_mode_idx]:<{W-10}}|")
-    print(f"|  hud   : {HUD_STYLES[_hud_idx]:<{W-10}}|")
-    print(f"|  dashboard : http://localhost:7420{' '*(W-35)}|")
-    print("+" + "-"*W + "+")
-    print(f"|  ctrl+shift+left/right  -> mode{' '*(W-28)}|")
-    print(f"|  ctrl+shift+up/down    -> hud style{' '*(W-32)}|")
-    print(f"|  ctrl+alt+v            -> simule valorant{' '*(W-38)}|")
-    print(f"|  ctrl+c                -> quit{' '*(W-26)}|")
-    print("+" + "-"*W + "+")
-    print()
+    auto_label = "auto" if _auto_enabled else "manuel"
+    with _mode_lock:
+        mode, hud = MODES[_mode_idx], HUD_STYLES[_hud_idx]
+    print(f"[LAUNCHER] Mode {mode} ({auto_label}) · HUD {hud} · http://localhost:7420")
+    print("[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant")
 
     # App native Dear PyGui (--gui pour l'activer)
     try:
@@ -908,12 +897,54 @@ if __name__ == "__main__":
     import os as _os
     _hb = _os.environ.get("BOX_SCREEN_HEARTBEAT")
     _stop_req = Path(_hb).with_name("stop-request") if _hb else None
+    _theme_flag = _os.environ.get("BOX_SCREEN_VALORANT_FLAG")
+    _theme_path = Path(_theme_flag) if _theme_flag else None
+    _now_playing_file = _os.environ.get("BOX_SCREEN_NOW_PLAYING")
+    _now_playing_path = Path(_now_playing_file) if _now_playing_file else None
+    _published_track = None
+    if _now_playing_path is not None:
+        try:
+            import wrapped
+        except ImportError:
+            _now_playing_path = None
+        else:
+            _now_playing_tmp = _now_playing_path.with_suffix(".tmp")
+    _valorant_theme = False
+    if _theme_path is not None:
+        try:
+            import valorant_source
+        except ImportError:
+            _theme_path = None
     _exit_code = 0
     try:
         while True:
             # Auto-mode tick
             if _auto_enabled:
                 _auto_tick()
+            if _now_playing_path is not None:
+                _music = wrapped.tracker.current()
+                _track = [_music["title"], _music["artist"]] if _music and _music["playing"] else None
+                if _track != _published_track:
+                    try:
+                        if _track is None:
+                            _now_playing_path.unlink(missing_ok=True)
+                        else:
+                            _now_playing_tmp.write_text(_json.dumps(_track, ensure_ascii=False), encoding="utf-8")
+                            _now_playing_tmp.replace(_now_playing_path)
+                        _published_track = _track
+                    except OSError:
+                        pass
+            if _theme_path is not None:
+                _running = valorant_source.dashboard_running()
+                if _running != _valorant_theme:
+                    try:
+                        if _running:
+                            _theme_path.touch()
+                        else:
+                            _theme_path.unlink(missing_ok=True)
+                        _valorant_theme = _running
+                    except OSError:
+                        pass
             if _stop_req is not None and _stop_req.exists():
                 print("[LAUNCHER] Arrêt demandé par le watchdog")
                 _exit_code = 75

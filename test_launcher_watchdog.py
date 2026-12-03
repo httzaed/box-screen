@@ -5,10 +5,28 @@ from pathlib import Path
 from unittest.mock import Mock
 from unittest.mock import patch
 import io
+import json
 import subprocess
 import os
+import re
+from threading import Event
 
+from launcher_console import ConsoleOutput, _BANNER_HOLD_TICKS, _header, enable_style, format_line
 from launcher_watchdog import WatchdogLog, stalled, stop_child, mirror_output, listening_pids, remove_stale_tmp_dirs
+
+
+def visible_console_rows(output):
+    frame = output.rsplit('\x1b[H', 1)[-1]
+    rows = frame.split('\r\x1b[2K')[1:]
+    return [re.sub(r'\x1b\[[?\d;]*[a-zA-Z]', '', row) for row in rows]
+
+
+def visible_log_rows(output):
+    rows = visible_console_rows(output)
+    if not rows[0].startswith('+'):
+        return rows[1:]
+    bottom = next(i for i, row in enumerate(rows[1:], start=1) if row.startswith('+'))
+    return rows[bottom + 1:]
 
 
 class LauncherWatchdogTests(unittest.TestCase):
@@ -24,19 +42,330 @@ class LauncherWatchdogTests(unittest.TestCase):
             self.assertTrue((root / '.phosphor-deps').exists())
 
     def test_child_output_is_visible_and_logged(self):
-        stream = io.StringIO('Panel connecte\nErreur USB\n')
+        history = 'Panel connecte\n[PANEL 11:06:48] Erreur USB\n'
+        stream = io.StringIO(history)
         log = io.StringIO()
         console = io.StringIO()
         with patch('sys.stdout', console):
             mirror_output(stream, log)
         self.assertEqual(console.getvalue(), 'Panel connecte\nErreur USB\n')
-        self.assertEqual(log.getvalue(), console.getvalue())
+        self.assertEqual(log.getvalue(), history)
 
     def test_background_output_without_terminal(self):
         log = io.StringIO()
         with patch('sys.stdout', None):
             mirror_output(io.StringIO('Demarrage\n'), log)
         self.assertEqual(log.getvalue(), 'Demarrage\n')
+
+    def test_terminal_formatting_keeps_full_raw_panel_report_in_log(self):
+        line = '[PANEL 11:06:48] 30 s : 719 images, reponses 719 ok / 0 sans | 719x 512 o: 03 ff\n'
+        log, console = io.StringIO(), io.StringIO()
+        with patch('sys.stdout', console), patch('launcher_console.enable_style', return_value=True):
+            mirror_output(io.StringIO(line), log)
+        self.assertEqual(log.getvalue(), line)
+        rendered = console.getvalue()
+        self.assertNotIn('[PANEL]', rendered)
+        self.assertNotIn('11:06:48', rendered)
+        self.assertIn('719 images / 30 s · 0 sans réponse', rendered)
+        self.assertNotIn('03 ff', rendered)
+
+    def test_alerts_share_one_row_while_device_details_and_raw_history_remain(self):
+        history = ('[WARN] Premiere alerte assez longue\n'
+                   '[LED] 2 devices détectés\n'
+                   '[LED]   • Carte mère\n'
+                   '[LED]   • Clavier\n'
+                   '[PANEL] Erreur USB\n')
+        log, console = io.StringIO(), io.StringIO()
+        with patch('sys.stdout', console), patch('launcher_console.enable_style', return_value=True):
+            mirror_output(io.StringIO(history), log)
+
+        self.assertEqual(log.getvalue(), history)
+        visible = visible_log_rows(console.getvalue())
+        self.assertIn(' LED ', visible[0])
+        details = [row.strip(' │') for row in visible if '─' not in row]
+        self.assertEqual(len(details), 4)
+        for row, expected in zip(details, ('2 devices détectés', 'Carte mère', 'Clavier', 'Erreur USB')):
+            self.assertTrue(row.endswith(expected), row)
+
+    def test_panel_summary_replaces_previous_report_and_routine_events_stay_in_log(self):
+        history = ('[RENDER] lyrics: pos=118s\n'
+                   '[PANEL 11:21:17] 30 s : 607 images\n'
+                   '[RENDER] lyrics: pos=128s\n'
+                   '[RENDER] lyrics: pos=138s\n'
+                   '[PANEL 11:21:47] 30 s : 720 images\n'
+                   '[RENDER] lyrics: pos=158s\n'
+                   '[RENDER] lyrics: pos=168s\n'
+                   '[YT] Artiste — Titre @ 123.4s\n'
+                   '[SSE] Client connected (1 active)\n'
+                   '[HTTP] Error sending response: [WinError 10054] Connexion fermée\n'
+                   '[HTTP] Error sending response: délai dépassé\n')
+        log, console = io.StringIO(), io.StringIO()
+        with patch('sys.stdout', console), patch('launcher_console.enable_style', return_value=True):
+            mirror_output(io.StringIO(history), log)
+
+        self.assertEqual(log.getvalue(), history)
+        rows = visible_log_rows(console.getvalue())
+        self.assertIn(' ÉCRAN ', rows[0])
+        self.assertIn('720 images / 30 s', rows[1])
+        self.assertEqual(rows[-1], 'Error sending response: délai dépassé')
+        self.assertNotRegex('\n'.join(rows), r'pos=|123\.4s|Client connected|10054|607 images')
+        self.assertNotIn('\n', console.getvalue())
+        self.assertIn('\x1b[?1049h', console.getvalue())
+        self.assertTrue(console.getvalue().endswith('\x1b[?1049l'))
+
+    def test_interleaved_categories_stay_grouped_in_the_terminal(self):
+        history = ('[VOIX] Première réponse\n'
+                   '[LYRICS] Paroles prêtes\n'
+                   '[BPM] Tempo 123\n'
+                   '[MATCH] Round terminé\n'
+                   '[HOTKEYS] Raccourcis actifs\n'
+                   '[LAUNCHER] Mode audio\n'
+                   '[CASCADE] Mode lyrics\n'
+                   '[LED] 1 devices détectés\n'
+                   '[LED]   • Clavier\n'
+                   '[RENDER] Image prête\n'
+                   '[PHOSPHO] Humeur positive\n'
+                   '[YT] Vidéo synchronisée\n'
+                   '[VALORANT] Score mis à jour\n'
+                   '[PANEL] Écran connecté\n'
+                   '[LED API] Profil chargé\n'
+                   '[WARN] Alerte récente\n'
+                   '[VOIX] Dernière réponse\n')
+        log, console = io.StringIO(), io.StringIO()
+        with (patch('sys.stdout', console),
+              patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=(200, 30))):
+            mirror_output(io.StringIO(history), log)
+
+        rows = visible_log_rows(console.getvalue())
+        band = next(i for i, row in enumerate(rows) if ' PHOSPHO + VOIX ' in row)
+        self.assertIn(' LAUNCHER ', rows[band])
+        self.assertIn('Humeur positive', rows[band + 1].split('│')[3])
+        self.assertIn('Dernière réponse', rows[band + 2].split('│')[3])
+        bpm = next(i for i, row in enumerate(rows) if ' BPM + LYRICS ' in row)
+        self.assertEqual(bpm, band + 5)
+        self.assertEqual(rows[bpm - 1].count('└'), 2)
+        self.assertIn(' LED ', rows[bpm])
+        self.assertEqual(rows[bpm].index('┌', 1), rows[band].index('┌', 1))
+        self.assertIn('Tempo 123', rows[bpm + 1].split('│')[3])
+        self.assertIn('Paroles prêtes', rows[bpm + 2].split('│')[3])
+        valorant = next(i for i, row in enumerate(rows) if ' VALORANT ' in row)
+        self.assertIn(' ÉCRAN ', rows[valorant])
+        self.assertIn('Écran connecté', rows[valorant + 1].split('│')[1])
+        self.assertIn('Score mis à jour', rows[valorant + 1])
+        self.assertIn('Round terminé', rows[valorant + 2])
+        self.assertEqual(rows[-3:], ['Image prête', 'Vidéo synchronisée', 'Alerte récente'])
+        visible = '\n'.join(rows)
+        self.assertNotRegex(visible, r'\[[A-Z ]+\]|\b\d{2}:\d{2}:\d{2}\b')
+        self.assertIn('Dernière réponse', visible)
+        self.assertNotIn('Première réponse', visible)
+        self.assertEqual(log.getvalue(), history)
+
+    def test_launcher_and_led_boxes_follow_terminal_width(self):
+        history = ('[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant\n'
+                   '[LAUNCHER] Mode audio (manuel) · HUD lyrics · http://localhost:7420\n'
+                   '[CASCADE] mode=lyrics force=False lines=0 loading=True level=0.000 musique=oui valorant=menu\n'
+                   '[LED] Profil audio\n'
+                   '[LED] 1 devices détectés\n'
+                   '[LED]   • Clavier\n'
+                   '[PHOSPHO] prêt\n'
+                   '[BPM] Tempo 123\n'
+                   '[WARN] Une alerte\n')
+        for columns in (120, 80):
+            with self.subTest(columns=columns):
+                log, stream = io.StringIO(), io.StringIO()
+                with (patch('sys.stdout', stream),
+                      patch('launcher_console.enable_style', return_value=True),
+                      patch('launcher_console.shutil.get_terminal_size', return_value=(columns, 24))):
+                    mirror_output(io.StringIO(history), log)
+
+                rows = visible_log_rows(stream.getvalue())
+                banner = visible_console_rows(stream.getvalue())
+                expected_width = columns - 1 if 'BOX SCREEN' in banner[1] else len(banner[0])
+                launcher = next(i for i, row in enumerate(rows) if ' LAUNCHER ' in row)
+                led = next(i for i, row in enumerate(rows) if ' LED ' in row)
+                self.assertLess(launcher, led)
+                self.assertEqual(rows[launcher].index('┌'), rows[led].index('┌'))
+                self.assertEqual(len(rows[launcher]), expected_width)
+                self.assertEqual(len(rows[led]), expected_width)
+                self.assertIn('Ctrl+Maj+', rows[launcher + 1].split('│')[1])
+                self.assertIn('Profil audio', rows[led + 1].split('│')[1])
+                frame = '\n'.join(rows)
+                for content in ('Ctrl+Alt+V', 'simule', 'Valorant', 'http://localhost:7420', 'mode=lyrics', 'Clavier'):
+                    self.assertIn(content, frame)
+                self.assertEqual(frame.count('simule'), 1)
+                self.assertLess(max(map(len, rows)), columns)
+                self.assertTrue(rows[-1].endswith('Une alerte'))
+                self.assertEqual(log.getvalue(), history)
+
+    def test_display_respects_terminal_height_and_replaces_the_device_list(self):
+        history = ('[LED] 2 devices détectés\n[LED]   • Ancien clavier\n'
+                   '[LED] 1 devices détectés\n[LED]   • Nouveau clavier\n'
+                   '[BPM] 120\n[RENDER] paroles\n[YT] vidéo\n[PHOSPHO] prêt\n')
+        log, console = io.StringIO(), io.StringIO()
+        with (patch('sys.stdout', console),
+              patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=(100, 5))):
+            mirror_output(io.StringIO(history), log)
+
+        visible = visible_log_rows(console.getvalue())
+        self.assertEqual(len(visible), 4)
+        self.assertTrue(visible[-1].endswith('Nouveau clavier'))
+        self.assertEqual(log.getvalue(), history)
+
+    def test_vhs_moves_the_top_border_even_without_new_logs(self):
+        animated = Event()
+        frames = []
+
+        class Terminal(io.StringIO):
+            def write(self, text):
+                if text.startswith('\x1b[1;1H\r\x1b[2K'):
+                    frames.append(text)
+                    animated.set()
+                return super().write(text)
+
+        stream = Terminal()
+        with (patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=(100, 10))):
+            console = ConsoleOutput(stream)
+            try:
+                console.write('[RENDER] paroles\n')
+                header = visible_console_rows(stream.getvalue())[:3]
+                self.assertEqual([len(row) for row in header], [48, 48, 48])
+                self.assertIn('BOX SCREEN', header[1])
+                self.assertTrue(animated.wait(timeout=2))
+                scanline = re.sub(r'\x1b\[[?\d;]*[a-zA-Z]', '', frames[0]).lstrip('\r')
+                self.assertNotEqual(scanline, header[0])
+                self.assertEqual(len(scanline), 48)
+                self.assertNotIn('paroles', frames[0])
+            finally:
+                console.finish()
+
+    def test_wide_terminal_displays_the_supplied_banner_above_status(self):
+        banner = Path(__file__).with_name('launcher_banner.txt').read_text(encoding='ascii').splitlines()
+        log, console = io.StringIO(), io.StringIO()
+        history = '[RENDER] paroles\n'
+        with (patch('sys.stdout', console),
+              patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=(200, 30))):
+            mirror_output(io.StringIO(history), log)
+
+        rows = visible_console_rows(console.getvalue())
+        self.assertEqual(len(banner), 9)
+        self.assertEqual([row[2:-2].rstrip() for row in rows[1:10]], banner)
+        self.assertTrue(rows[11].endswith('paroles'))
+        self.assertEqual(log.getvalue(), history)
+
+    def test_smaller_terminals_get_a_reduced_banner_that_fits(self):
+        for columns, height in ((184, 30), (170, 40), (120, 30), (100, 24), (80, 24), (60, 30), (50, 30), (80, 14)):
+            with self.subTest(size=(columns, height)):
+                rows = [re.sub(r'\x1b\[[?\d;]*[a-zA-Z]', '', row) for row in _header(columns, height, 0)]
+                if height >= 14 and columns > 117:
+                    expected = '#########'
+                elif height >= 13 and columns > 84:
+                    expected = '██████╗'
+                elif height >= 13 and columns > 68:
+                    expected = '|____/'
+                else:
+                    expected = '█'
+                self.assertTrue(any(expected in row for row in rows))
+                self.assertEqual(len({len(row) for row in rows}), 1)
+                self.assertLess(len(rows[0]), columns)
+                self.assertLessEqual(len(rows), height - 5)
+
+    def test_banner_alternates_diagonals_without_changing_frame_size(self):
+        def art_at(phase):
+            return [re.sub(r'\x1b\[[?\d;]*[a-zA-Z]', '', row) for row in _header(200, 30, phase)[1:-1]]
+
+        ascii_art = art_at(0)
+        unicode_art = art_at(_BANNER_HOLD_TICKS)
+        self.assertIn('/', ascii_art[0])
+        self.assertIn('╱', unicode_art[0])
+        self.assertIn('╲', unicode_art[0])
+        self.assertEqual(unicode_art, [row.replace('/', '╱').replace('\\', '╲') for row in ascii_art])
+        self.assertEqual(art_at(_BANNER_HOLD_TICKS * 2), ascii_art)
+
+    def test_banner_tracks_valorant_theme_without_new_log_messages(self):
+        green = '\x1b[38;2;43;255;136m'
+        red = '\x1b[38;2;255;43;63m'
+        turned_red = Event()
+        returned_to_green = Event()
+
+        class Terminal(io.StringIO):
+            def write(self, text):
+                result = super().write(text)
+                if red in text:
+                    turned_red.set()
+                elif green in text and turned_red.is_set():
+                    returned_to_green.set()
+                return result
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=(200, 30))):
+            flag = Path(tmp) / 'valorant-theme'
+            stream = Terminal()
+            console = ConsoleOutput(stream, flag)
+            try:
+                console.write('[RENDER] paroles\n')
+                self.assertIn(green, stream.getvalue())
+                flag.touch()
+                self.assertTrue(turned_red.wait(timeout=2))
+                flag.unlink()
+                self.assertTrue(returned_to_green.wait(timeout=2))
+                self.assertEqual(stream.getvalue().count('paroles'), 1)
+            finally:
+                console.finish()
+
+    def test_now_playing_box_refreshes_without_new_logs(self):
+        showed_track = Event()
+        cleared_track = Event()
+
+        class Terminal(io.StringIO):
+            def write(self, text):
+                result = super().write(text)
+                if 'Cards · Doja Cat' in text:
+                    showed_track.set()
+                elif 'Aucune lecture' in text and showed_track.is_set():
+                    cleared_track.set()
+                return result
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=(100, 24)),
+              patch('launcher_console._VHS_INTERVAL', 0.02)):
+            path = Path(tmp) / 'now-playing.json'
+            stream = Terminal()
+            console = ConsoleOutput(stream, now_playing_path=path)
+            try:
+                console.write('[PHOSPHO] prêt\n')
+                self.assertIn('Aucune lecture', stream.getvalue())
+                pending = path.with_suffix('.tmp')
+                pending.write_text(json.dumps(['Cards', 'Doja Cat']), encoding='utf-8')
+                pending.replace(path)
+                self.assertTrue(showed_track.wait(timeout=2))
+                rows = visible_console_rows(stream.getvalue())
+                box_row = next(i for i, row in enumerate(rows) if 'NOW PLAYING' in row)
+                expected_width = 99 if 'BOX SCREEN' in rows[1] else len(rows[0])
+                self.assertEqual(len(rows[box_row]), expected_width)
+                self.assertIn('Cards · Doja Cat', rows[box_row + 1])
+                self.assertIn('PHOSPHO + VOIX', rows[box_row + 3])
+                self.assertIn('prêt', rows[box_row + 4])
+                console.clear_now_playing()
+                self.assertTrue(cleared_track.wait(timeout=2))
+            finally:
+                console.finish()
+
+    def test_console_highlights_an_error_without_the_category(self):
+        rendered = format_line('[LED] Erreur de connexion\n')
+        self.assertNotIn('[LED]', rendered)
+        self.assertIn('\x1b[91mErreur de connexion\x1b[0m\n', rendered)
+
+    def test_no_color_disables_styling_even_for_a_terminal(self):
+        terminal = Mock()
+        terminal.isatty.return_value = True
+        with patch.dict(os.environ, {'NO_COLOR': '1'}):
+            self.assertFalse(enable_style(terminal))
 
     def test_large_existing_log_is_rotated_on_the_first_write(self):
         with tempfile.TemporaryDirectory() as tmp:
