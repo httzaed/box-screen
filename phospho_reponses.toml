@@ -159,7 +159,7 @@ donnees = "paris"
 
 [[question]]
 nom = "heure"
-dit = ["=heure", "quelle heure", "que l heure est il", "l heure qu il est", "donne moi l heure", "dis moi l heure",
+dit = ["=heure", "quelle heure", "quel heure", "que l heure est il", "l heure qu il est", "donne moi l heure", "dis moi l heure",
        "=Il est quelle heure déjà ?",
        "=Tu peux me donner l'heure ?",
 ]
