@@ -40,4 +40,74 @@ class LyricsTimingTests(unittest.TestCase):
         for value in (float('nan'),float('inf'),61,-61):
             with self.assertRaises(ValueError): source.set_song_offset('A','B',value)
 
+    def test_youtube_and_windows_share_lyrics_through_extension_dropouts(self):
+        frames = []
+        now = 100.0
+        windows_title = 'Doja Cat - Paint The Town Red (Official Video)'
+        windows = ('dojacat', windows_title, 5.0)
+        steps = iter([
+            (101.0, ('first', 'Doja Cat', 'Paint The Town Red', 6.0), windows),
+            (105.0, None, (*windows[:2], 10.0)),
+            (106.0, ('first', 'Doja Cat', 'Paint The Town Red', 11.0), windows),
+            (108.1, ('second', 'Charli xcx', 'Guess', 1.0), windows),
+            (112.0, None, ('Charli xcx', 'Guess (Official Video)', 4.5)),
+            (114.5, None, ('Little Simz', 'Gorilla', 1.0)),
+            (117.0, None, ('Little Simz', 'Gorilla', 435.866702)),
+            (121.0, None, ('Little Simz', 'Gorilla', 435.866702)),
+            (15000.0, None, ('Little Simz', 'Gorilla', 435.866702)),
+            (15002.0, None, ('Little Simz', 'Gorilla', 0.0)),
+            (15004.0, None, ('Little Simz', 'Gorilla', 0.0)),
+            (15006.0, None, ('Little Simz', 'Gorilla', 2.0)),
+            (15009.0, ('third', 'Remix (DJ X)', 'Next song', 1.0), None),
+            (15012.5, None, None),
+        ])
+        lookups = []
+
+        def load_lyrics(*args, **kwargs):
+            lookups.append((args[1], source.get_state()))
+            return {'synced': [(0.0, 'line')]}
+
+        def advance(_):
+            nonlocal now, windows
+            frames.append(source.get_state())
+            step = next(steps, None)
+            if step is None:
+                source._running = False
+                return
+            now, packet, windows = step
+            if packet:
+                source.set_youtube_position(*packet)
+
+        with (patch.multiple(source, _running=True, _state=None, _youtube_pos=None,
+                             _youtube_pos_t=None, _youtube_artist=None, _youtube_title=None,
+                             _youtube_video_id=None, _youtube_last_video_id=None,
+                             _youtube_video_ids_seen={}, _youtube_captions_tried=False,
+                             _youtube_moved_t=None, _youtube_duration=None),
+              patch.object(source.time, 'monotonic', side_effect=lambda: now),
+              patch.object(source.time, 'sleep', side_effect=advance),
+              patch('bpm_source._get_now_playing', return_value=None),
+              patch.object(source, '_winrt_fetch', side_effect=lambda: windows),
+              patch.object(source, '_get_disk_cache', return_value={}),
+              patch.object(source, '_load_lyrics_for', side_effect=load_lyrics),
+              patch.object(source, '_apply_lyrics_refinement', side_effect=lambda lyrics: lyrics),
+              patch.object(source, '_apply_pending_choice', side_effect=lambda lyrics, *_: lyrics),
+              patch.object(source, '_align_state'), patch.object(source, '_karaoke_for'),
+              patch.object(source, '_translation_for'),
+              patch.object(source, '_is_playing', side_effect=lambda: now != 15004.0)):
+            source._run()
+
+        self.assertEqual([frame['title'] for frame in frames],
+                         [windows_title] * 4 + ['Guess'] * 2 + ['Gorilla'] * 7 + ['Next song'] * 2)
+        self.assertEqual([title for title, _ in lookups], [windows_title, 'Guess', 'Gorilla', 'Next song'])
+        for title, loading_state in lookups:
+            self.assertEqual(loading_state['title'], title)
+            self.assertEqual(loading_state['lines'], [])
+            self.assertTrue(loading_state['loading'])
+        self.assertEqual([frame['raw_position'] for frame in frames],
+                         [5.0, 6.0, 10.0, 11.0, 1.0, 4.5, 1.0, 435.866702,
+                          439.866702, 439.866702, 0.0, 0.0, 2.0, 1.0, 1.0])
+        self.assertFalse(frames[9]['playing'])
+        self.assertFalse(frames[11]['playing'])
+        self.assertTrue(frames[12]['playing'])
+
 if __name__=='__main__': unittest.main()

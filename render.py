@@ -686,7 +686,7 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
 
     # ── Art animé - toujours visible, plus intense quand blank ─────────────────────
     time_now = time.monotonic()
-    is_blank = state is None or not state["lines"]
+    has_track = bool(state and (state["lines"] or state.get("loading")))
 
     # Vérifie si le mode est blank (fond noir)
     is_black_bg = (background_override is not None and
@@ -705,7 +705,7 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
     # Fond overlay
     overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
 
-    if is_blank:
+    if not has_track:
         # MODE BLANK: artwork plein écran, bien visible
         art_layer = _animated_abstract_art(time_now)
         # Optimisation: paste() est ~50% plus rapide que alpha_composite()
@@ -873,7 +873,7 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
 
         # Lignes visibles : de -VISIBLE_RANGE à +VISIBLE_RANGE
         # Calcule l'espacement variable autour de la ligne courante
-        current_text = lines[display_idx][1] if display_idx < len(lines) else ""
+        current_text = lines[display_idx][1] if 0 <= display_idx < len(lines) else ""
         current_len = len(current_text)
         # Si la ligne courante est longue (> 25 chars), augmente l'espacement avec les adjacentes
         if current_len > 25:
@@ -902,7 +902,8 @@ def _draw_lyrics_hud(img: Image.Image) -> Image.Image:
             except Exception:
                 k_sung = None
 
-        for offset in range(-VISIBLE_RANGE, VISIBLE_RANGE + 1):
+        offsets = range(-VISIBLE_RANGE, VISIBLE_RANGE + 1) if display_idx >= 0 else ()
+        for offset in offsets:
             line_idx = display_idx + offset
             if translation and abs(offset) >= 3:
                 continue                      # place prise par la traduction
@@ -1045,9 +1046,10 @@ def _get_lyrics_cascade_mode() -> str:
             _get_lyrics_cascade_mode._silence_since = None
 
         lines = state.get("lines", []) if state else []
+        loading = bool(state and state.get("loading"))
         if silent_long:
             result = "idle"
-        elif state is None or force or len(lines) == 0:
+        elif force or not (lines or loading):
             result = "audio"
         else:
             result = "lyrics"
@@ -1057,7 +1059,6 @@ def _get_lyrics_cascade_mode() -> str:
         key = (result, v_mode)
         if key != getattr(_get_lyrics_cascade_mode, '_last_key', None):
             _get_lyrics_cascade_mode._last_key = key
-            loading = state.get('loading', False) if state else False
             musique = "oui" if music_on else ("inconnu" if windows_says is None else "non")
             print(f"[CASCADE] mode={result} force={force} lines={len(lines)} loading={loading} "
                   f"level={audio_level:.3f} musique={musique} valorant={v_mode}")

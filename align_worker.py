@@ -1,6 +1,7 @@
 """Aligne un morceau dans un processus qui peut être arrêté au lancement du jeu."""
 import json
 import os
+from contextlib import redirect_stderr
 from pathlib import Path
 import re
 import subprocess
@@ -9,6 +10,7 @@ import tempfile
 import threading
 import warnings
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 # Pas de barres de progression ni d'avertissements à chaque ligne dans launcher-watchdog.log :
 # stable-ts affiche « Adjustment » même avec verbose=None, et « Failed to align the last N words »
@@ -29,8 +31,17 @@ def api(route, body=None):
     data = json.dumps(body).encode() if body is not None else None
     request = Request("http://127.0.0.1:7420/api/align/" + route, data=data,
                       headers={"Content-Type": "application/json"})
-    with urlopen(request, timeout=5) as response:
-        return json.load(response)
+    # Une réservation de morceau n'est pas rejouée. Les appels suivants
+    # portent son identifiant et peuvent être retentés avant la fin du bail de 30 s.
+    attempts = 3 if route in ("heartbeat", "result") else 1
+    for attempt in range(attempts):
+        try:
+            with urlopen(request, timeout=5) as response:
+                return json.load(response)
+        except (OSError, ValueError) as exc:
+            client_error = isinstance(exc, HTTPError) and 400 <= exc.code < 500
+            if client_error or attempt + 1 == attempts:
+                raise OSError(f"API locale /align/{route} : {exc}") from exc
 
 
 # Ce qui encombre un titre YouTube et gêne la recherche de la version audio
@@ -93,26 +104,45 @@ def word_times(line, pieces):
     return out
 
 
-def align(job, directory):
-    import torch
-    torch.set_num_threads(CORES)
-    import stable_whisper
-    import whisper
-    from yt_dlp import YoutubeDL
+class AudioDownloadError(ValueError):
+    pass
+
+
+def download_audio(job, directory):
     opts = {"quiet": True, "noprogress": True, "noplaylist": True, "format": "bestaudio/best",
             "outtmpl": str(Path(directory) / "audio.%(ext)s"),
-            # Comme lyrics_source : solveur des défis JS de YouTube (avec deno) et cookies du projet.
-            # Sans eux, YouTube refuse le téléchargement (HTTP 403).
+            "js_runtimes": {"deno": {}, "node": {}},
+            "socket_timeout": 15, "retries": 1, "extractor_retries": 1,
             "remote_components": ["ejs:github"]}
     cookies = Path(__file__).resolve().with_name("cookies.txt")
     if cookies.is_file():
         opts["cookiefile"] = str(cookies)
-    with YoutubeDL(opts) as ydl:
-        url = pick_url(ydl, job)
-        info = ydl.extract_info(url, download=True)
-        if abs(info["duration"] - job["duration"]) > 2:
-            raise ValueError("Durée différente")
-        path = ydl.prepare_filename(info)
+    try:
+        from yt_dlp import YoutubeDL
+
+        with YoutubeDL(opts) as ydl:
+            url = pick_url(ydl, job)
+            info = ydl.extract_info(url, download=True)
+            if abs(info["duration"] - job["duration"]) > 2:
+                raise ValueError("Durée différente")
+            return ydl.prepare_filename(info), info["id"]
+    except Exception as exc:
+        raise AudioDownloadError(str(exc)) from exc
+
+
+def align(job, directory):
+    path, source = download_audio(job, directory)
+    # Les avertissements utiles de yt-dlp restent visibles. Seules les barres
+    # de progression de stable-ts et les messages du modèle sont absorbés.
+    with open(os.devnull, "w", encoding="utf-8") as quiet, redirect_stderr(quiet):
+        return align_audio(job, path, source)
+
+
+def align_audio(job, path, source):
+    import torch
+    torch.set_num_threads(CORES)
+    import stable_whisper
+    import whisper
     sr = whisper.audio.SAMPLE_RATE
     model = stable_whisper.load_model("small")
     audio = whisper.load_audio(path)
@@ -139,17 +169,32 @@ def align(job, directory):
         if w1 - w0 < 0.5:
             continue
         clip = voice[int(w0 * sr):int(w1 * sr)]
-        try:
-            res = model.align(clip, line, language=language, regroup=False, vad=False, verbose=None)
-        except Exception:
-            continue
-        if not res:
-            continue
-        pieces = [(w.word, w.start + w0, w.end + w0) for seg in res.segments for w in seg.words]
-        words = word_times(line, pieces)
+        words = align_line(model, clip, line, language, w0)
         if words:                                  # sinon cette ligne garde le minutage estimé
             output[str(i)] = words
-    return {"source": info["id"], "duration": duration, "lines": output}
+    return {"source": source, "duration": duration, "lines": output}
+
+
+def align_line(model, clip, line, language, start):
+    def measure(**options):
+        try:
+            result = model.align(clip, line, language=language, regroup=False, vad=False, verbose=None, **options)
+        except Exception:
+            return None
+        if result:
+            pieces = [(w.word, w.start + start, w.end + start) for seg in result.segments for w in seg.words]
+            return word_times(line, pieces)
+        return None
+
+    words = measure()
+    if words and len(words) > 1 and words[0][2] == words[0][3] and all(t0 < t1 for _, _, t0, t1 in words[1:]):
+        # Le découpage préalable peut réduire le premier mot à zéro. Un second
+        # passage donne son début si la fin mesurée reste proche du repère initial.
+        retry = measure(presplit=False)
+        end = words[0][3]
+        if retry and 0.05 <= end - retry[0][2] <= 0.6 and abs(end - retry[0][3]) <= 0.2:
+            words[0][2] = retry[0][2]
+    return words
 
 
 def vocals(path, audio, sr):
@@ -169,7 +214,10 @@ def compute(job, directory):
     try:
         result = align(job, directory)
     except Exception as exc:
-        result = {"error": str(exc)[:160]}
+        stage = "Téléchargement audio" if isinstance(exc, AudioDownloadError) else "Alignement"
+        detail = str(exc).strip() or type(exc).__name__
+        print(f"[Karaoké] {stage} · {job['artist']} - {job['title']} : {detail[:1800]}", flush=True)
+        result = {"error": f"{stage} : {detail.splitlines()[0]}"[:240]}
     Path(directory, "result.json").write_text(json.dumps(result), encoding="utf-8")
 
 
@@ -182,6 +230,7 @@ def start_calculation(job, directory):
 
 def run(stop):
     while not stop.is_set():
+        job = None
         try:
             job = api("job")
             if job:
@@ -195,14 +244,16 @@ def run(stop):
                                 break
                         else:
                             path = Path(directory, "result.json")
-                            result = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"error": "Calcul interrompu"}
+                            result = (json.loads(path.read_text(encoding="utf-8")) if path.exists()
+                                      else {"error": f"Calcul interrompu (code {child.returncode})"})
                             api("result", {**result, "id": job["id"]})
                     finally:
                         if child.poll() is None:
                             child.terminate()
                         child.wait()
         except (OSError, ValueError) as exc:
-            print(f"[Karaoké] Échange avec le serveur ou calcul interrompu : {exc}", flush=True)
+            title = f" · {job['artist']} - {job['title']}" if job else ""
+            print(f"[Karaoké] {exc}{title}", flush=True)
         stop.wait(2)
 
 
@@ -214,9 +265,6 @@ def wait_for_stop(stop):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--calcul":
-        # stable-ts force sa barre « Adjustment » (une par ligne de paroles) malgré TQDM_DISABLE :
-        # dans le calcul, la sortie d'erreur part à la poubelle. Les erreurs restent dans result.json.
-        sys.stderr = open(os.devnull, "w", encoding="utf-8")
         directory = sys.argv[2]
         compute(json.loads(Path(directory, "job.json").read_text(encoding="utf-8")), directory)
         sys.exit(0)

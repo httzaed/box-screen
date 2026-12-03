@@ -112,10 +112,11 @@ def youtube_now() -> dict | None:
                 "duration": _youtube_duration}
 
 
-def set_youtube_position(video_id: str, artist: str, title: str, position: float, duration=None):
+def set_youtube_position(video_id: str, artist: str, title: str, position: float, duration=None) -> bool:
     """
     Appelé par le control_server quand l'extension Chrome envoie des données.
     Filtre les vidéos de playlist pour ne garder que la vraie vidéo active.
+    Renvoie True au changement de vidéo active.
     """
     global _youtube_pos, _youtube_pos_t, _youtube_artist, _youtube_title, _youtube_video_id
     global _youtube_last_video_id, _youtube_video_ids_seen, _youtube_captions_tried
@@ -132,7 +133,7 @@ def set_youtube_position(video_id: str, artist: str, title: str, position: float
 
     # Si la position est trop basse ou None, ignorer (playlist buffer)
     if current_pos is None or current_pos < 1.0:
-        return  # Ignore les vidéos de playlist en buffer
+        return False  # Ignore les vidéos de playlist en buffer
 
     # Si on a déjà une vidéo active et que c'est différente, vérifier si c'est vraiment un changement
     if _youtube_last_video_id and _youtube_last_video_id != video_id:
@@ -140,19 +141,20 @@ def set_youtube_position(video_id: str, artist: str, title: str, position: float
         last_seen = _youtube_video_ids_seen.get(_youtube_last_video_id, 0)
         if now - last_seen < 2.0:  # L'ancienne est encore envoyée = playlist
             # Garder l'ancienne si elle continue d'être envoyée
-            return
+            return False
 
     # Nouvelle vidéo active confirmée
     if duration:
         _note_duration(duration)
     global _youtube_moved_t, _youtube_duration
     with _lock:
+        video_changed = video_id != _youtube_video_id
         try:
             _youtube_duration = float(duration) if duration else (
                 _youtube_duration if video_id == _youtube_video_id else None)
         except (TypeError, ValueError):
             _youtube_duration = None
-        if _youtube_pos is None or video_id != _youtube_video_id or abs(current_pos - _youtube_pos) > 0.05:
+        if _youtube_pos is None or video_changed or abs(current_pos - _youtube_pos) > 0.05:
             _youtube_moved_t = now
         _youtube_pos = current_pos
         _youtube_pos_t = now
@@ -160,6 +162,7 @@ def set_youtube_position(video_id: str, artist: str, title: str, position: float
         _youtube_title = title
         _youtube_video_id = video_id
         _youtube_last_video_id = video_id
+        return video_changed
 
 # ── Kalman filter pour calibration offset ────────────────────────────────────────
 def _kalman_init():
@@ -294,9 +297,8 @@ def _winrt_fetch() -> tuple | None:
         return None
     if snap["duration"]:
         _note_duration(snap["duration"])
-    # Position recalée sur l'instant présent : la lecture partagée a lieu toutes
-    # les 0,5 s, on ajoute le temps écoulé depuis que Windows l'a donnée.
-    return snap["artist"], snap["title"], smtc.live_position(snap)
+    # La boucle des paroles extrapole cette position entre deux mesures.
+    return snap["artist"], snap["title"], snap["position"]
 
 
 def _get_now_playing():
@@ -1608,8 +1610,8 @@ def _fetch_captions_ytdlp(video_id: str) -> dict | None:
                 "--write-auto-subs",
                 "--sub-langs", langs,
                 "--sub-format", "vtt",
-                # Télécharge le solveur de challenges JS de YouTube (deno).
-                # Sans ça: "Signature solving failed" -> aucun sous-titre.
+                # yt-dlp essaie Deno puis Node si le premier solveur échoue.
+                "--js-runtimes", "node",
                 "--remote-components", "ejs:github",
                 "-o", out_tmpl,
                 url,
@@ -1629,14 +1631,16 @@ def _fetch_captions_ytdlp(video_id: str) -> dict | None:
             # Le processus enfant doit aussi voir les dépendances locales de Phosphor.
             env = os.environ.copy()
             env["PYTHONPATH"] = os.pathsep.join(str(p) for p in sys.path if p)
+            env["PYTHONIOENCODING"] = "utf-8"
             proc = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=20, env=env
+                cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=20, env=env
             )
-            if proc.returncode != 0:
-                err = (proc.stderr or "").strip()[:120]
-                print(f"[LYRICS]   yt-dlp error: {err}")
-
             vtt_files = sorted(glob.glob(os.path.join(tmp, "*.vtt")))
+            if proc.returncode or (not vtt_files and proc.stderr):
+                err = (proc.stderr or "").strip()
+                if len(err) > 1800:
+                    err = f"{err[:900]}\n…\n{err[-900:]}"
+                print(f"[LYRICS]   yt-dlp sous-titres ({video_id}, code {proc.returncode}) : {err}")
             if not vtt_files:
                 print(f"[LYRICS]   yt-dlp found no subtitles")
                 return None
@@ -1651,8 +1655,11 @@ def _fetch_captions_ytdlp(video_id: str) -> dict | None:
                 print(f"[LYRICS]   yt-dlp: empty after parse")
                 return None
             return _entries_to_lyrics(entries, "yt-dlp")
-    except subprocess.TimeoutExpired:
-        print(f"[LYRICS]   yt-dlp timeout")
+    except subprocess.TimeoutExpired as exc:
+        err = (exc.stderr or b"").decode("utf-8", errors="replace").strip()
+        print(f"[LYRICS]   yt-dlp sous-titres ({video_id}) : délai dépassé après {exc.timeout} s")
+        if err:
+            print(err[-1800:])
     except Exception as e:
         print(f"[LYRICS]   yt-dlp error: {e}")
     return None
@@ -2880,6 +2887,18 @@ def reset_lyrics_choice() -> dict:
 
 # ── Thread principal ──────────────────────────────────────────────────────────
 
+def _same_playback_track(artist, title, other_artist, other_title):
+    """YouTube sépare l'artiste du titre, Windows peut les mettre dans le même champ."""
+    first, second = _normalize_for_match(title), _normalize_for_match(other_title)
+    if not first or not second:
+        return False
+    first_artist = _normalize_for_match(_remove_topic_noise(artist))
+    second_artist = _normalize_for_match(_remove_topic_noise(other_artist))
+    if first == second:
+        return not first_artist or not second_artist or first_artist == second_artist
+    return first == f"{second_artist} - {second}" or second == f"{first_artist} - {first}"
+
+
 def _run():
     global _state, _running, _beat_counter, _last_beat_ts, _last_beat_seq, _song_start_beats, _last_sync_pos
     global _youtube_pos, _youtube_pos_t, _youtube_artist, _youtube_title, _youtube_video_id
@@ -2895,26 +2914,27 @@ def _run():
     title          = ""
     fail_count     = 0
     FETCH_INTERVAL = 2.0
+    SMTC_CLOCK_GRACE = 2 * FETCH_INTERVAL
     FAIL_CLEAR     = 15  # 15 échecs = 30 secondes avant de désactiver (était 5)
     last_fetch_t   = -FETCH_INTERVAL
+    last_yt_key    = None
 
     # ── Position tracking ─────────────────────────────────────────────────
     smtc_pos        = None    # dernière position SMTC reçue (secondes)
     smtc_pos_t      = None    # monotonic au moment où smtc_pos a été lu
     song_start_t    = None    # monotonic quand la chanson a été détectée
-    pos_frozen_count = 0      # combien de fois SMTC a renvoyé la même valeur
+    last_youtube_position = None
 
-    def _raw_pos() -> float | None:
+    def _raw_pos(playing: bool) -> float | None:
         global _beat_counter, _last_sync_pos, _youtube_pos, _youtube_pos_t
         """
         Estime la position de lecture brute avec beat-sync.
-        Priorité: YouTube extension > beats > SMTC > timer local
+        Priorité : extension YouTube, lecteur Windows, dernière position YouTube, timer local.
         """
         # ── YouTube extension (priorité absolue) ───────────────────────────────────
-        if (_youtube_pos is not None and _youtube_pos_t is not None
-                and time.monotonic() - _youtube_pos_t < 3):
-            elapsed = time.monotonic() - _youtube_pos_t
-            yt_current = _youtube_pos + elapsed
+        if yt_key:
+            elapsed = time.monotonic() - yt_pos_t if playing else 0.0
+            yt_current = yt_pos + elapsed
             # Utiliser YouTube comme référence pour resync les beats
             if _beat_counter >= 4:
                 try:
@@ -2932,7 +2952,11 @@ def _run():
 
         # Follow the player's absolute clock; detected beats cannot locate a song.
         if smtc_pos is not None and smtc_pos_t is not None:
-            return smtc_pos + (time.monotonic() - smtc_pos_t)
+            elapsed = min(SMTC_CLOCK_GRACE, time.monotonic() - smtc_pos_t)
+            return smtc_pos + elapsed if playing else smtc_pos
+
+        if last_youtube_position is not None:
+            return last_youtube_position
 
         # ── Fallback timer local ──────────────────────────────────────────────
         if song_start_t is not None:
@@ -2941,7 +2965,7 @@ def _run():
 
         return None
 
-    def _effective_pos() -> float | None:
+    def _effective_pos(raw: float | None) -> float | None:
         """
         Position effective = position brute corrigée par l'offset calibré.
 
@@ -2949,7 +2973,6 @@ def _run():
         donc la position synchronisée sur les paroles = raw_pos - offset.
         L'offset vient de l'auto-calibration ou du cache de la chanson.
         """
-        raw = _raw_pos()
         if raw is None:
             return None
         offset = _calibrated_offset or 0.0
@@ -2960,21 +2983,26 @@ def _run():
     while _running:
         try:
             now = time.monotonic()
+            with _lock:
+                yt_artist, yt_title, yt_id = _youtube_artist, _youtube_title, _youtube_video_id
+                yt_pos, yt_pos_t = _youtube_pos, _youtube_pos_t
+            yt_key = None
+            if yt_artist and yt_title and yt_pos is not None and yt_pos_t is not None and now - yt_pos_t < 3:
+                yt_key = f"yt:{yt_id or '?'}|{yt_artist.lower()}|{yt_title.lower()}"
     
-            if now - last_fetch_t >= FETCH_INTERVAL:
+            if (yt_key and yt_key != last_yt_key) or now - last_fetch_t >= FETCH_INTERVAL:
                 last_fetch_t = now
+                last_yt_key = yt_key
     
                 # ── YouTube extension (priorité absolue) ────────────────────────────────
-                if (_youtube_artist and _youtube_title and _youtube_pos_t is not None
-                        and now - _youtube_pos_t < 3):
+                if yt_key:
                     global _youtube_captions_tried  # Déclarer global ici pour toute la section
     
                     # Clé UNIQUE basée sur video_id pour détecter tout changement de vidéo
                     # (video_id change TOUJOURS la clé, même si artiste/titre identiques)
-                    yt_key = f"yt:{_youtube_video_id or '?'}|{_youtube_artist.lower()}|{_youtube_title.lower()}"
                     # Re-fetch si nouvelle vidéo (video_id changé) OU si on a pas encore essayé les captions
                     need_refetch = (yt_key != last_key) or (
-                        _youtube_video_id and not _youtube_captions_tried and not _has_sync(lyrics)
+                        yt_id and not _youtube_captions_tried and not _has_sync(lyrics)
                     )
 
                     # Détecte si le nom de la chaîne est suspect (playlist/remixer)
@@ -2986,17 +3014,20 @@ def _run():
                         r'\([^)]*mix[^)]*\)',
                         r'\([^)]*edit[^)]*\)',
                     ]
-                    is_suspicious_channel = any(_re.search(p, _youtube_artist, _re.IGNORECASE) for p in suspicious_patterns)
+                    is_suspicious_channel = any(_re.search(p, yt_artist, _re.IGNORECASE) for p in suspicious_patterns)
 
                     # SAUF si le nom de chaîne est suspect ET qu'on a déjà des lyrics SMTC
-                    if is_suspicious_channel and lyrics and _has_sync(lyrics):
+                    if (is_suspicious_channel and _has_sync(lyrics)
+                            and _same_playback_track(artist, title, yt_artist, yt_title)):
                         # On a déjà des bons lyrics via SMTC -> ignorer YouTube
                         need_refetch = False
                         if int(now) % 30 == 0:  # Log toutes les 30s pour éviter spam
-                            print(f"[LYRICS] [SKIP]  Skip YouTube (chaîne suspecte: {_youtube_artist}) - utilise SMTC")
+                            print(f"[LYRICS] [SKIP]  Skip YouTube (chaîne suspecte: {yt_artist}) - utilise SMTC")
 
                     # Si on a déjà des lyrics pour CETTE chanson (même artiste/titre), pas besoin de refaire
-                    if lyrics and artist.lower() == _remove_topic_noise(_youtube_artist).lower() and title.lower() in _youtube_title.lower():
+                    if (last_key and not last_key.startswith("yt:") and _has_sync(lyrics)
+                            and _same_playback_track(artist, title, yt_artist, yt_title)):
+                        last_key = yt_key
                         need_refetch = False
                         if int(now) % 30 == 0:
                             print(f"[LYRICS] [SKIP]  Lyrics déjà chargés pour cette chanson")
@@ -3009,13 +3040,13 @@ def _run():
     
                         # Nouvelle vidéo YouTube -> fetch lyrics
                         # Nettoie les noms YouTube (retire " - Topic - " etc.)
-                        clean_artist = _remove_topic_noise(_youtube_artist)
-                        print(f"[LYRICS] YouTube: {clean_artist} - {_youtube_title}")
-                        artist, title = _clean_artist(clean_artist), _youtube_title
+                        clean_artist = _remove_topic_noise(yt_artist)
+                        print(f"[LYRICS] YouTube: {clean_artist} - {yt_title}")
+                        artist, title = _clean_artist(clean_artist), yt_title
                         key = yt_key
                         last_key = key
                         fail_count = 0
-                        song_start_t = None  # YouTube gère sa propre position
+                        smtc_pos = smtc_pos_t = None
     
                         # AFFICHAGE IMMÉDIAT : Recherche en cours...
                         with _lock:
@@ -3033,7 +3064,7 @@ def _run():
                         _first_listen_mode = _cache_key(artist, title) not in _get_disk_cache()
     
                         # Fast mode: lrclib rapide d'abord, puis smart refinement
-                        lyrics = _load_lyrics_for(artist, title, _youtube_video_id, fast_first=True)
+                        lyrics = _load_lyrics_for(artist, title, yt_id, fast_first=True)
     
                         # Marquer qu'on a essayé les captions pour cette vidéo
                         _youtube_captions_tried = True
@@ -3095,28 +3126,29 @@ def _run():
                         a, t, p = r
                         fail_count = 0
     
-                        if p is not None and p > 0:
-                            if smtc_pos is not None and abs(p - smtc_pos) < 0.1:
-                                pos_frozen_count += 1
-                            else:
-                                pos_frozen_count = 0
-                                smtc_pos = p
-                                smtc_pos_t = now
+                        if p is not None and p >= 0 and p != smtc_pos:
+                            smtc_pos = p
+                            smtc_pos_t = now
     
                         if not t:
                             continue
                         if " - " in t and not a:
                             parts = [x.strip() for x in t.split(" - ", 1)]
                             a, t = parts[0], parts[1]
-                        artist, title = _clean_artist(a), t
-                        key = f"{artist.lower()}|{title.lower()}"
+                        a = _clean_artist(a)
+                        key = f"{a.lower()}|{t.lower()}"
+                        if last_key and last_key.startswith("yt:") and _same_playback_track(artist, title, a, t):
+                            # L'extension peut se taire brièvement. Le lecteur Windows peut
+                            # suivre la position du même morceau sans recharger ses paroles.
+                            key = last_key
                         if key != last_key:
+                            artist, title = a, t
                             last_key = key
                             lyrics = None
                             song_start_t = now
-                            smtc_pos = p if (p and p > 0) else None
-                            smtc_pos_t = now if smtc_pos else None
-                            pos_frozen_count = 0
+                            smtc_pos = p if p is not None and p >= 0 else None
+                            smtc_pos_t = now if smtc_pos is not None else None
+                            last_youtube_position = None
                             print(f"[LYRICS] ~ {artist} - {title}  [SMTC pos={p}]")
     
                             # RESET calibration quand la chanson change
@@ -3173,10 +3205,6 @@ def _run():
                             _calibrated_speed = _load_speed(artist, title)
                             _next_sample_pos = 5.0  # Premier sample à 5s
                             _kalman_init()  # Reset Kalman filter
-                        else:
-                            if int(now) % 10 == 0:
-                                eff = _effective_pos()
-                                print(f"[LYRICS pos] SMTC={p}  eff={eff:.1f}s" if eff else f"[LYRICS pos] SMTC={p}  eff=None")
     
             # Apply upgrades before calculating the active line at the current clock.
             lyrics = _apply_lyrics_refinement(lyrics)
@@ -3184,10 +3212,18 @@ def _run():
 
             # ── Mise à jour state ──────────────────────────────────────────────
             if last_key is not None:
-                eff_pos = _effective_pos()
-                raw_pos = _raw_pos()
-                clock_source = ("youtube" if _youtube_pos_t is not None and time.monotonic()-_youtube_pos_t < 3
-                                else "player" if smtc_pos is not None else "estimated")
+                playing = youtube_playing() if yt_key else _is_playing()
+                raw_pos = _raw_pos(playing)
+                eff_pos = _effective_pos(raw_pos)
+                if yt_key:
+                    last_youtube_position = raw_pos
+                elif smtc_pos_t is not None:
+                    playing = playing and now - smtc_pos_t < SMTC_CLOCK_GRACE
+                elif last_youtube_position is not None:
+                    playing = False
+                clock_source = ("youtube" if yt_key
+                                else "player" if smtc_pos is not None or last_youtube_position is not None
+                                else "estimated")
                 with _lock:
                     if lyrics and lyrics["synced"]:
                         idx = _current_idx(lyrics["synced"], eff_pos) \
@@ -3200,7 +3236,7 @@ def _run():
                             "current_idx": idx,
                             "position":    eff_pos,
                             "position_t":  time.monotonic(),
-                            "playing":     _is_playing(),
+                            "playing":     playing,
                             "align_state": _align_state(artist, title, lyrics["synced"]),
                             "karaoke":     _karaoke_for(lyrics["synced"], idx, artist, title),
                             "translation": _translation_for(lyrics["synced"], idx, artist, title),
@@ -3380,9 +3416,7 @@ def _karaoke_for(synced, idx, artist="", title=""):
 
 
 def _is_playing() -> bool:
-    """La lecture avance (YouTube ou lecteur Windows) : sert à faire avancer le karaoké entre deux mises à jour."""
-    if youtube_playing():
-        return True
+    """Indique si la session du lecteur Windows est en lecture."""
     try:
         import smtc
         snap = smtc.snapshot()

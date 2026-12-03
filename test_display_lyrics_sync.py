@@ -31,4 +31,29 @@ class DisplaySyncTests(unittest.TestCase):
         later=dict(early,position=200)
         self.assertEqual(self.frame(early,0),self.frame(later,0))
 
+    def test_loading_keeps_lyrics_view_until_lookup_finishes(self):
+        pending = dict(self.state(), lines=[], loading=True)
+        missing = dict(pending, loading=False)
+        with (patch.object(lyrics_source, 'get_state', side_effect=[pending, self.state(), missing, pending]),
+              patch.object(lyrics_source, 'youtube_playing', return_value=True),
+              patch('smtc.music_playing', return_value=True),
+              patch('bpm_source.get_level', return_value=0.1),
+              patch.object(render, '_valo_forced', return_value=False),
+              patch.object(render, '_valorant_panel', return_value=(None, None)),
+              patch.object(render, '_lyrics_only', False),
+              patch.object(render, 'get_force_viz', side_effect=[False, False, False, True])):
+            self.assertEqual([render._get_lyrics_cascade_mode() for _ in range(4)],
+                             ['lyrics', 'lyrics', 'audio', 'audio'])
+
+    def test_loading_and_intro_keep_the_lyrics_background(self):
+        intro = self.state(-1)
+        loading = dict(intro, lines=[], loading=True)
+        with patch.object(render, '_animated_abstract_art',
+                          return_value=Image.new('RGBA', (1920, 462), 'white')):
+            before = self.frame(loading, 0)
+            after = self.frame(intro, 0)
+        self.assertEqual(before[:3], after[:3])
+        different_lines = [(stamp, 'different lyrics') for stamp, _ in intro['lines']]
+        self.assertEqual(after, self.frame(dict(intro, lines=different_lines), 0))
+
 if __name__=='__main__': unittest.main()

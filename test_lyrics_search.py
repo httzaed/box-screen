@@ -1,14 +1,30 @@
 import io
 import json
+import sys
 import unittest
 import urllib.error
 import urllib.parse
+from contextlib import redirect_stdout
+from subprocess import CompletedProcess
 from unittest.mock import patch
 
 import lyrics_source
 
 
 class LyricsSearchTests(unittest.TestCase):
+    def test_youtube_subtitle_failure_keeps_solver_and_final_error_in_log(self):
+        detail = 'WARNING: erreur deno après le lancement\n' + 'x' * 2000 + '\nERROR: débit limité'
+        with (patch.dict(sys.modules, yt_dlp=object()),
+              patch.object(lyrics_source, '_get_cookies_file', return_value=None),
+              patch('subprocess.run', return_value=CompletedProcess([], 1, '', detail)) as run,
+              redirect_stdout(io.StringIO()) as log):
+            self.assertIsNone(lyrics_source._fetch_captions_ytdlp('tJkPh2vluFQ'))
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index('--js-runtimes') + 1], 'node')
+        self.assertIn('erreur deno après le lancement', log.getvalue())
+        self.assertIn('ERROR: débit limité', log.getvalue())
+        self.assertNotIn('x' * 2000, log.getvalue())
+
     def test_menu_filters_homonyms_and_keeps_requested_edition_first(self):
         studio = {"id": 1, "artistName": "Adèle", "trackName": "Hello",
                   "syncedLyrics": "[00:01.00]Test"}

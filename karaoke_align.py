@@ -194,7 +194,7 @@ def eligible(entry):
     failure = entry.get("align_failure", {})
     if failure.get("sig") == sig:
         reason = failure.get("raison", "")
-        wait = DAY if re.search(r"HTTP Error|unable to download|Calcul interrompu|timed out", reason) else WEEK
+        wait = DAY if re.search(r"HTTP Error|unable to download|Calcul interrompu|timed out|failed to resolve", reason, re.I) else WEEK
         if failure.get("validation", 1) >= VALIDATION and time.time() - failure["at"] < wait:
             return None
     return sig
@@ -322,7 +322,7 @@ def finish(body):
             return False
         try:
             if body.get("error"):
-                raise ValueError(str(body["error"])[:160])
+                raise ValueError(str(body["error"])[:240])
             entry["karaoke_aligned"] = validate(job, body)
             entry.pop("align_failure", None)
             ls._karaoke_version += 1
@@ -333,5 +333,5 @@ def finish(body):
             print(f"[Karaoké] Rejet {job['artist']} - {job['title']} : {exc}", flush=True)
             _status.update(etat="échec : " + str(exc))
         ls._mark_cache_dirty()
-        ls._flush_cache_if_dirty()
-        return True
+    ls._flush_cache_if_dirty()
+    return True

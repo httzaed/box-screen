@@ -5,7 +5,8 @@ import control_server
 
 class LiveLyricsTests(unittest.TestCase):
     def snapshot(self, state):
-        with patch.dict('sys.modules', {'lyrics_source': SimpleNamespace(get_state=lambda: state)}):
+        source = SimpleNamespace(get_state=lambda: state, get_duration=lambda: None)
+        with patch.dict('sys.modules', {'lyrics_source': source}):
             return control_server._lyrics_live_state()
 
     def test_native_tuple_lines_follow_current_index(self):
@@ -35,5 +36,16 @@ class LiveLyricsTests(unittest.TestCase):
             self.assertEqual(result['current_line'],'plain')
             self.assertFalse(result['synced'])
         self.assertEqual(self.snapshot({'lines':['text'],'current_idx':-1})['current_line'],'')
+
+    def test_saved_lyrics_are_checked_without_dashboard_clients(self):
+        state = {'current_idx': 2}
+        source = SimpleNamespace(get_state=lambda: state)
+        with patch.dict('sys.modules', {'lyrics_source': source}), \
+                patch.object(control_server, '_sse_running', True), \
+                patch.object(control_server, '_sse_clients', []), \
+                patch('phospho_memory.recite_saved_lyric') as recite, \
+                patch.object(control_server.time, 'sleep', side_effect=lambda _: control_server._sse_stop()):
+            control_server._sse_broadcaster()
+        recite.assert_called_once_with(state)
 
 if __name__ == '__main__': unittest.main()
