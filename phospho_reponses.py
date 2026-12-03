@@ -392,7 +392,51 @@ def _play_pause(want_playing):
     return action
 
 
+def _humeur(ctx):
+    import phospho_humeur
+    mood = phospho_humeur.snapshot()
+    level = mood["niveau"]
+    reason = mood["raisons"][0] if mood["raisons"] else None
+    return {"niveau": "tranquille" if level == "normal" else level,
+            "raison": reason[:1].upper() + reason[1:] if reason else None}
+
+
+def _souvenir(ctx):
+    import phospho_llm
+    memory = phospho_llm.find_souvenir()
+    if memory is None:
+        return None
+    ctx.metadata["souvenir"] = memory["date"]
+    return {"souvenir": memory["text"]}
+
+
+def _gouts(ctx):
+    import phospho_gouts
+    import phospho_humeur
+    import wrapped
+
+    state = phospho_gouts.snapshot() if phospho_humeur.in_game() else phospho_gouts.update()
+    artist = (state.get("artiste_du_mois") or {}).get("artist")
+    if ctx.question != "avis_morceau":
+        return {"artiste_du_mois": artist}
+    now_playing = ctx.music() or wrapped.tracker.current() or {}
+    if now_playing.get("playing") is False or not now_playing.get("artist") or not now_playing.get("title"):
+        return {}
+    relation = phospho_gouts.relation(now_playing["artist"], now_playing["title"])
+    if relation == "chouchou":
+        ctx.metadata["gouts_blush"] = True
+        return {"avis": "…"}
+    if relation == "artiste_du_mois":
+        return {"avis": "Carrément. C'est mon artiste du mois !"}
+    if relation == "pas_son_truc":
+        return {"avis": "Bof, mais je danse quand même."}
+    return {"avis": "Ça s'écoute, je me laisse porter."}
+
+
 SOURCES = {
+    "gouts": (_gouts, {"artiste_du_mois", "avis"}),
+    "souvenir": (_souvenir, {"souvenir"}),
+    "humeur": (_humeur, {"niveau", "raison"}),
     "horloge": (_horloge, {"heure", "jour"}),
     "morceau": (_morceau, {"titre", "artiste", "de_artiste"}),
     "morceau_ecoutes": (_morceau_ecoutes, {"titre", "fois", "ecoutes", "depuis"}),
@@ -572,8 +616,9 @@ def match(text, cfg=None):
 
 
 class Context:
-    def __init__(self, text, read_music):
+    def __init__(self, text, read_music, metadata=None):
         self.text = text
+        self.metadata = {} if metadata is None else metadata
         self._read_music = read_music
         self._music = None
 
@@ -594,10 +639,11 @@ def _fill(text, values):
     return text.format_map({f: _num(values[f]) for f in fields})
 
 
-def respond(question, text, read_music):
+def respond(question, text, read_music, *, metadata=None):
     """Réponse à une question reconnue : source, action, puis texte (avec balises de prononciation)."""
     general = config()["general"]
-    ctx = Context(text, read_music)
+    ctx = Context(text, read_music, metadata)
+    ctx.question = question["nom"]
     values = {}
     try:
         if question.get("donnees"):

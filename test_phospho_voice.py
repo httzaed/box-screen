@@ -20,6 +20,7 @@ class Dialogue(unittest.TestCase):
         self.valo = Mock(_lock=threading.Lock(), _state={"live": self.live})
         self.enterContext(patch.dict(sys.modules, valorant_source=self.valo, phospho_memory=self.memory))
         self.enterContext(patch.object(voice, "_warm_llm"))
+        self.enterContext(patch("phospho_humeur.snapshot", return_value={"niveau": "normal", "raisons": []}))
         self.enterContext(patch.object(voice, "wake", dict(voice.wake, day="", ok=0, faux=0)))
         self.enterContext(patch.object(voice, "settings", dict(voice.defaults)))
         self.enterContext(patch("ia_workers.workers.status", return_value={"voix": "en marche"}))
@@ -29,6 +30,59 @@ class Dialogue(unittest.TestCase):
 
     def command(self, action, **data):
         return voice.command(action, data, lambda: {"artist": "Doja Cat", "title": "Cards"})
+
+    def test_enveloppe_attend_le_depart_et_expire(self):
+        broadcast = Mock()
+        with patch.object(voice, "_playback", None), patch.object(voice.time, "monotonic", return_value=10.0) as mono, \
+                patch.object(voice.time, "time", return_value=100.0):
+            self.assertTrue(voice.update_levels({"id": "test", "step": 40, "levels": "09"}, broadcast))
+            self.assertIsNone(voice.voice_levels())
+            broadcast.assert_not_called()
+            self.assertTrue(voice.update_levels({"id": "test", "start": True}, broadcast))
+            snapshot = {"step": 40, "levels": "09", "t0": 100060}
+            broadcast.assert_called_once_with(snapshot)
+            self.assertEqual(voice.voice_levels(), snapshot)
+            self.assertEqual(voice.mouth_level(10.11), 1)
+            self.live["state"] = "INGAME"
+            self.assertIsNone(voice.mouth_level(10.11))
+            self.assertFalse(voice.update_levels({"id": "ancien", "stop": True}, broadcast))
+            mono.return_value = 11.15
+            self.assertIsNone(voice.voice_levels())
+
+    def test_arret_vide_enveloppe(self):
+        broadcast = Mock()
+        with patch.object(voice, "_playback", None):
+            voice.update_levels({"id": "test", "step": 40, "levels": "9"}, broadcast)
+            voice.update_levels({"id": "test", "start": True}, broadcast)
+            self.assertTrue(voice.update_levels({"id": "test", "stop": True}, broadcast))
+            broadcast.assert_called_with(None)
+            self.assertIsNone(voice.voice_levels())
+
+    def test_le_chouchou_declenche_un_rougissement_silencieux(self):
+        self.assertTrue(voice.listen())
+        token = self.command("cmd")["id"]
+        self.command("thinking", id=token)
+        current = {"playing": True, "artist": "Little Simz", "title": "Gorilla"}
+        with patch("phospho_gouts.update", return_value={}), \
+                patch("phospho_gouts.relation", return_value="chouchou"), \
+                patch("phospho_gouts.blush") as blush:
+            result = voice.command("heard", {"id": token, "text": "Tu aimes ce son ?"}, lambda: current)
+        self.assertFalse(result["spoken"])
+        self.assertEqual(result["speech_text"], "")
+        blush.assert_called_once_with()
+        self.memory.speak.assert_not_called()
+
+    def test_souvenir_vocal_reserve_et_appose_l_etiquette(self):
+        self.assertTrue(voice.listen())
+        token = self.command("cmd")["id"]
+        self.command("thinking", id=token)
+        phrase = "Il y a un an, tu faisais un ace sur Ascent."
+        with patch("phospho_llm.find_souvenir", return_value={"date": "2025-12-03", "text": phrase}), \
+                patch("phospho_llm.claim_souvenir", return_value=True) as claim:
+            result = self.command("heard", id=token, text="Raconte-moi un souvenir")
+        claim.assert_called_once_with("2025-12-03")
+        self.assertEqual(result["speech_text"], phrase)
+        self.memory.speak.assert_called_once_with(phrase, label="Souvenir")
 
     def test_raccourci_reponse_et_bulle(self):
         self.assertTrue(voice.listen())
@@ -143,7 +197,7 @@ class VoiceRegressions(Dialogue):
     def test_humeur_repond_directement(self):
         for text in ("Ça va ?", "Comment tu vas ?", "Comment vas-tu aujourd’hui ?"):
             with self.subTest(text=text):
-                self.assertEqual(voice.answer(text, lambda: {}), "Ça va, mes pixels sont réveillés. Et toi ?")
+                self.assertEqual(voice.answer(text, lambda: {}), "Aujourd'hui je me sens tranquille. Et toi ?")
                 self.assertEqual(voice.route["last"], "commande")
         self.reply.assert_not_called()
 

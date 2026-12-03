@@ -14,7 +14,8 @@ SECRET = secrets.token_urlsafe(32)
 VOICES = ("fr_FR-tom-medium", "fr_FR-siwis-medium")
 lock = threading.Condition()
 defaults = {"enabled": True, "spoken": True, "radio": True, "hidden": False,
-            "volume": 0.65, "voice": VOICES[0], "wake": True, "wake_seuil": 0.0, "journal_jusqua": 0.0}
+            "volume": 0.65, "voice": VOICES[0], "wake": True, "wake_seuil": 0.0, "journal_jusqua": 0.0,
+            "lipsync_ms": 60}
 try:
     settings = {**defaults, **json.loads(FILE.read_text(encoding="utf-8"))}
 except (OSError, ValueError):
@@ -44,6 +45,68 @@ hide_after_reply = False
 announcements = []               # phrases à dire sans question (fin de minuteur), prises par le worker
 # Mot de réveil : état vu par le worker, et compteurs du jour (jamais le texte entendu)
 wake = {"seen": -10.0, "listening": False, "model": False, "error": "", "day": "", "ok": 0, "faux": 0}
+
+
+# Une seule lecture à la fois. L'identifiant protège la lecture courante d'un ancien arrêt.
+_playback = None
+
+
+def _current_levels(now):
+    global _playback
+    if _playback is not None and now >= _playback["expires"]:
+        _playback = None
+    return _playback
+
+
+def voice_levels():
+    with lock:
+        active = _current_levels(time.monotonic())
+        if active is not None and active["t0"] is not None and not settings["hidden"] and not _in_game():
+            return {key: active[key] for key in ("levels", "step", "t0")}
+        return None
+
+
+def mouth_level(now):
+    with lock:
+        active = _current_levels(now)
+        if active is None or active["t0"] is None or settings["hidden"]:
+            return None
+        if _in_game():
+            return None
+        index = int(max(0, now - active["start"]) * 1000 / active["step"])
+        return int(active["levels"][index]) / 9 if index < len(active["levels"]) else None
+
+
+def update_levels(body, broadcast):
+    global _playback
+    playback_id = body.get("id")
+    if not isinstance(playback_id, str) or not re.fullmatch(r"[a-zA-Z0-9-]{1,80}", playback_id):
+        return False
+    with lock:
+        now = time.monotonic()
+        active = _current_levels(now)
+        if body.get("stop") is True:
+            if active is None or active["id"] != playback_id:
+                return False
+            _playback = None
+            if active["t0"] is not None:
+                broadcast(None)
+        elif body.get("start") is True:
+            if active is None or active["id"] != playback_id or active["t0"] is not None:
+                return False
+            delay = settings["lipsync_ms"]
+            offset = delay / 1000 if type(delay) is int and -250 <= delay <= 500 else 0.06
+            active.update(t0=round((time.time() + offset) * 1000), start=now + offset,
+                          expires=now + offset + len(active["levels"]) * active["step"] / 1000 + 1)
+            broadcast(voice_levels())
+        else:
+            levels, step = body.get("levels"), body.get("step")
+            if type(step) is not int or step != 40 or not isinstance(levels, str) or not re.fullmatch(r"[0-9]{1,2000}", levels):
+                return False
+            _playback = dict(id=playback_id, levels=levels, step=step, t0=None, expires=now + 5)
+            if active is not None and active["t0"] is not None:
+                broadcast(None)
+        return True
 
 
 def _competitive():
@@ -110,6 +173,8 @@ def configure(body):
             if key not in defaults or type(value) is not type(defaults[key]):
                 if key not in ("volume", "wake_seuil") or type(value) not in (int, float):
                     raise ValueError("Réglage vocal inconnu")
+            if key == "lipsync_ms" and not -250 <= value <= 500:
+                raise ValueError("Décalage vocal inconnu")
             if key in ("volume", "wake_seuil") and not 0 <= value <= 1 or key == "voice" and value not in VOICES:
                 raise ValueError("Valeur vocale inconnue")
         updated = {**settings, **body}
@@ -164,8 +229,9 @@ def command(action, body, read_music):
                 phase, deadline = "écoute", time.monotonic() + 12
                 return {"id": ticket}
             if announcements and not valid():
+                import phospho_humeur
                 return {"say": announcements.pop(0), "voice": settings["voice"], "radio": settings["radio"],
-                        "volume": settings["volume"]}
+                        "volume": settings["volume"], "length_scale": phospho_humeur.voice_speed()}
             return {}
         if action == "wake_ok":
             # Le worker demande chaque seconde s'il peut écouter le mot « Phospho »
@@ -205,20 +271,40 @@ def command(action, body, read_music):
                 if not found or found["nom"] != "reviens":
                     route.update(last="caché (ignoré)", question=None)
                     return {}
+            metadata = {}
             lock.release()
             try:
-                reply = answer(text, read_music)
+                reply = answer(text, read_music, metadata=metadata)
             finally:
                 lock.acquire()
             if ticket != asked or phase != "réflexion" or not valid():
                 return {}
             import phospho_memory
+            label = None
+            if "souvenir" in metadata:
+                import phospho_llm
+                import phospho_souvenirs
+                if phospho_llm.claim_souvenir(metadata["souvenir"]):
+                    label = "Souvenir"
+                else:
+                    reply = phospho_souvenirs.EMPTY
+            blush = metadata.get("gouts_blush") is True
+            if blush:
+                import phospho_gouts
+                phospho_gouts.blush()
+                reply = ""
             display = strip_tags(reply)
-            phospho_memory.speak(display)
+            if not blush:
+                if label is None:
+                    phospho_memory.speak(display)
+                else:
+                    phospho_memory.speak(display, label=label)
             hide_after_reply = route.get("question") == "cache_toi"
             phase, deadline = "réponse", time.monotonic() + 45
+            import phospho_humeur
             return {**settings, "text": display, "speech_text": reply, "voie": route["last"],
-                    "journal": journal_on()}
+                    "spoken": settings["spoken"] and not blush,
+                    "journal": journal_on(), "length_scale": phospho_humeur.voice_speed()}
         if action == "done":
             if body.get("faux") is True:
                 _wake_day()
@@ -240,7 +326,7 @@ def _words(text):
     return " ".join(re.findall(r"[a-z0-9]+", words))
 
 
-def answer(text, read_music):
+def answer(text, read_music, *, metadata=None):
     """Les questions de base sont dans phospho_reponses.toml ; le reste part chez Ollama."""
     import phospho_reponses
     general = phospho_reponses.config()["general"]
@@ -252,7 +338,7 @@ def answer(text, read_music):
     in_game = _in_game()
     if found and not (found.get("hors_partie") and in_game):
         route["question"] = found["nom"]
-        return phospho_reponses.respond(found, text, read_music)
+        return phospho_reponses.respond(found, text, read_music, metadata=metadata)
     if in_game:
         route["last"] = "partie en cours"
         return general["en_partie"]

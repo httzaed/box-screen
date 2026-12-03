@@ -85,6 +85,40 @@ reponse = [
 action = "revenir"
 
 [[question]]
+nom = "artiste_phospho"
+dit = ["=c est quoi ton artiste prefere", "=qui est ton artiste prefere", "=quel est ton artiste prefere",
+       "=c est qui ton artiste prefere", "=c est qui ton artiste du mois", "=ton artiste du mois"]
+donnees = "gouts"
+reponse = ["Mon artiste du mois ? <titre>{artiste_du_mois}</titre>.", "En ce moment, j'aime bien <titre>{artiste_du_mois}</titre>."]
+sinon = "J'ai pas encore choisi mon artiste du mois."
+hors_partie = true
+
+[[question]]
+nom = "son_phospho"
+dit = ["=c est quoi ton son prefere", "=quel est ton morceau prefere", "=quel est ton son prefere",
+       "=c est quoi ton morceau prefere", "=c est quoi ton chouchou"]
+reponse = ["Ça, je le dirai jamais.", "Je garde ce morceau pour moi."]
+hors_partie = true
+
+[[question]]
+nom = "avis_morceau"
+dit = ["=tu aimes ce son", "=tu aimes ce morceau", "=t aimes ce son", "=t aimes bien ce son",
+       "=t aimes bien ce morceau", "=tu aimes bien ce morceau", "=tu aimes bien ce son"]
+donnees = "gouts"
+reponse = ["{avis}", "{avis} Et toi ?"]
+sinon = "Mets un morceau, je te dirai."
+hors_partie = true
+
+[[question]]
+nom = "souvenir"
+dit = ["=raconte moi un souvenir", "=raconte un souvenir", "=tu te souviens de quoi",
+       "=tu as un souvenir", "=tu as un souvenir pour moi"]
+donnees = "souvenir"
+reponse = ["{souvenir}", "J'en ai un. {souvenir}"]
+sinon = "J'ai rien de beau en stock aujourd'hui."
+hors_partie = true
+
+[[question]]
 nom = "ca_va"
 dit = ["=ca va", "=ca va bien", "=comment ca va", "=comment vas tu", "=comment tu vas",
        "=comment vas tu aujourd hui", "=comment tu vas aujourd hui",
@@ -97,10 +131,11 @@ dit = ["=ca va", "=ca va bien", "=comment ca va", "=comment vas tu", "=comment t
        "=Faut soit... Comment tu vas aujourd'hui ?",
        "=Et il faut se foutre comment tu vas aujourd'hui.",
 ]
+donnees = "humeur"
 reponse = [
-    "Ça va, mes pixels sont réveillés. Et toi ?",
-    "Ça va bien, merci.",
-    "Je suis en forme. Mes pixels se sont levés du bon pied.",
+    "Je me sens {niveau}. Ce qui m'a marqué ? {raison}.",
+    "Aujourd'hui je me sens {niveau}. Et toi ?",
+    "Mes pixels se sentent plutôt {niveau} aujourd'hui.",
 ]
 hors_partie = true
 

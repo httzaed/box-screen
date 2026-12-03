@@ -73,6 +73,8 @@ translate_models/
 translate_settings.json
 wrapped_panel_state.json
 phospho_memory.json
+phospho_humeur.json
+phospho_gouts.json
 phospho_kit/
 .phospho-ia/
 models/
@@ -87,3 +89,5 @@ pc_health_log.jsonl*
 *.log.*
 *.zip
 Claude outputs/
+.refonte-*
+diag_souris.*

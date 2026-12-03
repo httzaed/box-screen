@@ -33,6 +33,8 @@ class SoloTests(unittest.TestCase):
         phospho_solo._missing.clear()
         phospho_solo._cache.update(key=None, img=None, at=0.0, outfit=None)
         self.mods = {}
+        self.enterContext(patch.object(phospho_solo.phospho_humeur, "snapshot", return_value={"niveau": "normal"}))
+        self.enterContext(patch.object(phospho_solo.phospho_gouts, "update", return_value={}))
 
     def tearDown(self):
         self.p.stop()
@@ -98,6 +100,46 @@ class SoloTests(unittest.TestCase):
         self.fake("valorant_source", screen_snapshot=lambda: {"fresh": True, "hud": {"spectating": True}})
         self.assertEqual(choose("valo")[0], "ko")
 
+    def test_speech_takes_priority_over_singing_and_can_animate_without_music(self):
+        self.quiet_world()
+        now = time.monotonic()
+        with patch.object(phospho_solo, "_spoken", return_value=0.76), \
+                patch.object(phospho_solo, "_night", return_value=False), \
+                patch.object(phospho_solo.time, "monotonic", return_value=now), \
+                patch.object(phospho_solo, "_compose", side_effect=lambda image, *_: image):
+            base = _png((30, 60, 90, 255))
+            phospho_solo.save("normal-neutre", base)
+            phospho_solo.save("normal-muetneutre", base)
+            frame = phospho_solo.frame()
+            self.assertEqual(frame.getpixel((150, 159)), (43, 255, 136, 255))
+            self.assertEqual(frame.getpixel((80, 110)), (30, 60, 90, 255))
+            self.fake("bpm_source", get_beat_event=lambda: (now - 0.05, 12), get_bpm=lambda: 100.0)
+            self.fake("lyrics_source", get_state=lambda: {
+                "playing": True, "position": 10.11, "karaoke": {"words": [[0, 4, 10.0, 10.22]]}
+            })
+            phospho_solo.save("normal-muetchante", _png((90, 60, 30, 255)))
+            phospho_solo._cache["at"] = 0
+            frame = phospho_solo.frame()
+            self.assertEqual(frame.getpixel((150, 159)), (43, 255, 136, 255))
+            self.assertEqual(frame.getpixel((80, 110)), (90, 60, 30, 255))
+
+    def test_humeur_visible_uniquement_hors_partie(self):
+        self.quiet_world()
+        with patch.object(phospho_solo.phospho_humeur, "snapshot", return_value={"niveau": "ronchon"}), \
+                patch.object(phospho_solo.phospho_humeur, "in_game", return_value=False) as game, \
+                patch.object(phospho_solo, "_night", return_value=False):
+            self.assertEqual(phospho_solo._choose("normal", time.monotonic(), time.time())[0], "boude")
+            game.return_value = True
+            self.assertEqual(phospho_solo._choose("normal", time.monotonic(), time.time())[0], "neutre")
+
+    def test_grimace_et_haussement_en_mode_autonome(self):
+        self.quiet_world()
+        with patch.object(phospho_solo.phospho_gouts, "update",
+                          return_value={"reaction": {"elapsed_ms": 400}}) as taste:
+            self.assertEqual(phospho_solo._choose("normal", time.monotonic(), time.time())[0], "grimace")
+            taste.return_value["reaction"]["elapsed_ms"] = 2200
+            self.assertEqual(phospho_solo._choose("normal", time.monotonic(), time.time())[0], "ouf")
+
     def test_sings_on_words(self):
         self.quiet_world()
         now = time.monotonic()
@@ -113,7 +155,8 @@ class SoloTests(unittest.TestCase):
 
 class MirrorFallbackTests(unittest.TestCase):
     def test_page_frame_wins_then_solo_then_hidden(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(phospho_solo, "KIT_DIR", Path(tmp)):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(phospho_solo, "KIT_DIR", Path(tmp)), \
+                patch.object(phospho_solo.phospho_humeur, "snapshot", return_value={"niveau": "normal"}):
             phospho_solo._kit.clear(); phospho_solo._missing.clear()
             phospho_solo._cache.update(key=None, img=None, at=0.0, outfit=None)
             phospho_solo.save("normal-neutre", _png((0, 255, 0, 255)))

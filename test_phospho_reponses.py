@@ -22,6 +22,33 @@ def ask(text, music=None):
 
 
 class Fichier(unittest.TestCase):
+    def test_questions_sur_les_gouts_et_sur_le_morceau(self):
+        state = {"artiste_du_mois": {"artist": "Little Simz"}}
+        current = {"playing": True, "artist": "Little Simz", "title": "Gorilla"}
+        with patch("phospho_gouts.update", return_value=state), \
+                patch("phospho_gouts.relation", return_value="artiste_du_mois") as opinion, \
+                patch("wrapped.tracker.current", return_value=None), \
+                patch("phospho_humeur.in_game", return_value=False):
+            self.assertEqual(ask("C'est quoi ton artiste préféré ?"),
+                             "Mon artiste du mois ? <titre>Little Simz</titre>.")
+            self.assertEqual(ask("C'est quoi ton son préféré ?"), "Ça, je le dirai jamais.")
+            self.assertEqual(ask("Tu aimes ce son ?", current), "Carrément. C'est mon artiste du mois !")
+            opinion.return_value = "pas_son_truc"
+            self.assertEqual(ask("Tu aimes ce son ?", current), "Bof, mais je danse quand même.")
+            opinion.return_value = None
+            self.assertEqual(ask("Tu aimes ce son ?", current), "Ça s'écoute, je me laisse porter.")
+            self.assertEqual(ask("Tu aimes ce son ?"), "Mets un morceau, je te dirai.")
+            self.assertEqual(ask("Tu aimes ce son ?", {**current, "playing": False}), "Mets un morceau, je te dirai.")
+
+    def test_souvenir_vocal_sans_souvenir_disponible(self):
+        with patch("phospho_llm.find_souvenir", return_value=None):
+            self.assertEqual(ask("Raconte-moi un souvenir"), "J'ai rien de beau en stock aujourd'hui.")
+
+    def test_ca_va_dit_l_humeur_et_une_raison(self):
+        with patch("phospho_humeur.snapshot", return_value={"niveau": "rayonnant",
+                                                           "raisons": ["une victoire sur Ascent"]}):
+            self.assertEqual(ask("Comment tu vas ?"), "Je me sens rayonnant. Ce qui m'a marqué ? Une victoire sur Ascent.")
+
     def test_le_vrai_fichier_n_a_aucun_probleme(self):
         self.assertEqual(rep.check(), [])
 

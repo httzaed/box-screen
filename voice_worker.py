@@ -25,6 +25,7 @@ import sys
 import threading
 import time
 import unicodedata
+import uuid
 import wave
 from urllib.request import Request, urlopen
 
@@ -291,11 +292,19 @@ class Speech:
             parts = [("fr", strip_tags(text))]
         rate = french.config.sample_rate
         sounds = []
+        options = {}
+        speed = settings.get("length_scale", 1.0)
+        if speed != 1.0:
+            try:
+                from piper import SynthesisConfig
+                options["syn_config"] = SynthesisConfig(length_scale=speed)
+            except (ImportError, TypeError):
+                pass  # Les versions plus anciennes gardent la vitesse normale.
         for language, part in parts:
             if not any(char.isalnum() for char in part):
                 continue
             voice = english if language == "en" else french
-            chunks = list(voice.synthesize(part.strip()))
+            chunks = list(voice.synthesize(part.strip(), **options))
             if not chunks:
                 continue
             audio = np.concatenate([chunk.audio_float_array for chunk in chunks])
@@ -333,10 +342,50 @@ def to_wav(sound, rate):
     return wav.getvalue()
 
 
-def play_wav(data):
+LEVEL_STEP = 40
+
+
+def envelope(audio, rate, step_ms=LEVEL_STEP):
+    """Niveau vocal par tranche, codé sur un chiffre de 0 à 9."""
+    width = max(1, round(rate * step_ms / 1000))
+    audio = np.asarray(audio, dtype=np.float32)
+    rms = np.array([np.sqrt(np.mean(audio[i:i + width] ** 2))
+                    for i in range(0, len(audio), width)])
+    if not len(rms):
+        return ""
+    peak = np.percentile(rms, 95) or rms.max() or 1
+    return "".join(str(int(level)) for level in np.rint(9 * np.clip(rms / peak, 0, 1)))
+
+
+def _voice_levels(playback_id, **body):
+    try:
+        api("levels", timeout=0.15, id=playback_id, **body)
+    except (*API_ERRORS, KeyError):
+        pass  # Une panne d'affichage ne coupe pas la voix.
+
+
+def _prepare_playback(data, playback_id):
+    try:
+        with wave.open(io.BytesIO(data), "rb") as wav:
+            samples = np.frombuffer(wav.readframes(wav.getnframes()), "<i2").astype(np.float32)
+            levels = envelope(samples, wav.getframerate())
+    except (EOFError, wave.Error):
+        levels = ""
+    if levels:
+        _voice_levels(playback_id, step=LEVEL_STEP, levels=levels, start=False)
+    return [sys.executable, str(Path(__file__).resolve()), "--jouer", *([playback_id] if levels else [])]
+
+
+def play_wav(data, playback_id=None):
     """Sous-processus : joue un WAV reçu tel quel (rien à charger, la voix est déjà fabriquée)."""
     import winsound
-    winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+    if playback_id:
+        _voice_levels(playback_id, start=True)
+    try:
+        winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+    finally:
+        if playback_id:
+            _voice_levels(playback_id, stop=True)
 
 
 def play_native(response):
@@ -368,9 +417,11 @@ def speak_response(response, token, stop, speech=None, data=None):
     if not data:
         text = response.get("speech_text", response["text"])
         data = to_wav(*(speech or Speech()).synth(text, response))
-    child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--jouer"],
-                             stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    args = _prepare_playback(data, token)
+    child = None
     try:
+        child = subprocess.Popen(args, stdin=subprocess.PIPE,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         child.stdin.write(data)
         child.stdin.close()
         limit = time.monotonic() + 40
@@ -393,11 +444,16 @@ def speak_response(response, token, stop, speech=None, data=None):
         if child.returncode:
             raise RuntimeError(f"Lecture Windows interrompue (code {child.returncode})")
     finally:
-        if child.poll() is None:
-            child.terminate()
-        child.wait()
-        if not child.stdin.closed:
-            child.stdin.close()
+        try:
+            if child is not None:
+                if child.poll() is None:
+                    child.terminate()
+                child.wait()
+                if not child.stdin.closed:
+                    child.stdin.close()
+        finally:
+            if args[-1] == token:
+                _voice_levels(token, stop=True)
 
 
 SMOOTH = 3                  # blocs de 80 ms pour lisser le niveau du son (fin de phrase)
@@ -691,15 +747,20 @@ def say_aloud(order, speech):
     """Annonce sans question (fin de minuteur) : synthèse puis lecture. Le micro est fermé pendant ce temps."""
     try:
         data = to_wav(*speech.synth(order["say"], order))
-        child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--jouer"],
-                                 stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        playback_id = "annonce-" + uuid.uuid4().hex
+        args = _prepare_playback(data, playback_id)
+        child = None
         try:
+            child = subprocess.Popen(args, stdin=subprocess.PIPE,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             child.stdin.write(data)
             child.stdin.close()
             child.wait(timeout=40)
         except subprocess.TimeoutExpired:
             child.terminate()
             child.wait()
+        finally:
+            _voice_levels(playback_id, stop=True)
     except Exception as exc:
         print(f"[Voix] annonce impossible ({type(exc).__name__}: {exc})", flush=True)
 
@@ -806,8 +867,8 @@ def record_examples():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--parler"]:
         play_native(json.load(sys.stdin.buffer))
-    elif sys.argv[1:] == ["--jouer"]:
-        play_wav(sys.stdin.buffer.read())
+    elif sys.argv[1:2] == ["--jouer"]:
+        play_wav(sys.stdin.buffer.read(), sys.argv[2] if len(sys.argv) > 2 else None)
     elif sys.argv[1:] == ["--exemples"]:
         record_examples()
     elif sys.argv[1:] == ["--test-reveil"]:

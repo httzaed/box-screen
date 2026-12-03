@@ -693,7 +693,9 @@ class Tracker:
         if not p:
             return None
         return {"artist": p["cur"]["artist"], "title": p["cur"]["title"], "src": p["cur"]["src"],
-                "listened": round(p["listened"], 1), "counts_from": MIN_LISTEN}
+                "listened": round(p["listened"], 1), "counts_from": MIN_LISTEN,
+                "started_at": p["t"], "duration": p["cur"].get("duration"), "source": p["lyrics"],
+                "playing": time.monotonic() - p["last_seen"] < TICK * 2}
 
     def run(self):
         while not self._stop.wait(TICK):

@@ -19,7 +19,10 @@ import threading
 import time
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
+
+import phospho_gouts
+import phospho_humeur
 
 KIT_DIR = Path(__file__).parent / "phospho_kit"
 SIZE = (300, 386)                  # même taille que les images envoyées par la page
@@ -141,8 +144,13 @@ def _music(now: float):
     return (bpm is not None and since < 2.0), since, seq or 0, bpm
 
 
+def _spoken(now: float):
+    import phospho_voice
+    return phospho_voice.mouth_level(now)
+
+
 def _voice(now: float):
-    """Karaoké : None (pas de mots minutés), sinon (chante maintenant, ouverture de la bouche 0-1, entre deux lignes)."""
+    """Karaoké. Renvoie (voix active, ouverture, entre deux lignes)."""
     try:
         import lyrics_source
         st = lyrics_source.get_state()
@@ -225,6 +233,25 @@ def _choose(outfit: str, now: float, now_wall: float):
             if not music:
                 rot = 0.0
 
+    in_game = phospho_humeur.in_game()
+    if not in_game:
+        taste = phospho_gouts.update(now_wall, refresh=False)
+        reaction = taste.get("reaction")
+        if taste.get("rougit"):
+            face = "rougit"
+        elif reaction is not None:
+            if reaction["elapsed_ms"] < 2000:
+                face, lift, rot = "grimace", 0.0, -3.0
+            else:
+                face, lift, rot = "ouf", 4.0, 0.0
+        elif music and taste.get("affinite") in ("chouchou", "artiste_du_mois") and not face.startswith("chante"):
+            face = "kiffe"
+
+    if not music and face in ("neutre", "concentre", "fatigue") and not in_game:
+        mood = phospho_humeur.snapshot(now_wall)["niveau"]
+        if mood != "normal":
+            face = phospho_humeur.FACES[mood]
+
     a = _alert_now(now_wall)
     if a is not None:
         kind, age = a
@@ -276,13 +303,24 @@ def frame(outfit: str = "normal"):
         outfit = "normal"
         if not ready(outfit):
             return None
+    speech = _spoken(now)
     face, lift, rot, sq = _choose(outfit, now, time.time())
-    key = (outfit, face, round(lift), round(rot, 1), round(sq, 2))
+    if speech is not None and face == "veille":
+        face = "neutre"
+    base_face = "chante" if face == "chante2" else face
+    mouthless = _sprite(outfit, "muet" + base_face) if speech is not None and face != "ko" else None
+    mouth = round(2 + 9 * speech) if mouthless is not None else None
+    key = (outfit, face, mouth, round(lift), round(rot, 1), round(sq, 2))
     with _lock:
         if key == _cache["key"]:
             _cache["at"] = now
             return _cache["img"]
-    sprite = _sprite(outfit, face) or _sprite(outfit, "neutre")
+    if mouthless is not None:
+        sprite = mouthless.copy()
+        ink = "#ff2b3f" if outfit == "valo" else "#2bff88"
+        ImageDraw.Draw(sprite).ellipse((142, 159 - mouth, 158, 159 + mouth), fill=ink)
+    else:
+        sprite = _sprite(outfit, face) or _sprite(outfit, "neutre")
     img = _compose(sprite, lift, rot, sq)
     with _lock:
         _cache.update(key=key, img=img, at=now, outfit=outfit)

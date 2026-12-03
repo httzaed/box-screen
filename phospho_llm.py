@@ -8,7 +8,7 @@ les phrases sont écrites par un fil en arrière-plan, puis Phospho les dit dans
 Moments :
   - après un match de Valorant (aussi sur le boîtier, label « Phospho ») ;
   - au premier lancement de la journée ;
-  - quand un morceau très écouté démarre (au plus une fois par semaine et par morceau).
+  - quand une écoute en cours correspond à un angle musique (retour, découverte, classement…).
 Et pour la voix : une question qui ne correspond à aucune commande connue (reply).
 
 Garde-fous (valid) : 90 caractères au plus, pas d'emoji, pas d'insulte, chaque nombre et chaque nom
@@ -30,6 +30,10 @@ import threading
 import time
 import unicodedata
 
+import phospho_angles
+import phospho_gouts
+import phospho_humeur
+import phospho_souvenirs
 from phospho_text import strip_tags
 import urllib.error
 import urllib.request
@@ -47,7 +51,7 @@ REPLY_LEN = 160
 REPEAT_DAYS = 30
 TICK = 15                 # s entre deux coups d'œil aux moments
 GAP = 120                 # s au moins entre deux générations
-TRACK_PLAYS = 5           # un morceau « très écouté »
+DAILY_LINES = 12
 TRACK_WEEK = 7 * 86400
 DAY_RETRY = 15 * 60       # après un échec, laisse passer les autres moments
 
@@ -57,7 +61,7 @@ BLACKLIST = ("connard", "conne", "pute", "salope", "enculé", "encule", "fdp", "
              "debile", "crétin", "cretin", "idiot", "merde", "nique", "bâtard", "batard", "suicide")
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]")
 MOODS = ("content", "taquin", "encourage", "fatigue")
-CONTEXT_KEYS = {"jour", "moment", "mode"}          # le décor : ne suffit pas à rendre une phrase concrète
+CONTEXT_KEYS = {"jour", "moment", "mode", "humeur de Phospho", "quand", "ouverture exacte"}          # le décor : ne suffit pas à rendre une phrase concrète
 GENERIC = re.compile(r"\b(on commence bien|bien commence|bonne journee|belle journee|bonne soiree|c'est parti|"
                      r"on est parti|nouvelle journee|quelle journee|on y va|let's go|en forme|pret pour)\b")
 
@@ -83,6 +87,8 @@ SYSTEM = (
     "Une seule idée par phrase, simple et directe, comme un SMS de pote. Pas de métaphore : si la phrase a besoin "
     "d'être expliquée, elle est ratée. Pour un artiste, répète son nom au lieu de « il » ou « elle ». N'invente "
     "aucun moment (« ce midi », « hier soir ») et ne cite pas de date en chiffres.\n"
+    "Quand tu boudes, râle sur ta journée à toi, jamais sur Hedi. "
+    "Garde ton morceau chouchou secret, même quand tu parles de musique.\n"
     "Réponds uniquement en JSON."
 )
 REPLY_SYSTEM = (
@@ -101,13 +107,17 @@ REPLY_SCHEMA = {"type": "object", "properties": {"reponse": {"type": "string"}},
 MOMENTS = {
     "match": "juste après un match de Valorant",
     "journee": "au premier lancement de la journée",
-    "morceau": "au début d'un morceau que Hedi écoute très souvent",
+    "soir": "Phospho résume sa propre journée avec ce qui l'a vraiment marqué",
+    "gout": "Phospho annonce son artiste du mois avec enthousiasme et parle de son propre choix",
+    "souvenir": "Phospho se rappelle ce que Hedi faisait ce jour-là",
+    **{f"morceau:{angle}": description for angle, description in phospho_angles.DESCRIPTIONS.items()},
 }
 
 _lock = threading.Lock()
+_lines_lock = threading.Lock()
 _state = {"available": None, "checked": 0.0, "model": None, "last": "", "last_at": 0.0, "error": "",
-          "last_gen": 0.0, "match": None, "day": None, "day_retry_at": 0.0, "track": None, "track_at": 0.0,
-          "loaded": False}
+          "last_gen": 0.0, "match": None, "day": None, "day_retry_at": 0.0, "track": None,
+          "loaded": False, "music_seen": None, "music_event": None, "soir_retry_at": 0.0, "souvenir_retry_at": 0.0, "gout_retry_at": 0.0, "gout_retry_key": None}
 _thread = None
 _stop = threading.Event()
 
@@ -303,7 +313,26 @@ def _clean_line(text):
     return text
 
 
-def check(text, facts, extra="", max_len=MAX_LEN, used=None, concrete=False):
+LISTEN_COUNT = re.compile(
+    r"\b(\d+(?:\s*(?:eme|ieme|er|re|e))?|[a-z]+(?:-[a-z]+)*)\s+(ecoutes?|fois|tours?)\b")
+TODAY_SCOPE = re.compile(r"\b(aujourd'hui|depuis ce matin|de la journee|ce matin|ce soir)\b")
+
+
+def _misplaced_listen_count(low, angle):
+    if angle in (None, "palier"):
+        return False
+    for hit in LISTEN_COUNT.finditer(low):
+        word, unit = hit.groups()
+        if angle == "decouverte" and word in ("premiere", "1re") and unit == "ecoute":
+            continue
+        if not (_numbers(word) or word.endswith("ieme") or word in ("une", "un", "premier", "premiere", "neuf")):
+            continue
+        if angle != "boucle_jour" or not TODAY_SCOPE.search(low):
+            return True
+    return False
+
+
+def check(text, facts, extra="", max_len=MAX_LEN, used=None, concrete=False, angle=None):
     """(phrase nettoyée, "") si elle passe tous les garde-fous, sinon (phrase, raison du rejet)."""
     if not isinstance(text, str):
         return "", "pas du texte"
@@ -312,7 +341,9 @@ def check(text, facts, extra="", max_len=MAX_LEN, used=None, concrete=False):
         return text, "longueur"
     if EMOJI.search(text) or "#" in text:
         return text, "emoji ou hashtag"
-    low = _fold(text)
+    low = _fold(text.replace("’", "'"))
+    if _misplaced_listen_count(low, angle):
+        return text, "compteur d'écoutes hors angle"
     if any(re.search(r"\b" + re.escape(_fold(w)) + r"\b", low) for w in BLACKLIST):
         return text, "mot interdit"
     source = _facts_text(facts) + " " + extra
@@ -371,12 +402,53 @@ def _used():
     return {k: v for k, v in (data.get("used") or {}).items() if v >= limit}
 
 
-def _remember(text):
-    data = _load(LINES, {})
-    used = _used()
-    used[_fold(text)] = time.time()
-    data["used"] = used
-    _save(LINES, data)
+def _remember(text, *, daily=None, music=None, evening=None, morning=None, gout_key=None):
+    with _lines_lock:
+        data = _load(LINES, {})
+        now = time.time()
+        limit = now - REPEAT_DAYS * 86400
+        used = {k: v for k, v in (data.get("used") or {}).items() if v >= limit}
+        used[_fold(text)] = now
+        data["used"] = used
+        if daily is not None:
+            data["daily_lines"] = daily
+        if evening is not None:
+            data["soir"] = evening
+        if morning is not None:
+            data["day"], data["matin_at"] = morning
+        if gout_key is not None:
+            data.setdefault("gouts_annonces", {})[gout_key] = now
+        if music is not None:
+            at, angle, key = music
+            data.setdefault("tracks", {})[key] = at
+            data["angles"] = [*(data.get("angles") or []), [at, angle]][-50:]
+        _save(LINES, data)
+
+
+def _calendar_key(now):
+    return time.strftime("%Y-%m-%d", time.localtime(now))
+
+
+def _already_told(seen, now):
+    return any(_calendar_key(at) == _calendar_key(now) for at in seen.values())
+
+
+def find_souvenir(now=None):
+    now = time.time() if now is None else now
+    seen = _load(LINES, {}).get("souvenirs") or {}
+    return None if _already_told(seen, now) else phospho_souvenirs.best(now, seen)
+
+
+def claim_souvenir(date, now=None):
+    now = time.time() if now is None else now
+    with _lines_lock:
+        data = _load(LINES, {})
+        seen = data.setdefault("souvenirs", {})
+        if date in seen or _already_told(seen, now):
+            return False
+        seen[date] = now
+        _save(LINES, data)
+        return True
 
 
 # ── Écrire ──────────────────────────────────────────────────────────────────
@@ -392,14 +464,24 @@ def write(moment, facts):
 def _draft(moment, facts):
     if not settings()["enabled"] or _in_game() or not available():
         return [], None
+    facts = {"humeur de Phospho": phospho_humeur.snapshot()["niveau"], **facts}
     raw = _ask(moment, facts)
     if raw is None:
         return [], None
+    base, _, angle = moment.partition(":")
     used, out, proposals = _used(), [], []
     for item in raw:
         text = item.get("texte") if isinstance(item, dict) else item
         mood = item.get("humeur") if isinstance(item, dict) else ""
-        clean, why = check(text, facts, used=used, concrete=True)
+        clean, why = check(text, facts, used=used, concrete=True, angle=angle or None)
+        if not why and base.startswith(("morceau", "gout")) and re.search(
+                r"\b(mon chouchou|mon (?:morceau|son|titre) (?:prefere|favori))\b", _fold(clean)):
+            why = "chouchou secret"
+        if not why and base == "souvenir":
+            opening = facts.get("ouverture exacte")
+            if not opening or (clean != opening and not (
+                    clean.startswith(opening + " ") and not _numbers(clean[len(opening):]))):
+                why = "souvenir modifié"
         if not why and _fold(clean) in {_fold(o["texte"]) for o in out}:
             why = "en double"
         proposals.append({"texte": clean, "rejet": why} if why else {"texte": clean})
@@ -423,8 +505,11 @@ def _draft(moment, facts):
     out.sort(key=lambda o: (o.get("note", 0), score(o["texte"], facts)), reverse=True)   # la meilleure en premier
     with _lock:
         model = _state["model"]
-    return out, {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "moment": moment, "modele": model, "faits": facts,
-                 "propositions": proposals, "retenue": out[0]["texte"] if out else None, "dite": None}
+    entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "moment": base, "modele": model, "faits": facts,
+             "propositions": proposals, "retenue": out[0]["texte"] if out else None, "dite": None}
+    if angle:
+        entry["angle"] = angle
+    return out, entry
 
 
 def _log(entry):
@@ -476,10 +561,20 @@ def judge(texts, facts):
 def _ask(moment, facts):
     """Les phrases brutes du modèle (liste), ou None si la génération échoue."""
     lines = "\n".join(f"- {k} : {v}" for k, v in facts.items() if v not in (None, "", []))
+    music_rule = ""
+    if moment == "morceau:boucle_jour":
+        music_rule = " Si tu donnes un nombre d'écoutes, précise que c'est aujourd'hui."
+    elif moment.startswith("morceau:") and moment != "morceau:palier":
+        music_rule = " Ne parle pas du nombre d'écoutes du morceau."
+    if moment == "morceau:pas_son_truc":
+        music_rule += " Taquine le morceau avec tendresse. Ne dénigre ni l'artiste ni les goûts de Hedi."
+    if moment == "souvenir":
+        music_rule = (" Commence par l'ouverture exacte, sans la modifier. "
+                      "Tu peux ajouter une réaction courte, tendre ou drôle, sans nouveau fait ni chiffre.")
     messages = [{"role": "system", "content": SYSTEM},
                 {"role": "user", "content": f"Moment : {MOMENTS.get(moment, moment)}.\nFaits :\n{lines}\n\n"
                  "Écris 6 phrases différentes que Phospho pourrait dire maintenant. Chacune reprend un fait "
-                 "précis de la liste, et elles ne partent pas toutes du même fait. "
+                 f"précis de la liste, et elles ne partent pas toutes du même fait.{music_rule} "
                  'Format : {"phrases": [{"texte": "...", "humeur": "content|taquin|encourage|fatigue"}]}'}]
     if _in_game():
         return None
@@ -535,17 +630,21 @@ def warm():
     threading.Thread(target=run, daemon=True, name="phospho-llm-warm").start()
 
 
-def _say(text, mood="content", panel=False):
+def _say(text, mood="content", panel=False, *, daily=None, music=None, evening=None, morning=None, label=None,
+         gout_key=None):
     import phospho_memory
     text = strip_tags(text)
-    phospho_memory.speak(text)
+    if label is None:
+        phospho_memory.speak(text, mood)
+    else:
+        phospho_memory.speak(text, mood, label=label)
     if panel:
         try:
             import panel_alerts
             panel_alerts.push(text, "Phospho", "" if mood == "fatigue" else "good", 8000)
         except Exception:
             pass
-    _remember(text)
+    _remember(text, daily=daily, music=music, evening=evening, morning=morning, gout_key=gout_key)
     with _lock:
         _state.update(last=text, last_at=time.time())
 
@@ -599,25 +698,74 @@ def match_facts(m):
     return facts
 
 
-def _track_facts(artist, title):
+def _current_music(now):
+    import lyrics_source
     import wrapped
-    a, t = _fold(artist), _fold(title)
-    plays = [p for p in wrapped.load_history() if _fold(p.get("artist")) == a and _fold(p.get("title")) == t]
-    if len(plays) < TRACK_PLAYS:
+
+    tracked = wrapped.tracker.current()
+    if not tracked or not tracked["playing"] or tracked["listened"] < wrapped.MIN_LISTEN:
         return None
-    first = min(p.get("t", time.time()) for p in plays)
-    return {"titre": _clean_title(title), "artiste": artist, "nombre d'écoutes par Hedi": len(plays),
-            "date où Hedi l'a écouté pour la première fois": _date(first),
-            "jours depuis que Hedi l'a découvert": int((time.time() - first) // 86400)}
+    identity = phospho_angles.identity(tracked["artist"], tracked["title"])
+    try:
+        st = lyrics_source.get_state() or {}
+    except (OSError, RuntimeError):
+        st = {}
+    if st.get("artist") and st.get("title"):
+        if not st.get("playing") or identity != phospho_angles.identity(st["artist"], st["title"]):
+            return None  # le Wrapped n'a pas encore vu l'arrêt ou le changement de morceau
+        if not tracked.get("source") and st.get("source"):
+            tracked = {**tracked, "source": st["source"]}
+    listening = (identity[1], tracked["started_at"])
+    with _lock:
+        if _state["music_seen"] == listening:
+            return _state["music_event"]
+    current, plays = phospho_angles.prepare(tracked, wrapped.load_history())
+    mood = phospho_humeur.snapshot(now)["niveau"]
+    options = phospho_angles.candidates(current, plays, now, mood=mood)
+    if "decouverte" in options:
+        phospho_humeur.record("decouverte", now, "découverte de " + current["a"], key=current["ak"])
+    legacy = _fold(tracked["artist"]) + "|" + _fold(tracked["title"])
+    event = (listening, current, options, legacy)
+    with _lock:
+        _state.update(music_seen=listening, music_event=event)
+    return event
 
 
-# Ce qui encombre un titre YouTube : « [music video] », « (Official Audio) », « (Live Session) »…
-JUNK = re.compile(r"\s*[\(\[][^\)\]]*(clip|officiel|official|video|vidéo|visuali[sz]er|lyrics?|paroles|audio|"
-                  r"\bhd\b|\bhq\b|4k|live|session|music)[^\)\]]*[\)\]]", re.I)
-
-
-def _clean_title(title):
-    return " ".join(JUNK.sub(" ", str(title)).split()) or str(title)
+def _music_tick(now, day, event):
+    if not event:
+        return None
+    listening, current, options, legacy = event
+    if current:
+        relation = phospho_gouts.relation(current["a"], current["ti"])
+        if relation == "chouchou":
+            artist = phospho_gouts.snapshot(now).get("artiste_du_mois") or {}
+            if current["ak"] == artist.get("ak"):
+                relation = "artiste_du_mois"
+        if relation in ("artiste_du_mois", "pas_son_truc"):
+            options = {relation: {"titre": current["ti"], "artiste": current["a"]}, **options}
+    with _lock:
+        if _state["track"] == listening:
+            return None
+        _state["track"] = listening
+    data = _load(LINES, {})
+    tracks = data.get("tracks") or {}
+    keys = {angle: phospho_angles.cooldown_key(angle, current, day) for angle in options}
+    available_options = [angle for angle, key in keys.items() if now - tracks.get(key, 0) >= TRACK_WEEK
+                         and (key != listening[0] or now - tracks.get(legacy, 0) >= TRACK_WEEK)]
+    recent = data.get("angles") or []
+    angle = phospho_angles.pick(available_options, recent, now)
+    if angle is None:
+        return None
+    fallback = None
+    if angle == "pas_son_truc":
+        fallback = ("Encore ce morceau ? Bon, je danse quand même.", "taquin")
+    elif angle == "artiste_du_mois":
+        fallback = (f'{current["a"]} passe ? Je vais danser deux fois plus.', "content")
+    text = _generate("morceau:" + angle, options[angle], now=now, music_key=keys[angle], fallback=fallback)
+    if text is None and _abort.is_set():
+        with _lock:
+            _state["track"] = None  # une question parlée a la priorité ; on pourra retenter
+    return text
 
 
 MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
@@ -668,12 +816,122 @@ def _day_facts(now):
     return {k: v for k, v in facts.items() if v not in (None, "")}
 
 
+def _evening_facts(now, *, persist=True):
+    from collections import Counter
+    import wrapped
+
+    mood = phospho_humeur.snapshot(now, summary=True, persist=persist)
+    day = phospho_humeur.day_at(now)
+    plays = [row for row in wrapped._prepare(wrapped.load_history())
+             if phospho_humeur.day_at(row["t"]) == day]
+    facts = {"humeur de Phospho": mood["niveau"], "victoires du jour": mood["victoires"]}
+    if mood["raisons"]:
+        facts["ce qui a marqué Phospho"] = " / ".join(mood["raisons"])
+    if plays:
+        counts = Counter(row["tk"] for row in plays)
+        best = counts.most_common(1)[0][0]
+        song = next(row for row in reversed(plays) if row["tk"] == best)
+        facts["morceau le plus écouté du jour"] = f"{song['ti']} de {song['a']}"
+    return facts
+
+
+def _evening_tick(now, music):
+    from karaoke_align import user_idle
+
+    hour = time.localtime(now).tm_hour
+    day = phospho_humeur.day_at(now)
+    if 5 <= hour < 22 or _load(LINES, {}).get("soir") == day:
+        return None
+    idle = user_idle()
+    if idle is not None and idle >= 10 * 60 and not music:
+        return None
+    with _lock:
+        if now < _state["soir_retry_at"]:
+            return None
+        _state["soir_retry_at"] = now + DAY_RETRY
+    text = _generate("soir", _evening_facts(now), now=now)
+    if text is None and _abort.is_set():
+        with _lock:
+            _state["soir_retry_at"] = 0.0
+    return text
+
+
+def _morning_from_log(day):
+    """Retrouve l'heure du matin conservée par les versions sans matin_at."""
+    try:
+        with LOG.open("rb") as stream:
+            end = stream.seek(0, 2)
+            stream.seek(max(0, end - 65536))
+            rows = stream.readlines()
+    except OSError:
+        return None
+    for row in reversed(rows):
+        try:
+            entry = json.loads(row)
+            stamp = entry.get("t") or ""
+            if entry.get("moment") == "journee" and entry.get("dite") and stamp[:10] == day:
+                return time.mktime(time.strptime(stamp, "%Y-%m-%dT%H:%M:%S"))
+        except (ValueError, AttributeError, TypeError):
+            continue
+    return None
+
+
+def _souvenir_tick(now):
+    hour = time.localtime(now).tm_hour
+    if not 10 <= hour < 23 or now < _state["souvenir_retry_at"]:
+        return None
+    data = _load(LINES, {})
+    day = _calendar_key(now)
+    if data.get("day") == day:
+        morning = data.get("matin_at") or _morning_from_log(day)
+        if morning is None or now - morning < 2 * 3600:
+            return None
+    elif hour < 12:
+        return None
+    with _lock:
+        _state["souvenir_retry_at"] = now + DAY_RETRY
+    memory = find_souvenir(now)
+    if memory is None:
+        return None
+    facts = {**memory["facts"], "ouverture exacte": memory["text"]}
+    text = _generate("souvenir", facts, now=now, souvenir=memory)
+    if text is None and _abort.is_set():
+        with _lock:
+            _state["souvenir_retry_at"] = 0.0
+    return text
+
+
+def _gout_tick(now, gouts):
+    artist = gouts.get("artiste_du_mois")
+    if not artist:
+        return None
+    key = time.strftime("%Y-%m", time.localtime(now)) + "|" + artist["ak"]
+    if key in (_load(LINES, {}).get("gouts_annonces") or {}):
+        return None
+    with _lock:
+        if _state["gout_retry_key"] == key and now < _state["gout_retry_at"]:
+            return None
+        _state.update(gout_retry_at=now + DAY_RETRY, gout_retry_key=key)
+    facts = {"artiste du mois de Phospho": artist["artist"], "écoutes de Hedi ce mois-ci": artist["ecoutes"]}
+    fallback = "Mon artiste du mois ? " + artist["artist"] + ". Je l'ai choisi pour moi."
+    text = _generate("gout", facts, now=now, fallback=(fallback, "content"), gout_key=key)
+    if text is None and _abort.is_set():
+        with _lock:
+            _state["gout_retry_at"] = 0.0
+    return text
+
+
 def tick(now=None):
     """Un coup d'œil aux moments ; écrit et dit au plus une phrase. Renvoie la phrase dite, ou None."""
     now = now or time.time()
     # Hors partie, le modèle reste chargé 10 min (réponses en 1 à 2 s). Dès qu'une partie démarre
     # (sélection d'agent comprise), on le sort de la carte graphique : elle est pour le jeu.
-    if _in_game() or not settings()["enabled"]:
+    matches = _matches()
+    phospho_humeur.observe(now, matches)
+    in_game = _in_game()
+    gouts = {} if in_game else phospho_gouts.update(now)
+    music = None if in_game else _current_music(now)
+    if in_game or not settings()["enabled"]:
         _unload()
         return None
     with _lock:
@@ -686,7 +944,6 @@ def tick(now=None):
     except Exception:
         pass
     # 1. Après un match (le premier match vu au démarrage sert seulement de repère)
-    matches = _matches()
     if matches:
         newest = matches[0]
         with _lock:
@@ -697,6 +954,12 @@ def tick(now=None):
                 with _lock:
                     _state["match"] = seen               # coupée par une question : retentée au prochain coup d'œil
             return text
+    evening = _evening_tick(now, music)
+    if evening is not None:
+        return evening
+    with _lock:
+        if now - _state["last_gen"] < GAP:
+            return None
     # 2. Premier lancement de la journée (après 7 h)
     day = time.strftime("%Y-%m-%d", time.localtime(now))
     with _lock:
@@ -709,53 +972,64 @@ def tick(now=None):
             text = _generate("journee", _day_facts(now), now=now)
             if text is None:
                 return None
-            data = _load(LINES, {})     # _say() a aussi pu modifier ce fichier
-            data["day"] = day
-            _save(LINES, data)
             with _lock:
                 _state["day"] = day
             return text
         with _lock:
             _state["day"] = day
-    # 3. Morceau très écouté qui démarre
-    try:
-        import lyrics_source
-        st = lyrics_source.get_state() or {}
-    except Exception:
-        st = {}
-    if st.get("playing") and st.get("title") and st.get("artist"):
-        key = _fold(st["artist"]) + "|" + _fold(st["title"])
-        with _lock:
-            changed, _state["track"] = _state["track"] != key, key
-        data = _load(LINES, {})
-        said = (data.get("tracks") or {}).get(key, 0)
-        if changed and now - said >= TRACK_WEEK:
-            facts = _track_facts(st["artist"], st["title"])
-            if facts:
-                text = _generate("morceau", facts, now=now)
-                if text is not None:
-                    data = _load(LINES, {})
-                    data.setdefault("tracks", {})[key] = now
-                    _save(LINES, data)
-                return text
-    return None
+    souvenir = _souvenir_tick(now)
+    if souvenir is not None or now - _state["last_gen"] < GAP:
+        return souvenir
+    taste = _gout_tick(now, gouts)
+    if taste is not None or now - _state["last_gen"] < GAP:
+        return taste
+    return _music_tick(now, day, music)
 
 
-def _generate(moment, facts, panel=False, now=None):
+def _generate(moment, facts, panel=False, now=None, music_key=None, souvenir=None, fallback=None, gout_key=None):
+    now = time.time() if now is None else now
+    day = time.strftime("%Y-%m-%d", time.localtime(now))
+    data = _load(LINES, {})
+    tally = data.get("daily_lines") or {}
+    count = tally.get("count", 0) if tally.get("day") == day else 0
+    reserve = moment != "soir" and data.get("soir") != phospho_humeur.day_at(now)
+    if count >= DAILY_LINES - int(reserve):
+        return None
     with _lock:
-        _state["last_gen"] = now or time.time()
+        _state["last_gen"] = now
     _abort.clear()
     _local.background = True
     try:
-        phrases, entry = _draft(moment, facts)
+        # Pour un souvenir, le fait vérifié reste utilisable même sans modèle.
+        phrases, entry = _draft(moment, facts) if souvenir is None or len(souvenir["text"]) <= MAX_LEN else ([], None)
     finally:
         _local.background = False
     try:
-        if not phrases or _in_game() or _abort.is_set():
+        if _in_game() or _abort.is_set():
+            return None
+        if not phrases:
+            if souvenir is not None:
+                fallback = (souvenir["text"], souvenir["mood"])
+            if fallback is None:
+                return None
+            phrases = [{"texte": fallback[0], "humeur": fallback[1]}]
+            if entry is None:
+                base, _, angle = moment.partition(":")
+                entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now)),
+                         "moment": base, "faits": facts, "modele": None, "propositions": []}
+                if angle:
+                    entry["angle"] = angle
+        if souvenir is not None and not claim_souvenir(souvenir["date"], now):
             return None
         best = phrases[0]
-        _say(best["texte"], best["humeur"], panel=panel)
+        music = (now, entry["angle"], music_key) if music_key is not None else None
+        evening = phospho_humeur.day_at(now) if moment == "soir" else None
+        morning = (day, now) if moment == "journee" else None
+        _say(best["texte"], best["humeur"], panel=panel, label="Souvenir" if souvenir else None,
+             daily={"day": day, "count": count + 1}, music=music, evening=evening, morning=morning, gout_key=gout_key)
         entry["dite"] = best["texte"]
+        if souvenir is not None:
+            entry["date_souvenir"] = souvenir["date"]
         return best["texte"]
     finally:
         if entry is not None:
@@ -787,24 +1061,43 @@ def _essai(moment):
             print("Aucun match trouvé.")
             return
         facts = match_facts(matches[0])
-    elif moment == "morceau":
+    elif moment == "morceau" or moment.startswith("morceau:"):
         import wrapped
-        plays = wrapped.load_history()
-        counts = {}
-        for p in plays:
-            if p.get("title") and p.get("artist"):
-                counts[(p["artist"], p["title"])] = counts.get((p["artist"], p["title"]), 0) + 1
-        if not counts:
-            print("Aucune écoute trouvée.")
+
+        angle = moment.partition(":")[2]
+        if angle and angle not in phospho_angles.DESCRIPTIONS:
+            print("Angle inconnu :", angle)
             return
-        artist, title = max(counts, key=counts.get)
-        facts = _track_facts(artist, title) or {"titre": title, "artiste": artist}
+        plays = wrapped._prepare(wrapped.load_history())
+        mood = phospho_humeur.snapshot(now, persist=False)["niveau"]
+        for i in range(len(plays) - 1, -1, -1):
+            options = phospho_angles.candidates(plays[i], plays[:i], now, mood=mood)
+            chosen = angle or phospho_angles.pick(options, [], now)
+            if chosen in options:
+                facts = options[chosen]
+                moment = "morceau:" + chosen
+                break
+        else:
+            print("Aucune écoute historique ne correspond à cet angle.")
+            return
+    elif moment == "soir":
+        facts = _evening_facts(now, persist=False)
+    elif moment == "souvenir":
+        memory = find_souvenir(now)
+        if memory is None:
+            print(phospho_souvenirs.EMPTY)
+            return
+        facts = {**memory["facts"], "ouverture exacte": memory["text"]}
     else:
         facts = _day_facts(now)
+    facts = {"humeur de Phospho": phospho_humeur.snapshot(now, persist=False)["niveau"], **facts}
     if not available():
         print("Ollama indisponible :", status()["error"])
         return
     print("Modèle :", status()["model"])
+    angle = moment.partition(":")[2] or None
+    if angle:
+        print("Angle :", angle)
     print("Faits :")
     for k, v in facts.items():
         print(f"  - {k} : {v}")
@@ -814,7 +1107,7 @@ def _essai(moment):
     print("Phrases proposées :")
     for item in raw:
         text = item.get("texte") if isinstance(item, dict) else item
-        clean, why = check(text, facts, used=used, concrete=True)
+        clean, why = check(text, facts, used=used, concrete=True, angle=angle)
         if why:
             print(f"  rejetée ({why}) : {clean}")
         else:
@@ -857,4 +1150,4 @@ if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "--essai":
         _essai(sys.argv[2] if len(sys.argv) > 2 else "journee")
     else:
-        print("Usage : python3 phospho_llm.py --essai [journee|morceau|match]")
+        print("Usage : python3 phospho_llm.py --essai [journee|morceau[:angle]|match]")

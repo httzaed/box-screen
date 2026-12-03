@@ -56,6 +56,13 @@ class Base(unittest.TestCase):
         self.valo = Mock(_lock=threading.Lock(), _state={"live": self.live, "matches": []})
         self.memory = Mock()
         self.alerts = Mock()
+        self.enterContext(patch("phospho_humeur.observe"))
+        self.enterContext(patch("phospho_gouts.update", return_value={}))
+        self.enterContext(patch("phospho_gouts.relation", return_value=None))
+        self.enterContext(patch("phospho_humeur.record"))
+        self.enterContext(patch("phospho_humeur.snapshot", return_value={"niveau": "normal", "raisons": [], "victoires": 0}))
+        self.enterContext(patch("karaoke_align.user_idle", return_value=0))
+        self.enterContext(patch.object(llm, "find_souvenir", return_value=None))
         self.enterContext(patch.dict(sys.modules, valorant_source=self.valo, phospho_memory=self.memory,
                                      panel_alerts=self.alerts))
         llm._state.update(available=None, checked=0.0, model=None, last="", last_at=0.0, error="",
@@ -291,7 +298,7 @@ class Moments(Base):
             self.live["state"] = "MENUS"
             self.answer("9 à 13 sur Ascent, on se refait ça.")
             self.assertEqual(llm.tick(now=1_000_200), "9 à 13 sur Ascent, on se refait ça.")
-        self.memory.speak.assert_called_once_with("9 à 13 sur Ascent, on se refait ça.")
+        self.memory.speak.assert_called_once_with("9 à 13 sur Ascent, on se refait ça.", "taquin")
         self.assertEqual(self.alerts.push.call_args.args[2], "good")
         entry = json.loads(llm.LOG.read_text(encoding="utf-8").splitlines()[-1])
         self.assertEqual(entry["dite"], "9 à 13 sur Ascent, on se refait ça.")
@@ -301,7 +308,7 @@ class Moments(Base):
     def test_jour_reessaye_apres_echec_et_enregistre_apres_la_bulle(self):
         now = time.mktime((2026, 12, 2, 10, 0, 0, 0, 0, -1))
         phrase = "1 morceau hier, on reprend ?"
-        self.memory.speak.side_effect = lambda text: self.assertNotIn("day", llm._load(llm.LINES, {}))
+        self.memory.speak.side_effect = lambda text, mood: self.assertNotIn("day", llm._load(llm.LINES, {}))
         with patch.object(llm, "_day_facts", return_value={"morceaux écoutés hier": 1}):
             self.assertIsNone(llm.tick(now=now))
             self.assertNotIn("day", llm._load(llm.LINES, {}))
@@ -310,29 +317,158 @@ class Moments(Base):
         saved = llm._load(llm.LINES, {})
         self.assertEqual(saved["day"], "2026-12-02")
         self.assertIn(llm._fold(phrase), saved["used"])
-        self.memory.speak.assert_called_once_with(phrase)
+        self.memory.speak.assert_called_once_with(phrase, "taquin")
 
-    def test_morceau_reessaye_a_la_prochaine_ecoute_apres_echec(self):
+    def test_retour_transmet_angle_et_humeur_apres_trente_secondes(self):
         now = time.mktime((2026, 12, 2, 10, 0, 0, 0, 0, -1))
         llm._save(llm.LINES, {"day": "2026-12-02", "tracks": {"autre|chanson": now}})
-        first_track = {"playing": True, "title": "Gorilla", "artist": "Little Simz"}
-        lyrics = Mock(get_state=Mock(return_value=first_track))
-        facts = {"titre": "Gorilla", "artiste": "Little Simz"}
-        phrase = "Encore Gorilla, Little Simz connaît la route."
-        self.memory.speak.side_effect = lambda text: self.assertNotIn("little simz|gorilla", llm._load(llm.LINES, {})["tracks"])
-        with patch.dict(sys.modules, lyrics_source=lyrics), patch.object(
-                llm, "_track_facts", side_effect=lambda artist, title: facts if title == "Gorilla" else None):
-            self.assertIsNone(llm.tick(now=now))
-            self.assertNotIn("little simz|gorilla", llm._load(llm.LINES, {})["tracks"])
-            lyrics.get_state.return_value = dict(first_track, title="Autre titre")
+        track = {"playing": True, "title": "Gorilla", "artist": "Little Simz", "source": "LRCLIB",
+                 "duration": 180, "started_at": now - 30, "listened": 15}
+        previous = {"t": now - 12 * 86400, "artist": track["artist"], "title": track["title"],
+                    "duration": 180, "lyrics": "LRCLIB", "listened": 180}
+        lyrics = Mock(get_state=Mock(return_value=track))
+        phrase = "Gorilla ressort du placard, ça se fête."
+        self.answer("Gorilla, 12 écoutes et on remet ça ?", phrase)
+        with patch.dict(sys.modules, lyrics_source=lyrics), \
+                patch("wrapped.tracker.current", return_value=track), \
+                patch("wrapped.load_history", return_value=[previous]):
+            self.assertIsNone(llm.tick(now=now - 15))
+            self.memory.speak.assert_not_called()
+            track["listened"] = 30
+            self.assertEqual(llm.tick(now=now), phrase)
             self.assertIsNone(llm.tick(now=now + llm.GAP))
-            lyrics.get_state.return_value = first_track
-            self.answer(phrase)
-            self.assertEqual(llm.tick(now=now + llm.GAP + 1), phrase)
+        self.memory.speak.assert_called_once_with(phrase, "taquin")
         saved = llm._load(llm.LINES, {})
-        self.assertEqual(saved["tracks"]["little simz|gorilla"], now + llm.GAP + 1)
+        self.assertEqual(saved["tracks"]["littlesimz|gorilla"], now)
         self.assertEqual(saved["tracks"]["autre|chanson"], now)
+        self.assertEqual(saved["angles"], [[now, "retour"]])
         self.assertIn(llm._fold(phrase), saved["used"])
+        entry = json.loads(llm.LOG.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual((entry["moment"], entry["angle"], entry["dite"]), ("morceau", "retour", phrase))
+        self.assertEqual(entry["propositions"][0]["rejet"], "compteur d'écoutes hors angle")
+
+    def test_boucle_accepte_un_compteur_explicitement_du_jour(self):
+        facts = {"titre": "Gorilla", "écoutes de ce morceau aujourd'hui": 3}
+        accepted = "Troisième écoute de Gorilla aujourd’hui, le retour !"
+        rejected = "Troisième écoute de Gorilla, le retour !"
+        self.assertEqual(llm.check(accepted, facts, angle="boucle_jour"), (accepted, ""))
+        self.assertEqual(llm.check(rejected, facts, angle="boucle_jour")[1], "compteur d'écoutes hors angle")
+        self.assertEqual(llm.check(rejected, facts, angle="palier"), (rejected, ""))
+
+    def test_le_bilan_attend_22h_et_la_fin_du_match_puis_ne_se_repete_pas(self):
+        now = time.mktime((2026, 12, 3, 22, 0, 0, 0, 0, -1))
+        llm._save(llm.LINES, {"day": "2026-12-03"})
+        facts = {"niveau": "rayonnant", "raisons": ["une victoire sur Ascent"], "victoires": 2}
+        music = {"t": now - 900, "tk": "little|gorilla", "ti": "Gorilla", "a": "Little Simz"}
+        phrase = "Ascent et Gorilla, mes pixels ont passé une belle soirée."
+        self.answer(phrase)
+        with patch("phospho_humeur.snapshot", return_value=facts), \
+                patch("wrapped._prepare", return_value=[music]):
+            self.assertIsNone(llm.tick(now=now - 60))
+            self.live["state"] = "PREGAME"
+            self.assertIsNone(llm.tick(now=now))
+            self.live["state"] = "INGAME"
+            self.assertIsNone(llm.tick(now=now + 10))
+            self.live["state"] = "MENUS"
+            self.assertEqual(llm.tick(now=now + 60), phrase)
+            self.assertIsNone(llm.tick(now=now + llm.DAY_RETRY))
+            self.assertIsNone(llm.tick(now=now + 5 * 3600))
+        self.memory.speak.assert_called_once_with(phrase, "taquin")
+        entry = json.loads(llm.LOG.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(entry["moment"], "soir")
+        self.assertEqual(entry["faits"], {"humeur de Phospho": "rayonnant", "victoires du jour": 2,
+                                          "ce qui a marqué Phospho": "une victoire sur Ascent",
+                                          "morceau le plus écouté du jour": "Gorilla de Little Simz"})
+        self.assertEqual(llm._load(llm.LINES, {})["soir"], "2026-12-03")
+
+    def test_decouverte_comptee_meme_pendant_la_pause_du_modele(self):
+        now = time.mktime((2026, 12, 3, 16, 0, 0, 0, 0, -1))
+        llm._state["last_gen"] = now - 5
+        track = {"playing": True, "title": "Gorilla", "artist": "Little Simz", "source": "LRCLIB",
+                 "duration": 180, "started_at": now - 30, "listened": 30}
+        with patch.dict(sys.modules, lyrics_source=Mock(get_state=Mock(return_value=track))), \
+                patch("wrapped.tracker.current", return_value=track), patch("wrapped.load_history", return_value=[]), \
+                patch("phospho_humeur.record") as event:
+            self.assertIsNone(llm.tick(now=now))
+            self.assertIsNone(llm.tick(now=now + 15))
+            event.assert_called_once_with("decouverte", now, "découverte de Little Simz", key="littlesimz")
+        self.memory.speak.assert_not_called()
+
+    def test_souvenir_attend_deux_heures_et_ne_revient_pas_le_meme_jour(self):
+        day = "2026-12-03"
+        morning = time.mktime((2026, 12, 3, 9, 30, 0, 0, 0, -1))
+        llm._save(llm.LINES, {"day": day, "matin_at": morning})
+        phrase = "Il y a un an, tu faisais 29 kills sur Ascent."
+        memory = {"date": "2025-12-03", "text": phrase, "mood": "content",
+                  "facts": {"quand": "il y a un an", "kills": 29, "map": "Ascent"}}
+        self.answer("Il y a un an, tu faisais 28 kills sur Ascent.", phrase)
+        find = self.enterContext(patch.object(llm, "find_souvenir", side_effect=lambda at: (
+            None if llm._load(llm.LINES, {}).get("souvenirs") else memory
+        )))
+        with patch.dict(sys.modules, phospho_voice=Mock(phase="écoute")):
+            self.assertIsNone(llm.tick(now=morning + 7200))
+        self.assertIsNone(llm.tick(now=morning + 7199))
+        find.assert_not_called()
+        self.assertEqual(llm.tick(now=morning + 7200), phrase)
+        self.assertIsNone(llm.tick(now=morning + 7200 + llm.DAY_RETRY))
+        self.memory.speak.assert_called_once_with(phrase, "taquin", label="Souvenir")
+        self.alerts.push.assert_not_called()
+        self.assertEqual(llm._load(llm.LINES, {})["souvenirs"], {memory["date"]: morning + 7200})
+        self.assertFalse(llm.claim_souvenir("2025-11-26", morning + 7300))
+        self.assertFalse(llm.claim_souvenir(memory["date"], morning + 86400))
+
+    def test_souvenir_sans_modele_et_hors_horaires(self):
+        now = time.mktime((2026, 12, 3, 13, 0, 0, 0, 0, -1))
+        phrase = "Il y a une semaine, tu faisais un ace sur Ascent."
+        memory = {"date": "2026-11-26", "text": phrase, "mood": "content",
+                  "facts": {"quand": "il y a une semaine", "aces": 1, "map": "Ascent"}}
+        with patch.object(llm, "find_souvenir", return_value=memory) as find, \
+                patch.object(llm, "available", return_value=False):
+            self.assertIsNone(llm._souvenir_tick(now - 4 * 3600))
+            self.assertIsNone(llm._souvenir_tick(now + 10 * 3600))
+            find.assert_not_called()
+            self.assertEqual(llm._souvenir_tick(now), phrase)
+        self.memory.speak.assert_called_once_with(phrase, "content", label="Souvenir")
+
+    def test_artiste_du_mois_annonce_une_fois_dans_la_bulle(self):
+        now = time.mktime((2026, 12, 3, 13, 0, 0, 0, 0, -1))
+        tastes = {"artiste_du_mois": {"artist": "Little Simz", "ak": "littlesimz", "ecoutes": 6}}
+        with patch.object(llm, "available", return_value=False):
+            phrase = llm._gout_tick(now, tastes)
+            self.assertIn("Little Simz", phrase)
+            self.assertIsNone(llm._gout_tick(now + llm.DAY_RETRY, tastes))
+        self.memory.speak.assert_called_once_with(phrase, "content")
+        self.alerts.push.assert_not_called()
+        self.assertIn("2026-12|littlesimz", llm._load(llm.LINES, {})["gouts_annonces"])
+
+    def test_angle_pas_son_truc_a_un_delai_par_jour(self):
+        now = time.mktime((2026, 12, 3, 13, 0, 0, 0, 0, -1))
+        row = {"a": "Little Simz", "ti": "Gorilla", "ak": "littlesimz", "tk": "littlesimz|gorilla"}
+        phrase = "Gorilla ? Bon, je danse quand même."
+        self.answer(phrase)
+        with patch("phospho_gouts.relation", return_value="pas_son_truc"):
+            event = ((row["tk"], now - 30), row, {}, "little simz|gorilla")
+            self.assertEqual(llm._music_tick(now, "2026-12-03", event), phrase)
+            again = ((row["tk"], now + 90), row, {}, "little simz|gorilla")
+            self.assertIsNone(llm._music_tick(now + 120, "2026-12-03", again))
+        self.assertIn("pas_son_truc|2026-12-03", llm._load(llm.LINES, {})["tracks"])
+
+    def test_angle_pas_son_truc_avec_repli_sans_ollama(self):
+        now = time.mktime((2026, 12, 3, 13, 0, 0, 0, 0, -1))
+        row = {"a": "Little Simz", "ti": "Gorilla", "ak": "littlesimz", "tk": "littlesimz|gorilla"}
+        event = ((row["tk"], now - 30), row, {}, "little simz|gorilla")
+        with patch("phospho_gouts.relation", return_value="pas_son_truc"), \
+                patch.object(llm, "available", return_value=False):
+            self.assertIn("je danse", llm._music_tick(now, "2026-12-03", event))
+        entry = json.loads(llm.LOG.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual((entry["moment"], entry["angle"]), ("morceau", "pas_son_truc"))
+
+    def test_plafond_du_jour_ne_lance_pas_le_modele(self):
+        now = time.mktime((2026, 12, 2, 10, 0, 0, 0, 0, -1))
+        llm._save(llm.LINES, {"daily_lines": {"day": "2026-12-02", "count": llm.DAILY_LINES}})
+        with patch.object(llm, "_draft") as draft:
+            self.assertIsNone(llm._generate("match", llm.match_facts(MATCH), now=now))
+            draft.assert_not_called()
 
     def test_reponse_libre_a_une_consigne_de_conversation(self):
         FakeOllama.content = json.dumps({"reponse": "Ça va, je fais clignoter mes pixels."})

@@ -379,7 +379,16 @@ class _Handler(BaseHTTPRequestHandler):
                 voice_state = phospho_voice.status()
                 result["voice_phase"] = voice_state["phase"]
                 result["voice_hidden"] = voice_state["hidden"]
+                result["voice_levels"] = phospho_voice.voice_levels()
+                import phospho_humeur
+                result["humeur"] = phospho_humeur.snapshot()
+                result["in_game"] = phospho_humeur.in_game()
+                import phospho_gouts
+                result["gouts"] = phospho_gouts.snapshot() if result["in_game"] else phospho_gouts.update()
                 self._send(200, "application/json", json.dumps(result))
+            elif p == "/api/phospho/humeur":
+                import phospho_humeur
+                self._send(200, "application/json", json.dumps(phospho_humeur.snapshot()))
             elif p == "/api/align/status":
                 import karaoke_align
                 self._send(200, "application/json", json.dumps(karaoke_align.status()))
@@ -657,7 +666,11 @@ class _Handler(BaseHTTPRequestHandler):
                         result = voice.status()
                     elif (not origin and voice.secrets.compare_digest(
                             self.headers.get("X-Phospho-Worker", ""), voice.SECRET)):
-                        result = voice.command(action, body, _lyrics_live_state)
+                        if action == "levels":
+                            ok = voice.update_levels(body, lambda levels: _sse_broadcast("phospho_voice", levels))
+                            result = {"ok": ok}
+                        else:
+                            result = voice.command(action, body, _lyrics_live_state)
                     else:
                         self._send(403, "application/json", "{}")
                         return
@@ -690,7 +703,35 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     self._send(200, "application/json", json.dumps(result))
                     return
-                if parts in (["api", "phospho", "visit"], ["api", "phospho", "learn"]):
+                if parts in (["api", "phospho", "gouts", "chouchou"], ["api", "phospho", "gouts", "tirage"]):
+                    origin = self.headers.get("Origin")
+                    size = int(self.headers.get("Content-Length", 0))
+                    if (not 0 < size <= 4096 or self.headers.get_content_type() != "application/json"
+                            or (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"))):
+                        self._send(403, "application/json", "{}")
+                        return
+                    import phospho_gouts
+                    import phospho_humeur
+                    body = _read_json_body(self)
+                    if phospho_humeur.in_game():
+                        self._send(409, "application/json", json.dumps({"error": "Phospho est en partie."}))
+                        return
+                    try:
+                        if parts[3] == "chouchou":
+                            changed = phospho_gouts.import_favorite(body)
+                            state = phospho_gouts.update()
+                        else:
+                            changed, state = phospho_gouts.reroll()
+                    except ValueError as exc:
+                        self._send(400, "application/json", json.dumps({"error": str(exc)}))
+                        return
+                    except OSError:
+                        self._send(500, "application/json", json.dumps({"error": "Goûts non sauvegardés."}))
+                        return
+                    self._send(200, "application/json", json.dumps({"ok": True, "changed": changed, "gouts": state}))
+                    return
+                if parts in (["api", "phospho", "visit"], ["api", "phospho", "learn"],
+                             ["api", "phospho", "humeur"]):
                     origin = self.headers.get("Origin")
                     if (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host")
                             or self.headers.get_content_type() != "application/json"):
@@ -698,7 +739,13 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     try:
                         body = _read_json_body(self)
-                        if parts[2] == "visit":
+                        if parts[2] == "humeur":
+                            import phospho_humeur
+                            event = body.get("event")
+                            if event != "caresse":
+                                raise ValueError("Événement d'humeur inconnu.")
+                            result = {"ok": phospho_humeur.record(event)}
+                        elif parts[2] == "visit":
                             import phospho_desktop
                             if not isinstance(body.get("on"), bool):
                                 raise ValueError("Destination inconnue.")

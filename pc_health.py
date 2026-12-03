@@ -307,6 +307,16 @@ def start() -> None:
     threading.Thread(target=_loop, name="pc-health", daemon=True).start()
 
 
+def mood_heat(now: float) -> bool:
+    """Température déjà mesurée, sans recopier l'historique du dashboard."""
+    with _lock:
+        if not _state.get("ok") or not 0 <= now - (_state.get("updated") or 0) <= 15:
+            return False
+        gpu = (_state.get("gpu") or {}).get("temp")
+        cpu = (_state.get("cpu") or {}).get("temp")
+    return (gpu is not None and gpu >= 83) or (cpu is not None and cpu >= 90)
+
+
 def snapshot() -> dict:
     if psutil is None:
         return {"ok": False, "error": "psutil absent : python3 -m pip install psutil"}

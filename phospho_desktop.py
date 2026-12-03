@@ -65,7 +65,7 @@ def _stream(child, first, read_music):
             if time.monotonic() - checked >= 1:
                 checked = time.monotonic()
                 said = phospho_memory.state(read_music)
-                packet["speech"] = {"id": said["id"], "text": said["text"]}
+                packet["speech"] = {"id": said["id"], "text": said["text"], "label": said.get("label")}
             color = phospho_mirror.accent()
             if color != accent:
                 packet["accent"] = accent = color
@@ -116,7 +116,7 @@ def window():
     lean = 0.0
     jump_at = float("-inf")
     jump_height = 0
-    speech, speech_id, speech_until, accent = "", None, 0, "#2bff88"
+    speech, speech_id, speech_label, speech_until, accent = "", None, None, 0, "#2bff88"
     greeting_until = 0
     press = None
     dragging = False
@@ -130,7 +130,7 @@ def window():
             inbox.put(None)
 
     def update():
-        nonlocal image, rendered, last_angle, lean, speech, scaled, speech_id, speech_until, accent
+        nonlocal image, rendered, last_angle, lean, speech, scaled, speech_id, speech_label, speech_until, accent
         while not inbox.empty():
             packet = inbox.get()
             if packet is None:
@@ -144,7 +144,8 @@ def window():
             if "speech" in packet:
                 said = packet["speech"]
                 if said["text"] and said["id"] != speech_id:      # nouvelle phrase : 6 s, comme say(pet.text, 6000)
-                    speech_id, speech, speech_until = said["id"], said["text"], time.monotonic() + 6
+                    speech_id, speech, speech_label = said["id"], said["text"], said.get("label")
+                    speech_until = time.monotonic() + 6
             if "accent" in packet:
                 accent = packet["accent"]
         now = time.monotonic()
@@ -152,7 +153,8 @@ def window():
         if bubble is not None:
             # Comme placeBulle() du dashboard : bord gauche à 32 % de Phospho, 8 px au-dessus de sa tête
             ratio = image.height / image.width if image is not None else 386 / 300
-            bubble.show(text if image is not None else "", accent)
+            label = speech_label if greeting_until <= now < speech_until else None
+            bubble.show(text if image is not None else "", accent, label)
             bubble.place(root.winfo_rootx() + width/2 - sprite_width*.18,
                          root.winfo_rooty() + height - 5 - sprite_width*ratio)
             bubble.step(now)

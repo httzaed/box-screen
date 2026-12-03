@@ -233,6 +233,39 @@ class WakeRecovery(unittest.TestCase):
                     self.assertTrue(wake.allowed())
 
 
+class VoiceLevels(unittest.TestCase):
+    def test_envelope_tracks_volume_and_silence(self):
+        self.assertEqual(voice_worker.envelope(np.zeros(120), 1000), "000")
+        self.assertEqual(voice_worker.envelope(np.repeat([0.0, 0.25, 1.0], 40), 1000), "029")
+        self.assertEqual(voice_worker.envelope(np.array([]), 1000), "")
+
+    def test_player_signals_start_and_stop_even_on_error(self):
+        with patch.dict(sys.modules, winsound=MagicMock(SND_MEMORY=1, SND_NODEFAULT=2)) as modules, \
+                patch.object(voice_worker, "_voice_levels") as levels:
+            def play(*args):
+                levels.assert_called_once_with("lecture", start=True)
+                raise RuntimeError("lecture interrompue")
+
+            modules["winsound"].PlaySound.side_effect = play
+            with self.assertRaises(RuntimeError):
+                voice_worker.play_wav(b"wav", "lecture")
+            self.assertEqual(levels.call_count, 2)
+            levels.assert_called_with("lecture", stop=True)
+
+    def test_parent_sends_envelope_then_clears_it_on_mute(self):
+        data = voice_worker.to_wav(np.repeat([0.0, 1.0], 40), 1000)
+        child = MagicMock(**{"poll.return_value": None})
+        stop = MagicMock(**{"is_set.return_value": False, "wait.return_value": False})
+        with patch.object(voice_worker.subprocess, "Popen", return_value=child) as popen, \
+                patch.object(voice_worker, "api", side_effect=[{"spoken": True}, None, {"spoken": False}, None]) as api:
+            voice_worker.speak_response({}, "ticket", stop, data=data)
+        self.assertEqual(popen.call_args.args[0][-2:], ["--jouer", "ticket"])
+        self.assertEqual([entry.args[0] for entry in api.call_args_list], ["check", "levels", "check", "levels"])
+        self.assertEqual(api.call_args_list[1].kwargs["levels"], "09")
+        self.assertTrue(api.call_args_list[-1].kwargs["stop"])
+        child.terminate.assert_called_once()
+
+
 class PlaybackRecovery(unittest.TestCase):
     def setUp(self):
         self.child = MagicMock(returncode=0)
@@ -325,6 +358,16 @@ class AccentSynthesis(unittest.TestCase):
         self.assertEqual(audio.dtype, np.float32)
         french.synthesize.assert_called_once_with("Écoute")
         english.synthesize.assert_called_once_with("hello")
+
+    def test_vitesse_d_humeur_passee_a_piper(self):
+        french = self.voice_at(8, [1])
+        french.synthesize.side_effect = lambda text, **opts: iter([
+            SimpleNamespace(sample_rate=8, audio_float_array=np.ones(1, dtype=np.float32))
+        ])
+        speech = Speech()
+        speech.voices[self.settings["voice"]] = french
+        speech.synth("Coucou", {**self.settings, "length_scale": 0.92})
+        self.assertEqual(french.synthesize.call_args.kwargs["syn_config"].length_scale, 0.92)
 
     def test_only_english_still_uses_french_sample_rate(self):
         speech = Speech()

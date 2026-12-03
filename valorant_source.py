@@ -297,9 +297,10 @@ def parse_matches(payload: dict, puuid: str) -> list[dict]:
         else:
             result = None
         try:
-            rc = (parse_match_recap(m, puuid) or {}).get("me") or {}
+            recap = parse_match_recap(m, puuid) or {}
         except Exception:
-            rc = {}
+            recap = {}
+        rc = recap.get("me") or {}
         out.append({
             "match_id": meta.get("match_id"),
             "map": map_name((meta.get("map") or {}).get("name")),
@@ -316,6 +317,7 @@ def parse_matches(payload: dict, puuid: str) -> list[dict]:
             "hs_pct": round(100 * int(stats.get("headshots") or 0) / shots) if shots else None,
             "perf": rc.get("perf"), "grade": rc.get("grade"),
             "perf_rank": rc.get("perf_rank"), "lobby": rc.get("lobby"),
+            "duration_s": recap.get("duration_s"), "multis": rc.get("multis"), "clutches": rc.get("clutches"),
         })
     return out
 

@@ -28,6 +28,8 @@ class Companion:
         self.current = self.bet = None
         self.last_active = self.checked = 0
         self.message = ""
+        self.mood = None
+        self.label = None
         self.until = 0
         self.serial = 0
         self.history = None
@@ -37,8 +39,10 @@ class Companion:
         tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.path)
 
-    def say(self, text, now):
+    def say(self, text, now, mood=None, *, label=None):
         self.message = text
+        self.mood = mood
+        self.label = label
         self.serial = str(time.time_ns())
         self.until = now + 7
 
@@ -84,6 +88,8 @@ class Companion:
                 message = ("Je le savais !" if correct else "Raté…") + f' {self.data["wins"]}/{self.data["bets"]}.'
                 self.bet = None
                 self.save()
+                import phospho_humeur
+                phospho_humeur.record("pari_gagne" if correct else "pari_perdu", now)
             if key == request.get("key") and now - request["at"] < 3600:
                 message = "Ah, tu l’as remis pour moi ?"
                 request.pop("key")
@@ -113,12 +119,12 @@ class Companion:
 _companion = None
 
 
-def speak(text):
+def speak(text, mood=None, *, label=None):
     global _companion
     with _lock:
         if _companion is None:
             _companion = Companion(FILE)
-        _companion.say(text, time.time())
+        _companion.say(text, time.time(), mood, label=label)
 
 
 def state(read_music, lesson=None):
@@ -140,6 +146,7 @@ def state(read_music, lesson=None):
                         != (d.get("title"), d.get("artist"))):
                     raise ValueError("La ligne a changé, reclique sur la parole.")
                 pet.learn(d["artist"], d["title"], line, now)
-        return {"id": pet.serial, "text": pet.message if now < pet.until else "",
-                "wins": pet.data.get("wins", 0), "bets": pet.data.get("bets", 0)}
+        active = now < pet.until
+        return {"id": pet.serial, "text": pet.message if active else "",
+                "mood": pet.mood if active else None, "label": pet.label if active else None, "wins": pet.data.get("wins", 0), "bets": pet.data.get("bets", 0)}
 

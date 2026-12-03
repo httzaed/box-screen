@@ -72,15 +72,16 @@ def _rgb(accent):
         return (0x2b, 0xff, 0x88)
 
 
-def render(text, accent="#2bff88"):
+def render(text, accent="#2bff88", label=None):
     """Image RGBA de la bulle avec MARGIN px de marge tout autour, et taille de la bulle seule."""
     f = font()
     lines = _wrap(text, f)
     if len(lines) > 1:
         bw = MAX_W                                   # texte sur plusieurs lignes : largeur maximale
     else:
-        bw = round(f.getlength(lines[0]) + 2 * PAD_X + 2 * BORDER)
-    bh = round(len(lines) * LINE + 2 * PAD_Y + 2 * BORDER)
+        bw = round(max(f.getlength(lines[0]), f.getlength(label or "")) + 2 * PAD_X + 2 * BORDER)
+    label_height = 16 if label else 0
+    bh = round(len(lines) * LINE + label_height + 2 * PAD_Y + 2 * BORDER)
     acc = _rgb(accent)
     S, M = SCALE, MARGIN
     W, H = (bw + 2 * M) * S, (bh + 2 * M) * S
@@ -116,6 +117,9 @@ def render(text, accent="#2bff88"):
     ascent, descent = f.getmetrics()
     x = M + BORDER + PAD_X
     top = M + BORDER + PAD_Y
+    if label:
+        d.text((x, top), label, font=f.font_variant(size=11), fill=acc + (255,), anchor="lt")
+        top += label_height
     for i, line in enumerate(lines):
         base = top + i * LINE + (LINE - ascent - descent) / 2 + ascent
         d.text((x, round(base)), line, font=f, fill=FG + (255,), anchor="ls")
@@ -190,15 +194,15 @@ class Bubble:
         self.dc = None
         self.key = None            # (texte, couleur) de l'image actuelle
         self.size = (0, 0)         # taille de la bulle seule
-        self.wish = ("", None)     # ce qu'on veut afficher
+        self.wish = ("", None, None)     # ce qu'on veut afficher
         self.anchor = None         # (x, y) : bas-gauche visé pour la bulle, comme placeBulle() du dashboard
         self.on = False
         self.t = 0.0               # 0 = cachée, 1 = visible
         self.last = None
         self.shown = None          # (x, y, alpha) envoyé à Windows
 
-    def show(self, text, accent):
-        self.wish = (text, accent)
+    def show(self, text, accent, label=None):
+        self.wish = (text, accent, label)
 
     def place(self, x, y):
         """x = bord gauche de la bulle, y = haut de Phospho (la bulle se met 8 px au-dessus)."""
@@ -237,11 +241,11 @@ class Bubble:
         return info.work
 
     def step(self, now):
-        text, accent = self.wish
-        if text and (text, accent) != self.key:
-            img, self.size = render(text, accent)                # texte changé : nouvelle image tout de suite
+        text, accent, label = self.wish
+        if text and self.wish != self.key:
+            img, self.size = render(text, accent, label)                # texte changé : nouvelle image tout de suite
             self._upload(img)
-            self.key = (text, accent)
+            self.key = self.wish
         if text and not self.on:
             self.u.SetWindowPos(self.hwnd, self.wt.HWND(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)   # tout devant
         self.on = bool(text)
