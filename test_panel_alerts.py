@@ -78,6 +78,30 @@ class PanelAlertTests(unittest.TestCase):
         self.assertEqual(alerts._tick(129)["label"], "Page 2")
         self.assertEqual(len(self.entries()), 2)
 
+    def test_clutch_expires_before_display_and_while_visible(self):
+        self.context.return_value = {"match": "m1", "round": 21}
+        screens = {"match": "m1", "round": 21, "updated": 10.0, "active": True, "hud": {}}
+        live = {"state": "INGAME", "score_ally": 12, "score_enemy": 8}
+        with patch.dict(valorant_source._state, screen=screens, live=live):
+            alerts.push("Carte en cours", life_ms=3000)
+            alerts._tick(10)
+            alerts.push("1 contre 4", label="Clutch en cours", kind="epic")
+            screens.update(post_round=True, updated=12.8)
+            self.assertIsNone(alerts._tick(13))
+            self.assertEqual(len(self.entries()), 1)
+
+            screens.update(post_round=False, updated=14.0)
+            alerts.push("1 contre 3", label="Clutch en cours", kind="epic")
+            self.assertEqual(alerts._tick(14)["label"], "Clutch en cours")
+            screens.update(post_round=True, updated=15.0)
+            self.assertIsNone(alerts._tick(15))
+
+    def test_round_summary_keeps_original_round(self):
+        self.context.return_value = {"match": "m1", "round": 22}
+        alerts.push("Ils ont désamorcé", label="Post-plant", round_event={"match": "m1", "round": 21})
+        self.assertEqual(alerts._tick(10)["context"]["round"], 21)
+        self.assertEqual(self.entries()[0]["round_source"], "alert")
+
 
 class PanelPostTests(unittest.TestCase):
     def setUp(self):
@@ -125,6 +149,12 @@ class PanelPostTests(unittest.TestCase):
                                            content_type="application/json; charset=utf-8"), 200)
                 self.push.assert_called_with("Une alerte", "Commentaire", "", 3000)
         self.assertEqual(self.push.call_count, 2)
+
+    def test_alert_route_passes_its_original_round_to_the_panel(self):
+        body = b'{"text":"1 contre 4","label":"Clutch en cours","round_event":{"match":"m1","round":21}}'
+        self.assertEqual(self.post("/api/valorant/alert", body=body, content_type="application/json"), 200)
+        self.push.assert_called_once_with("1 contre 4", "Clutch en cours", "", 6000,
+                                          round_event={"match": "m1", "round": 21})
 
     def test_frame_accepts_binary_from_local_page(self):
         path = "/api/phospho/frame"

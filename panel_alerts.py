@@ -68,7 +68,8 @@ def _font(size: int, bold: bool = True):
     return _fonts[key]
 
 
-def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6000) -> None:
+def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6000,
+         *, round_event: dict | None = None) -> None:
     text = " ".join(str(text or "").split())
     if not text:
         return
@@ -78,8 +79,8 @@ def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6
         for expired in [key for key, seen in _last_seen.items() if now - seen >= DUPLICATE_SECONDS]:
             del _last_seen[expired]
         duplicate = text in _last_seen
-        _last_seen[text] = now
         if duplicate:
+            _last_seen[text] = now
             return
         global _last_fact
         if label in FACT_LABELS:
@@ -93,6 +94,12 @@ def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6
             context = valorant_source.alert_context()
         except Exception:
             pass
+        if round_event:
+            rnd = round_event.get("round")
+            if not context.get("match") or round_event.get("match") != context["match"] or type(rnd) is not int or rnd < 1:
+                return
+            context = {**context, "round": rnd, "round_source": "alert"}
+        _last_seen[text] = now
         _pending.append({"text": text[:180], "label": str(label or "Commentaire")[:30],
                          "kind": kind if kind in COLORS else "", "life": life, "context": context})
         if len(_pending) > QUEUE_MAX:
@@ -113,12 +120,20 @@ def _log(a: dict) -> None:
         print(f"[ALERTES] Journal non écrit : {e}")
 
 
+def _expired_clutch(alert: dict, now: float) -> bool:
+    if alert["label"] != "Clutch en cours":
+        return False
+    from valorant_source import clutch_is_current
+    return not clutch_is_current(alert["context"], now)
+
+
 def _tick(now: float) -> dict | None:
     """Alerte à dessiner maintenant (avec sa progression), en avançant la file si besoin."""
     global _current
     with _lock:
-        if _current and now >= _current["start"] + _current["life"]:
+        if _current and (now >= _current["start"] + _current["life"] or _expired_clutch(_current, now)):
             _current = None
+        _pending[:] = [alert for alert in _pending if not _expired_clutch(alert, now)]
         if _current is None and _pending:
             index = next((i for i, a in enumerate(_pending)
                           if a["kind"] in ("epic", "bad") and a["context"].get("round") is not None), 0)

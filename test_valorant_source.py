@@ -1239,6 +1239,7 @@ def test_win_model_file():
 
 
 def test_screen_reading_flow():
+    from unittest.mock import patch
     """Lecture d'écran : seulement en partie et jeu au premier plan, tableau rangé par manche."""
     import copy
     import time
@@ -1295,7 +1296,8 @@ def test_screen_reading_flow():
         assert sb["summary"]["allies"]["credits"] == 5700
         assert sb["summary"]["enemies"]["credits"] == 4000
         assert snap["rounds"]["8"]["allies"]["ults_ready"] == 1
-        json.dumps(vs.snapshot()["screen"])                                   # publiable en JSON
+        with patch.object(vs, "start"):
+            json.dumps(vs.snapshot()["screen"])                               # publiable en JSON
         vs._cfg["screen_read"] = False                                        # réglage coupé
         assert step(now + 1) == 1.0 and grabs == [1]
         step(now + 2 + vs.SCREEN_RELEASE_S)
@@ -1306,7 +1308,8 @@ def test_screen_reading_flow():
         assert vs.screen_snapshot()["error"] == "image noire"
         vs._cfg["screen_read"] = True
         vs._screen_rt.update({"hud_mod": None, "import_error": "valo_hud indisponible : test"})
-        assert step(now) == 30.0 and "indisponible" in vs.screen_snapshot()["error"]
+        with patch.object(vs, "_screen_module", return_value=None):
+            assert step(now) == 30.0 and "indisponible" in vs.screen_snapshot()["error"]
     finally:
         vs._screen_rt.clear()
         vs._screen_rt.update(saved_rt)
@@ -1361,9 +1364,11 @@ def test_screen_events_log():
         vs._state["live"].update({"score_ally": 3})                      # fin de manche 4 (le client Riot suit)
         h4 = dict(h2, score=[3, 1], timer=6, spike=False)
         ap(dict(h4, scoreboard=[team(600), team(800)]), 7)               # tableau de fin de manche : manche 4
+        assert vs.screen_snapshot()["post_round"] is True
         h5 = dict(h4, alive=[5, 5], timer=28, credits=6000)              # achat de la manche 5
         ap(dict(h5, scoreboard=[team(600), team(3000)]), 20)
         ap(dict(h5, scoreboard=[team(600), team(3000)]), 20.5)
+        assert vs.screen_snapshot()["post_round"] is False
         ap({"ok": False, "error": "image noire"}, 21)
         ap({"ok": False, "error": "image noire"}, 22)
         lines = [json.loads(x) for x in vs.SCREEN_EVENTS_PATH.read_text(encoding="utf-8").splitlines()]

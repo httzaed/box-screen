@@ -60,6 +60,15 @@ class VerifyTests(unittest.TestCase):
         out = va.verify(items, SCREEN)
         self.assertIn("0 justes, 1 fausses", out)
 
+    def test_live_clutch_after_round_end_is_false_even_if_situation_was_seen(self):
+        items = [alert("31:52", 6, "Clutch en cours", "epic", "1 contre 2 !")]
+        self.assertIn("0 justes, 1 fausses", va.verify(items, SCREEN))
+
+    def test_throw_requires_the_announced_advantage_with_both_teams_alive(self):
+        round_data = {"alive": [[3, 0], [5, 2]], "won": False}
+        self.assertTrue(va._check("Avantage gâché", "bad", "5v2 et pourtant perdue.", round_data))
+        self.assertFalse(va._check("Avantage gâché", "bad", "3v0 et pourtant perdue.", round_data))
+
     def test_duplicates_only_within_60_seconds_even_in_unordered_log(self):
         items = [alert(at, 5, "Info", "good", "Même remarque.") for at in
                  ("32:10", "30:10", "31:09.999", "32:09.999", "34:00")]

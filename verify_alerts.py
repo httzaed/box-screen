@@ -117,7 +117,13 @@ def _check(label: str, kind: str, text: str, R: dict):
             return None
         return won == (kind != "bad")
     if label == "Avantage gâché":
-        return None if won is None else (not won and any(a[0] - a[1] >= 3 for a in al))
+        m = re.search(NUM, text)
+        if won is None:
+            return None
+        if m:
+            a, b = map(int, m.groups())
+            return not won and b > 0 and a - b >= 3 and [a, b] in al
+        return not won and any(b > 0 and a - b >= 3 for a, b in al)
     if label == "Retake":
         return None if won is None else (won and R["spike"])
     if label == "Post-plant":
@@ -145,6 +151,8 @@ def _timestamp(value):
 def _alert_round(alert, rounds):
     """Sélectionne la manche à partir de l'heure, sans tester le contenu de l'alerte."""
     n = alert["round"]
+    if alert.get("round_source") == "alert":
+        return n if n in rounds else None
     candidates = [i for i in (n, n - 1) if i in rounds]
     if not candidates:
         return None
@@ -212,6 +220,10 @@ def verify(alerts: list, screen: list, since: dt.datetime | None = None, show_ok
                 continue
             selected = R[chosen]
             result = _check(label, a.get("kind", ""), a.get("text", ""), selected)
+            if label == "Clutch en cours":
+                stamp, ended = _timestamp(a["t"]), _timestamp(selected["ended_at"])
+                if stamp is not None and ended is not None and stamp >= ended:
+                    result = False
             if result == "skip":
                 stats["non vérifiables"] += 1
             elif result is True:

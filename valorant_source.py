@@ -3800,6 +3800,7 @@ def _screen_apply_locked(reading: dict, now: float, match_id, lines: list) -> No
     if rnd is not None and _stab.get("post_round") and score is not riot:
         rnd -= 1                             # fin de manche : on parle encore de la manche finie
     scr["round"] = rnd
+    scr["post_round"] = _stab["post_round"]
     if sb:
         mod = _screen_rt["hud_mod"]
         summ = mod.team_summary if mod is not None else None
@@ -4029,6 +4030,12 @@ def _live_is_fresh(live: dict) -> bool:
     return bool(live.get("running")) and time.time() - float(live.get("updated") or 0) < _LIVE_STALE_S
 
 
+def dashboard_running() -> bool:
+    """Whether the dashboard should use its Valorant theme, including simulation."""
+    with _lock:
+        return _forced["on"] or _live_is_fresh(_state["live"])
+
+
 def panel_mode() -> str | None:
     """Ce que le panel peut afficher : 'live' (sélection d'agent / partie), 'menu' (jeu ouvert), None."""
     if _thread is None:
@@ -4110,6 +4117,23 @@ def alert_context() -> dict:
         return {"match": scr.get("match") if in_game else None,
                 "round": scr.get("round") if in_game else None,
                 "map": live.get("map") or None, "agent": live.get("agent") or None}
+
+
+def clutch_is_current(context: dict, now: float) -> bool:
+    """Le boîtier vérifie que la manche du clutch est encore en cours."""
+    with _lock:
+        scr, live = _state["screen"], _state["live"]
+        rnd = context.get("round")
+        if (live.get("state") != "INGAME" or not scr.get("active") or scr.get("post_round")
+                or not context.get("match") or context["match"] != scr.get("match")
+                or rnd is None or rnd != scr.get("round") or now - scr.get("updated", 0) >= 3):
+            return False
+        hud = scr.get("hud") or {}
+        score = [live.get("score_ally"), live.get("score_enemy")]
+        screen_score = hud.get("score")
+        return (None not in score and sum(score) == rnd - 1 and not hud.get("shop")
+                and hud.get("spectating") is not True
+                and (not screen_score or None in screen_score or list(screen_score) == score))
 
 
 def snapshot() -> dict:
