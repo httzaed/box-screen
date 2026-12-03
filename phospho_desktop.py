@@ -3,6 +3,7 @@ import base64
 import io
 import json
 import os
+import queue
 import subprocess
 import sys
 import threading
@@ -42,10 +43,23 @@ def visit(on, read_music):
             child.wait()
             raise ValueError("La fenêtre Windows de Phospho n’a pas pu démarrer.")
         _child = child
-        threading.Thread(target=_stream, args=(child, first, read_music), daemon=True).start()
+        feedback = queue.SimpleQueue()
+        threading.Thread(target=_receive_clicks, args=(child.stdout, feedback), daemon=True).start()
+        threading.Thread(target=_stream, args=(child, first, read_music, feedback), daemon=True).start()
 
 
-def _stream(child, first, read_music):
+def _receive_clicks(pipe, feedback):
+    import phospho_memory
+    with pipe:
+        for line in pipe:
+            try:
+                reply_id = json.loads(line).get("like")
+                feedback.put(phospho_memory.like(reply_id))
+            except (ValueError, AttributeError, OSError):
+                feedback.put(False)
+
+
+def _stream(child, first, read_music, feedback):
     import phospho_memory
     import phospho_mirror
     previous = None
@@ -64,8 +78,11 @@ def _stream(child, first, read_music):
                 previous = first = frame
             if time.monotonic() - checked >= 1:
                 checked = time.monotonic()
-                said = phospho_memory.state(read_music)
-                packet["speech"] = {"id": said["id"], "text": said["text"], "label": said.get("label")}
+                said = phospho_memory.state(read_music, allow_mirror=True)
+                packet["speech"] = {key: said.get(key) for key in ("id", "text", "label", "voice_ms")}
+                packet["like_id"] = said["like_id"]
+            if not feedback.empty():
+                packet["liked"] = feedback.get()
             color = phospho_mirror.accent()
             if color != accent:
                 packet["accent"] = accent = color
@@ -77,14 +94,12 @@ def _stream(child, first, read_music):
         pass
     finally:
         child.stdin.close()
-        child.stdout.close()
 
 
 def window():
     import ctypes
     from ctypes import wintypes
     import math
-    import queue
     import tkinter as tk
     sys.path.insert(0, str(Path(__file__).parent / ".phosphor-deps"))
     from PIL import Image, ImageTk
@@ -117,7 +132,10 @@ def window():
     jump_at = float("-inf")
     jump_height = 0
     speech, speech_id, speech_label, speech_until, accent = "", None, None, 0, "#2bff88"
+    speech_voiced = False
     greeting_until = 0
+    liked_until = 0
+    like_id = None
     press = None
     dragging = False
     sprite_width = 144
@@ -131,6 +149,7 @@ def window():
 
     def update():
         nonlocal image, rendered, last_angle, lean, speech, scaled, speech_id, speech_label, speech_until, accent
+        nonlocal like_id, liked_until, greeting_until, speech_voiced
         while not inbox.empty():
             packet = inbox.get()
             if packet is None:
@@ -143,17 +162,35 @@ def window():
                     root.deiconify()
             if "speech" in packet:
                 said = packet["speech"]
-                if said["text"] and said["id"] != speech_id:      # nouvelle phrase : 6 s, comme say(pet.text, 6000)
+                if speech_voiced and not said["voice_ms"]:
+                    speech_until = 0
+                speech_voiced = bool(said["voice_ms"])
+                if said["text"] and (speech_voiced or said["id"] != speech_id):
                     speech_id, speech, speech_label = said["id"], said["text"], said.get("label")
-                    speech_until = time.monotonic() + 6
+                    speech_until = time.monotonic() + (said["voice_ms"] / 1000 if speech_voiced else 6)
             if "accent" in packet:
                 accent = packet["accent"]
+            if "like_id" in packet:
+                like_id = packet["like_id"]
+            if "liked" in packet:
+                if packet["liked"]:
+                    liked_until = time.monotonic() + 1.8
+                else:
+                    greeting_until = time.monotonic() + 1.8
         now = time.monotonic()
-        text = "Coucou !" if now < greeting_until else speech if now < speech_until else ""
+        show_speech = now < speech_until and (speech_voiced or now >= max(greeting_until, liked_until))
+        if show_speech:
+            text = speech
+        elif now < liked_until:
+            text = "Je garde ça."
+        elif now < greeting_until:
+            text = "Coucou !"
+        else:
+            text = ""
         if bubble is not None:
             # Comme placeBulle() du dashboard : bord gauche à 32 % de Phospho, 8 px au-dessus de sa tête
             ratio = image.height / image.width if image is not None else 386 / 300
-            label = speech_label if greeting_until <= now < speech_until else None
+            label = speech_label if show_speech else None
             bubble.show(text if image is not None else "", accent, label)
             bubble.place(root.winfo_rootx() + width/2 - sprite_width*.18,
                          root.winfo_rooty() + height - 5 - sprite_width*ratio)
@@ -201,14 +238,18 @@ def window():
         root.geometry(f"+{press[2]+dx}+{press[3]+dy}")
 
     def release(e):
-        nonlocal press, dragging, jump_at, jump_height, greeting_until
+        nonlocal press, dragging, jump_at, jump_height, greeting_until, like_id
         if press is None:
             return
         canvas.grab_release()
         jump_at = time.monotonic()
         jump_height = 12 if dragging else 22
         if not dragging:
-            greeting_until = jump_at + 1.8
+            if like_id:
+                print(json.dumps({"like": like_id}), flush=True)
+                like_id = None
+            else:
+                greeting_until = jump_at + 1.8
         press = None
         dragging = False
 

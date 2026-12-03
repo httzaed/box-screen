@@ -17,6 +17,15 @@ class Humeur(unittest.TestCase):
         self.path = tmp / "humeur.json"
         self.mood = humeur.Mood(self.path)
 
+    def test_dance_improves_mood_and_shares_cooldown_across_renderers(self):
+        now = at(12)
+        self.assertTrue(self.mood.record("danse", now))
+        self.assertEqual(self.mood.snapshot(now)["score"], 56)
+        another_renderer = humeur.Mood(self.path)
+        self.assertFalse(another_renderer.record("danse", now + 899))
+        self.assertTrue(another_renderer.record("danse", now + 900))
+        self.assertIn("une danse", another_renderer.snapshot(now + 900)["raisons"])
+
     def test_derivation_vers_normal_et_report_a_cinq_heures(self):
         self.mood.record("montee", at(3, 0))
         self.assertEqual(self.mood.snapshot(at(4))["score"], 67)

@@ -138,7 +138,12 @@ def _calibration_status():
 def _lyrics_live_state():
     """Return a fresh, small lyrics snapshot for both SSE and HTTP clients."""
     import lyrics_source
-    raw = lyrics_source.get_state()
+    return _lyrics_snapshot(lyrics_source.get_state())
+
+
+def _lyrics_snapshot(raw):
+    import lyrics_source
+
     if not raw:
         return {"active": False, "artist": "", "title": "", "current_idx": -1,
                 "total_lines": 0, "synced": False, "loading": False,
@@ -204,6 +209,8 @@ _sse_thread = None
 def _sse_broadcaster():
     """Background thread that broadcasts state updates to SSE clients."""
     global _sse_running
+    import lyrics_source
+    import phospho_memory
 
     # Event timing tracking
     last_audio_time = 0
@@ -219,12 +226,21 @@ def _sse_broadcaster():
 
     while _sse_running:
         try:
+            now = time.monotonic()
+            if now - last_lyrics_time >= 0.05:
+                last_lyrics_time = now
+                raw_lyrics = lyrics_source.get_state()
+                try:
+                    if _sse_clients:
+                        _sse_broadcast('lyrics_position', _lyrics_snapshot(raw_lyrics))
+                except Exception:
+                    pass
+                phospho_memory.recite_saved_lyric(raw_lyrics)
+
             # Early-return si aucun client connecte - economise CPU
             if not _sse_clients:
-                time.sleep(0.25)
+                time.sleep(0.05)
                 continue
-
-            now = time.monotonic()
 
             # Audio spectrum data (high frequency)
             if now - last_audio_time >= AUDIO_INTERVAL:
@@ -253,14 +269,6 @@ def _sse_broadcaster():
                 led_data = _sse_get_led_color()
                 _sse_broadcast('led_colors', led_data)
                 last_led_time = now
-
-            # A periodic snapshot also initializes late subscribers and clears stale lyrics.
-            if now - last_lyrics_time >= 0.05:
-                try:
-                    _sse_broadcast('lyrics_position', _lyrics_live_state())
-                except Exception:
-                    pass
-                last_lyrics_time = now
 
             # Small sleep to prevent CPU spinning
             time.sleep(0.01)
@@ -373,7 +381,7 @@ class _Handler(BaseHTTPRequestHandler):
             elif p=="/api/phospho/companion":
                 import phospho_desktop
                 import phospho_memory
-                result = phospho_memory.state(_lyrics_live_state)
+                result = phospho_memory.state(_lyrics_live_state, allow_mirror=True)
                 result["desktop"] = phospho_desktop.active()
                 import phospho_voice
                 voice_state = phospho_voice.status()
@@ -731,7 +739,7 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(200, "application/json", json.dumps({"ok": True, "changed": changed, "gouts": state}))
                     return
                 if parts in (["api", "phospho", "visit"], ["api", "phospho", "learn"],
-                             ["api", "phospho", "humeur"]):
+                             ["api", "phospho", "humeur"], ["api", "phospho", "like"]):
                     origin = self.headers.get("Origin")
                     if (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host")
                             or self.headers.get_content_type() != "application/json"):
@@ -742,15 +750,19 @@ class _Handler(BaseHTTPRequestHandler):
                         if parts[2] == "humeur":
                             import phospho_humeur
                             event = body.get("event")
-                            if event != "caresse":
+                            if event not in ("caresse", "danse"):
                                 raise ValueError("Événement d'humeur inconnu.")
-                            result = {"ok": phospho_humeur.record(event)}
+                            result = {"ok": (event != "danse" or not phospho_humeur.in_game())
+                                      and phospho_humeur.record(event)}
                         elif parts[2] == "visit":
                             import phospho_desktop
                             if not isinstance(body.get("on"), bool):
                                 raise ValueError("Destination inconnue.")
                             phospho_desktop.visit(body["on"], _lyrics_live_state)
                             result = {"desktop": phospho_desktop.active()}
+                        elif parts[2] == "like":
+                            import phospho_memory
+                            result = {"ok": phospho_memory.like(body.get("id"))}
                         else:
                             import phospho_memory
                             result = phospho_memory.state(_lyrics_live_state, lesson=body)
@@ -891,8 +903,10 @@ class _Handler(BaseHTTPRequestHandler):
                         except Exception:
                             body = {}
                         import panel_alerts
+                        event = body.get("round_event")
                         panel_alerts.push(body.get("text"), body.get("label") or "Commentaire",
-                                          body.get("kind") or "", int(body.get("life_ms") or 6000))
+                                          body.get("kind") or "", int(body.get("life_ms") or 6000),
+                                          **({"round_event": event} if isinstance(event, dict) else {}))
                         self._send(200,"application/json",'{"ok":true}')
                     elif parts[2]=="panel" and len(parts)>=4:
                         ok = valorant_source.set_panel(parts[3])
@@ -1106,34 +1120,15 @@ def _do_youtube_position(self):
             # Forward to lyrics module
             try:
                 import lyrics_source
-                import time
-                # Throttle YT output - print only every 5 seconds or on video change
-                current_time = time.time()
                 video_id = data.get('videoId', '')
+                artist = data.get('artist', '')
+                title = data.get('title', '')
                 position = data.get('position', 0)
-
-                # Static variable to track last print time and video
-                if not hasattr(_do_youtube_position, '_last_yt_print'):
-                    _do_youtube_position._last_yt_print = 0
-                    _do_youtube_position._last_video_id = ''
-
-                should_print = (
-                    video_id != _do_youtube_position._last_video_id or  # Video changed
-                    current_time - _do_youtube_position._last_yt_print > 5    # 5 seconds passed
+                video_changed = lyrics_source.set_youtube_position(
+                    video_id, artist, title, position, data.get('duration')
                 )
-
-                if should_print:
-                    print(f"[YT] {data.get('artist')} — {data.get('title')} @ {position:.1f}s")
-                    _do_youtube_position._last_yt_print = current_time
-                    _do_youtube_position._last_video_id = video_id
-
-                lyrics_source.set_youtube_position(
-                    video_id,
-                    data.get('artist', ''),
-                    data.get('title', ''),
-                    position,
-                    data.get('duration')
-                )
+                if video_changed:
+                    print(f"[YT] {artist} — {title} @ {float(position):.1f}s")
             except ImportError:
                 pass  # lyrics_source not available
     except Exception as e:

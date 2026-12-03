@@ -39,6 +39,15 @@ class Annonce(unittest.TestCase):
         popen.return_value.stdin.write.assert_called_once()
         popen.return_value.wait.assert_called_once_with(timeout=40)
 
+    def test_parole_expiree_pendant_la_synthese_reste_silencieuse(self):
+        speech = Mock()
+        speech.synth.return_value = (np.full(1600, 0.1, np.float32), RATE)
+        with patch.object(voice_worker.time, "time", side_effect=[100, 102]), \
+                patch.object(voice_worker.subprocess, "Popen") as popen:
+            voice_worker.say_aloud({"say": "Le refrain est passé", "expires_at": 101}, speech)
+        speech.synth.assert_called_once()
+        popen.assert_not_called()
+
     def test_erreur_de_voix_sans_planter(self):
         speech = Mock()
         speech.synth.side_effect = RuntimeError("voix absente")
@@ -139,6 +148,42 @@ class VerificationSilencieuse(unittest.TestCase):
             self.assertEqual(speech.transcribe.call_args.kwargs, {"words": 8})
             self.assertGreaterEqual(len(after), 1)                       # les blocs lus entre-temps sont gardés
 
+    def test_strong_detection_rechecks_a_truncated_question(self):
+        for score, first, retry, expected, calls in (
+            (0.999, "Qu'est ce que c", "Fous-fous, c'est quoi ?", True, 2),
+            (0.999, "Qu'est ce que c", "Qu'est ce que c'est ?", False, 2),
+            (0.95, "Qu'est ce que c", "Fous-fous", False, 1),
+            (1.0, "Faut s'en voir", "", True, 1),
+            (0.988, "Fous-t-il", "", True, 1),
+            (0.95, "Fous-t-il", "", False, 1),
+            (0.999, "", "Fous-fous", False, 1),
+        ):
+            with self.subTest(score=score, first=first, retry=retry):
+                wake = Wake()
+                wake.detector = Mock(score=score)
+                stream = MagicMock()
+                stream.read.return_value = (np.zeros((1280, 1), np.float32), False)
+                speech = Mock()
+                speech.transcribe.side_effect = [first, retry]
+                said, _, heard, _ = wake.verify(stream, np.zeros(3 * RATE // 2, np.float32), speech)
+                self.assertEqual(said, expected)
+                self.assertEqual(heard, retry if expected and calls == 2 else first)
+                self.assertEqual(speech.transcribe.call_count, calls)
+                if calls == 2:
+                    initial, focused = [call.args[0] for call in speech.transcribe.call_args_list]
+                    self.assertLess(len(focused), len(initial))
+
+    def test_confirmed_recovery_forms_are_removed_from_the_request(self):
+        for prefix in ("Faut s'en voir", "Fous-t-il"):
+            text = f"{prefix}, quelle heure est-il ?"
+            self.assertEqual(split_wake(text, verified=True), (True, "quelle heure est-il ?"))
+            self.assertEqual(split_wake(text), (False, text))
+
+    def test_faux_soir_is_removed_after_confirmation(self):
+        text = "Faux-soir. T'es trop mémi."
+        self.assertEqual(split_wake(text, verified=True), (True, "T'es trop mémi."))
+        self.assertEqual(split_wake(text), (False, text))
+
 
 class ReveilComplet(unittest.TestCase):
     def test_reveil_jusqu_a_la_reponse(self):
@@ -186,6 +231,27 @@ class ReveilComplet(unittest.TestCase):
 
 
 class WakeRecovery(unittest.TestCase):
+    def test_rejected_wake_keeps_buffered_microphone_audio(self):
+        wake = Wake()
+        wake.announced = True
+        wake.detector = Mock(score=0.8)
+        model = SimpleNamespace(CHUNK=1280)
+        sd = MagicMock()
+        stream = sd.InputStream.return_value.__enter__.return_value
+        streamed = [np.full(1280, i, np.float32) for i in (0, 3)]
+        buffered = [np.full(1280, i, np.float32) for i in (1, 2)]
+        stream.read.side_effect = [(block[:, None], False) for block in streamed]
+        with patch.object(wake, 'allowed', side_effect=[True, True, False]), \
+                patch.object(wake, 'verify', side_effect=[(False, buffered, '', None),
+                                                         (False, [], '', None)]) as verify, \
+                patch.object(voice_worker, 'api', return_value={}):
+            wake._listen(MagicMock(**{'empty.return_value': True}), threading.Event(),
+                         Mock(), sd, model)
+        self.assertEqual([call.kwargs for call in wake.detector.process.call_args_list],
+                         [{}, {'allow_wake': False}, {'allow_wake': False}, {}])
+        np.testing.assert_array_equal(verify.call_args.args[1],
+                                      np.concatenate([streamed[0], *buffered, streamed[1]]))
+
     def test_detector_failure_retries_after_30_seconds(self):
         wake = Wake()
         wake.announced = True

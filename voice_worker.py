@@ -58,6 +58,9 @@ WAKE_WIDE = re.compile(r"(?:e|ei|ep|dis|o|alo|ok|et|a)?(?:f[aeio]?s+[aeio]?t?[fv
                        r"p[aeio]s+e?[fv]ox?)")
 
 WAKE_VERIFIED = re.compile(r"(?:etil)?fot(?:se(?:voir|fotre)?|soit|sovent)")
+WAKE_RECOVERY_FORMS = {"fotsenvoir", "fostil"}  # graphies observées à 23 h 02 le 3 décembre
+WAKE_CONFIRMED_PREFIXES = WAKE_RECOVERY_FORMS | {"foxsoir", "fosois"}
+WAKE_RECOVERY_SCORE = 0.98
 # Réveil déjà confirmé : un ou deux mots en f ou p, puis une ponctuation (« Fausse foi ? J'écoute quoi ? »)
 WAKE_LOOSE = re.compile(r"[fp][aeio]{1,2}[st][a-z]{0,6}")
 
@@ -79,8 +82,9 @@ def _strip_once(text, verified):
     """(True, la suite) si un nom reconnu ouvre la phrase, sinon (False, text)."""
     tokens = text.split()
     if verified:
-        for k in range(min(5, len(tokens)), 1, -1):
-            if WAKE_VERIFIED.fullmatch(sound("".join(tokens[:k]))):
+        for k in range(min(5, len(tokens)), 0, -1):
+            prefix = sound("".join(tokens[:k]))
+            if prefix in WAKE_CONFIRMED_PREFIXES or (k > 1 and WAKE_VERIFIED.fullmatch(prefix)):
                 return True, _rest(tokens, k)
     for k in range(1, min(3, len(tokens)) + 1):
         joined = sound("".join(tokens[:k]))
@@ -711,6 +715,10 @@ class Wake:
                         saved = keep_false_wake(clip) if not heard.strip() else ""
                         journal({"type": "faux réveil", "note réveil": round(self.detector.score, 3),
                                  "vérification": heard, "durée vérification": checked, "gardé": saved})
+                    # Les blocs lus pendant Whisper font partie du même flux micro.
+                    for captured in after:
+                        before.append(captured)
+                        self.detector.process(captured, allow_wake=False)
                     continue                          # Phospho ne bouge pas, on continue d'écouter
                 if order.get("id"):
                     interact(order["id"], speech, stop, wake=(stream, np.concatenate(before), after), woke_at=woke_at,
@@ -725,11 +733,24 @@ class Wake:
         import phospho_wake
         # Le détecteur se déclenche parfois avant la fin du mot : 0,3 s de plus pour que Whisper l'entende en entier
         after = [stream.read(phospho_wake.CHUNK)[0][:, 0].copy() for _ in range(4)]
-        clip = np.concatenate([heard, *after, np.zeros(RATE // 4, np.float32)])
+        padding = np.zeros(RATE // 4, np.float32)
+        clip = np.concatenate([heard, *after, padding])
+        strong = self.detector is not None and self.detector.score >= WAKE_RECOVERY_SCORE
         result = {}
         def run():
             try:
-                result["text"] = speech.transcribe(clip, words=8)
+                text = speech.transcribe(clip, words=8)
+                result.update(text=text, said=split_wake(text)[0])
+                if strong and not result["said"] and text.strip():
+                    if sound(text) in WAKE_RECOVERY_FORMS:
+                        result["said"] = True
+                    elif len(heard) > RATE:
+                        # Un contexte plus court peut retrouver le nom que Whisper a sauté.
+                        # On exige toujours le nom dans cette seconde transcription.
+                        focus = np.concatenate([heard[-RATE:], *after[:4], padding])
+                        retry = speech.transcribe(focus, words=8)
+                        if split_wake(retry)[0]:
+                            result.update(text=retry, said=True)
             except Exception as exc:
                 result["text"] = ""
                 print(f"[Voix] vérification impossible ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
@@ -740,13 +761,18 @@ class Wake:
             after.append(data[:, 0].copy())
         worker.join(5)
         text = result.get("text", "")
-        return split_wake(text)[0], after, text, clip
+        return result.get("said", False), after, text, clip
 
 
 def say_aloud(order, speech):
-    """Annonce sans question (fin de minuteur) : synthèse puis lecture. Le micro est fermé pendant ce temps."""
+    """Synthèse et lecture d’une annonce spontanée, micro fermé."""
     try:
+        expires_at = order.get("expires_at", float("inf"))
+        if time.time() >= expires_at:
+            return
         data = to_wav(*speech.synth(order["say"], order))
+        if time.time() >= expires_at:
+            return
         playback_id = "annonce-" + uuid.uuid4().hex
         args = _prepare_playback(data, playback_id)
         child = None
@@ -786,6 +812,12 @@ def main():
     orders = queue.Queue()
     threading.Thread(target=poll_orders, args=(orders, stop), daemon=True).start()
     speech = Speech()
+    try:
+        settings = api("settings")
+        if settings.get("spoken") and settings.get("voice"):
+            speech.load_voice(settings["voice"])
+    except Exception as exc:
+        print(f"[Voix] voix Piper pas préchargée ({type(exc).__name__})", flush=True)
     wake = Wake()
     while not stop.is_set():
         try:

@@ -312,7 +312,10 @@ class Fichier(unittest.TestCase):
         for question in rep.config()["questions"]:
             with self.subTest(question=question["nom"]):
                 variants = question["reponses"]
-                self.assertIn(len(variants), (2, 3, 4))
+                if question["nom"] == "bilan_phospho":
+                    self.assertEqual(variants, ["{bilan}"])
+                else:
+                    self.assertIn(len(variants), (2, 3, 4))
                 self.assertEqual(len(set(variants)), len(variants))
                 with ExitStack() as stack:
                     for kind, table in (("donnees", rep.SOURCES), ("action", rep.ACTIONS)):

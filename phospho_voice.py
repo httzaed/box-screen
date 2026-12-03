@@ -130,12 +130,13 @@ def _in_game():
         return valorant_source._state["live"].get("state") in ("PREGAME", "INGAME")
 
 
-def announce(text):
-    """Phospho dit une phrase sans qu'on lui ait rien demandé (fin de minuteur). Faux si la voix est coupée."""
+def announce(text, *, expires_at=None):
+    """Annonce spontanée, avec une date limite de lecture pour les paroles synchronisées."""
     with lock:
         if not settings["spoken"] or _competitive():
             return False
-        announcements.append(str(text)[:200])
+        order = {"say": str(text)[:200]} if expires_at is None else {"say": str(text), "expires_at": expires_at}
+        announcements.append(order)
         del announcements[:-3]
         lock.notify_all()
         return True
@@ -152,6 +153,9 @@ def _warm_llm():
 
 def reset(message=""):
     global ticket, phase, note, hide_after_reply
+    if ticket and phase == "réponse":
+        import phospho_memory
+        phospho_memory.finish_exchange(ticket)
     ticket, phase, note = None, "repos", message
     hide_after_reply = False
 
@@ -228,9 +232,13 @@ def command(action, body, read_music):
             if valid() and phase == "demandé":
                 phase, deadline = "écoute", time.monotonic() + 12
                 return {"id": ticket}
-            if announcements and not valid():
+            while announcements and not valid():
+                order = announcements.pop(0)
+                expires_at = order.get("expires_at")
+                if expires_at is not None and (time.time() >= expires_at or not settings["spoken"] or _competitive()):
+                    continue
                 import phospho_humeur
-                return {"say": announcements.pop(0), "voice": settings["voice"], "radio": settings["radio"],
+                return {**order, "voice": settings["voice"], "radio": settings["radio"],
                         "volume": settings["volume"], "length_scale": phospho_humeur.voice_speed()}
             return {}
         if action == "wake_ok":
@@ -274,12 +282,19 @@ def command(action, body, read_music):
             metadata = {}
             lock.release()
             try:
-                reply = answer(text, read_music, metadata=metadata)
+                try:
+                    music = read_music() or {}
+                except (OSError, RuntimeError):
+                    music = {}
+                reply = answer(text, lambda: music, metadata=metadata)
             finally:
                 lock.acquire()
             if ticket != asked or phase != "réflexion" or not valid():
                 return {}
+            import phospho_humeur
             import phospho_memory
+            if metadata.get("compliment"):
+                phospho_humeur.record("compliment", key=asked)
             label = None
             if "souvenir" in metadata:
                 import phospho_llm
@@ -294,16 +309,17 @@ def command(action, body, read_music):
                 phospho_gouts.blush()
                 reply = ""
             display = strip_tags(reply)
-            if not blush:
-                if label is None:
-                    phospho_memory.speak(display)
-                else:
-                    phospho_memory.speak(display, label=label)
             hide_after_reply = route.get("question") == "cache_toi"
+            spoken = settings["spoken"] and not blush
+            if not blush:
+                if display and _words(text) and route["last"] in ("commande", "ollama") and not hide_after_reply:
+                    phospho_memory.speak_exchange(display, question=text, music=music, ticket=asked,
+                                                  spoken=spoken, label=label)
+                else:
+                    phospho_memory.speak(display, label=label, voice_ticket=asked if spoken else None)
             phase, deadline = "réponse", time.monotonic() + 45
-            import phospho_humeur
             return {**settings, "text": display, "speech_text": reply, "voie": route["last"],
-                    "spoken": settings["spoken"] and not blush,
+                    "spoken": spoken,
                     "journal": journal_on(), "length_scale": phospho_humeur.voice_speed()}
         if action == "done":
             if body.get("faux") is True:
@@ -338,6 +354,8 @@ def answer(text, read_music, *, metadata=None):
     in_game = _in_game()
     if found and not (found.get("hors_partie") and in_game):
         route["question"] = found["nom"]
+        if metadata is not None and found["nom"] == "compliment_mimi":
+            metadata["compliment"] = True
         return phospho_reponses.respond(found, text, read_music, metadata=metadata)
     if in_game:
         route["last"] = "partie en cours"
@@ -351,24 +369,33 @@ def answer(text, read_music, *, metadata=None):
 
 
 def free_answer(text, read_music):
-    """Question libre : le modèle local répond à partir de faits réels (phospho_llm), ou None."""
+    """Une question libre reçoit seulement le contexte du sujet qu'elle aborde."""
     try:
         import phospho_llm
-        facts = {"heure": time.strftime("%H h %M")}
+        import phospho_memory
+        words = _words(text)
+        facts = {}
         track = read_music() or {}
-        if track.get("title"):
+        if track.get("title") and re.search(r"\b(musique|chansons?|morceaux?|refrain|paroles|artistes?|titres?|album|ecoutes?|ce son)\b", words):
             facts["morceau en cours"] = track["title"] + (" de " + track["artist"] if track.get("artist") else "")
-        matches = phospho_llm._matches()
-        if matches:
-            m = phospho_llm.match_facts(matches[0])
-            facts["dernier match"] = ", ".join(f"{k} {v}" for k, v in m.items() if v not in (None, ""))
-        import valorant_source
-        with valorant_source._lock:
-            rank = dict(valorant_source._state.get("rank") or {})
-        if rank.get("tier"):
-            facts["rang"] = rank["tier"]
-        if rank.get("rr") is not None:
-            facts["RR"] = rank["rr"]
+        if re.search(r"\b(quelle heure|l heure)\b", words):
+            facts["heure"] = time.strftime("%H h %M")
+        if re.search(r"\b(valorant|matchs?|derniere partie|kills?|headshots?|clutch)\b", words):
+            matches = phospho_llm._matches()
+            if matches:
+                m = phospho_llm.match_facts(matches[0])
+                facts["dernier match de Hedi"] = {k: v for k, v in m.items() if v not in (None, "")}
+        if re.search(r"\b(rang|rr|elo|rank)\b", words):
+            import valorant_source
+            with valorant_source._lock:
+                rank = dict(valorant_source._state.get("rank") or {})
+            if rank.get("tier"):
+                facts["rang de Hedi"] = rank["tier"]
+            if rank.get("rr") is not None:
+                facts["RR de Hedi"] = rank["rr"]
+        memory = phospho_memory.related_exchange(text, track)
+        if memory:
+            return phospho_llm.reply(text, facts, memory=memory)
         return phospho_llm.reply(text, facts)
     except Exception as exc:
         print(f"[Voix] réponse libre impossible : {exc}", flush=True)

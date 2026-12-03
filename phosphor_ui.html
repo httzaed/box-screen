@@ -6312,6 +6312,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
   const alertsBox = $('valo-alerts');
   const quipQueue = [], quipSeen = {}, quipShown = {}, quipTypeLast = {};
   let quipLast = 0;
+  let visibleClutch = null;
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const fill = (t, vars) => t.replace(/\{(\w+)\}/g, (_, k) => vars && vars[k] != null ? vars[k] : '');
   const QUIP_LABELS = { good: ['Bien joué', 'Propre', 'Respect'], bad: ['Aïe', 'Ouch', 'Oups'], pc: ['Le PC'], epic: ['Énorme'], '': ['Commentaire'] };
@@ -6356,7 +6357,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     return q.base - age * (q.live ? 1 : 0.15) - Math.min(30, 8 * (quipShown[q.type] || 0));
   }
   // ttlMs : alerte liée à un moment précis (manche en cours), jetée si elle n'a pas été montrée à temps
-  function quip(key, list, vars, kind, cooldownMs, label, minor, ttlMs) {
+  function quip(key, list, vars, kind, cooldownMs, label, minor, ttlMs, roundEvent) {
     if (!quipsOn || !list || !list.length) return;
     const now = Date.now();
     if (quipSeen[key] && now - quipSeen[key] < (cooldownMs || 600000)) return;
@@ -6365,7 +6366,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     const type = quipNames.get(list) || String(key).replace(/[^a-z].*$/i, '') || 'autre';
     const st = ((last && last.live) || {}).state || '';
     const item = { key, type, kind, label: label || pick(QUIP_LABELS[kind] || QUIP_LABELS['']), born: now, live: !!ttlMs,
-      urgent: QUIP_URGENT.has(type), ctx: quipContext(),
+      urgent: QUIP_URGENT.has(type), ctx: quipContext(), roundEvent,
       exp: now + (ttlMs || (st === 'PREGAME' ? 120000 : st === 'INGAME' ? 90000 : 240000)),
       base: (QUIP_BASE[kind] ?? 40) - (minor ? 25 : 0) + (ttlMs ? 10 : 0) };
     if (quipQueue.length >= 8) {
@@ -6401,18 +6402,22 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     const a = el('div', 'va ' + q.kind); a.style.setProperty('--life', life + 'ms');
     a.append(el('small', '', q.label), el('p', '', q.text), el('i'));
     alertsBox.append(a);
+    if (q.urgent) visibleClutch = { card: a, event: q.roundEvent };
     while (alertsBox.children.length > 2) alertsBox.firstChild.remove();
     window.dispatchEvent(new CustomEvent('boxscreen:quip', { detail: { kind: q.kind, type: q.type, label: q.label, life } }));
     // La même alerte, en grand sur l'écran du boîtier
     fetch('/api/valorant/alert', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: q.text, label: q.label, kind: q.kind, life_ms: life }) }).catch(() => {});
-    setTimeout(() => { a.classList.add('out'); setTimeout(() => a.remove(), 500); }, life);
+      body: JSON.stringify({ text: q.text, label: q.label, kind: q.kind, life_ms: life, round_event: q.roundEvent }) }).catch(() => {});
+    setTimeout(() => {
+      if (visibleClutch?.card === a) visibleClutch = null;
+      a.classList.add('out'); setTimeout(() => a.remove(), 500);
+    }, life);
   }
   function quipNext(now) {
     const ctx = quipContext();
     for (let i = quipQueue.length - 1; i >= 0; i--) {
       const q = quipQueue[i];
-      if (now > q.exp || q.ctx !== ctx) quipQueue.splice(i, 1);
+      if (now > q.exp || q.ctx !== ctx || (q.urgent && !clutchCurrent(q.roundEvent))) quipQueue.splice(i, 1);
     }
     if (!quipQueue.length) return null;
     const phase = quipPhase(), since = now - quipLast;
@@ -6431,6 +6436,10 @@ refreshAmbience();setInterval(refreshAmbience,2500);
   }
   setInterval(() => {
     quipPhase();                                          // l'horloge des phases tourne même sans alerte en attente
+    if (visibleClutch && !clutchCurrent(visibleClutch.event)) {
+      visibleClutch.card.remove();
+      visibleClutch = null;
+    }
     if (!quipQueue.length || !body.classList.contains('valo-show')) return;
     const now = Date.now(), q = quipNext(now);
     if (!q) return;
@@ -6445,7 +6454,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     if (!body.classList.contains('valo-show')) return;
     e.preventDefault();
     quipsOn = !quipsOn; try { localStorage.setItem('valo-quips', quipsOn ? '1' : '0'); } catch (err) {}
-    if (!quipsOn) { quipQueue.length = 0; alertsBox.replaceChildren(); }
+    if (!quipsOn) { quipQueue.length = 0; visibleClutch = null; alertsBox.replaceChildren(); }
     toast(quipsOn ? 'Commentaires activés' : 'Commentaires coupés', quipsOn);
   });
 
@@ -7199,39 +7208,48 @@ refreshAmbience();setInterval(refreshAmbience,2500);
   // Une manche se suit lecture après lecture ; elle se conclut quand le score du client Riot change.
   // Une lecture de « joueurs en vie » ne compte que si la précédente disait la même chose (anti-erreur de lecture).
   const fmtCr = c => Number(c).toLocaleString('fr-FR');
-  const newRound = (a, b) => ({ a, b, prev: '', last: null, maxAdv: null, maxAt: null, minAdv: null, minAt: null,
-    clutch: 0, deadAfterClutch: false, over: false, dead: false, deathAlive: null, hp: null, spike: false, timer: null, ultFull: null });
+  const newRound = (a, b) => ({ a, b, sampleAt: 0, prev: '', last: null, maxAdv: null, maxAt: null, minAdv: null, minAt: null,
+    clutch: 0, deadAfterClutch: false, over: false, dead: false, deathAlive: null, hp: null, keptWeapon: false,
+    spike: false, timer: null, ultFull: null });
   let sr = { key: '', a: 0, b: 0, r: null, fdStreak: 0, ultStreak: 0, eco: {}, threat: {} };
+  function clutchCurrent(event) {
+    const L = last?.live, r = sr.r;
+    return !!(event && r && !r.over && !r.dead && event.match === sr.key && event.round === r.a + r.b + 1
+      && L?.state === 'INGAME' && (!L.match_id || L.match_id === event.match)
+      && +L.score_ally === r.a && +L.score_enemy === r.b && Date.now() / 1000 - r.sampleAt < 4);
+  }
   function screenRoundEnd(r, won, side) {
     if (!r.last) return;                                      // manche pas vue à l'écran
-    const id = sr.key + ':' + r.a + '-' + r.b, TTL = 20000;
+    const id = sr.key + ':' + r.a + '-' + r.b, event = { match: sr.key, round: r.a + r.b + 1 };
+    const endQuip = (key, list, vars, kind, cooldown, label, minor) =>
+      quip(key, list, vars, kind, cooldown, label, minor, 20000, event);
     if (r.clutch) {
-      if (won && !r.deadAfterClutch) quip('cw' + id, Q.clutchWon, { vs: r.clutch }, 'epic', 0, 'Clutch 1v' + r.clutch, false, TTL);
-      else if (won) quip('cs' + id, Q.spikeSaved, {}, 'good', 0, 'Clutch', false, TTL);
-      else if (r.clutch <= 2) quip('cl' + id, Q.clutchLost, { vs: r.clutch }, 'bad', 0, 'Clutch', true, TTL);
-    } else if (!won && r.maxAdv >= 3) quip('thr' + id, Q.threw, { us: r.maxAt[0], them: r.maxAt[1] }, 'bad', 0, 'Avantage gâché', false, TTL);
-    else if (won && r.minAdv <= -2 && r.minAt[0] >= 1 && r.minAt[0] <= 3) quip('rev' + id, Q.turnaround, { us: r.minAt[0], them: r.minAt[1] }, r.minAdv <= -3 ? 'epic' : 'good', 0, 'Retournement', false, TTL);
-    else if (won && r.spike && side === 'defense') quip('rt' + id, Q.retake, {}, 'good', 0, 'Retake', false, TTL);
-    else if (!won && r.spike && side === 'attack') quip('pl' + id, Q.plantLost, {}, 'bad', 0, 'Post-plant', true, TTL);
+      if (won && !r.deadAfterClutch) endQuip('cw' + id, Q.clutchWon, { vs: r.clutch }, 'epic', 0, 'Clutch 1v' + r.clutch, false);
+      else if (won && r.spike) endQuip('cs' + id, Q.spikeSaved, {}, 'good', 0, 'Clutch', false);
+      else if (!won && r.clutch <= 2) endQuip('cl' + id, Q.clutchLost, { vs: r.clutch }, 'bad', 0, 'Clutch', true);
+    } else if (!won && r.maxAdv >= 3) endQuip('thr' + id, Q.threw, { us: r.maxAt[0], them: r.maxAt[1] }, 'bad', 0, 'Avantage gâché', false);
+    else if (won && r.minAdv <= -2 && r.minAt[0] >= 1 && r.minAt[0] <= 3) endQuip('rev' + id, Q.turnaround, { us: r.minAt[0], them: r.minAt[1] }, r.minAdv <= -3 ? 'epic' : 'good', 0, 'Retournement', false);
+    else if (won && r.spike && side === 'defense') endQuip('rt' + id, Q.retake, {}, 'good', 0, 'Retake', false);
+    else if (!won && r.spike && side === 'attack') endQuip('pl' + id, Q.plantLost, {}, 'bad', 0, 'Post-plant', true);
     else if (won && !r.spike && side === 'defense' && r.timer != null && r.timer <= 5 && r.last[1] > 0)
-      quip('bz' + id, Q.buzzer, { t: Math.max(1, Math.round(r.timer)) }, 'good', 0, 'Dernière seconde', false, TTL);
-    if (won && !r.dead && r.hp != null && r.hp > 0 && r.hp <= 20) quip('hp' + id, Q.lowHp, { hp: r.hp }, 'good', 0, 'Sur le fil', true, TTL);
+      endQuip('bz' + id, Q.buzzer, { t: Math.max(1, Math.round(r.timer)) }, 'good', 0, 'Dernière seconde', false);
+    if (won && !r.dead && r.hp != null && r.hp > 0 && r.hp <= 20) endQuip('hp' + id, Q.lowHp, { hp: r.hp }, 'good', 0, 'Sur le fil', true);
     // Contre leur éco (vue dans Tab cette manche)
     const eco = sr.eco[r.a + r.b + 1];
-    if (!won && eco != null) quip('ae' + id, Q.antiEcoLost, { c: fmtCr(eco) }, 'bad', 0, 'Anti-éco', false, TTL);
+    if (!won && eco != null) endQuip('ae' + id, Q.antiEcoLost, { c: fmtCr(eco) }, 'bad', 0, 'Anti-éco', false);
     // Rapidité : dernier chrono lu au-dessus de 70 s (sur 1:40), sans spike posée
     if (!r.spike && r.timer != null && r.timer >= 70 && r.timer <= 100 && r.last[won ? 1 : 0] === 0)
-      quip('fast' + id, won ? Q.fastWin : Q.fastLoss, {}, won ? 'good' : 'bad', 0, 'Éclair', false, TTL);
+      endQuip('fast' + id, won ? Q.fastWin : Q.fastLoss, {}, won ? 'good' : 'bad', 0, 'Éclair', false);
     // Toi : arme sauvée, ou manche gagnée après ta mort
-    if (!won && !r.dead && r.sawAlive && r.last[0] >= 1 && r.last[1] >= 1) quip('sv' + id, Q.saved, {}, '', 300000, 'Save', true, TTL);
-    if (won && r.dead && !r.clutch) quip('wwm' + sr.key, Q.wonWithoutMe, {}, '', 300000, 'Sans toi', true, TTL);
+    if (!won && !r.dead && r.keptWeapon && r.last[0] >= 1 && r.last[1] >= 1) endQuip('sv' + id, Q.saved, {}, '', 300000, 'Save', true);
+    if (won && r.dead && !r.clutch) endQuip('wwm' + sr.key, Q.wonWithoutMe, {}, '', 300000, 'Sans toi', true);
     // Premier mort de la manche (4 contre 5 au moment où tu tombes), plusieurs manches de suite
     if (r.deathAlive) sr.fdStreak = r.deathAlive[0] === 4 && r.deathAlive[1] === 5 ? sr.fdStreak + 1 : 0;
     else if (!r.dead) sr.fdStreak = 0;
-    if (sr.fdStreak === 3 || sr.fdStreak === 5) quip('fd' + id, Q.firstDeath, { n: sr.fdStreak }, 'bad', 0, 'Premier mort', false, TTL);
+    if (sr.fdStreak === 3 || sr.fdStreak === 5) endQuip('fd' + id, Q.firstDeath, { n: sr.fdStreak }, 'bad', 0, 'Premier mort', false);
     // Ultime plein au début de la manche, plusieurs manches de suite
     if (r.ultFull === true) sr.ultStreak++; else if (r.ultFull === false) sr.ultStreak = 0;
-    if (sr.ultStreak === 3 || sr.ultStreak === 6) quip('uh' + id, Q.ultHoard, { n: sr.ultStreak }, '', 0, 'Ton ultime', false, TTL);
+    if (sr.ultStreak === 3 || sr.ultStreak === 6) endQuip('uh' + id, Q.ultHoard, { n: sr.ultStreak }, '', 0, 'Ton ultime', false);
   }
   function screenRoundTick(r, H) {
     // Le score lu à l'écran a déjà changé : la manche est finie, l'écran de fin ne compte plus
@@ -7240,23 +7258,27 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     if (H.spike) r.spike = true;
     if (H.timer != null && !H.spike) r.timer = +H.timer;
     const al = Array.isArray(H.alive) && H.alive[0] != null && H.alive[1] != null ? [+H.alive[0], +H.alive[1]] : null;
-    if (!al) return;
+    const playerAlive = H.spectating === false && H.health > 0 && al?.[0] > 0;
+    if (!al) { r.prev = ''; return; }
+    if (H.spectating === true && al[0] > 0) {
+      if (!r.dead) { r.dead = true; r.deathAlive = al; }
+      if (r.clutch) r.deadAfterClutch = true;
+    }
     const sig = al.join('v'), stable = sig === r.prev;
     r.prev = sig;
     if (!stable) return;
     r.last = al;
     const adv = al[0] - al[1];
-    if (r.maxAdv === null || adv > r.maxAdv) { r.maxAdv = adv; r.maxAt = al; }
-    if (r.minAdv === null || adv < r.minAdv) { r.minAdv = adv; r.minAt = al; }
-    if (H.spectating === true) {
-      if (!r.dead) { r.dead = true; r.deathAlive = al; }
-      if (r.clutch) r.deadAfterClutch = true;
-    } else if (H.spectating === false) {
-      if (H.health != null) r.hp = +H.health;
-      r.sawAlive = true;
+    if (al[0] > 0 && al[1] > 0) {
+      if (r.maxAdv === null || adv > r.maxAdv) { r.maxAdv = adv; r.maxAt = al; }
+      if (r.minAdv === null || adv < r.minAdv) { r.minAdv = adv; r.minAt = al; }
+    }
+    if (playerAlive) {
+      r.hp = +H.health;
       if (al[0] === 1 && al[1] >= 2 && !r.clutch) {
         r.clutch = al[1];
-        quip('cn' + sr.key + ':' + r.a + '-' + r.b, Q.clutchNow, { vs: al[1] }, 'epic', 0, 'Clutch en cours', false, 10000);
+        const event = { match: sr.key, round: r.a + r.b + 1 };
+        quip('cn' + sr.key + ':' + r.a + '-' + r.b, Q.clutchNow, { vs: al[1] }, 'epic', 0, 'Clutch en cours', false, 10000, event);
       }
     }
   }
@@ -7270,18 +7292,27 @@ refreshAmbience();setInterval(refreshAmbience,2500);
   function watchScreen(v) {
     const L = v.live || {}, S = v.screen;
     if (quipMode(L) !== 'rounds' || !igOk(L)) { sr.key = ''; return; }
-    const key = String(L.match_id || (S && S.match) || L.map || '');
+    const key = String(L.match_id || S?.match || '');
+    if (!key) { sr.key = ''; return; }
     const a = +L.score_ally || 0, b = +L.score_enemy || 0, half = (igTarget(L) || 13) - 1, n = a + b + 1;
     if (sr.key !== key) sr = { key, a, b, r: newRound(a, b), fdStreak: 0, ultStreak: 0, eco: {}, threat: {} };
-    if (a + b !== sr.a + sr.b) {
+    if (a !== sr.a || b !== sr.b) {
       // Fin de manche : seulement si une seule manche s'est jouée depuis la dernière lecture
       if (a + b === sr.a + sr.b + 1 && a >= sr.a && b >= sr.b) screenRoundEnd(sr.r, a > sr.a, igSideAt(L.side, sr.a + sr.b, half));
       sr.a = a; sr.b = b; sr.r = newRound(a, b);
     }
-    if (!S || !S.active) return;
+    if (!S || !S.active || S.match !== key) return;
     // Fin de manche vue à l'écran (4 à 8 s avant le client Riot) : on arrête de suivre la manche
     const HS = S.hud && S.hud.score;
-    if (sr.r && Array.isArray(HS) && HS[0] != null && HS[1] != null && +HS[0] + +HS[1] > a + b) sr.r.over = true;
+    const fresh = S.fresh ?? (Date.now() / 1000 - (+S.updated || 0) < 3);
+    const finishedOnScreen = Array.isArray(HS) && HS[0] != null && HS[1] != null && +HS[0] + +HS[1] > a + b;
+    if (fresh && S.updated >= sr.r.sampleAt && (finishedOnScreen || (S.post_round && S.round === n))) {
+      if (!sr.r.over && finishedOnScreen && S.round === n && +HS[0] === a && +HS[1] === b + 1) {
+        const H = S.hud;
+        sr.r.keptWeapon = !H.shop && H.spectating === false && H.health > 0 && H.ammo != null;
+      }
+      sr.r.over = true;
+    }
     if (S.fresh && S.hud) window.dispatchEvent(new CustomEvent('boxscreen:hud', { detail: S.hud }));
     const H = S.hud, pistol = n === 1 || n === half + 1, ot = n > 2 * half;
     // Menu d'achat : beaucoup d'argent, pense aux autres
@@ -7323,8 +7354,13 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       }
     }
     // Manche en cours (même filtre que la chance « manche en cours » : lecture récente, hors achat, même score)
+    if (S.round !== n || S.post_round || S.updated <= sr.r.sampleAt) return;
     const HR = igScreen(v, a, b);
-    if (HR) screenRoundTick(sr.r, HR);
+    if (HR) {
+      if (S.updated - sr.r.sampleAt > 4) sr.r.prev = '';
+      sr.r.sampleAt = S.updated;
+      screenRoundTick(sr.r, HR);
+    } else sr.r.prev = '';
   }
   // Quand l'écran En partie n'est pas affiché, on lit quand même /api/valorant/screen pour les alertes
   setInterval(async () => {
@@ -8537,6 +8573,19 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     fetch('/api/phospho/humeur', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({event})}).catch(() => {});
   }
+  let danceSince = null, danceFrameAt = null, danceMoodNext = 0;
+  function updateDanceMood(dancing, t) {
+    if (!dancing) {
+      danceSince = danceFrameAt = null;
+      return;
+    }
+    if (danceFrameAt === null || t - danceFrameAt > 1000) danceSince = t;
+    danceFrameAt = t;
+    if (t >= danceMoodNext && t - danceSince >= 30000) {
+      danceMoodNext = t + 15 * 60 * 1000;
+      postMood('danse');
+    }
+  }
 
   function baseState() {
     const r = baseState0();
@@ -8839,6 +8888,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     setFace(w.face); setHood();
     const target = Object.assign({}, POSES.repos, P);
     const dancing = w.pose === 'danse' && !reduce.matches;
+    updateDanceMood(dancing && !document.hidden && !root.hidden && !gameForMood(), t);
     let robot = false; feetCmd = null;
     if (dancing) { const d = dancePose(); robot = d.robot; feetCmd = d.feet || null; delete d.robot; delete d.feet; Object.assign(target, d); }
     if (alertJump > 0) {                                                 // saut d'une alerte dorée (0,65 s)
@@ -9253,19 +9303,27 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   // Bulle de texte au-dessus de sa tête
   const bulle = document.createElement('div'); bulle.id = 'phospho-bulle'; bulle.setAttribute('role', 'status'); bulle.setAttribute('aria-live', 'polite');
   document.body.appendChild(bulle);
-  let bulleTimer = null;
+  let bulleTimer = null, bulleVoiceId = null;
   function placeBulle() { const bw = bulle.offsetWidth || 120, bh = bulle.offsetHeight || 36; bulle.style.left = clamp(pos.x + W * 0.32, 8, innerWidth - bw - 8) + 'px'; bulle.style.top = clamp(pos.y - bh - 8, 8, innerHeight - bh - 8) + 'px'; }
-  function say(text, ms, label) {
-    if (root.hidden || root.classList.contains('lyr')) return;
-    bulle.textContent = text;
-    if (label) {
-      const header = document.createElement('span');
-      header.className = 'bulle-label';
-      header.textContent = label;
-      bulle.prepend(header);
+  function hideBulle() {
+    clearTimeout(bulleTimer);
+    bulleVoiceId = null;
+    bulle.classList.remove('on');
+  }
+  function say(text, ms, label, voiceId = null) {
+    if (root.hidden || root.classList.contains('lyr') || (bulleVoiceId && !voiceId)) return;
+    if (!voiceId || bulleVoiceId !== voiceId) {
+      bulle.textContent = text;
+      if (label) {
+        const header = document.createElement('span');
+        header.className = 'bulle-label';
+        header.textContent = label;
+        bulle.prepend(header);
+      }
+      placeBulle(); bulle.classList.add('on');
     }
-    placeBulle(); bulle.classList.add('on');
-    clearTimeout(bulleTimer); bulleTimer = setTimeout(() => bulle.classList.remove('on'), ms || 3000);
+    bulleVoiceId = voiceId;
+    clearTimeout(bulleTimer); bulleTimer = setTimeout(hideBulle, ms || 3000);
   }
   setInterval(() => { if (bulle.classList.contains('on')) placeBulle(); }, 200);
 
@@ -9326,7 +9384,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     start.lx = e.clientX;
     pos.x = start.x + dx; pos.y = start.y + dy; place();
   });
-  function release(e) {
+  async function release(e) {
     if (!start) return;
     const moved = start.moved; start = null;
     dragging = false; root.classList.remove('drag');
@@ -9338,6 +9396,21 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       else react('content', 'repos', 1400, 5);
       shake = 0;
     } else {
+      if (e.type !== 'pointerup') return;
+      if (likeId && !likingReply) {
+        const id = likingReply = likeId;
+        try {
+          const result = await petAction('like', {id});
+          if (result.ok) {
+            react('clin', 'hoche', 1300, 5, true);
+            return;
+          }
+        } catch {}
+        finally {
+          if (likeId === id) likeId = null;
+          likingReply = null;
+        }
+      }
       const n = now(); clicks = clicks.filter(c => n - c < 1200); clicks.push(n);
       if (clicks.length >= 3) { clicks = []; react('etourdi', 'etourdi', 2600, 5); }         // trop de clics : la tête lui tourne
       else if (trust < 30 && Math.random() < 0.5) { blushUntil = now() + 1800; react('gene', 'gene', 1800, 5); }   // encore timide : il rougit
@@ -9625,6 +9698,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   const visitButton = document.getElementById('phospho-visit');
   const feedback = document.getElementById('phospho-feedback');
   let visiting = false, speechId = null, readingPet = false, switchingPet = false;
+  let likeId = null, likingReply = null;
   function locationChanged(on) {
     visiting = !!on;
     root.classList.toggle('on-desktop', visiting);
@@ -9677,6 +9751,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
         nextFidget = now() + delay;
       }
       locationChanged(pet.desktop);
+      likeId = visiting ? null : pet.like_id || null;
       if (typeof pet.voice_hidden === 'boolean' && root.hidden !== pet.voice_hidden && !window.phosphoVisibilityPending) {
         root.hidden = pet.voice_hidden;
         try { localStorage.setItem('bonhomme-hidden', root.hidden ? '1' : '0'); } catch {}
@@ -9686,10 +9761,15 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       mic.textContent = pet.voice_phase === 'écoute' ? 'Micro actif' : 'Phospho réfléchit';
       if (!visiting && !mic.hidden) react(pet.voice_phase === 'écoute' ? 'ecoute' : 'chargement', null, 1300, 5, true);
       document.getElementById('phospho-bets').textContent = pet.bets ? 'Paris gagnés · ' + pet.wins + '/' + pet.bets : '';
+      if (!visiting && pet.text && pet.voice_ms) {
+        say(pet.text, pet.voice_ms, pet.label, pet.id);
+      } else if (bulleVoiceId) {
+        hideBulle();
+      }
       if (pet.text && speechId !== pet.id) {
         speechId = pet.id;
         if (!visiting) {
-          say(pet.text, 6000, pet.label);
+          if (!pet.voice_ms) say(pet.text, 6000, pet.label);
           const face = {content: 'content', taquin: 'clin', encourage: 'supporter', fatigue: 'fatigue'}[pet.mood];
           if (face && !gameForMood()) {
             react(face, wanted().pose, 1800, 2, true, null);

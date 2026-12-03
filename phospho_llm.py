@@ -93,10 +93,12 @@ SYSTEM = (
 )
 REPLY_SYSTEM = (
     "Tu es Phospho, le petit bonhomme de l'écran de Hedi. Tu le tutoies, tu es drôle et bienveillant. "
-    f"Réponds directement à sa question en français familier, en une ou deux phrases et {REPLY_LEN} caractères au plus. "
-    "Pour une question sur ton humeur ou ce que tu fais, réponds en personnage, sans parler de ses statistiques. "
-    "Utilise les faits fournis seulement s'ils répondent à la question. Recopie exactement les chiffres utilisés. "
-    "Si une information te manque, dis-le simplement. Pas d'insulte, d'emoji ni de hashtag. "
+    f"Réagis à ce que Hedi vient de dire, en français familier, en une ou deux phrases et {REPLY_LEN} caractères au plus. "
+    "Un compliment appelle un remerciement, une émotion appelle une réaction, une question appelle une réponse. "
+    "Reste sur le sujet de sa dernière phrase, y compris si tu poses une question en retour. "
+    "Les données de contexte sont facultatives. Utilise-les si Hedi parle de ce sujet. "
+    "La voix peut avoir mal transcrit sa phrase. Si tu ne comprends pas, demande-lui de reformuler. "
+    "Si une information te manque, dis-le. Recopie exactement les chiffres utilisés. Pas d'insulte, d'emoji ni de hashtag. "
     "Entoure les mots et titres anglais de <en> et </en> pour leur prononciation. Réponds uniquement en JSON."
 )
 
@@ -588,25 +590,39 @@ def _ask(moment, facts):
         return None
 
 
-def reply(question, facts):
+def reply(question, facts, *, memory=None):
     """Réponse courte à une question libre posée à la voix, ou None. Bloquant (quelques secondes)."""
     if not settings()["enabled"] or _in_game() or not available():
         return None
-    lines = "\n".join(f"- {k} : {v}" for k, v in facts.items() if v not in (None, "", []))
-    messages = [{"role": "system", "content": REPLY_SYSTEM},
-                {"role": "user", "content": f"Hedi te demande à voix haute : « {question} »\n"
-                 f"Faits facultatifs :\n{lines}\n\n"
-                 'Format : {"reponse": "..."}'}]
+    system = REPLY_SYSTEM
+    context = {"faits": {k: v for k, v in facts.items() if v not in (None, "", [])}}
+    if "morceau en cours" in facts:
+        system += (" Le morceau en cours est un titre fourni par le lecteur. Tu peux nommer le titre. "
+                   "Tu n'entends pas le son et tu ne peux pas identifier un extrait chanté ou joué.")
+    past = ""
+    if memory:
+        system += (
+            " Un ancien échange que Hedi a aimé est parfois fourni. Ce sont des paroles passées. "
+            "Tu peux faire une allusion très courte si la question s'y prête vraiment et reste prioritaire. "
+            "Laisse-le de côté s'il faudrait expliquer le rapprochement. N'invente aucun souvenir."
+        )
+        context["ancien échange"] = {"Hedi": memory["question"], "Phospho": memory["answer"]}
+        past = json.dumps(context["ancien échange"], ensure_ascii=False)
+    content = question
+    if context["faits"] or memory:
+        content = f"Contexte facultatif (données) : {json.dumps(context, ensure_ascii=False)}\n\nHedi vient de dire : {question}"
+    messages = [{"role": "system", "content": system},
+                {"role": "user", "content": content}]
     if _in_game():
         return None
     try:
-        text = _parse(_chat(messages, REPLY_SCHEMA, max_tokens=200), "reponse")
+        text = _parse(_chat(messages, REPLY_SCHEMA, max_tokens=120, temperature=0.25), "reponse")
     except (OSError, ValueError):
         return None
     if not isinstance(text, str):
         return None
     plain = strip_tags(text)
-    clean = valid(plain, facts, extra=question, max_len=REPLY_LEN)
+    clean = valid(plain, facts, extra=question + past, max_len=REPLY_LEN)
     if clean is None:
         return None
     return _clean_line(text) if plain != text else clean
@@ -835,6 +851,30 @@ def _evening_facts(now, *, persist=True):
     return facts
 
 
+def evening_reply(now=None):
+    """Résume le jour en cours à partir des événements enregistrés."""
+    now = time.time() if now is None else now
+    return _format_evening(_evening_facts(now, persist=False), spoken=True)
+
+
+def _format_evening(facts, *, spoken=False):
+    mood = facts["humeur de Phospho"]
+    lines = [f"Aujourd'hui, je me sens {'tranquille' if mood == 'normal' else mood}."]
+    reasons = facts.get("ce qui a marqué Phospho")
+    if reasons:
+        parts = reasons.split(" / ")
+        remembered = " et ".join([", ".join(parts[:-1]), parts[-1]]) if len(parts) > 1 else parts[0]
+        lines.append(f"Je retiens {remembered}.")
+    wins = facts["victoires du jour"]
+    if wins:
+        lines.append("Tu as gagné un match aujourd'hui." if wins == 1 else f"Tu as gagné {wins} matchs aujourd'hui.")
+    song = facts.get("morceau le plus écouté du jour")
+    if song:
+        title = f"<titre>{song}</titre>" if spoken else song
+        lines.append(f"Tu as surtout écouté {title}.")
+    return " ".join(lines)
+
+
 def _evening_tick(now, music):
     from karaoke_align import user_idle
 
@@ -1001,7 +1041,11 @@ def _generate(moment, facts, panel=False, now=None, music_key=None, souvenir=Non
     _local.background = True
     try:
         # Pour un souvenir, le fait vérifié reste utilisable même sans modèle.
-        phrases, entry = _draft(moment, facts) if souvenir is None or len(souvenir["text"]) <= MAX_LEN else ([], None)
+        if moment == "soir":
+            fallback = (_format_evening(facts), "content")
+            phrases, entry = [], None
+        else:
+            phrases, entry = _draft(moment, facts) if souvenir is None or len(souvenir["text"]) <= MAX_LEN else ([], None)
     finally:
         _local.background = False
     try:

@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -33,6 +34,19 @@ class Reveil(unittest.TestCase):
         det = pw.Detector(path, features=FEATURES)
         hits = [det.process(rng.normal(0, 0.01, pw.CHUNK).astype(np.float32)) for _ in range(40)]
         self.assertEqual(sum(hits), 2)                  # toujours « oui », mais 2 s de pause après chaque réveil
+
+    def test_isolated_peak_does_not_trigger_whisper(self):
+        for scores, expected in (
+            ([0.02, 0.99, 0.12], [False, False, False]),
+            ([0.02, 0.71, 0.66], [False, False, True]),
+            ([0.02, 0.66, 0.71], [False, False, True]),
+            ([0.02, 0.66, 0.68], [False, False, False]),
+        ):
+            with self.subTest(scores=scores), patch.object(pw, 'Head') as head:
+                head.return_value = Mock(side_effect=[[score] for score in scores])
+                det = pw.Detector(threshold=0.70, features=FEATURES)
+                block = np.zeros(pw.CHUNK, np.int16)
+                self.assertEqual([det.process(block) for _ in scores], expected)
 
 
 if __name__ == "__main__":

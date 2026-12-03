@@ -10,6 +10,7 @@ BASE = 55
 DECAY_PER_HOUR = 3
 SESSION_BREAK = 10 * 60
 SESSION_LIMIT = 2 * 3600
+DANCE_COOLDOWN = 15 * 60
 EVENTS = {
     # points, nombre maximal par jour, raison par défaut
     "victoire": (8, None, "une victoire"),
@@ -19,6 +20,9 @@ EVENTS = {
     "montee": (15, None, "une montée de rang"),
     "descente": (-8, None, "une descente de rang"),
     "caresse": (2, 5, "une caresse"),
+    "compliment": (3, None, "un compliment"),
+    "heure_miroir": (1, None, "une heure miroir partagée"),
+    "danse": (1, None, "une danse"),
     "chouchou": (3, 2, "mon morceau chouchou"),
     "decouverte": (2, 3, "une découverte musicale"),
     "pari_gagne": (6, None, "un pari gagné"),
@@ -112,7 +116,7 @@ class Mood:
             return False
         if key is not None and any(row.get("key") == key for row in same):
             return False
-        gap = {"caresse": 20, "chouchou": 60}.get(event, 0)
+        gap = {"caresse": 20, "chouchou": 60, "danse": DANCE_COOLDOWN}.get(event, 0)
         if gap and same and now - same[-1]["at"] < gap:
             return False
         now = max(data["at"], now)

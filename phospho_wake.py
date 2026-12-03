@@ -24,6 +24,7 @@ WINDOW = 76             # trames mel par empreinte
 STEP = 8                # trames mel entre deux empreintes
 FRAMES = 16             # empreintes vues par la tête
 CLIP = 2.0              # s : durée des extraits d'entraînement (donne au moins 16 empreintes)
+WAKE_SUPPORT_MARGIN = 0.05  # Le bloc voisin peut être légèrement sous le seuil.
 
 
 def resources():
@@ -165,20 +166,27 @@ class Detector:
         self.refractory = refractory
         self.quiet = 0.0                 # secondes de son à ignorer encore
         self.score = 0.0
+        self._previous_score = 0.0
 
     def reset(self):
         self.stream.reset()
         self.quiet = 0.0
         self.score = 0.0
+        self._previous_score = 0.0
 
-    def process(self, chunk):
+    def process(self, chunk, *, allow_wake=True):
         """Ajoute un bloc ; True si le mot vient d'être reconnu."""
         added = self.stream.push(chunk)
         if not added:
             return False
         self.quiet = max(0.0, self.quiet - added * CHUNK / RATE)
+        previous = self._previous_score
         self.score = float(self.head(self.stream.window())[0])
-        if self.score >= self.threshold and self.quiet == 0:
+        self._previous_score = self.score
+        if (allow_wake and self.quiet == 0
+                and max(previous, self.score) >= self.threshold
+                and min(previous, self.score) >= self.threshold - WAKE_SUPPORT_MARGIN):
             self.quiet = self.refractory
+            self.score = max(previous, self.score)
             return True
         return False

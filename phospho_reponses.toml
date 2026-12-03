@@ -42,6 +42,16 @@ erreur = "Ça n’a pas marché, désolé."
 # ── Phospho lui-même ────────────────────────────────────────────────────────
 
 [[question]]
+nom = "compliment_mimi"
+dit = ["=tu gères", "=t'es le meilleur", "=tu es le meilleur", "=je te trouve adorable", "=je te trouve mignon"]
+motifs = ['^(t es|tu es) ((trop|tout|vraiment|super) )?(mimi|mimie|memi|mignon|adorable|genial|drole|gentil|fort|cute)$']
+reponse = [
+    "Merci. Tu vas me faire rougir des pixels.",
+    "Hé, c'est gentil. Merci.",
+    "Je prends le compliment. Ça me fait plaisir.",
+]
+
+[[question]]
 nom = "aide"
 dit = ["tu sais faire quoi", "qu est ce que tu sais faire", "tu sers a quoi", "=aide",
        "qu est ce que je peux te demander", "je peux te demander quoi", "quelles questions", "tes commandes",
@@ -137,6 +147,14 @@ reponse = [
     "Aujourd'hui je me sens {niveau}. Et toi ?",
     "Mes pixels se sentent plutôt {niveau} aujourd'hui.",
 ]
+hors_partie = true
+
+[[question]]
+nom = "bilan_phospho"
+dit = ["=fais le bilan de ta journée", "=refais ton bilan du soir", "=répète ton bilan du soir",
+       "=ton bilan du soir", "=raconte-moi ta journée", "=fais-moi ton bilan du soir", "=fais ton bilan du soir"]
+donnees = "bilan_phospho"
+reponse = ["{bilan}"]
 hors_partie = true
 
 [[question]]

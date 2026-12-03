@@ -38,6 +38,7 @@ _beat = {"seq": None, "t": -10.0, "side": 1}
 _alert = {"start": None, "kind": "", "seen": 0.0}
 _dead = {"since": None}
 _lyr = {"pos": None, "seen": 0.0}
+_dance = {"since": None, "frame_at": None, "next": 0.0}
 
 
 # ── Kit d'images ────────────────────────────────────────────────────────────
@@ -187,6 +188,21 @@ def _night(now_wall: float) -> bool:
 ALERT_FACE = {"epic": "etoiles", "good": "victoire", "bad": "triste", "pc": "surpris", "": "content"}
 
 
+def _update_dance_mood(dancing: bool, now: float, now_wall: float) -> None:
+    with _lock:
+        if not dancing:
+            _dance.update(since=None, frame_at=None)
+            return
+        previous = _dance["frame_at"]
+        if previous is None or now - previous > 1:
+            _dance["since"] = now
+        _dance["frame_at"] = now
+        if now < _dance["next"] or now - _dance["since"] < 30:
+            return
+        _dance["next"] = now + phospho_humeur.DANCE_COOLDOWN
+    phospho_humeur.record("danse", now_wall)
+
+
 def _choose(outfit: str, now: float, now_wall: float):
     """Renvoie (visage, montée en px, rotation en degrés, écrasement -0.2..0.5)."""
     face, lift, rot = "neutre", 0.0, 0.0
@@ -266,6 +282,9 @@ def _choose(outfit: str, now: float, now_wall: float):
                 face = "ko" if age < 1.3 else "triste"
                 down = min(1.0, age / 0.25) if age < 1.4 else max(0.0, 1 - (age - 1.4) / 0.5)
                 sq, rot, lift = 0.42 * down, 6.0 * down, 0.0
+    dancing = (music and not in_game and face in ("content", "kiffe", "chante", "chante2")
+               and not (a and a[1] < 3.2))
+    _update_dance_mood(dancing, now, now_wall)
     return face, lift, rot, sq
 
 

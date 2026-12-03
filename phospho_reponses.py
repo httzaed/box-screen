@@ -410,6 +410,11 @@ def _souvenir(ctx):
     return {"souvenir": memory["text"]}
 
 
+def _bilan_phospho(ctx):
+    import phospho_llm
+    return {"bilan": phospho_llm.evening_reply()}
+
+
 def _gouts(ctx):
     import phospho_gouts
     import phospho_humeur
@@ -437,6 +442,7 @@ SOURCES = {
     "gouts": (_gouts, {"artiste_du_mois", "avis"}),
     "souvenir": (_souvenir, {"souvenir"}),
     "humeur": (_humeur, {"niveau", "raison"}),
+    "bilan_phospho": (_bilan_phospho, {"bilan"}),
     "horloge": (_horloge, {"heure", "jour"}),
     "morceau": (_morceau, {"titre", "artiste", "de_artiste"}),
     "morceau_ecoutes": (_morceau_ecoutes, {"titre", "fois", "ecoutes", "depuis"}),

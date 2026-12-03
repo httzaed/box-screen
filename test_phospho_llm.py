@@ -73,6 +73,29 @@ class Base(unittest.TestCase):
 
 
 class Garde(Base):
+    def test_evening_reply_uses_current_facts_even_if_a_summary_was_announced(self):
+        now = time.mktime((2026, 12, 4, 0, 30, 0, 0, 0, -1))
+        llm.LOG.write_text(json.dumps({"t": "2026-12-03T22:03:12", "moment": "soir",
+                                       "dite": "Bind sous la ceinture ? Tu as fini par trouver le bon angle."}), encoding="utf-8")
+        facts = {"humeur de Phospho": "rayonnant", "victoires du jour": 5,
+                 "ce qui a marqué Phospho": "une victoire sur Bind / un compliment"}
+        with patch.object(llm, "_evening_facts", return_value=facts) as gather:
+            self.assertEqual(llm.evening_reply(now), "Aujourd'hui, je me sens rayonnant. "
+                             "Je retiens une victoire sur Bind et un compliment. Tu as gagné 5 matchs aujourd'hui.")
+        gather.assert_called_once_with(now, persist=False)
+        self.assertFalse(llm.LINES.exists())
+        self.assertEqual(FakeOllama.bodies, [])
+
+    def test_evening_reply_can_summarize_before_the_automatic_announcement(self):
+        facts = {"humeur de Phospho": "content", "ce qui a marqué Phospho": "un compliment",
+                 "victoires du jour": 2, "morceau le plus écouté du jour": "Cards de Doja Cat"}
+        with patch.object(llm, "_evening_facts", return_value=facts) as gather:
+            text = llm.evening_reply(1)
+        gather.assert_called_once_with(1, persist=False)
+        self.assertIn("un compliment", text)
+        self.assertIn("2 matchs", text)
+        self.assertIn("<titre>Cards de Doja Cat</titre>", text)
+
     def test_chiffres_et_noms_inventes(self):
         facts = llm.match_facts(MATCH)
         self.assertEqual(llm.valid("18 kills sur Ascent, pas mal du tout.", facts), "18 kills sur Ascent, pas mal du tout.")
@@ -360,8 +383,9 @@ class Moments(Base):
         llm._save(llm.LINES, {"day": "2026-12-03"})
         facts = {"niveau": "rayonnant", "raisons": ["une victoire sur Ascent"], "victoires": 2}
         music = {"t": now - 900, "tk": "little|gorilla", "ti": "Gorilla", "a": "Little Simz"}
-        phrase = "Ascent et Gorilla, mes pixels ont passé une belle soirée."
-        self.answer(phrase)
+        phrase = ("Aujourd'hui, je me sens rayonnant. Je retiens une victoire sur Ascent. "
+                  "Tu as gagné 2 matchs aujourd'hui. Tu as surtout écouté Gorilla de Little Simz.")
+        self.answer("Ascent et Gorilla, mes pixels ont passé une belle soirée.")
         with patch("phospho_humeur.snapshot", return_value=facts), \
                 patch("wrapped._prepare", return_value=[music]):
             self.assertIsNone(llm.tick(now=now - 60))
@@ -373,7 +397,7 @@ class Moments(Base):
             self.assertEqual(llm.tick(now=now + 60), phrase)
             self.assertIsNone(llm.tick(now=now + llm.DAY_RETRY))
             self.assertIsNone(llm.tick(now=now + 5 * 3600))
-        self.memory.speak.assert_called_once_with(phrase, "taquin")
+        self.memory.speak.assert_called_once_with(phrase, "content")
         entry = json.loads(llm.LOG.read_text(encoding="utf-8").splitlines()[-1])
         self.assertEqual(entry["moment"], "soir")
         self.assertEqual(entry["faits"], {"humeur de Phospho": "rayonnant", "victoires du jour": 2,
@@ -478,9 +502,9 @@ class Moments(Base):
         prompt = messages[0]["content"]
         self.assertNotEqual(prompt, llm.SYSTEM)
         self.assertNotIn("Chaque phrase part", prompt)
-        self.assertIn("sans parler de ses statistiques", prompt)
+        self.assertIn("une émotion appelle une réaction", prompt)
         self.assertIn("<en> et </en>", prompt)
-        self.assertIn("Faits facultatifs", messages[1]["content"])
+        self.assertTrue(messages[1]["content"].endswith("Hedi vient de dire : Comment tu vas ?"))
 
     def test_reponse_libre(self):
         FakeOllama.content = json.dumps({"reponse": "Ton dernier match ? 9 à 13 sur Ascent."})

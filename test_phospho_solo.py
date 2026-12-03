@@ -35,6 +35,19 @@ class SoloTests(unittest.TestCase):
         self.mods = {}
         self.enterContext(patch.object(phospho_solo.phospho_humeur, "snapshot", return_value={"niveau": "normal"}))
         self.enterContext(patch.object(phospho_solo.phospho_gouts, "update", return_value={}))
+        self.enterContext(patch.object(phospho_solo, "_dance", {"since": None, "frame_at": None, "next": 0.0}))
+
+    def test_dance_mood_requires_thirty_seconds_of_continuous_animation(self):
+        with patch.object(phospho_solo.phospho_humeur, "record") as record:
+            for now in range(25):
+                phospho_solo._update_dance_mood(True, now, now + 100)
+            phospho_solo._update_dance_mood(False, 25, 125)
+            for now in range(40, 70):
+                phospho_solo._update_dance_mood(True, now, now + 100)
+            record.assert_not_called()
+            for now in range(70, 971):
+                phospho_solo._update_dance_mood(True, now, now + 100)
+            self.assertEqual([call.args for call in record.call_args_list], [("danse", 170), ("danse", 1070)])
 
     def tearDown(self):
         self.p.stop()
