@@ -579,6 +579,84 @@ def _write_all(recaps, only_day, root):
     return written
 
 
+# ── Ce que les fiches disent d'utile avant un match, et la bête noire de la semaine ──
+
+ADVICE = {
+    "première mort": ("tu es mort en premier {n} fois sans être vengé", "Laisse entrer un coéquipier avant toi."),
+    "clutch perdu": ("tu as perdu {n} clutchs", "Seul contre plusieurs, joue le temps et la spike."),
+    "avantage perdu": ("vous avez perdu {n} manches avec deux joueurs d'avance", "À l'avantage, restez groupés."),
+    "après-pose perdue": ("vous avez perdu {n} manches après la pose", "Une fois la spike posée, joue la spike."),
+    "mort sans dégâts": ("tu es mort {n} fois sans faire de dégâts", "Prends ton premier duel à deux."),
+    "perdu contre une éco": ("vous avez perdu {n} manches contre une éco", "Contre une éco, garde tes distances."),
+    "achat à contretemps": ("tu as acheté {n} fois à contretemps", "Achète avec l'équipe."),
+}
+ADVICE_MATCHES = 3                           # derniers matchs relus pour le conseil
+
+
+def _all_recaps():
+    items = (_load(RECAPS, {}) or {}).get("items") or {}
+    return [it.get("recap") for it in items.values() if isinstance(it, dict) and isinstance(it.get("recap"), dict)]
+
+
+def conseil(map_name, recaps=None):
+    """Une phrase pour la sélection d'agent : l'instant manqué qui revient le plus sur cette map, dans mes
+    derniers matchs à manches. None s'il n'y a rien à dire (map jamais jouée, aucun instant manqué)."""
+    wanted = str(map_name or "").strip().lower()
+    if not wanted:
+        return None
+    try:
+        recaps = _all_recaps() if recaps is None else recaps
+        played = sorted((r for r in recaps if isinstance(r, dict) and str(r.get("map") or "").lower() == wanted
+                         and r.get("mode") in HALF and r.get("rounds")), key=lambda r: r.get("started_at") or "")
+        played = played[-ADVICE_MATCHES:]
+        kinds = {}
+        for r in played:
+            for item in analyse(r)["missed"]:
+                kinds[item["kind"]] = kinds.get(item["kind"], 0) + 1
+    except Exception as exc:
+        print(f"[COACH] conseil indisponible ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        return None
+    kinds = {k: n for k, n in kinds.items() if k in ADVICE and n >= 2}
+    if not kinds:
+        return None
+    kind, n = max(kinds.items(), key=lambda x: x[1])
+    fact, tip = ADVICE[kind]
+    scope = "ton dernier match" if len(played) == 1 else f"tes {len(played)} derniers matchs"
+    return f"Sur {played[-1].get('map')}, {fact.format(n=n)} dans {scope}. {tip}"
+
+
+def bete_noire(recaps=None, now=None, days=7):
+    """L'agent adverse qui m'a le plus tué sur les derniers jours : {"agent", "kills", "matchs"} ou None."""
+    import time
+    now = time.time() if now is None else now
+    try:
+        recaps = _all_recaps() if recaps is None else recaps
+        kills, seen = {}, {}
+        for r in recaps:
+            when = _local(r.get("started_at")) if isinstance(r, dict) else None
+            if not when or now - when.timestamp() > days * 86400 or r.get("mode") in NO_SHEET:
+                continue
+            players = [p for p in r.get("players") or [] if isinstance(p, dict)]
+            me = next((i for i, p in enumerate(players) if p.get("self")), None)
+            if me is None:
+                continue
+            for rd in r.get("rounds") or []:
+                for k in (rd.get("kf") or []) if isinstance(rd, dict) else []:
+                    killer = k.get("k")
+                    if (k.get("v") == me and isinstance(killer, int) and 0 <= killer < len(players)
+                            and players[killer].get("team") == "enemy" and players[killer].get("agent")):
+                        agent = players[killer]["agent"]
+                        kills[agent] = kills.get(agent, 0) + 1
+                        seen.setdefault(agent, set()).add(r.get("match_id"))
+    except Exception as exc:
+        print(f"[COACH] bête noire indisponible ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        return None
+    if not kills:
+        return None
+    agent = max(kills, key=lambda a: (kills[a], a))
+    return {"agent": agent, "kills": kills[agent], "matchs": len(seen[agent])}
+
+
 def on_recap(recap, recaps, folder=None):
     """Appelé par valorant_source quand un récap vient d'être gardé : réécrit les fiches de sa journée de jeu.
     recaps : tous les récaps gardés (pour numéroter les sessions). folder : le dossier des fiches. Ne lève jamais."""

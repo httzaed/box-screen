@@ -383,6 +383,14 @@ class _Handler(BaseHTTPRequestHandler):
             if p in ("/","/index.html"):
                 self._send(200,"text/html; charset=utf-8",
                            (Path(__file__).parent / "phosphor_ui.html").read_text(encoding="utf-8"))
+            elif p in ("/phosphor-icon.png","/favicon.ico"):
+                # Icône de la fenêtre Phosphor (tête de Phospho)
+                name, ct = ("phosphor_icon.png","image/png") if p.endswith(".png") else ("phosphor_icon.ico","image/x-icon")
+                f = Path(__file__).parent / name
+                if f.is_file():
+                    self._send(200, ct, f.read_bytes())
+                else:
+                    self._send(404, "text/plain", "Not found")
             elif p=="/api/phospho/companion":
                 import phospho_desktop
                 import phospho_memory
@@ -405,6 +413,12 @@ class _Handler(BaseHTTPRequestHandler):
             elif p == "/api/phospho/chambre":
                 import phospho_chambre
                 self._send(200, "application/json", json.dumps(phospho_chambre.snapshot(), ensure_ascii=False))
+            elif p == "/api/valorant/conseil":
+                # Sélection d'agent : une phrase tirée des dernières fiches de coaching sur cette map (ou rien)
+                import coach_fiches
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                text = coach_fiches.conseil((q.get("map") or [""])[0][:40])
+                self._send(200, "application/json", json.dumps({"text": text}, ensure_ascii=False))
             elif p == "/api/align/status":
                 import karaoke_align
                 self._send(200, "application/json", json.dumps(karaoke_align.status()))
@@ -828,7 +842,30 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 if k=="youtube-position":
                     _do_youtube_position(self)
-                    self._send(200,"application/json",'{"ok":true}')
+                    # Phospho DJ : une vidéo en attente part dans la réponse, l'extension l'ouvre dans cet onglet
+                    reply = {"ok": True}
+                    try:
+                        import phospho_dj
+                        address = phospho_dj.seen()
+                        if address:
+                            reply["navigate"] = address
+                    except Exception as e:
+                        print(f"[DJ] {type(e).__name__}: {e}")
+                    self._send(200,"application/json",json.dumps(reply))
+                    return
+                if k=="phospho-dj":
+                    # Capsule de la chambre : relance une vidéo déjà écoutée (identifiant YouTube seulement)
+                    if not self._local_panel_post():
+                        self._send(403,"application/json","{}")
+                        return
+                    try:
+                        import phospho_dj
+                        size = int(self.headers.get("Content-Length", 0))
+                        body = json.loads(self.rfile.read(size).decode()) if 0 < size <= 1024 else {}
+                        how = phospho_dj.play(body.get("vid") if isinstance(body, dict) else None)
+                        self._send(200,"application/json",json.dumps({"ok": True, "how": how}))
+                    except ValueError:
+                        self._send(400,"application/json",'{"ok":false}')
                     return
                 if k=="lyrics-search":
                     _do_lyrics_search(self)

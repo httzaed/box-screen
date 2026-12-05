@@ -108,6 +108,7 @@ class SnapshotTest(unittest.TestCase):
                 paths[name].write_text(content, encoding="utf-8")
             patches = [mock.patch.object(ch, name, path) for name, path in paths.items()]
             patches.append(mock.patch.object(ch, "_plays", return_value=[]))
+            patches.append(mock.patch("coach_fiches.bete_noire", return_value=None))
             if broken_save:
                 patches.append(mock.patch.object(ch, "_save", side_effect=OSError("plein")))
             for p in patches:
@@ -133,13 +134,59 @@ class SnapshotTest(unittest.TestCase):
 
     def test_snapshot_piece_vide_et_fichiers_abimes(self):
         result, saved = self._run({"GOUTS": "{pas du json", "VALO": "[]"})
-        self.assertEqual(result, {"disques": [], "trophee": None, "cadre": None})
+        self.assertEqual(result, {"disques": [], "trophee": None, "cadre": None,
+                                  "aquarium": [], "capsule": None, "avis": None})
         self.assertIsNone(saved)
 
     def test_snapshot_survit_a_une_sauvegarde_ratee(self):
         result, _ = self._run({"GOUTS": json.dumps({"month": "2026-12", "artiste_du_mois": {"artist": "Peggy Gou"}})},
                               broken_save=True)
         self.assertEqual(result["disques"][0]["artist"], "Peggy Gou")
+
+
+
+NOW = time.mktime((2026, 12, 5, 18, 0, 0, 0, 0, -1))
+DAY = 86400
+
+
+def play(ak, title, days_ago, hours=0, vid=None):
+    return {"ak": ak, "a": ak.upper(), "tk": ak + "|" + title, "ti": title, "t": NOW - days_ago * DAY + hours * 3600,
+            "vid": vid}
+
+
+class ExtrasTest(unittest.TestCase):
+    def test_aquarium_les_artistes_du_mois_du_plus_ecoute_au_moins_ecoute(self):
+        plays = [play("theodora", "go", 1), play("theodora", "fng", 2), play("peggy", "woman", 0),
+                 play("ancien", "titre", 20)]                         # novembre : pas dans l'aquarium de décembre
+        self.assertEqual(ch.aquarium(plays, NOW), [{"artist": "THEODORA", "ecoutes": 2}, {"artist": "PEGGY", "ecoutes": 1}])
+        many = [play(f"a{i}", "t", 0) for i in range(20)]
+        self.assertEqual(len(ch.aquarium(many, NOW)), ch.AQUARIUM_MAX)
+        self.assertEqual(ch.aquarium([], NOW), [])
+
+    def test_capsule_il_y_a_un_mois_a_cette_heure(self):
+        plays = [play("peggy", "woman", 30, hours=-5), play("theodora", "go", 30, hours=1, vid="AAAAAAAAAAA"),
+                 play("doja", "mooo", 3)]
+        self.assertEqual(ch.capsule(plays, NOW), {"artist": "THEODORA", "title": "go", "vid": "AAAAAAAAAAA",
+                                                  "at": NOW - 30 * DAY + 3600, "exact": True})
+
+    def test_capsule_reprend_la_video_d_une_autre_ecoute_du_meme_morceau(self):
+        plays = [play("peggy", "woman", 30, hours=-5), play("peggy", "woman", 2, vid="BBBBBBBBBBB")]
+        cap = ch.capsule(plays, NOW)
+        self.assertEqual((cap["vid"], cap["exact"]), ("BBBBBBBBBBB", False))
+        self.assertIsNone(ch.capsule([play("peggy", "woman", 30, vid="pas une vidéo")], NOW)["vid"])
+
+    def test_capsule_vide_sans_ecoute_ce_jour_la(self):
+        self.assertIsNone(ch.capsule([play("doja", "mooo", 3), play("doja", "mooo", 45)], NOW))
+
+    def test_une_panne_ne_casse_pas_la_chambre(self):
+        with mock.patch.object(ch, "_plays", side_effect=OSError("illisible")), \
+                mock.patch("coach_fiches.bete_noire", side_effect=RuntimeError("boum")), mock.patch("builtins.print"):
+            self.assertEqual(ch.extras(NOW), {"aquarium": [], "capsule": None, "avis": None})
+
+    def test_avis_de_recherche_vient_des_fiches(self):
+        with mock.patch.object(ch, "_plays", return_value=[]), \
+                mock.patch("coach_fiches.bete_noire", return_value={"agent": "Chamber", "kills": 56, "matchs": 14}):
+            self.assertEqual(ch.extras(NOW)["avis"], {"agent": "Chamber", "kills": 56, "matchs": 14})
 
 
 if __name__ == "__main__":

@@ -1,16 +1,19 @@
-"""Chambre de Phospho : les objets qu'il a gagnés (disques, trophée, cadre).
+"""Chambre de Phospho : les objets qu'il a gagnés (disques, trophée, cadre), et ce qui vit dans la pièce
+(aquarium des artistes du mois, capsule d'il y a un mois, avis de recherche de la bête noire).
 
 Tout vient de fichiers déjà écrits par le reste du projet :
 - phospho_gouts.json   : l'artiste du mois (un disque par mois, ils s'accumulent ici)
 - valorant_cache.json  : le nombre de clutchs gagnés (le trophée)
 - phospho_memory.json  : le dernier échange gardé (le cadre)
 Seuls les disques ont besoin d'une mémoire à eux : phospho_chambre.json, hors git.
+L'aquarium et la capsule viennent de l'historique d'écoute, l'avis de recherche des récaps Valorant.
 """
 import json
 import os
 import re
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 _DIR = Path(__file__).parent
@@ -20,6 +23,9 @@ VALO = _DIR / "valorant_cache.json"
 MEMORY = _DIR / "phospho_memory.json"
 CADRE_MAX = 160          # longueur maximale de la phrase du cadre
 VID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")   # identifiant de vidéo YouTube
+AQUARIUM_MAX = 8         # poissons dans l'aquarium : les artistes les plus écoutés du mois
+CAPSULE_DAYS = 30        # la capsule : ce qui jouait il y a 30 jours
+CAPSULE_EXACT = 90 * 60  # « à cette heure » : à 90 min près. Sinon, l'écoute la plus proche ce jour-là.
 
 _lock = threading.Lock()
 
@@ -134,6 +140,52 @@ def view(data, clutch_count, liked):
             "cadre": liked}
 
 
+def aquarium(plays, now):
+    """Les artistes les plus écoutés du mois en cours : un poisson chacun, [{"artist", "ecoutes"}]."""
+    month = time.strftime("%Y-%m", time.localtime(now))
+    count, names = Counter(), {}
+    for p in plays:
+        t, ak = p.get("t"), p.get("ak")
+        if ak and isinstance(t, (int, float)) and time.strftime("%Y-%m", time.localtime(t)) == month:
+            count[ak] += 1
+            names.setdefault(ak, Counter())[p.get("a") or ak] += 1
+    return [{"artist": names[ak].most_common(1)[0][0], "ecoutes": n}
+            for ak, n in sorted(count.items(), key=lambda x: (-x[1], x[0]))[:AQUARIUM_MAX]]
+
+
+def capsule(plays, now):
+    """Ce qui jouait il y a 30 jours, au plus près de cette heure : {"artist", "title", "vid", "at", "exact"}.
+    vid : une vidéo du même morceau à relancer, ou None si aucune écoute n'en a gardé. None sans écoute ce jour-là."""
+    target = now - CAPSULE_DAYS * 86400
+    near = [p for p in plays if isinstance(p.get("t"), (int, float)) and abs(p["t"] - target) <= 12 * 3600]
+    if not near:
+        return None
+    best = min(near, key=lambda p: abs(p["t"] - target))
+    ok = lambda v: isinstance(v, str) and bool(VID_RE.match(v))
+    vid = best.get("vid") if ok(best.get("vid")) else next(
+        (p["vid"] for p in reversed(plays) if p.get("tk") == best.get("tk") and ok(p.get("vid"))), None)
+    return {"artist": best.get("a"), "title": best.get("ti"), "vid": vid, "at": best["t"],
+            "exact": abs(best["t"] - target) <= CAPSULE_EXACT}
+
+
+def extras(now=None):
+    """Aquarium, capsule et avis de recherche. Chaque partie peut manquer sans gêner les autres."""
+    now = time.time() if now is None else now
+    out = {"aquarium": [], "capsule": None, "avis": None}
+    try:
+        plays = _plays()
+        out["aquarium"] = aquarium(plays, now)
+        out["capsule"] = capsule(plays, now)
+    except Exception as exc:
+        print(f"[PHOSPHO] Aquarium et capsule indisponibles ({type(exc).__name__}).", flush=True)
+    try:
+        import coach_fiches
+        out["avis"] = coach_fiches.bete_noire(now=now)
+    except Exception as exc:
+        print(f"[PHOSPHO] Avis de recherche indisponible ({type(exc).__name__}).", flush=True)
+    return out
+
+
 def snapshot():
     with _lock:
         data = _load(FILE)
@@ -143,4 +195,4 @@ def snapshot():
                 _save(FILE, data)
             except OSError as exc:
                 print(f"[PHOSPHO] Chambre non sauvegardée ({type(exc).__name__}).", flush=True)
-        return view(data, clutches(_load(VALO)), last_liked(_load(MEMORY)))
+        return {**view(data, clutches(_load(VALO)), last_liked(_load(MEMORY))), **extras()}

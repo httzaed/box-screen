@@ -210,6 +210,47 @@ class Fichiers(unittest.TestCase):
         self.assertEqual(coach.rebuild(), [])
 
 
+class AvantMatch(unittest.TestCase):
+    def setUp(self):
+        self.first = rnd(1, True, [kill(8, 3, 0), kill(30, 1, 3), kill(31, 1, 4), kill(32, 1, 5)])      # 1re mort
+
+    def game(self, mid, day, map_="Haven", mode="Compétition", n=2):
+        r = recap([dict(self.first, n=i + 1) for i in range(n)], mid, f"2026-12-0{day}T13:00:00Z", mode=mode)
+        return {**r, "map": map_}
+
+    def test_conseil_sur_l_instant_manque_qui_revient_le_plus(self):
+        games = [self.game("a", 1), self.game("b", 2), self.game("c", 3, map_="Lotus")]
+        self.assertEqual(coach.conseil("haven", games), "Sur Haven, tu es mort en premier 4 fois sans être vengé dans "
+                         "tes 2 derniers matchs. Laisse entrer un coéquipier avant toi.")
+        self.assertIn("dans ton dernier match", coach.conseil("Lotus", games))
+
+    def test_pas_de_conseil_sans_matiere(self):
+        games = [self.game("a", 1, n=1), self.game("b", 2, mode="Skirmish2v2")]
+        self.assertIsNone(coach.conseil("Haven", games))                 # un seul instant manqué : pas une tendance
+        self.assertIsNone(coach.conseil("Bind", games))                  # map jamais jouée
+        self.assertIsNone(coach.conseil("", games))
+        with patch("builtins.print"):
+            self.assertIsNone(coach.conseil("Haven", [{"map": "Haven", "mode": "Compétition", "rounds": [1], "players": 3}]))
+
+    def test_seuls_les_trois_derniers_matchs_comptent(self):
+        games = [self.game(str(d), d) for d in range(1, 6)]
+        self.assertIn("6 fois", coach.conseil("Haven", games))
+        self.assertIn("tes 3 derniers matchs", coach.conseil("Haven", games))
+
+    def test_bete_noire_de_la_semaine(self):
+        now = dt.datetime(2026, 12, 5, 18, tzinfo=dt.timezone.utc).timestamp()
+        by_reyna = rnd(1, False, [kill(8, 3, 0)])
+        by_clove = rnd(2, False, [kill(8, 4, 0)])
+        games = [recap([by_reyna, dict(by_reyna, n=2), by_clove], "a", "2026-12-04T13:00:00Z"),
+                 recap([by_reyna], "b", "2026-12-05T13:00:00Z"),
+                 recap([by_clove] * 9, "vieux", "2026-11-20T13:00:00Z")]                        # plus de 7 jours
+        self.assertEqual(coach.bete_noire(games, now), {"agent": "Reyna", "kills": 3, "matchs": 2})
+        self.assertEqual(coach.bete_noire(games, now, days=30)["agent"], "Clove")
+        self.assertIsNone(coach.bete_noire([], now))
+        ally_or_spike = rnd(1, False, [kill(8, 1, 0), {"t": 9000, "k": None, "v": 0, "w": "Spike", "a": [], "tk": False}])
+        self.assertIsNone(coach.bete_noire([recap([ally_or_spike], "c", "2026-12-05T13:00:00Z")], now))
+
+
 class Crochet(unittest.TestCase):
     """valorant_source écrit la fiche quand il garde un récap, à côté du fichier des récaps."""
 
