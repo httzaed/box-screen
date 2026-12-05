@@ -21,3 +21,14 @@ class Installation(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     ia_setup.install("karaoke")
                 self.assertFalse(ready.exists())
+
+    def test_gros_whisper_apres_l_atelier_voix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(ia_setup, "ENV", root), patch.object(ia_setup.subprocess, "run") as run:
+                with self.assertRaises(RuntimeError):
+                    ia_setup.whisper()
+                run.assert_not_called()
+                (root / "voix.ready").touch()
+                ia_setup.whisper()
+                self.assertIn(ia_setup.BIG_WHISPER, run.call_args.args[0][2])

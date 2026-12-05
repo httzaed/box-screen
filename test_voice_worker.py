@@ -217,7 +217,7 @@ class ReveilComplet(unittest.TestCase):
             calls.append((action, body))
             return {"ok": True, "spoken": False} if action in ("check", "thinking") else {}
         speech = MagicMock()
-        speech.transcribe.return_value = "Faut soit... c'est quoi ce son ?"
+        speech.ask.return_value = ("Faut soit... c'est quoi ce son ?", {})
         with patch.object(voice_worker, "api", api), patch.dict(sys.modules, sounddevice=MagicMock()):
             voice_worker.interact("t", speech, MagicMock(is_set=lambda: False),
                                   wake=(stream, np.zeros(RATE, np.float32), [np.zeros(1280, np.float32)] * 3))
@@ -237,7 +237,7 @@ class ReveilComplet(unittest.TestCase):
                         "voie": "commande", "journal": True, "spoken": True}
             return {"ok": True, "spoken": False} if action in ("check", "thinking") else {}
         speech = MagicMock()
-        speech.transcribe.return_value = "Phospho, c'est quoi ce son ?"
+        speech.ask.return_value = ("Phospho, c'est quoi ce son ?", {"whisper": "small", "langue": "fr"})
         speech.synth.return_value = (np.ones(8, np.float32), RATE)
         with patch.object(voice_worker, "api", api), patch.object(voice_worker, "LOG", log), \
                 patch.object(voice_worker, "speak_response"), patch.dict(sys.modules, sounddevice=MagicMock()):
@@ -250,6 +250,155 @@ class ReveilComplet(unittest.TestCase):
         self.assertIn("transcription", entry["temps"])
         self.assertNotIn("speech_text", entry)
         self.assertEqual(speech.synth.call_args.args[0], "<titre>Gorilla</titre> de <en>Little Simz</en>")
+
+
+class DemandeGrosWhisper(unittest.TestCase):
+    """5 décembre : les demandes passent par un Whisper plus gros (noms propres, anglais), et le nom
+    « Phospho » mal écrit en tête est retiré d'après l'heure des mots."""
+
+    def _speech(self, big=None):
+        speech = Speech()
+        speech.whisper = MagicMock()
+        speech.big, speech.big_tried, speech.gpu = big, True, big is not None
+        return speech
+
+    def _big(self, text, probs):
+        big = MagicMock()
+        big.detect_language.return_value = (probs[0][0], probs[0][1], probs)
+        big.transcribe.return_value = ([SimpleNamespace(text=text)], None)
+        return big
+
+    def test_gros_modele_avec_indice_en_francais(self):
+        big = self._big(" Phospho ? Tu penses quoi de Bolloré ?", [("fr", 0.97), ("en", 0.01)])
+        speech = self._speech(big)
+        text, how = speech.ask(np.zeros(4 * RATE, np.float32), 1.7)
+        self.assertEqual(text, "Phospho ? Tu penses quoi de Bolloré ?")
+        self.assertEqual(how, {"whisper": voice_worker.BIG_MODEL, "langue": "fr", "anglais": 0.01})
+        kwargs = big.transcribe.call_args.kwargs
+        self.assertEqual((kwargs["language"], kwargs["initial_prompt"]), ("fr", voice_worker.ASK_HINT))
+        speech.whisper.transcribe.assert_not_called()
+        # la langue est lue sur la demande, sans le nom devant
+        self.assertEqual(len(big.detect_language.call_args.args[0]), int(2.3 * RATE))
+
+    def test_anglais_seulement_si_whisper_en_est_sur(self):
+        for probs, expected in (([("en", 0.92), ("fr", 0.03)], "en"), ([("en", 0.6), ("fr", 0.3)], "fr"),
+                                ([("de", 0.5), ("en", 0.2), ("fr", 0.2)], "fr")):
+            with self.subTest(probs=probs):
+                big = self._big(" What time is it?", probs)
+                _, how = self._speech(big).ask(np.zeros(3 * RATE, np.float32), 1.7)
+                self.assertEqual(how["langue"], expected)
+                self.assertEqual(big.transcribe.call_args.kwargs["language"], expected)
+
+    def test_detection_de_langue_en_panne_reste_en_francais(self):
+        big = self._big(" Ça va ?", [("fr", 0.9)])
+        big.detect_language.side_effect = RuntimeError("cuda")
+        _, how = self._speech(big).ask(np.zeros(3 * RATE, np.float32), 1.7)
+        self.assertEqual((how["langue"], how["anglais"]), ("fr", None))
+
+    def test_sans_gros_modele_on_garde_small(self):
+        speech = self._speech()
+        speech.whisper.transcribe.return_value = ([SimpleNamespace(text=" Phospho ? Ça va ?")], None)
+        text, how = speech.ask(np.zeros(3 * RATE, np.float32), 1.7)
+        self.assertEqual((text, how), ("Phospho ? Ça va ?", {"whisper": "small", "langue": "fr"}))
+        self.assertEqual(speech.whisper.transcribe.call_args.kwargs["initial_prompt"], voice_worker.ASK_HINT)
+
+    def test_gros_modele_en_panne_retour_a_small(self):
+        big = self._big("", [("fr", 0.9)])
+        big.transcribe.side_effect = RuntimeError("out of memory")
+        speech = self._speech(big)
+        speech.whisper.transcribe.return_value = ([SimpleNamespace(text=" Ça va ?")], None)
+        with patch("builtins.print"):
+            text, how = speech.ask(np.zeros(3 * RATE, np.float32), 1.7)
+        self.assertEqual((text, how["whisper"]), ("Ça va ?", "small"))
+        self.assertIsNone(speech.big)
+
+    def test_pas_d_indice_au_raccourci(self):
+        big = self._big(" Quelle heure est-il ?", [("fr", 0.9)])
+        self._speech(big).ask(np.zeros(3 * RATE, np.float32))
+        self.assertIsNone(big.transcribe.call_args.kwargs["initial_prompt"])
+
+    def test_gros_modele_pas_charge_sans_carte_graphique(self):
+        speech = Speech()
+        speech.whisper, speech.gpu = MagicMock(), False
+        with patch.dict(sys.modules, faster_whisper=MagicMock()) as modules:
+            speech.load_big()
+            modules["faster_whisper"].WhisperModel.assert_not_called()
+        self.assertIsNone(speech.big)
+        self.assertTrue(speech.big_tried)
+
+    def test_gros_modele_absent_un_seul_essai(self):
+        speech = Speech()
+        speech.whisper, speech.gpu = MagicMock(), True
+        fake = MagicMock()
+        fake.WhisperModel.side_effect = ValueError("modèle absent du disque")
+        with patch.dict(sys.modules, faster_whisper=fake), patch("builtins.print") as printed:
+            speech.load_big()
+            speech.load_big()
+        self.assertEqual(fake.WhisperModel.call_count, 1)
+        self.assertIn("ia_setup.py whisper", printed.call_args.args[0])
+        self.assertIsNone(speech.big)
+
+    def _words(self, *items):
+        return ([SimpleNamespace(words=[SimpleNamespace(word=w, start=a, end=b) for w, a, b in items])], None)
+
+    def test_mots_du_reveil_retires_au_temps(self):
+        speech = self._speech()
+        speech.whisper.transcribe.return_value = self._words(
+            (" Faut", 0.9, 1.1), (" que", 1.1, 1.2), (" je", 1.2, 1.3), (" fasse", 1.3, 1.5), (" voir.", 1.5, 1.7),
+            (" Tu", 2.1, 2.2), (" penses", 2.2, 2.5), (" quoi", 2.5, 2.7), (" de", 2.7, 2.8), (" Bolloré ?", 2.8, 3.3))
+        self.assertEqual(speech.after_wake(np.zeros(4 * RATE, np.float32), 1.72), "Tu penses quoi de Bolloré ?")
+        self.assertTrue(speech.whisper.transcribe.call_args.kwargs["word_timestamps"])
+
+    def test_rien_a_retirer_si_tout_est_dit_apres_le_reveil(self):
+        speech = self._speech()
+        speech.whisper.transcribe.return_value = self._words((" Il", 2.0, 2.1), (" est", 2.1, 2.2), (" mort", 2.2, 2.5))
+        self.assertIsNone(speech.after_wake(np.zeros(4 * RATE, np.float32), 1.72))
+
+    def test_datation_en_panne_ne_change_rien(self):
+        speech = self._speech()
+        speech.whisper.transcribe.side_effect = RuntimeError("cuda")
+        with patch("builtins.print"):
+            self.assertIsNone(speech.after_wake(np.zeros(4 * RATE, np.float32), 1.72))
+
+    def _interact(self, speech, wake=True):
+        stream = MagicMock()
+        stream.read.return_value = (np.zeros((1280, 1), np.float32), False)
+        calls = []
+        def api(action, **body):
+            calls.append((action, body))
+            return {"ok": True, "spoken": False} if action in ("check", "thinking") else {}
+        with patch.object(voice_worker, "api", api), patch.dict(sys.modules, sounddevice=MagicMock()), \
+                patch.object(voice_worker, "capture", return_value=np.zeros(RATE, np.float32)):
+            voice_worker.interact("t", speech, MagicMock(is_set=lambda: False),
+                                  wake=(stream, np.zeros(RATE, np.float32), []) if wake else None)
+        return [b for a, b in calls if a == "heard"][0]["text"]
+
+    def test_nom_non_reconnu_retire_au_temps_dans_la_demande(self):
+        speech = MagicMock()
+        speech.ask.return_value = ("Faut que je fasse voir. Tu penses quoi de Bolloré ?", {"langue": "fr"})
+        speech.after_wake.return_value = "Tu penses quoi de Bolloré ?"
+        self.assertEqual(self._interact(speech), "Tu penses quoi de Bolloré ?")
+        self.assertAlmostEqual(speech.ask.call_args.args[1], 1.0 + voice_worker.WAKE_TAIL)
+        self.assertAlmostEqual(speech.after_wake.call_args.args[1], 1.0 + voice_worker.WAKE_TAIL)
+
+    def test_demande_gardee_si_rien_a_retirer(self):
+        speech = MagicMock()
+        speech.ask.return_value = ("Il est mort quand ?", {"langue": "fr"})
+        speech.after_wake.return_value = None
+        self.assertEqual(self._interact(speech), "Il est mort quand ?")
+
+    def test_nom_reconnu_pas_de_seconde_lecture(self):
+        speech = MagicMock()
+        speech.ask.return_value = ("Phospho ? What time is it?", {"langue": "en"})
+        self.assertEqual(self._interact(speech), "What time is it?")
+        speech.after_wake.assert_not_called()
+
+    def test_raccourci_sans_nom_ni_seconde_lecture(self):
+        speech = MagicMock()
+        speech.ask.return_value = ("Faut que je fasse voir ça.", {"langue": "fr"})
+        self.assertEqual(self._interact(speech, wake=False), "Faut que je fasse voir ça.")
+        self.assertIsNone(speech.ask.call_args.args[1])
+        speech.after_wake.assert_not_called()
 
 
 class WakeRecovery(unittest.TestCase):

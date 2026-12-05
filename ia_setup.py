@@ -13,6 +13,18 @@ PACKAGES = {
 }
 
 
+BIG_WHISPER = "large-v3-turbo"     # le même nom que BIG_MODEL dans voice_worker.py
+
+
+def whisper():
+    """Télécharge le gros Whisper des demandes (environ 1,6 Go). voice_worker.py le charge au prochain lancement."""
+    if not (ENV / "voix.ready").is_file():
+        raise RuntimeError("Atelier voix absent : lance d'abord py -3.12 ia_setup.py voix")
+    code = f"from faster_whisper import download_model\nprint(download_model({BIG_WHISPER!r}))\n"
+    subprocess.run([str(PYTHON), "-c", code], check=True, env=model_env(), cwd=ENV)
+    print("Whisper", BIG_WHISPER, "téléchargé. Relance le launcher pour l'utiliser.")
+
+
 def update():
     """Met yt-dlp à jour dans l'atelier : YouTube change souvent, et un yt-dlp ancien se fait refuser (erreur 403)."""
     if not PYTHON.exists():
@@ -57,10 +69,10 @@ download_models(model_names=['hey_jarvis'])
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("chantier", choices=[*PACKAGES, "maj"],
-                        help="karaoke, voix, ou maj (met yt-dlp à jour)")
+    parser.add_argument("chantier", choices=[*PACKAGES, "maj", "whisper"],
+                        help="karaoke, voix, maj (met yt-dlp à jour) ou whisper (gros modèle des demandes)")
     try:
         chantier = parser.parse_args().chantier
-        update() if chantier == "maj" else install(chantier)
+        {"maj": update, "whisper": whisper}.get(chantier, lambda: install(chantier))()
     except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
         raise SystemExit(f"Installation incomplète : {exc}") from exc

@@ -406,9 +406,22 @@ def split_lang(text: str) -> list[tuple[str, str]]:
     return [(language, strip_tags(piece)) for language, piece in parts]
 
 
+# Les demandes passent par un Whisper plus gros quand il est installé (py -3.12 ia_setup.py whisper) et que la
+# carte graphique marche : « small » écrivait « Bouloré », « Baskia », « Tu m'en peux te boulonner »
+# (5 décembre). La vérification du réveil reste sur « small », plus rapide.
+# Mettre "" pour garder « small » partout.
+BIG_MODEL = "large-v3-turbo"
+# Réveil déjà confirmé : l'indice fait écrire « Phospho » correctement en tête, et split_wake le retire.
+ASK_HINT = "Phospho ?"
+EN_MIN = 0.75               # anglais seulement si le gros Whisper en est sûr, sinon français
+WAKE_TAIL = 0.2             # s : le nom peut finir un peu après le déclenchement du détecteur
+
+
 class Speech:
     def __init__(self):
         self.whisper = None
+        self.big = None                       # le gros Whisper des demandes, ou None
+        self.big_tried = False
         self.gpu = False
         self.voices = {}
         self.english_unavailable = False
@@ -437,6 +450,76 @@ class Speech:
         self.gpu = False
         print(f"[Voix] Whisper chargé sur le processeur ({threads} cœurs)", flush=True)
 
+    def load_big(self):
+        """Charge le gros Whisper des demandes, sur la carte graphique seulement. Absent ou en panne : on garde
+        « small » et rien d'autre ne change. Un seul essai par service."""
+        if getattr(self, "big", None) is not None or getattr(self, "big_tried", False) or not BIG_MODEL:
+            return
+        self.load()
+        self.big_tried = True
+        if not self.gpu:
+            return
+        try:
+            from faster_whisper import WhisperModel
+            model = WhisperModel(BIG_MODEL, device="cuda", compute_type="int8_float16", local_files_only=True)
+            list(model.transcribe(np.random.default_rng(0).normal(0, 0.05, RATE).astype(np.float32),
+                                  language="fr", beam_size=1)[0])
+            self.big = model
+            print(f"[Voix] Whisper {BIG_MODEL} chargé pour les demandes", flush=True)
+        except Exception as exc:
+            self.big = None
+            print(f"[Voix] Whisper {BIG_MODEL} pas chargé, les demandes restent sur small "
+                  f"({type(exc).__name__}: {str(exc)[:120]}). Pour l'installer : py -3.12 ia_setup.py whisper",
+                  flush=True)
+
+    def language(self, audio):
+        """(« en » si le gros Whisper est sûr d'entendre de l'anglais, sinon « fr » ; note de l'anglais)."""
+        try:
+            probs = dict(self.big.detect_language(audio)[2])
+            english, french = float(probs.get("en", 0)), float(probs.get("fr", 0))
+        except Exception:
+            return "fr", None
+        return ("en" if english >= EN_MIN and english > french else "fr"), round(english, 2)
+
+    def ask(self, audio, wake_end=None):
+        """Transcrit une demande. wake_end : la seconde où finit le mot « Phospho » dans audio (None au raccourci).
+        Renvoie (texte, infos pour le journal : modèle, langue)."""
+        if not len(audio):
+            return "", {}
+        self.load()
+        self.load_big()
+        hint = ASK_HINT if wake_end is not None else None
+        big = getattr(self, "big", None)
+        if big is not None:
+            try:
+                # La langue se lit sur la demande, sans le nom devant (s'il reste au moins 1 s de son)
+                start = int((wake_end or 0) * RATE)
+                language, english = self.language(audio[start:] if len(audio) - start >= RATE else audio)
+                text = self._transcribe(audio, hint, model=big, language=language, beam=5)
+                return text, {"whisper": BIG_MODEL, "langue": language, "anglais": english}
+            except Exception as exc:
+                print(f"[Voix] Whisper {BIG_MODEL} en panne ({type(exc).__name__}: {str(exc)[:120]}), "
+                      "retour à small", flush=True)
+                self.big = None
+        return self.transcribe(audio, hint), {"whisper": "small", "langue": "fr"}
+
+    def after_wake(self, audio, wake_end, language="fr"):
+        """Dernier recours quand le nom n'a pas été reconnu en tête de la demande (« Faut que je fasse voir. Tu
+        penses quoi de Bolloré ? ») : Whisper date chaque mot, et on ne garde que ceux dits après le réveil.
+        None si aucun mot ne tombe pendant le réveil, ou si la datation échoue : la demande reste telle quelle."""
+        model = getattr(self, "big", None) or self.whisper
+        try:
+            parts, _ = model.transcribe(audio, language=language, beam_size=1, word_timestamps=True,
+                                        condition_on_previous_text=False)
+            words = [w for part in parts for w in (part.words or [])]
+        except Exception as exc:
+            print(f"[Voix] mots non datés ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+            return None
+        kept = [w.word for w in words if (w.start + w.end) / 2 >= wake_end]
+        if not words or len(kept) == len(words):
+            return None
+        return "".join(kept).lstrip(" ,.!?…").strip()
+
     def transcribe(self, audio, hint=None, words=None):
         """words : nombre de mots-clés au plus à écrire (la vérification n'a besoin que des premiers mots)."""
         if not len(audio):
@@ -453,12 +536,13 @@ class Speech:
             self.load(gpu=False)
             return self._transcribe(audio, hint, words)
 
-    def _transcribe(self, audio, hint, words=None):
+    def _transcribe(self, audio, hint, words=None, *, model=None, language="fr", beam=1):
         # Vérification : un seul essai (sans les reprises à température plus haute que Whisper tente sur du
         # bruit ou de la musique, jusqu'à 6 fois : c'est ce qui faisait durer certains faux réveils 2,4 s)
         options = {"max_new_tokens": words, "temperature": 0.0} if words else {}
-        parts, _ = self.whisper.transcribe(audio, language="fr", beam_size=1, initial_prompt=hint,
-                                           condition_on_previous_text=False, without_timestamps=True, **options)
+        parts, _ = (model or self.whisper).transcribe(audio, language=language, beam_size=beam, initial_prompt=hint,
+                                                      condition_on_previous_text=False, without_timestamps=True,
+                                                      **options)
         return " ".join(p.text.strip() for p in parts)
 
     def load_voice(self, name):
@@ -753,12 +837,21 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None):
             return
         stage = "transcription"
         times.append(("transcription", time.monotonic()))
-        text = speech.transcribe(audio)
+        # Le nom finit autour du déclenchement du détecteur, donc à la fin du son d'avant le réveil
+        wake_end = None if wake is None else len(wake[1]) / RATE + WAKE_TAIL
+        text, how = speech.ask(audio, wake_end)
         entry["transcription"] = text
+        entry.update(how)
         entry["durée son"] = round(len(audio) / RATE, 1)
-        times.append(("réponse", time.monotonic()))
         if wake is not None:
-            text = split_wake(text, verified=True)[1]
+            found, rest = split_wake(text, verified=True)
+            if not found and text.strip():
+                later = speech.after_wake(audio, wake_end, how.get("langue", "fr"))
+                if later is not None:
+                    rest = later
+                    entry["nom retiré"] = "au temps"
+            text = rest
+        times.append(("réponse", time.monotonic()))
         entry["demande"] = text
         if not text.strip() and wake is None:
             note = "Aucune parole reconnue sur " + mic_name(sd, mic_device(sd))
@@ -898,6 +991,7 @@ class Wake:
                 speech.load_voice(EN_VOICE)
             except Exception as exc:                 # la voix française se chargera à la première réponse
                 print(f"[Voix] voix Piper pas préchargée ({type(exc).__name__})", flush=True)
+            speech.load_big()                         # prêt avant la première demande ; ne lève jamais
             step = "écoute du micro"
             if wake_input_recent():
                 say("ouverture du micro")
