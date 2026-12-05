@@ -1,7 +1,7 @@
 """Écoute sur demande ou au mot « Phospho », transcription et réponse orale dans le venv IA.
 
 Mot de réveil : si models/phospho_wake.npz existe (train_wakeword.py) et que le réglage est actif,
-le micro est écouté en continu, en mémoire seulement, pour repérer « Phospho » (phospho_wake.py).
+le micro écoute « Phospho » en mémoire seulement pendant les 30 s suivant une activité clavier ou souris.
 Chaque réveil est d'abord vérifié en silence : Whisper relit les 1,5 s d'avant et doit y entendre
 « Phospho » (ou « Hé Phospho »). Sinon c'est un faux réveil : Phospho ne bouge pas, le serveur le compte.
 Micro coupé : partie compétitive, réglage coupé, ou pendant qu'il parle. Phospho caché n'écoute que
@@ -36,11 +36,154 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np
 
 from phospho_text import TAG, strip_tags
+from windows_input import user_idle
 
 ROOT = Path(__file__).resolve().parent
 RATE = 16000
+WAKE_IDLE_LIMIT = 30
+PENDING_DELAY = 10
 EN_VOICE = "en_GB-northern_english_male-medium"
 API_ERRORS = (OSError, ValueError, HTTPException)
+# Entrée physique du micro sur la MiniFuse, sans le loopback. L'entrée Windows par défaut recevait aussi
+# la musique du PC (loopback) : Whisper entendait la chanson plus que toi et ratait « Phospho » (5 décembre).
+MIC_NAME = "input 1 (minifuse"
+
+
+def mic_device(sd):
+    """Numéro du micro à ouvrir : « Input 1 (Minifuse 1) » si la carte est là, sinon l'entrée par défaut (None)."""
+    return find_input(sd, MIC_NAME)
+
+
+# Ce qui part vers les enceintes (branchées sur le Realtek de la carte mère) : le casque, sur la MiniFuse,
+# ne fait pas d'écho, il n'y a rien à retirer pour lui.
+SPEAKERS_NAMES = ("mixage stéréo", "stereo mix")
+FRAME = RATE // 100                     # l'annuleur d'écho travaille par tranches de 10 ms
+
+
+def find_input(sd, *names):
+    """Numéro d'une entrée dont le nom contient un des names, en MME d'abord (il convertit tout seul en 16 kHz),
+    sinon WASAPI. None si absente. WDM-KS est ignoré : il liste aussi les entrées désactivées dans Windows,
+    qui refusent ensuite de s'ouvrir (« Invalid device », 5 décembre)."""
+    try:
+        devices = list(sd.query_devices())
+        apis = list(sd.query_hostapis())
+        found = [i for i, d in enumerate(devices)
+                 if any(name in str(d["name"]).lower() for name in names) and d["max_input_channels"] > 0]
+        for api in ("MME", "WASAPI"):
+            for i in found:
+                if api in apis[devices[i]["hostapi"]]["name"]:
+                    return i
+        return None
+    except Exception:
+        return None
+
+
+def wasapi_16k(sd, device):
+    """Réglage pour ouvrir une entrée WASAPI en 16 kHz (Windows convertit). None si ce n'est pas du WASAPI."""
+    try:
+        api = sd.query_hostapis(sd.query_devices(device)["hostapi"])["name"]
+        return sd.WasapiSettings(auto_convert=True) if "WASAPI" in api else None
+    except Exception:
+        return None
+
+
+class Mic:
+    """Le micro, avec la musique des enceintes retirée (5 décembre).
+
+    « Mixage stéréo » (Realtek) donne le son exact envoyé aux enceintes. L'annuleur d'écho de WebRTC
+    (celui de Meet ou Discord, via le paquet livekit) s'en sert pour retirer du micro ce qui vient
+    des enceintes. read() renvoie deux colonnes : 0 = micro nettoyé (Whisper, fin de phrase),
+    1 = micro brut (le détecteur du mot « Phospho », entraîné sur le son brut).
+    Sans « Mixage stéréo » ou sans livekit : une seule colonne, le micro brut, comme avant."""
+
+    def __init__(self, sd, blocksize=0):
+        self.stream = sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=blocksize,
+                                     device=mic_device(sd))
+        self.ref = None
+        self.apm = None
+        self.music = 0.0                          # niveau de la musique des enceintes (dernier bloc)
+        if mic_device(sd) is None:
+            return
+        ref_device = find_input(sd, *SPEAKERS_NAMES)
+        if ref_device is None:
+            print("[Voix] « Mixage stéréo » introuvable : active-le dans Windows (Son > Enregistrement) "
+                  "pour retirer la musique des enceintes", flush=True)
+            return
+        try:
+            from livekit.rtc import AudioFrame, AudioProcessingModule
+            self.AudioFrame = AudioFrame
+            self.apm = AudioProcessingModule(echo_cancellation=True, high_pass_filter=True)
+            self.far = deque()
+            self.far_lock = threading.Lock()
+            self.ref = sd.InputStream(samplerate=RATE, channels=2, dtype="float32", device=ref_device,
+                                      callback=self._far, extra_settings=wasapi_16k(sd, ref_device))
+        except Exception as exc:
+            self.apm = self.ref = None
+            print(f"[Voix] annuleur d'écho indisponible ({type(exc).__name__}: {str(exc)[:100]})", flush=True)
+
+    def _far(self, data, frames, when, status):
+        with self.far_lock:
+            self.far.extend(data.mean(axis=1).tolist())
+            while len(self.far) > RATE:              # plus d'1 s de retard : on rattrape (rare)
+                for _ in range(RATE - RATE // 5):
+                    self.far.popleft()
+
+    @property
+    def cleaning(self):
+        return self.apm is not None
+
+    def __enter__(self):
+        self.inner = self.stream.__enter__()
+        if self.ref is not None:
+            try:
+                self.ref.__enter__()
+            except Exception as exc:
+                self.apm = self.ref = None
+                print(f"[Voix] mixage stéréo illisible, micro brut ({type(exc).__name__}: {str(exc)[:100]})", flush=True)
+        return self
+
+    def __exit__(self, *exc):
+        if self.ref is not None:
+            try:
+                self.ref.__exit__(*exc)
+            except Exception:
+                pass
+        return self.stream.__exit__(*exc)
+
+    def _frame(self, samples):
+        frame = self.AudioFrame.create(RATE, 1, FRAME)
+        np.frombuffer(frame.data, np.int16)[:] = (np.clip(samples, -1, 1) * 32767).astype(np.int16)
+        return frame
+
+    def read(self, n):
+        data, overflow = self.inner.read(n)
+        if self.apm is None or n % FRAME:
+            return data, overflow
+        raw = data[:, 0].astype(np.float32)
+        with self.far_lock:
+            take = min(len(self.far), n)
+            far = np.array([self.far.popleft() for _ in range(take)], np.float32)
+        far = np.concatenate([far, np.zeros(n - take, np.float32)])
+        self.music = float(np.sqrt(np.mean(far ** 2)))
+        clean = np.empty(n, np.float32)
+        try:
+            for i in range(0, n, FRAME):
+                self.apm.process_reverse_stream(self._frame(far[i:i + FRAME]))
+                near = self._frame(raw[i:i + FRAME])
+                self.apm.process_stream(near)
+                clean[i:i + FRAME] = np.frombuffer(near.data, np.int16) / 32768
+        except Exception as exc:
+            self.apm = None
+            print(f"[Voix] annuleur d'écho en panne, micro brut ({type(exc).__name__})", flush=True)
+            return data, overflow
+        return np.stack([clean, raw], axis=1), overflow
+
+
+def mic_name(sd, device):
+    try:
+        return sd.query_devices(device)["name"] if device is not None else sd.query_devices(kind="input")["name"]
+    except Exception:
+        return "?"
 
 
 def api(action, timeout=6, **body):
@@ -63,19 +206,46 @@ WAKE_CONFIRMED_PREFIXES = WAKE_RECOVERY_FORMS | {"foxsoir", "fosois"}
 WAKE_RECOVERY_SCORE = 0.98
 # Réveil déjà confirmé : un ou deux mots en f ou p, puis une ponctuation (« Fausse foi ? J'écoute quoi ? »)
 WAKE_LOOSE = re.compile(r"[fp][aeio]{1,2}[st][a-z]{0,6}")
+# Squelette (consonnes seules, p et v comptés comme f) : « Pousseful », « Faut se voter », « Pousse-vous ? »
+# donnent tous f-s-f. Accepté seulement si le détecteur est très sûr (journal du 3 au 5 décembre :
+# 4 vrais appels rattrapés, 1 faux réveil de plus en 38 h).
+WAKE_SKELETON = re.compile(r"ft?st?f")
+WAKE_SKELETON_FULL = re.compile(r"ft?st?f[lrstx]{0,2}")
+WAKE_SKELETON_SCORE = 0.98
 
 
 def sound(text):
     """Écriture « à l'oreille » : Phospho, Fosfo, Fous fous, Phos pho, Fus-Fo → fosfo / fosfos."""
     t = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
+    t = re.sub(r"(?<=[a-z])4", "for", t)                # « Fus4 » : Whisper écrit « four » en chiffre (5/12)
     t = re.sub(r"[^a-z]", "", t)
     for a, b in (("ph", "f"), ("eau", "o"), ("au", "o"), ("ou", "o"), ("u", "o"), ("h", ""), ("z", "s"), ("y", "i")):
         t = t.replace(a, b)
     return re.sub(r"(.)\1+", r"\1", t)                  # lettres doublées : ss → s
 
 
+def skeleton(text):
+    """Consonnes de sound(text), avec p, v et b ramenés à f : « Pousse-vous » → fsfs."""
+    s = re.sub(r"[aeio]", "", sound(text)).translate(str.maketrans("pvb", "fff"))
+    return re.sub(r"(.)\1+", r"\1", s)
+
+
+def skeleton_wake(text):
+    """Les trois premiers mots commencent par f-s-f."""
+    return bool(WAKE_SKELETON.match(skeleton("".join(text.split()[:3]))))
+
+
 def _rest(tokens, k):
     return " ".join(tokens[k:]).lstrip(" ,.!?…").strip()
+
+
+def _skeleton_end(tokens, first):
+    """Plus grand k (≤ 3, à partir de first) où les k premiers mots forment le squelette f-s-f du nom."""
+    best = 0
+    for k in range(first, min(3, len(tokens)) + 1):
+        if WAKE_SKELETON_FULL.fullmatch(skeleton("".join(tokens[:k]))):
+            best = k
+    return best
 
 
 def _strip_once(text, verified):
@@ -85,10 +255,18 @@ def _strip_once(text, verified):
         for k in range(min(5, len(tokens)), 0, -1):
             prefix = sound("".join(tokens[:k]))
             if prefix in WAKE_CONFIRMED_PREFIXES or (k > 1 and WAKE_VERIFIED.fullmatch(prefix)):
+                # « Faut se voter. » : la forme connue s'arrête à « Faut se », le squelette va jusqu'au point.
+                # Pas si la forme connue finit déjà sur une ponctuation (« Faut se... Faut se... »).
+                if not re.search(r"[.,!?…]$", tokens[k - 1]):
+                    k = max(k, _skeleton_end(tokens, k + 1))
                 return True, _rest(tokens, k)
     for k in range(1, min(3, len(tokens)) + 1):
         joined = sound("".join(tokens[:k]))
         if WAKE.fullmatch(joined) or WAKE_WIDE.fullmatch(joined):
+            return True, _rest(tokens, k)
+    if verified:
+        k = _skeleton_end(tokens, 1)                      # « Pousse-vous ? T'es gentil. »
+        if k:
             return True, _rest(tokens, k)
     return False, text
 
@@ -117,7 +295,7 @@ def capture(allowed):
     frames = []
     heard = False
     silent = 0
-    with sd.InputStream(samplerate=RATE, channels=1, dtype="float32") as stream:
+    with Mic(sd) as stream:
         for i in range(80):
             if i % 3 == 0 and not allowed():
                 return None
@@ -167,6 +345,18 @@ def _title_detector():
     from lingua import Language, LanguageDetectorBuilder
 
     return LanguageDetectorBuilder.from_languages(Language.FRENCH, Language.ENGLISH).build()
+
+
+PRONONCIATIONS = (
+    (re.compile(r"\bH[ée]di\b", re.I), "Édi"),   # Hedi se dit « édi », sans h
+)
+
+
+def prononcer(text: str) -> str:
+    """Réécrit les mots que Piper prononce mal, juste avant la synthèse."""
+    for motif, son in PRONONCIATIONS:
+        text = motif.sub(son, text)
+    return text
 
 
 def split_lang(text: str) -> list[tuple[str, str]]:
@@ -308,6 +498,8 @@ class Speech:
             if not any(char.isalnum() for char in part):
                 continue
             voice = english if language == "en" else french
+            if language != "en":
+                part = prononcer(part)
             chunks = list(voice.synthesize(part.strip(), **options))
             if not chunks:
                 continue
@@ -569,7 +761,7 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None):
             text = split_wake(text, verified=True)[1]
         entry["demande"] = text
         if not text.strip() and wake is None:
-            note = "Aucune parole reconnue sur " + sd.query_devices(kind="input")["name"]
+            note = "Aucune parole reconnue sur " + mic_name(sd, mic_device(sd))
         # La réponse peut passer par Ollama (quelques secondes, plus s'il doit recharger le modèle)
         stage = "réponse"
         response = api("heard", timeout=95, id=token, text=text)
@@ -605,6 +797,11 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None):
             print(f"[Voix] fin de demande non transmise ({type(exc).__name__})", flush=True)
 
 
+def wake_input_recent():
+    idle = user_idle()
+    return idle is not None and idle < WAKE_IDLE_LIMIT
+
+
 class Wake:
     """Écoute continue du mot « Phospho » quand le serveur l'autorise (vérifié chaque seconde)."""
 
@@ -616,8 +813,35 @@ class Wake:
         self.ok = False
         self.threshold = 0.0
         self.announced = False
+        self.via_hint = False                 # dernier réveil accepté grâce à l'indice (journal)
+        self.after_raw = self.raw_clip = None
         self.voice_name = "fr_FR-tom-medium"
         self.journal = False
+        self.pending = None                 # (heure, empreintes) d'un faux réveil pas encore gardé
+
+    def _window(self):
+        """Les 16 empreintes que la tête vient de noter, ou None."""
+        try:
+            window = self.detector.stream.window()
+        except Exception:
+            return None
+        return window.copy() if isinstance(window, np.ndarray) else None
+
+    def _keep(self, kind, window):
+        if window is None:
+            return
+        try:
+            import phospho_wake
+            phospho_wake.save_print(kind, window)
+        except Exception as exc:
+            print(f"[Voix] empreinte pas gardée ({type(exc).__name__})", flush=True)
+
+    def _flush(self, force=False):
+        """Un faux réveil devient contre-exemple après 10 s sans vrai réveil (sinon c'était sans doute toi
+        qui t'y reprenais)."""
+        if self.pending and (force or time.monotonic() - self.pending[0] > PENDING_DELAY):
+            self._keep("non", self.pending[1])
+            self.pending = None
 
     def ready(self):
         import phospho_wake
@@ -628,18 +852,19 @@ class Wake:
         return phospho_wake.MODEL.is_file()
 
     def allowed(self):
+        active = wake_input_recent()
         now = time.monotonic()
         if now - self.checked >= 1:
             self.checked = now
             try:
-                answer = api("wake_ok", model=self.ready(), error=self.error)
+                answer = api("wake_ok", model=self.ready(), error=self.error, active=active)
             except API_ERRORS:
                 answer = {}
             self.ok = bool(answer.get("ok"))
             self.threshold = float(answer.get("seuil") or 0)
             self.voice_name = answer.get("voix") or self.voice_name
             self.journal = bool(answer.get("journal"))
-        return self.ok
+        return active and self.ok
 
     def listen(self, orders, stop, speech):
         """Écoute jusqu'à un réveil, une demande au raccourci, ou une coupure."""
@@ -674,35 +899,55 @@ class Wake:
             except Exception as exc:                 # la voix française se chargera à la première réponse
                 print(f"[Voix] voix Piper pas préchargée ({type(exc).__name__})", flush=True)
             step = "écoute du micro"
-            say("ouverture du micro")
-            self._listen(orders, stop, speech, sd, phospho_wake)
+            if wake_input_recent():
+                say("ouverture du micro")
+                self._listen(orders, stop, speech, sd, phospho_wake)
         except Exception as exc:
-            faulthandler.cancel_dump_traceback_later()
             self.detector = None
             self.error = f"{step} : {type(exc).__name__}: {exc}"[:160]
             self.retry_at = time.monotonic() + 30
             print(f"[Voix] mot de réveil en panne ({self.error})", flush=True)
+        finally:
+            if first:
+                faulthandler.cancel_dump_traceback_later()
 
     def _listen(self, orders, stop, speech, sd, phospho_wake):
         before = deque(maxlen=int(1.5 * RATE / phospho_wake.CHUNK) + 1)
-        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=phospho_wake.CHUNK) as stream:
+        device = mic_device(sd)
+        before_raw = deque(maxlen=before.maxlen)
+        with Mic(sd, phospho_wake.CHUNK) as stream:
             if not self.announced:
                 self.announced = True
                 import faulthandler
                 faulthandler.cancel_dump_traceback_later()
-                print(f"[Voix] mot de réveil prêt : micro « {sd.query_devices(kind='input')['name']} », "
-                      f"seuil {self.detector.threshold:.2f}", flush=True)
+                print(f"[Voix] mot de réveil prêt : micro « {mic_name(sd, device)} », "
+                      f"seuil {self.detector.threshold:.2f}, musique des enceintes "
+                      f"{'retirée' if stream.cleaning else 'pas retirée'}", flush=True)
             while not stop.is_set() and orders.empty() and self.allowed():
                 started = time.monotonic()
                 data, _ = stream.read(phospho_wake.CHUNK)
+                if not wake_input_recent():
+                    return
                 if time.monotonic() - started > 2:
                     print("[Voix] le micro ne renvoie plus de son (plus de 2 s d'attente)", flush=True)
-                block = data[:, 0].copy()
+                block = data[:, 0].copy()                 # nettoyé (Whisper)
                 before.append(block)
-                if not self.detector.process(block):
+                before_raw.append(data[:, -1].copy())
+                if self.pending:
+                    self._flush()
+                if not self.detector.process(data[:, -1].copy()):   # brut (détecteur)
                     continue
                 woke_at = time.monotonic()
-                said, after, heard, clip = self.verify(stream, np.concatenate(before), speech)
+                window = self._window()
+                self.after_raw = self.raw_clip = None
+                said, after, heard, clip = self.verify(stream, np.concatenate(before), speech,
+                                                       np.concatenate(before_raw) if stream.cleaning else None)
+                if said:
+                    self.pending = None                   # le faux réveil d'avant était sûrement toi
+                    self._keep("oui", window)
+                elif window is not None and not skeleton_wake(heard):
+                    self._flush(force=True)
+                    self.pending = (time.monotonic(), window)
                 checked = round(time.monotonic() - woke_at, 2)
                 try:
                     order = api("wake" if said else "wake_faux", score=round(self.detector.score, 3))
@@ -712,45 +957,72 @@ class Wake:
                     return
                 if not said:
                     if self.journal:
-                        saved = keep_false_wake(clip) if not heard.strip() else ""
+                        saved = keep_false_wake(self.raw_clip if self.raw_clip is not None else clip) \
+                            if not heard.strip() else ""
                         journal({"type": "faux réveil", "note réveil": round(self.detector.score, 3),
-                                 "vérification": heard, "durée vérification": checked, "gardé": saved})
+                                 "vérification": heard, "durée vérification": checked, "gardé": saved,
+                                 "musique": round(stream.music, 4)})
                     # Les blocs lus pendant Whisper font partie du même flux micro.
-                    for captured in after:
+                    raws = self.after_raw if self.after_raw and len(self.after_raw) == len(after) else after
+                    for captured, raw in zip(after, raws):
                         before.append(captured)
-                        self.detector.process(captured, allow_wake=False)
+                        before_raw.append(raw)
+                        self.detector.process(raw, allow_wake=False)
                     continue                          # Phospho ne bouge pas, on continue d'écouter
                 if order.get("id"):
                     interact(order["id"], speech, stop, wake=(stream, np.concatenate(before), after), woke_at=woke_at,
                              info={"note réveil": round(self.detector.score, 3), "vérification": heard,
+                                   "musique": round(stream.music, 4), "indice": self.via_hint,
                                    "journal": self.journal})
                 self.checked = -10.0
                 return
 
-    def verify(self, stream, heard, speech):
+    def verify(self, stream, heard, speech, heard_raw=None):
         """Whisper relit le son du réveil pendant qu'on continue de lire le micro (rien n'est perdu).
-        Renvoie (« Phospho » entendu ?, blocs lus pendant ce temps)."""
+        Renvoie (« Phospho » entendu ?, blocs lus pendant ce temps). heard_raw : le même son sans l'annuleur
+        d'écho, relu si la version nettoyée ne donne pas le nom (l'annuleur abîme parfois la voix quand
+        la musique des enceintes est forte : Whisper entendait alors « Merci » ou rien, 5 décembre)."""
         import phospho_wake
+        self.via_hint = False
         # Le détecteur se déclenche parfois avant la fin du mot : 0,3 s de plus pour que Whisper l'entende en entier
-        after = [stream.read(phospho_wake.CHUNK)[0][:, 0].copy() for _ in range(4)]
+        first = [stream.read(phospho_wake.CHUNK)[0] for _ in range(4)]
+        after = [d[:, 0].copy() for d in first]
+        self.after_raw = [d[:, -1].copy() for d in first]
         padding = np.zeros(RATE // 4, np.float32)
         clip = np.concatenate([heard, *after, padding])
+        self.raw_clip = np.concatenate([heard_raw, *self.after_raw[:4], padding]) if heard_raw is not None else None
         strong = self.detector is not None and self.detector.score >= WAKE_RECOVERY_SCORE
+
+        def accepted(text):
+            if split_wake(text)[0]:
+                return True
+            if strong and text.strip():
+                return sound(text) in WAKE_RECOVERY_FORMS or (
+                    self.detector.score >= WAKE_SKELETON_SCORE and skeleton_wake(text))
+            return False
+
         result = {}
         def run():
             try:
                 text = speech.transcribe(clip, words=8)
-                result.update(text=text, said=split_wake(text)[0])
-                if strong and not result["said"] and text.strip():
-                    if sound(text) in WAKE_RECOVERY_FORMS:
-                        result["said"] = True
-                    elif len(heard) > RATE:
+                result.update(text=text, said=accepted(text))
+                if not result["said"] and self.raw_clip is not None:
+                    raw_text = speech.transcribe(self.raw_clip, words=8)
+                    if accepted(raw_text) or not text.strip():
+                        result.update(text=raw_text, said=accepted(raw_text))
+                if strong and not result["said"] and result["text"].strip():
+                    if len(heard) > RATE:
                         # Un contexte plus court peut retrouver le nom que Whisper a sauté.
                         # On exige toujours le nom dans cette seconde transcription.
                         focus = np.concatenate([heard[-RATE:], *after[:4], padding])
                         retry = speech.transcribe(focus, words=8)
                         if split_wake(retry)[0]:
                             result.update(text=retry, said=True)
+                if not result["said"] and self.detector is not None and self.detector.score >= WAKE_HINT_SCORE:
+                    hinted = speech.transcribe(clip, hint=WAKE_HINT, words=8)
+                    if split_wake(hinted)[0]:
+                        self.via_hint = True
+                        result.update(text=hinted, said=True)
             except Exception as exc:
                 result["text"] = ""
                 print(f"[Voix] vérification impossible ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
@@ -759,6 +1031,7 @@ class Wake:
         while worker.is_alive() and len(after) < 60:
             data, _ = stream.read(phospho_wake.CHUNK)
             after.append(data[:, 0].copy())
+            self.after_raw.append(data[:, -1].copy())
         worker.join(5)
         text = result.get("text", "")
         return result.get("said", False), after, text, clip
@@ -836,36 +1109,63 @@ def main():
             stop.wait(1)
 
 
+# Dernier recours : donner le mot à Whisper. Un indice avait été retiré le 2 décembre (risque : écrire
+# « Phospho » alors que personne ne l'a dit). Test du 5 décembre, micro Input 1 et musique sur les enceintes :
+# sans indice 12 appels sur 23 reconnus, avec indice 22 sur 23 ; 60 s de musique sans parler : un seul
+# réveil (note 0,71), et l'indice n'a rien inventé. Il ne sert donc qu'après les deux relectures sans
+# indice, et seulement si le détecteur est sûr de lui.
+WAKE_HINT = "Phospho."
+WAKE_HINT_SCORE = 0.85
+
+
 def test_wake(seconds=60):
     """Diagnostic : micro utilisé, niveau du son, note du détecteur, et ce que Whisper entend à chaque réveil."""
     import sounddevice as sd
     import phospho_wake
     det = phospho_wake.Detector()
-    print("Micro :", sd.query_devices(kind="input")["name"])
+    device = mic_device(sd)
+    print("Micro :", mic_name(sd, device))
+    mic = Mic(sd, phospho_wake.CHUNK)
+    print("Musique des enceintes :", "retirée (Mixage stéréo)" if mic.cleaning else "pas retirée")
     print(f"Seuil du modèle : {det.threshold:.2f}. Dis « Phospho » plusieurs fois ({seconds} s, Ctrl+C pour arrêter).")
     speech = Speech()
     speech.load()
     before = deque(maxlen=int(1.5 * RATE / phospho_wake.CHUNK) + 1)
-    peak, level, last = 0.0, 0.0, time.monotonic()
+    before_raw = deque(maxlen=before.maxlen)
+    peak, level, music, last = 0.0, 0.0, 0.0, time.monotonic()
     end = time.monotonic() + seconds
-    with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=phospho_wake.CHUNK) as stream:
+    with mic as stream:
         while time.monotonic() < end:
             data, _ = stream.read(phospho_wake.CHUNK)
             block = data[:, 0].copy()
             before.append(block)
+            before_raw.append(data[:, -1].copy())
             level = max(level, float(np.abs(block).max()))
-            woke = det.process(block)
+            woke = det.process(data[:, -1].copy())
+            music = max(music, stream.music)
             peak = max(peak, det.score)
             if woke:
-                extra = [stream.read(phospho_wake.CHUNK)[0][:, 0].copy() for _ in range(4)]
-                clip = np.concatenate([*before, *extra, np.zeros(RATE // 4, np.float32)])
+                extra = [stream.read(phospho_wake.CHUNK)[0] for _ in range(4)]
+                pad = np.zeros(RATE // 4, np.float32)
+                clip = np.concatenate([*before, *[d[:, 0] for d in extra], pad])
                 text = speech.transcribe(clip, words=8)
-                print(f"  RÉVEIL (note {det.score:.2f}) : Whisper entend « {text} » -> "
-                      + ("accepté" if split_wake(text)[0] else "refusé"), flush=True)
+                # Même décision que le service : nom reconnu, ou squelette f-s-f si la note est très haute
+                ok = lambda t: split_wake(t)[0] or det.score >= WAKE_SKELETON_SCORE and skeleton_wake(t)
+                hinted = speech.transcribe(clip, hint=WAKE_HINT, words=8)
+                line = f"  RÉVEIL (note {det.score:.2f}) : nettoyé « {text} », avec indice « {hinted} »"
+                said = ok(text)
+                if stream.cleaning:
+                    raw = speech.transcribe(np.concatenate([*before_raw, *[d[:, -1] for d in extra], pad]), words=8)
+                    line += f", brut « {raw} »"
+                    said = said or ok(raw)
+                how = ""
+                if not said and det.score >= WAKE_HINT_SCORE and split_wake(hinted)[0]:
+                    said, how = True, " grâce à l'indice"
+                print(line + " -> " + ("accepté" + how if said else "refusé"), flush=True)
             if time.monotonic() - last >= 1:
                 db = 20 * np.log10(level + 1e-9)
-                print(f"  niveau max {db:6.1f} dB   note max {peak:.2f}", flush=True)
-                peak, level, last = 0.0, 0.0, time.monotonic()
+                print(f"  niveau max {db:6.1f} dB   note max {peak:.2f}   musique {music:.3f}", flush=True)
+                peak, level, music, last = 0.0, 0.0, 0.0, time.monotonic()
 
 
 EXAMPLES = ROOT / "models" / "phospho_exemples"

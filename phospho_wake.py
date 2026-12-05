@@ -10,6 +10,10 @@ La tête est entraînée par train_wakeword.py. Les deux modèles .onnx viennent
 Ce détecteur traite le son en mémoire. Pendant le journal temporaire, le service vocal peut garder
 des extraits WAV de faux réveils où Whisper n'a reconnu aucune parole. Ces contre-exemples sont
 écrits dans models/phospho_exemples/ (300 au maximum).
+
+Empreintes des réveils (5 décembre) : à chaque réveil, le service vocal garde les 16 empreintes que la tête
+a vues (models/empreintes/oui.f16 si Whisper a confirmé, non.f16 sinon). Ce ne sont pas des sons : on ne peut
+pas réécouter ce qui a été dit. train_wakeword.py s'en sert telles quelles comme vrais exemples.
 """
 from collections import deque
 from pathlib import Path
@@ -25,6 +29,9 @@ STEP = 8                # trames mel entre deux empreintes
 FRAMES = 16             # empreintes vues par la tête
 CLIP = 2.0              # s : durée des extraits d'entraînement (donne au moins 16 empreintes)
 WAKE_SUPPORT_MARGIN = 0.05  # Le bloc voisin peut être légèrement sous le seuil.
+PRINTS = ROOT / "models" / "empreintes"
+PRINT_BYTES = FRAMES * 96 * 2                 # une fenêtre en float16 : 3 Ko
+PRINT_MAX = {"oui": 5000, "non": 15000}       # au-delà, on garde la moitié la plus récente (46 Mo au plus)
 
 
 def resources():
@@ -52,6 +59,32 @@ def to_int16(audio):
 def _starts(n):
     """Débuts des fenêtres mel, calées sur la fin (comme le flux : la dernière fenêtre finit sur la dernière trame)."""
     return sorted(range(n - WINDOW, -1, -STEP))
+
+
+def save_print(kind, window):
+    """Ajoute une fenêtre (16 × 96) au fichier models/empreintes/<kind>.f16."""
+    data = np.asarray(window, np.float32).reshape(FRAMES, 96).astype("<f2").tobytes()
+    PRINTS.mkdir(parents=True, exist_ok=True)
+    path = PRINTS / f"{kind}.f16"
+    with open(path, "ab") as f:
+        f.write(data)
+    limit = PRINT_MAX.get(kind, 5000) * PRINT_BYTES
+    if path.stat().st_size > limit:
+        raw = path.read_bytes()
+        keep = (limit // 2) // PRINT_BYTES * PRINT_BYTES
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(raw[len(raw) // PRINT_BYTES * PRINT_BYTES - keep:len(raw) // PRINT_BYTES * PRINT_BYTES])
+        tmp.replace(path)
+
+
+def load_prints(kind, folder=None):
+    """Fenêtres gardées, de la plus ancienne à la plus récente : (n, 16, 96) en float32."""
+    path = Path(folder or PRINTS) / f"{kind}.f16"
+    if not path.is_file():
+        return np.zeros((0, FRAMES, 96), np.float32)
+    raw = path.read_bytes()
+    raw = raw[:len(raw) // PRINT_BYTES * PRINT_BYTES]
+    return np.frombuffer(raw, "<f2").astype(np.float32).reshape(-1, FRAMES, 96)
 
 
 class Features:

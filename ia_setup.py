@@ -8,7 +8,8 @@ from ia_workers import ENV, PYTHON, model_env
 
 PACKAGES = {
     "karaoke": ["stable-ts", "demucs", "faster-whisper", "yt-dlp[default]", "imageio-ffmpeg"],
-    "voix": ["sounddevice", "numpy", "faster-whisper", "openwakeword", "piper-tts", "lingua-language-detector"],
+    "voix": ["sounddevice", "numpy", "faster-whisper", "openwakeword", "piper-tts", "lingua-language-detector",
+             "livekit"],  # livekit : annuleur d'écho WebRTC (musique des enceintes)
 }
 
 
@@ -42,6 +43,7 @@ stable_whisper.load_model('small', device='cpu')
 """
     else:
         check = """import sounddevice, numpy, onnxruntime, piper, lingua
+from livekit.rtc import AudioProcessingModule
 from openwakeword.utils import download_models
 from faster_whisper import WhisperModel
 WhisperModel('small', device='cpu', compute_type='int8')

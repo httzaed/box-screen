@@ -11,6 +11,12 @@ D'où viennent les exemples :
     des bouts de « Phospho » coupé, du bruit, de la musique synthétique, du brouhaha.
     « Phosphore » n'en fait pas partie : il se prononce presque pareil, et Whisper l'accepte comme réveil.
 Chaque extrait est mélangé à un fond (bruit, musique, voix), avec écho et égaliseur au hasard.
+
+Vrais exemples de ta chambre (5 décembre), utilisés tels quels, sans mélange ni déformation :
+  - models/empreintes/oui.f16 et non.f16 : les empreintes gardées à chaque réveil confirmé ou refusé ;
+  - models/phospho_exemples/non_auto_*.wav et non_lot*.wav : les sons des faux réveils (musique, bruit).
+Les 20 % les plus récents servent de test : le tableau « vrais réveils » dit combien de tes « Phospho »
+passeraient et combien des faux réveils récents passeraient encore, pour chaque seuil.
 Les faux réveils comptés ici sont ceux du détecteur seul : chaque réveil est ensuite vérifié en silence par
 Whisper (il doit entendre « Phospho »), et un faux réveil ne fait rien bouger. On vise donc surtout à
 reconnaître le mot.
@@ -36,6 +42,9 @@ ROOT = Path(__file__).resolve().parent
 RATE = pw.RATE
 MIN_THRESHOLD = 0.5      # en dessous, le détecteur réveille Whisper pour un rien
 MAX_CHECKS = 120         # vérifications Whisper par heure acceptées sur le test (parole continue)
+REAL_POS_WEIGHT = 5.0    # un vrai « Phospho » de ta chambre compte comme 5 synthétiques
+REAL_NEG_WEIGHT = 4.0    # un vrai faux réveil compte un peu plus qu'un négatif synthétique (3)
+REAL_TEST = 0.2          # part la plus récente des vrais exemples gardée pour le test
 L = int(pw.CLIP * RATE)
 
 WAKE_TEXTS = ["Phospho", "Phospho !", "Phospho ?", "Phospho.", "Phospho,", "Phospho…", "Fosfo !",
@@ -294,6 +303,27 @@ class _LazyVoices:
 
 # ── Réseau (numpy) ──────────────────────────────────────────────────────────
 
+def real_clip_windows(clip):
+    """Son d'un faux réveil gardé (1,5 s avant le réveil, 0,32 s après, 0,25 s de silence ajouté) :
+    trois fenêtres qui finissent au moment du réveil et juste après, complétées devant par du silence."""
+    clip = np.asarray(clip, np.float32)
+    nz = np.nonzero(np.abs(clip) > 1e-6)[0]
+    clip = clip[:nz[-1] + 1] if len(nz) else clip
+    out = []
+    for cut in (0, pw.CHUNK * 2, pw.CHUNK * 4):
+        part = clip[:len(clip) - cut] if cut else clip
+        if len(part) < RATE // 2:
+            continue
+        out.append(np.pad(part, (max(0, L - len(part)), 0))[-L:])
+    return out
+
+
+def split_recent(items):
+    """(entraînement, test) : les REAL_TEST plus récents vont au test."""
+    n = int(len(items) * REAL_TEST)
+    return (items[:len(items) - n], items[len(items) - n:]) if n else (items, items[:0])
+
+
 def train_head(X, y, w, rng, epochs=30, hidden=(64, 32), lr=1e-3, batch=256, log=print):
     X = X.reshape(len(X), -1).astype(np.float32)
     mean, std = X.mean(0), X.std(0) + 1e-3
@@ -421,13 +451,24 @@ def main():
     speech = [x for x in bank(texts[:split], int(1400 * k), train_vox) if len(x)]
     log(f"synthèse : {len(wake)} « Phospho », {len(near)} mots proches, {len(speech)} phrases")
 
-    own_yes, own_no = [], []
+    own_yes, own_no, real_wavs = [], [], []
     ex = Path(a.exemples)
     if ex.is_dir():
         own_yes = [x for x in (read_wav(p) for p in sorted(ex.glob("oui_*.wav"))) if len(x) > 1600]
-        own_no = [x for x in (read_wav(p) for p in sorted(ex.glob("non_*.wav"))) if len(x)]
+        captured = lambda p: p.name.startswith(("non_auto_", "non_lot"))
+        own_no = [x for x in (read_wav(p) for p in sorted(ex.glob("non_*.wav")) if not captured(p)) if len(x)]
+        # Sons des faux réveils : déjà le vrai micro, la vraie pièce. Lus sans trim() (le silence compte).
+        for p in sorted((p for p in ex.glob("non_*.wav") if captured(p)), key=lambda p: p.name.split("_")[-2:]):
+            with wave.open(str(p)) as w:
+                data = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+            real_wavs.append(data)
     if own_yes or own_no:
         log(f"tes enregistrements : {len(own_yes)} « Phospho », {len(own_no)} phrases")
+    real_pos, real_pos_test = split_recent(pw.load_prints("oui"))
+    real_neg, real_neg_test = split_recent(pw.load_prints("non"))
+    wav_train, wav_test = split_recent(real_wavs)
+    log(f"vrais réveils : {len(real_pos) + len(real_pos_test)} « Phospho » et {len(real_neg) + len(real_neg_test)} "
+        f"faux réveils en empreintes, {len(real_wavs)} sons de faux réveils")
 
     if voices.loaded:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -441,7 +482,14 @@ def main():
     X = feats.clips(pos + neg)
     y = np.r_[np.ones(len(pos)), np.zeros(len(neg))].astype(np.float32)
     w = np.r_[np.ones(len(pos)), np.full(len(neg), 3.0)].astype(np.float32)
-    log("empreintes calculées")
+    wav_x = feats.clips([c for clip in wav_train for c in real_clip_windows(clip)])
+    wav_tx = feats.clips([c for clip in wav_test for c in real_clip_windows(clip)])
+    extra_neg = np.concatenate([real_neg, wav_x]) if len(wav_x) else real_neg
+    if len(real_pos) or len(extra_neg):
+        X = np.concatenate([X, real_pos, extra_neg])
+        y = np.r_[y, np.ones(len(real_pos)), np.zeros(len(extra_neg))].astype(np.float32)
+        w = np.r_[w, np.full(len(real_pos), REAL_POS_WEIGHT), np.full(len(extra_neg), REAL_NEG_WEIGHT)].astype(np.float32)
+    log(f"empreintes calculées ({len(real_pos)} vrais « Phospho » et {len(extra_neg)} vrais faux réveils ajoutés)")
 
     head = train_head(X, y, w, rng, log=log)
 
@@ -491,6 +539,17 @@ def main():
         if best is None and th >= MIN_THRESHOLD and fa <= MAX_CHECKS:
             best = th
     best = best or 0.95
+    neg_test = np.concatenate([real_neg_test, wav_tx]) if len(wav_tx) else real_neg_test
+    if len(real_pos_test) or len(neg_test):
+        rs = scores_of(head, real_pos_test) if len(real_pos_test) else np.zeros(0)
+        ns = scores_of(head, neg_test) if len(neg_test) else np.zeros(0)
+        log(f"Vrais réveils récents jamais vus ({len(rs)} « Phospho », {len(ns)} faux réveils) :")
+        log("Seuil   « Phospho » passés   faux réveils qui passent encore")
+        for th in (0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.98):
+            r = f"{(rs >= th).mean() * 100:5.1f} %" if len(rs) else "   — "
+            f = f"{(ns >= th).mean() * 100:5.1f} %" if len(ns) else "   — "
+            log(f"  {th:.2f}    {r}             {f}")
+        log("Le seuil réel est wake_seuil dans phospho_voice.json (0 = celui du modèle) : choisis-le avec ce tableau.")
     # Chaque réveil est revérifié en silence par Whisper (environ 0,5 s de calcul) : on accepte jusqu'à
     # MAX_CHECKS vérifications par heure sur ce test (parole quasi continue) pour reconnaître le mot plus souvent.
     head["threshold"] = np.float32(best)
@@ -498,6 +557,7 @@ def main():
     head["false_per_hour"] = np.float32(false_wakes(ss, best, hours))
     head["trained_at"] = np.float64(time.time())
     head["own_examples"] = np.int32(len(own_yes))
+    head["real_examples"] = np.int32(len(real_pos) + len(extra_neg))
     out = Path(a.sortie)
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez(out, **head)

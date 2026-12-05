@@ -158,7 +158,8 @@ class VerificationSilencieuse(unittest.TestCase):
             (0.95, "Fous-t-il", "", False, 1),
             (0.999, "", "Fous-fous", False, 1),
         ):
-            with self.subTest(score=score, first=first, retry=retry):
+            with self.subTest(score=score, first=first, retry=retry), \
+                    patch.object(voice_worker, "WAKE_HINT_SCORE", 1.01):   # l'indice a son propre test
                 wake = Wake()
                 wake.detector = Mock(score=score)
                 stream = MagicMock()
@@ -172,6 +173,27 @@ class VerificationSilencieuse(unittest.TestCase):
                 if calls == 2:
                     initial, focused = [call.args[0] for call in speech.transcribe.call_args_list]
                     self.assertLess(len(focused), len(initial))
+
+    def test_hint_is_the_last_resort_for_a_sure_detector(self):
+        # 5 décembre : « Phospho » donné à Whisper seulement après les relectures sans indice, et si la note est haute
+        for score, hinted, expected, calls in (
+            (0.9, "Phospho.", True, 2),
+            (0.9, "Plus fort.", False, 2),
+            (0.8, "Phospho.", False, 1),
+        ):
+            with self.subTest(score=score, hinted=hinted):
+                wake = Wake()
+                wake.detector = Mock(score=score)
+                stream = MagicMock()
+                stream.read.return_value = (np.zeros((1280, 1), np.float32), False)
+                speech = Mock()
+                speech.transcribe.side_effect = ["Plus fort", hinted]
+                said, _, heard, _ = wake.verify(stream, np.zeros(RATE // 2, np.float32), speech)
+                self.assertEqual(said, expected)
+                self.assertEqual(speech.transcribe.call_count, calls)
+                if calls == 2:
+                    self.assertEqual(speech.transcribe.call_args.kwargs["hint"], voice_worker.WAKE_HINT)
+                self.assertEqual(wake.via_hint, expected)
 
     def test_confirmed_recovery_forms_are_removed_from_the_request(self):
         for prefix in ("Faut s'en voir", "Fous-t-il"):
@@ -231,6 +253,35 @@ class ReveilComplet(unittest.TestCase):
 
 
 class WakeRecovery(unittest.TestCase):
+    def setUp(self):
+        self.idle = self.enterContext(patch.object(voice_worker, "user_idle", return_value=0))
+
+    def test_wake_requires_input_in_the_last_30_seconds(self):
+        wake = Wake()
+        with patch.object(wake, "ready", return_value=True), \
+                patch.object(voice_worker, "api", return_value={"ok": True}) as api:
+            for idle, expected in ((None, False), (30, False), (29.999, True), (30, False), (0, True)):
+                with self.subTest(idle=idle):
+                    self.idle.return_value = idle
+                    wake.checked = -10.0
+                    self.assertEqual(wake.allowed(), expected)
+                    self.assertEqual(api.call_args.kwargs["active"], expected)
+
+    def test_microphone_closes_when_activity_expires_during_a_read(self):
+        wake = Wake()
+        wake.announced = True
+        wake.detector = Mock()
+        sd = MagicMock()
+        stream = sd.InputStream.return_value.__enter__.return_value
+        stream.read.return_value = (np.zeros((1280, 1), np.float32), False)
+        self.idle.side_effect = [29.99, 30]
+        with patch.object(wake, "ready", return_value=True), \
+                patch.object(voice_worker, "api", return_value={"ok": True}):
+            wake._listen(MagicMock(**{"empty.return_value": True}), threading.Event(),
+                         Mock(), sd, SimpleNamespace(CHUNK=1280))
+        sd.InputStream.return_value.__exit__.assert_called_once()
+        wake.detector.process.assert_not_called()
+
     def test_rejected_wake_keeps_buffered_microphone_audio(self):
         wake = Wake()
         wake.announced = True
@@ -462,3 +513,75 @@ class AccentSynthesis(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SqueletteDuNom(unittest.TestCase):
+    """Refus du 3 au 5 décembre avec une note de 0,99 ou plus (journal) : rattrapés si la note est très haute."""
+
+    def _verify(self, score, text):
+        wake = Wake()
+        wake.detector = Mock(score=score)
+        stream = MagicMock()
+        stream.read.return_value = (np.zeros((1280, 1), np.float32), False)
+        speech = Mock()
+        speech.transcribe.side_effect = [text, ""]
+        return wake.verify(stream, np.zeros(RATE // 2, np.float32), speech)[0]
+
+    def test_formes_rattrapees_si_note_tres_haute(self):
+        for text in ("Pousseful", "Faut se voter.", "Faut s'y voir", "Pousse-vous ?"):
+            with self.subTest(text=text):
+                self.assertTrue(self._verify(0.99, text))
+                self.assertFalse(self._verify(0.95, text))
+                self.assertFalse(split_wake(text)[0])
+
+    def test_phrases_ordinaires_toujours_refusees(self):
+        for text in ("c'est pas possible", "Qu'est ce que c", "Merci.", "mais tu ne pouvais pas",
+                     "Fais une pause ?", "je suis un peu folle"):
+            with self.subTest(text=text):
+                self.assertFalse(self._verify(0.999, text))
+
+    def test_nom_retire_de_la_demande(self):
+        self.assertEqual(split_wake("Pousse-vous ? T'es gentil.", verified=True), (True, "T'es gentil."))
+        self.assertEqual(split_wake("Faut se voter. Quelle heure est-il ?", verified=True),
+                         (True, "Quelle heure est-il ?"))
+
+
+class EmpreintesDesReveils(unittest.TestCase):
+    def test_vrai_reveil_annule_le_faux_d_avant(self):
+        wake = Wake()
+        wake.detector = Mock()
+        window = np.ones((1, 16, 96), np.float32)
+        kept = []
+        with patch.object(wake, "_keep", side_effect=lambda kind, w: kept.append(kind)):
+            wake.pending = (voice_worker.time.monotonic(), window)
+            wake._flush()
+            self.assertEqual(kept, [])                       # moins de 10 s : on attend
+            wake.pending = (voice_worker.time.monotonic() - 11, window)
+            wake._flush()
+            self.assertEqual(kept, ["non"])
+            self.assertIsNone(wake.pending)
+
+    def test_fichier_d_empreintes(self):
+        import tempfile
+        import phospho_wake
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(phospho_wake, "PRINTS", __import__("pathlib").Path(folder)), \
+                patch.dict(phospho_wake.PRINT_MAX, {"non": 4}):
+            for i in range(6):
+                phospho_wake.save_print("non", np.full((1, 16, 96), i, np.float32))
+            prints = phospho_wake.load_prints("non", folder)
+        self.assertEqual(len(prints), 3)                    # dépassé à la 5e : on garde 2, puis la 6e
+        self.assertEqual(prints[-1, 0, 0], 5)
+
+
+class TestReveilDu5Decembre(unittest.TestCase):
+    def test_four_en_chiffre(self):
+        for text in ("Fus4", "Fus4 ?"):
+            self.assertTrue(split_wake(text)[0], text)
+        for text in ("j'ai perdu 4", "4-2", "comme 4 figures principales."):
+            self.assertFalse(split_wake(text)[0], text)
+
+    def test_formes_du_test_acceptees_par_le_squelette(self):
+        from voice_worker import skeleton_wake
+        for text in ("Pousse vous.", "Pousse-vous ?", "Foussof"):
+            self.assertTrue(split_wake(text)[0] or skeleton_wake(text), text)
