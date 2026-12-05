@@ -7561,10 +7561,23 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     if (r.pct >= 92) quip('ramfull', Q.ramFull, { p: Math.round(r.pct) }, 'pc', 1800000);
   };
 
+  // Lancer une game sort de la chambre de Phospho : au lancement de Valorant, puis à chaque entrée en
+  // sélection d'agent ou en partie. Seulement sur le changement d'état : rouvrir la chambre (R) en pleine partie reste possible.
+  let chGameSt = null;
+  function leaveChambreOnGame(running, v) {
+    const s = (v.live || {}).state;
+    const st = !running ? 'OFF' : (s === 'PREGAME' || s === 'INGAME' ? 'MATCH' : 'MENUS');
+    const prev = chGameSt;
+    chGameSt = st;
+    if (prev === null || prev === st || st === 'OFF') return;
+    if (st === 'MATCH' || prev === 'OFF') { try { if (window.chambre && window.chambre.open) window.chambre.hide(); } catch (e) {} }
+  }
+
   window.valoDashUpdate = function (v) {
     const wasSim = !!(last && last.live && last.live.simulated);
     last = v;
     const running = FORCE === 'demo' ? true : (FORCE === 'off' ? false : !!(v.live && v.live.running));
+    leaveChambreOnGame(running, v);
     if (running) { offCount = 0; if (!active) enter(); }
     // Deux relevés d'affilée (~6 s) avant de revenir au vert, sauf fin de simulation (Ctrl+Alt+V) : tout de suite
     else if (active && (wasSim || ++offCount >= 2)) leave();
@@ -8336,6 +8349,9 @@ body.valo .lo-chip{color:#100103}
      États de fond : KO, hors ligne (glitch), PC chaud, manche (concentré / stress si spike / inquiet si peu de vie), danse, veille, ennui, fatigué la nuit, neutre.
      Nouveaux : fin de match (fête / abattu), encourage en spectateur, shop (pièces), révérence en fin de morceau, CPU à fond, RAM pleine,
      bonjour du jour, pause après 2 h de jeu, lunettes sur les panneaux, coup d'œil aux notifications, survol (content puis gêné), fier, gêné, rire, sursaut.
+     Lot « états, visages, danses » : gros dodo (15 min) et réveil, occupations assis (livre, console, yoyo, il sifflote), choix d'agent (il réfléchit), début de match (garde),
+     mené de 4 manches (bandeau), téléchargement, essoufflé après une longue danse, zapping, morceau en boucle, chatouilles, curseur qui lui tourne autour, éternuement,
+     il tape sur sa télé, il essuie son écran, midi (il a faim), écoute / réflexion / réponse à la voix (gestes des mains, langue tirée après une vanne), 13 nouveaux pas de danse.
      Réactions : chaque type d'alerte Valorant, nouveau morceau, pause, clics, secousses ; petites animations d'attente toutes les 20 à 45 s.
      Touche B : le cacher ou le remontrer. Maj + B : couper ou remettre ses petits bruits. API : window.bonhomme.react('victoire', 'victoire', 3000). -->
 <style>
@@ -8437,7 +8453,25 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     fete: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round"><path d="M146 150 Q 160 126 174 150"/><path d="M226 150 Q 240 126 254 150"/></g><path data-mouth="open" d="M170 176 L 230 176 Q 228 214 200 214 Q 172 214 170 176 Z"/><g class="bx-confetti">' + Array.from({ length: 16 }, (_, i) => `<rect x="${100 + (i * 37) % 200}" y="${84 + (i * 23) % 60}" width="6" height="10" rx="1.5" style="fill:${['#ffd23f', '#fff', 'var(--bx-s)', '#ff7ac6'][i % 4]}"/>`).join('') + '</g>',
     kiffe: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round;stroke-linejoin:round"><path d="M146 146 Q 160 158 174 146"/><path d="M226 146 Q 240 158 254 146"/><path data-mouth="line" d="M174 182 Q 200 210 226 182"/></g>',
     eq: Array.from({ length: 9 }, (_, i) => `<rect class="bx-eqbar" x="${109 + i * 21}" y="160" width="14" height="60" rx="3"/>`).join(''),
-    ko: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round;stroke-linejoin:round"><path d="M148 130 L 172 154 M172 130 L 148 154"/><path d="M228 130 L 252 154 M252 130 L 228 154"/><path data-mouth="line" d="M174 196 q 6.5 -8 13 0 t 13 0 t 13 0 t 13 0" style="stroke-width:6"/></g>'
+    ko: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round;stroke-linejoin:round"><path d="M148 130 L 172 154 M172 130 L 148 154"/><path d="M228 130 L 252 154 M252 130 L 228 154"/><path data-mouth="line" d="M174 196 q 6.5 -8 13 0 t 13 0 t 13 0 t 13 0" style="stroke-width:6"/></g>',
+    // ── Lot « états, visages, danses » ──
+    reflechit: '<rect x="156" y="118" width="20" height="30" rx="10"/><rect x="236" y="118" width="20" height="30" rx="10"/><g style="fill:none;stroke:var(--bx-s);stroke-width:5;stroke-linecap:round"><path d="M142 106 Q 158 97 174 106"/><path data-mouth="line" d="M186 196 Q 198 189 212 195" style="stroke-width:6"/></g><circle class="bx-dot" cx="268" cy="114" r="4"/><circle class="bx-dot" cx="280" cy="101" r="5.5"/><circle class="bx-dot" cx="293" cy="87" r="7"/>',
+    micro: '<g class="bx-eyes"><rect x="148" y="122" width="24" height="42" rx="12"/><rect x="228" y="122" width="24" height="42" rx="12"/></g><g style="fill:none;stroke:var(--bx-s);stroke-linecap:round"><path data-mouth="line" d="M188 192 Q 200 200 212 192" style="stroke-width:6"/><path class="bx-wave" d="M126 128 Q 116 143 126 158" style="stroke-width:5"/><path class="bx-wave" d="M112 120 Q 97 143 112 166" style="stroke-width:4"/><path class="bx-wave" d="M274 128 Q 284 143 274 158" style="stroke-width:5"/><path class="bx-wave" d="M288 120 Q 303 143 288 166" style="stroke-width:4"/></g>',
+    dodo: '<g style="fill:none;stroke:var(--bx-s);stroke-width:7;stroke-linecap:round;stroke-linejoin:round"><path d="M146 146 Q 160 158 174 146"/><path d="M226 146 Q 240 158 254 146"/><path class="bx-zz" d="M250 118 h14 l-14 16 h14" style="stroke-width:4"/><path class="bx-zz" d="M272 100 h10 l-10 11 h10" style="stroke-width:3.5"/><path class="bx-zz" d="M289 86 h7 l-7 8 h7" style="stroke-width:3"/><circle class="bx-bubble" cx="214" cy="190" r="8" style="stroke-width:3.5"/></g><ellipse data-mouth="open" cx="196" cy="194" rx="7" ry="5"/>',
+    essouffle: '<rect x="150" y="145" width="20" height="14" rx="6"/><rect x="230" y="145" width="20" height="14" rx="6"/><g style="fill:none;stroke:var(--bx-s);stroke-width:4;stroke-linecap:round"><path d="M146 141 Q 160 136 174 141"/><path d="M226 141 Q 240 136 254 141"/><path d="M191 203 Q 191 221 200 221 Q 209 221 209 203" style="stroke-width:4.5"/></g><rect data-mouth="open" id="bxm-puff" x="182" y="180" width="36" height="22" rx="10"/><path class="bx-sweat" d="M122 100 q 6 10 0 14 q -6 -4 0 -14 Z" opacity=".9"/><path class="bx-sweat" d="M284 96 q 7 12 0 17 q -7 -5 0 -17 Z" opacity=".9"/>',
+    miam: '<g style="fill:none;stroke:var(--bx-s);stroke-width:9;stroke-linecap:round;stroke-linejoin:round"><path d="M146 154 Q 160 128 174 154"/><path d="M226 154 Q 240 128 254 154"/><path data-mouth="line" d="M176 182 Q 200 206 224 182"/></g><path d="M207 193 Q 226 190 230 201 Q 228 213 216 211 Q 206 207 207 193 Z"/><path class="bx-twinkle" d="M118 102 L 120.5 109.5 L 128 112 L 120.5 114.5 L 118 122 L 115.5 114.5 L 108 112 L 115.5 109.5 Z"/>',
+    atchoum: '<g style="fill:none;stroke:var(--bx-s);stroke-width:7;stroke-linecap:round;stroke-linejoin:round"><path d="M148 128 L 172 140 L 148 152"/><path d="M252 128 L 228 140 L 252 152"/><g class="bx-burst" style="stroke-width:4"><path d="M166 206 l -12 9 M176 216 l -7 11 M200 220 v 10 M224 216 l 7 11 M234 206 l 12 9"/></g></g><ellipse data-mouth="open" cx="200" cy="192" rx="15" ry="13"/>',
+    determine: '<rect x="92" y="92" width="216" height="9" rx="2"/><path d="M286 101 l 9 15 M279 101 l 2 16" style="fill:none;stroke:var(--bx-s);stroke-width:5;stroke-linecap:round"/><g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round"><line x1="144" y1="119" x2="176" y2="131"/><line x1="256" y1="119" x2="224" y2="131"/><path data-mouth="line" d="M180 195 Q 203 202 224 185" style="stroke-width:7"/></g><rect x="149" y="138" width="24" height="21" rx="6"/><rect x="227" y="138" width="24" height="21" rx="6"/>',
+    prie: '<g style="fill:none;stroke:var(--bx-s);stroke-width:7;stroke-linecap:round"><path d="M146 143 Q 160 154 174 143"/><path d="M226 143 Q 240 154 254 143"/><line x1="146" y1="125" x2="172" y2="117" style="stroke-width:5"/><line x1="254" y1="125" x2="228" y2="117" style="stroke-width:5"/><path data-mouth="line" d="M188 197 q 6 -5 12 0 t 12 0" style="stroke-width:5"/></g><path d="M282 98 q 7 12 0 17 q -7 -5 0 -17 Z" opacity=".9"/>',
+    sifflote: '<rect x="158" y="124" width="18" height="30" rx="9"/><rect x="238" y="124" width="18" height="30" rx="9"/><ellipse data-mouth="line" cx="190" cy="194" rx="6" ry="7" style="fill:none;stroke:var(--bx-s);stroke-width:5"/><g class="bx-fnote" data-o="0"><ellipse cx="150" cy="186" rx="6" ry="4.5" transform="rotate(-20 150 186)"/><path d="M155 184 V 164 q 8 3 8 11" style="fill:none;stroke:var(--bx-s);stroke-width:3;stroke-linecap:round"/></g><g class="bx-fnote" data-o=".5"><ellipse cx="132" cy="170" rx="5" ry="3.8" transform="rotate(-20 132 170)"/><path d="M136.5 168 V 151" style="fill:none;stroke:var(--bx-s);stroke-width:3;stroke-linecap:round"/></g>',
+    applique: '<rect x="150" y="140" width="20" height="24" rx="10"/><rect x="230" y="140" width="20" height="24" rx="10"/><g style="fill:none;stroke:var(--bx-s);stroke-width:5;stroke-linecap:round"><line x1="147" y1="128" x2="173" y2="133"/><line x1="253" y1="128" x2="227" y2="133"/><path data-mouth="line" d="M184 193 H 210" style="stroke-width:6"/></g><path data-mouth="line" d="M206 190 Q 224 188 224 199 Q 220 208 210 205 Q 204 200 206 190 Z"/>',
+    lit: '<g class="bx-eyes"><rect x="151" y="134" width="18" height="24" rx="9"/><rect x="231" y="134" width="18" height="24" rx="9"/></g><rect data-mouth="line" x="190" y="192" width="20" height="5" rx="2.5"/>',
+    langue: '<rect x="150" y="126" width="20" height="38" rx="10"/><g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round"><path d="M226 148 Q 240 136 254 148"/><path data-mouth="line" d="M176 184 Q 200 202 226 181"/></g><path data-mouth="line" d="M191 196 Q 190 217 201 217 Q 212 217 211 195 Z"/>',
+    pleure: '<g style="fill:none;stroke:var(--bx-s);stroke-linecap:round"><line x1="146" y1="126" x2="172" y2="117" style="stroke-width:6"/><line x1="254" y1="126" x2="228" y2="117" style="stroke-width:6"/><path d="M147 140 Q 160 148 173 140" style="stroke-width:7"/><path d="M227 140 Q 240 148 253 140" style="stroke-width:7"/><line class="bx-tear" x1="160" y1="152" x2="160" y2="226" style="stroke-width:9;stroke-dasharray:11 8"/><line class="bx-tear" x1="240" y1="152" x2="240" y2="226" style="stroke-width:9;stroke-dasharray:11 8"/></g><path data-mouth="open" d="M180 205 Q 200 178 220 205 Q 200 213 180 205 Z"/>',
+    rage: '<g style="fill:none;stroke:var(--bx-s);stroke-linecap:round;stroke-linejoin:round"><line x1="143" y1="116" x2="178" y2="134" style="stroke-width:9"/><line x1="257" y1="116" x2="222" y2="134" style="stroke-width:9"/><rect data-mouth="line" x="172" y="184" width="56" height="18" rx="3" style="stroke-width:4"/><path data-mouth="line" d="M186 184 V202 M200 184 V202 M214 184 V202" style="stroke-width:3"/><g class="bx-vein" style="stroke-width:4"><path d="M275 99 q 6 -1 6 -7 M293 99 q -6 -1 -6 -7 M275 109 q 6 1 6 7 M293 109 q -6 1 -6 7"/></g></g><rect x="150" y="141" width="22" height="16" rx="4"/><rect x="228" y="141" width="22" height="16" rx="4"/>',
+    frime: '<path d="M136 126 H 190 V 144 Q 188 164 163 164 Q 138 164 136 144 Z"/><path d="M210 126 H 264 V 144 Q 262 164 237 164 Q 212 164 210 144 Z"/><g style="fill:none;stroke-linecap:round"><path d="M190 131 H 210 M136 130 L 114 122 M264 130 L 286 122" style="stroke:var(--bx-s);stroke-width:5"/><path d="M150 156 L 166 134 M224 156 L 240 134" style="stroke:var(--bx-g);stroke-width:5"/><path data-mouth="line" d="M184 195 Q 206 203 225 185" style="stroke:var(--bx-s);stroke-width:7"/></g>',
+    rock: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round"><line x1="146" y1="134" x2="174" y2="147"/><line x1="254" y1="134" x2="226" y2="147"/></g><path data-mouth="open" d="M172 178 L 228 178 L 221 208 Q 200 218 179 208 Z"/><path class="bx-bolt" d="M120 98 L 134 98 L 127 113 L 138 113 L 116 140 L 122 121 L 112 121 Z"/><path class="bx-bolt" d="M280 98 L 266 98 L 273 113 L 262 113 L 284 140 L 278 121 L 288 121 Z"/>',
+    telecharge: '<g class="bx-dlarrow" style="fill:none;stroke:var(--bx-s);stroke-width:9;stroke-linecap:round;stroke-linejoin:round"><path d="M200 100 V 146 M181 129 L 200 148 L 219 129"/></g><rect x="138" y="170" width="124" height="20" rx="7" style="fill:none;stroke:var(--bx-s);stroke-width:4"/><rect class="bx-dlbar" x="144" y="176" width="10" height="8" rx="3"/>',
   };
   const S = 'style="fill:var(--bx-s)"', U = 'url(#bxm-';
   // Jambe articulée : cuisse (hanche y 400 → genou y 430), tibia (genou → cheville y 466), chaussure posée à plat
@@ -8620,6 +8654,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
           <path d="M190 134 Q 200 126 210 134" style="stroke-width:4"/><path d="M132 130 L 104 120 M268 130 L 296 120" style="stroke-width:4"/>
           <path d="M142 124 l 12 0 M220 124 l 12 0" style="stroke:#fff;stroke-width:3" opacity=".6"/>
         </g>
+        <g id="bxm-glint" display="none" fill="#fff"><path d="M0 0 L 30 0 L -30 170 L -60 170 Z" opacity=".2"/><path d="M44 0 L 54 0 L -6 170 L -16 170 Z" opacity=".14"/></g>
         <rect x="92" y="78" width="216" height="154" fill="${U}scan)"/>
         <rect x="92" y="78" width="216" height="154" fill="${U}vig)"/>
         <path d="M104 84 Q 150 80 214 82 Q 150 100 118 160 Q 100 130 104 84 Z" fill="#fff" opacity=".07"/>
@@ -8663,6 +8698,15 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   // Mug de café dans la main droite (affiché seulement pour le café)
   G.forer.insertAdjacentHTML('beforeend', '<g id="bxm-mug" display="none"><rect x="252" y="362" width="30" height="34" rx="6" fill="#e8ebf0"/><rect x="252" y="362" width="30" height="7" rx="3" fill="#6b4a2e"/><path d="M282 370 q 12 0 12 10 q 0 10 -12 10" style="fill:none;stroke:#e8ebf0;stroke-width:5"/><path d="M260 352 q -4 -6 0 -12 M270 350 q -4 -6 0 -12" style="fill:none;stroke:#aab3c2;stroke-width:3;stroke-linecap:round" opacity=".7"/></g>');
   G.mug = document.getElementById('bxm-mug');
+  // Yoyo dans la main droite, toujours à la verticale (comme le mug)
+  G.forer.insertAdjacentHTML('beforeend', '<g id="bxm-yoyo" display="none"><line id="bxm-yoline" x1="270" y1="402" x2="270" y2="440" style="stroke:#d6dae2;stroke-width:1.8"/><g id="bxm-yodisc"><circle cx="270" cy="412" r="11" fill="url(#bxm-dark)"/><circle cx="270" cy="412" r="11" style="fill:none;stroke:var(--bx-s);stroke-width:2.5" filter="url(#bxm-glow)"/><circle cx="270" cy="412" r="3.5" style="fill:var(--bx-s)"/></g></g>');
+  G.yoyo = document.getElementById('bxm-yoyo'); G.yoline = document.getElementById('bxm-yoline'); G.yodisc = document.getElementById('bxm-yodisc');
+  // Livre et console : tenus devant lui, les mains dépassent sur les côtés
+  G.armr.insertAdjacentHTML('afterend',
+    '<g id="bxm-book" display="none"><rect x="160" y="300" width="80" height="50" rx="3" fill="#c9ced8"/><rect x="157" y="296" width="42" height="52" rx="3" fill="#15171c"/><rect x="201" y="296" width="42" height="52" rx="3" fill="#15171c"/><rect x="157" y="296" width="86" height="52" rx="3" style="fill:none;stroke:#fff;stroke-width:1.2" opacity=".14"/><path d="M200 296 V 348" style="fill:none;stroke:#000;stroke-width:2.5" opacity=".7"/><circle cx="222" cy="318" r="5.5" style="fill:var(--bx-s)" filter="url(#bxm-glow)"/><path d="M166 310 H 190 M166 318 H 183" style="fill:none;stroke:#c9ced8;stroke-width:2.5;stroke-linecap:round" opacity=".6"/></g>' +
+    '<g id="bxm-console" display="none"><ellipse cx="200" cy="322" rx="50" ry="18" style="fill:var(--bx-s)" opacity=".2" filter="url(#bxm-soft)"/><rect x="178" y="322" width="14" height="8" rx="3" fill="#2a2e37"/><rect x="208" y="322" width="14" height="8" rx="3" fill="#2a2e37"/><rect x="166" y="326" width="68" height="33" rx="11" fill="url(#bxm-dark)"/><rect x="166" y="326" width="68" height="33" rx="11" style="fill:none;stroke:#fff;stroke-width:1.2" opacity=".16"/><path d="M190 350 H 210" style="fill:none;stroke:#000;stroke-width:2;stroke-linecap:round" opacity=".5"/><circle id="bxm-consled" cx="200" cy="337" r="2.6" style="fill:var(--bx-s)" filter="url(#bxm-glow)"/></g>');
+  G.book = document.getElementById('bxm-book'); G.console = document.getElementById('bxm-console'); G.consled = document.getElementById('bxm-consled');
+  G.glint = document.getElementById('bxm-glint'); G.puff = document.getElementById('bxm-puff');
   G.logo = document.getElementById('bxm-logostripes'); G.folds = document.getElementById('bxm-folds');
   // Haut du corps (torse, tête, bras) dans son propre groupe : il pivote aux hanches pendant que les pieds restent au sol
   G.upper = document.createElementNS('http://www.w3.org/2000/svg', 'g'); G.upper.id = 'bxm-upper';
@@ -8736,7 +8780,13 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     gene:     t => { tone(t, 300, 360, 0.18, 'sine', 0.22); tone(t + 0.2, 340, 300, 0.2, 'sine', 0.18); },
     cafe:     t => { hiss(t, 0.3, 0.14, 1200); tone(t + 0.35, 520, 780, 0.12, 'sine', 0.2); },
     fete:     t => { SFX.victoire(t); [1319, 1568, 2093].forEach((f, i) => tone(t + 0.45 + i * 0.07, f, f, 0.1, 'square', 0.18)); hiss(t + 0.5, 0.4, 0.06, 8000); },
-    eteint:   t => { tone(t, 1100, 90, 0.3, 'sine', 0.3); hiss(t + 0.25, 0.06, 0.12, 4000); }
+    eteint:   t => { tone(t, 1100, 90, 0.3, 'sine', 0.3); hiss(t + 0.25, 0.06, 0.12, 4000); },
+    atchoum:  t => { hiss(t, 0.16, 0.4, 3200); tone(t, 900, 240, 0.16, 'square', 0.22); hiss(t + 0.05, 0.22, 0.14, 6500); },
+    siffle:   t => { [[1175, 1397], [1397, 1175], [1047, 1319], [1319, 1568]].forEach((n, i) => tone(t + i * 0.19, n[0], n[1], 0.16, 'sine', 0.2)); },
+    essouffle: t => { [0, 0.42, 0.84].forEach((d, i) => hiss(t + d, 0.2, 0.16 - i * 0.03, 1000)); },
+    pleure:   t => { [520, 440, 392].forEach((f, i) => { const o = tone(t + i * 0.24, f, f * 0.82, 0.2, 'triangle', 0.24); const l = actx.createOscillator(), lg = actx.createGain(); l.frequency.value = 14; lg.gain.value = 22; l.connect(lg); lg.connect(o.frequency); l.start(t + i * 0.24); l.stop(t + i * 0.24 + 0.22); }); },
+    frime:    t => { tone(t, 392, 392, 0.09, 'triangle', 0.26); tone(t + 0.12, 587, 784, 0.2, 'triangle', 0.26); },
+    garde:    t => { tone(t, 330, 330, 0.07, 'square', 0.22); tone(t + 0.09, 440, 440, 0.07, 'square', 0.22); tone(t + 0.18, 660, 660, 0.16, 'square', 0.24); }
   };
   function bip(t) { SFX.bip(t); }
   function sfx(name, force) {
@@ -8780,6 +8830,27 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     hausse_epaules:  { al: 31, ar: -31, el: 64, er: 64, hd: -6, y: -7, sq: -0.15 },
     abattu:   { al: 4,   ar: -4,   el: 5,  er: 5,  hd: 10, sq: 0.7 },                  // fin de match perdue
     sursaut:  { al: 60,  ar: -60,  el: -40, er: -40, y: -12 },                          // bruit soudain
+    // ── Lot « états, visages, danses » ──
+    menton:   { al: -20, ar: 10,   el: 95, er: 131, hd: 6, sq: 0.1 },                   // il réfléchit, main au menton
+    calin:    { al: 72,  ar: -72,  el: -12, er: -12, hd: 4, sq: 0.1 },                  // bras grands ouverts
+    prie:     { al: -22, ar: 22,   el: 105, er: 105, hd: 8, sq: 0.3 },                  // mains jointes, tête baissée
+    essouffle: { al: 16, ar: -16,  el: -8, er: -8, hd: 9, sq: 0.9, nd: 0.4 },           // mains sur les cuisses, il reprend son souffle
+    sport:    { al: 88,  ar: -88,  el: 0,  er: 0 },                                      // série de squats, bras tendus
+    pantin:   { al: 20,  ar: -20,  el: 4,  er: 4 },                                      // pantin (jumping jacks)
+    essuie:   { al: 14,  ar: -197, el: 8,  er: -8, hd: -4 },                             // il essuie son écran avec sa manche
+    tape_tele: { al: 14, ar: -106, el: 8,  er: -14, hd: -3 },                            // l'image saute : il tape sur le côté de sa télé
+    montre:   { al: 30,  ar: -14,  el: 120, er: 8, hd: 8, nd: 0.25 },                    // il regarde l'heure à son poignet
+    lit:      { al: 10,  ar: -10,  el: 95, er: 95, hd: 3, nd: 0.3 },                     // il lit
+    console:  { al: 4,   ar: -4,   el: 88, er: 88, hd: 2, nd: 0.35 },                    // il joue à sa console
+    yoyo:     { al: 14,  ar: -30,  el: 8,  er: -40, hd: -4 },                            // yoyo
+    poches:   { al: -6,  ar: 6,    el: 62, er: 62, hd: -3 },                             // mains dans la poche du sweat
+    frime:    { al: -20, ar: 20,   el: 95, er: 95, rot: -4, x: -3, hd: -6, sq: -0.1 },  // bras croisés, penché en arrière
+    rage:     { al: 28,  ar: -28,  el: -25, er: -25, sq: 0.25 },                         // poings serrés, il tremble
+    pleure:   { al: 199, ar: -199, el: -11, er: -11, hd: 6, sq: 0.4 },                  // les deux mains sur l'écran
+    inspire:  { al: 30,  ar: -30,  el: -20, er: -20, hd: -10, sq: -0.3 },               // « aaah… »
+    eternue:  { al: 24,  ar: -24,  el: 40, er: 40, hd: 12, sq: 0.7, nd: 0.6 },          // « …tchoum »
+    applaudit: { al: -10, ar: 10,  el: 80, er: 80, sq: 0.15 },                           // il applaudit
+    garde:    { al: -4,  ar: 4,    el: 128, er: 128, sq: 0.45 },                         // garde de boxeur, il sautille
     // break avant un drop : il se ramasse, bras prêts, il ne bouge plus
     attente:  { al: 34,  ar: -34,  el: 70, er: 70, ll: 0,  lr: 0,   hd: 0,   y: 0,   rot: 0, sh: 128, so: 1, sq: 0.85 }
   };
@@ -8848,7 +8919,8 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   // Calme : aucun évènement depuis 45 s (pas de musique, pas de manche, pas d'alerte) → il s'assoit sur son boîtier
   // et balance les pieds. Il reste assis même si tu bouges la souris : tu fais ta vie, il fait la sienne.
   let lastEvent = Date.now(), sitNow = false, clutchAt = 0, celebAt = 0, winStreak = 0;
-  const SIT_OK = new Set(['repos', 'assis', 'salut', 'gene', 'etire', 'oreille', 'gratte', 'rire', 'presente', 'tapote', 'fier', 'cafe']);
+  const SIT_OK = new Set(['repos', 'assis', 'salut', 'gene', 'etire', 'oreille', 'gratte', 'rire', 'presente', 'tapote', 'fier', 'cafe',
+    'menton', 'montre', 'lit', 'console', 'yoyo', 'poches', 'essuie', 'tape_tele', 'applaudit', 'inspire', 'eternue', 'calin', 'frime', 'prie']);
   let dailyLevel = 'normal', moodInGame = false;
   const moodFaces = {rayonnant: 'kiffe', content: 'content', normal: 'neutre', maussade: 'ennui', ronchon: 'boude'};
   const gameForMood = () => moodInGame || inRound || dead || (hud.shop && now() - hudSeen < 8000)
@@ -8872,14 +8944,67 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     }
   }
 
+  // ── Ses occupations ── assis depuis un moment et rien ne se passe : il s'occupe tout seul.
+  // Il lit, il joue à sa console, il fait du yoyo ou il sifflote. Le moindre évènement le fait lever le nez.
+  const OCCUP = [
+    { face: 'lit', pose: 'lit', ms: [22000, 40000] },
+    { face: 'applique', pose: 'console', ms: [20000, 38000] },
+    { face: 'content', pose: 'yoyo', ms: [12000, 20000] },
+    { face: 'sifflote', pose: 'poches', ms: [9000, 15000] }
+  ];
+  const OCC_POSES = new Set(OCCUP.map(o => o.pose));
+  let occ = null, occUntil = 0, nextOcc = 0, lastOcc = -1;
+  function occupation() {
+    const n = now();
+    if (occ && n < occUntil) return occ;
+    if (occ) { occ = null; nextOcc = n + 25000 + Math.random() * 50000; }   // une pause entre deux occupations
+    if (!nextOcc) nextOcc = n + 20000 + Math.random() * 25000;              // d'abord, il s'assoit tranquille
+    if (n < nextOcc) return null;
+    let i; do { i = Math.floor(Math.random() * OCCUP.length); } while (i === lastOcc);
+    lastOcc = i;
+    occ = { face: OCCUP[i].face, pose: OCCUP[i].pose };
+    occUntil = n + OCCUP[i].ms[0] + Math.random() * (OCCUP[i].ms[1] - OCCUP[i].ms[0]);
+    return occ;
+  }
+  // Suite de réactions enchaînées : [visage, pose, durée, bruit, action]. Abandonnée si autre chose de plus important arrive.
+  function chain(steps, prio, quiet) {
+    let at = 0;
+    steps.forEach((s, i) => {
+      const go = () => {
+        if (i && (!reaction || reaction.chain !== steps)) return;
+        react(s[0], s[1], s[2], prio, quiet !== false, s[3] === undefined ? null : s[3]);
+        if (reaction && reaction.face === s[0] && reaction.pose === s[1]) { reaction.chain = steps; if (s[4]) s[4](); }
+      };
+      if (i) setTimeout(go, at - 30); else go();
+      at += s[2];
+    });
+  }
+  let glintUntil = 0, wokeAt = 0, score = null, matchLosses = 0, downloading = false, dlHigh = 0, voicePhase = '', speechMood = null, wasSpeaking = false;
+  let danceRunAt = 0, danceRunLast = 0, agentLocked = false;
+  const seatPose = () => sitNow ? 'assis' : 'repos';
+  // l'image saute : il tape sur le côté de sa télé, et ça repart
+  const whack = () => chain([['glitch', seatPose(), 700, 'glitch'], ['glitch', 'tape_tele', 1500, 'boop'], ['content', seatPose(), 1100, 'bip']], 0.5);
+  // il essuie son écran avec sa manche, puis un reflet passe dessus
+  const wipe = () => chain([['clin', 'essuie', 2000, null], ['content', seatPose(), 1300, 'bip', () => { glintUntil = now() + 900; }]], 0.5);
+  // il éternue (et une fois sur trois, il essuie les postillons)
+  const sneeze = () => {
+    chain([['fatigue', 'inspire', 750, null], ['atchoum', 'eternue', 420, 'atchoum'], ['gene', seatPose(), 1200, null, () => { blushUntil = now() + 1200; }]], 0.5);
+    if (Math.random() < 0.34) setTimeout(() => { if (!reaction && !dragging && !musicOn() && !gameForMood()) wipe(); }, 2700);
+  };
+  // gros dodo interrompu : il sursaute, puis s'étire en bâillant
+  const wakeUp = () => chain([['surpris', 'sursaut', 550, 'oh'], ['fatigue', 'etire', 2400, 'baille']], 2);
+
   function baseState() {
     const r = baseState0();
-    const calm = r.pose === 'repos' && (r.face === 'neutre' || r.face === 'fatigue' || r.face === 'ennui' || r.face === 'veille');
-    if (!calm) { lastEvent = now(); sitNow = false; return r; }
+    const calm = r.pose === 'repos' && (r.face === 'neutre' || r.face === 'fatigue' || r.face === 'ennui' || r.face === 'veille' || r.face === 'dodo');
+    if (!calm) { lastEvent = now(); sitNow = false; occ = null; nextOcc = 0; return r; }
     const mood = dailyMood();
     const sluggish = mood === 'maussade' || mood === 'ronchon';
     sitNow = now() - lastEvent > (sluggish ? 25000 : 45000);
+    if (!sitNow) { occ = null; nextOcc = 0; }
+    if (r.face === 'dodo') return {face: 'dodo', pose: 'assis'};                       // gros dodo : toujours assis, il pique du nez
     if (r.face === 'veille' || r.face === 'fatigue') return {face: r.face, pose: sitNow ? 'assis' : 'repos'};
+    if (sitNow && r.face === 'neutre' && !sluggish && !speaking) { const o = occupation(); if (o) return o; }   // il s'occupe
     const face = mood === 'normal' && !sitNow ? r.face : moodFaces[mood];
     return {face, pose: face === 'boude' ? 'tapote' : sitNow ? 'assis' : 'repos'};
   }
@@ -8888,17 +9013,22 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (dead) return now() - deadSince > 3000 ? { face: 'supporter', pose: 'encourage' } : { face: 'ko', pose: 'ko' };   // mort : KO, puis il encourage ton coéquipier
     if (offline) return { face: 'glitch', pose: 'repos' };
     if (hot) return { face: 'chaud', pose: 'repos' };
+    if (valo && !inRound && valState?.live?.running !== false && valState?.live?.state === 'PREGAME')
+      return agentLocked ? { face: 'content', pose: 'fier' } : { face: 'reflechit', pose: 'menton' };   // choix de l'agent : il réfléchit avec toi ; agent verrouillé : il est prêt
     if (valo && hud.shop && !dead && now() - hudSeen < 8000) return { face: 'pieces', pose: 'compte' };   // phase d'achat : il compte ses pièces
     if (valo && inRound) {
       if (clutchAt && now() - clutchAt < 100000) return { face: 'concentre', pose: 'cordons' };   // 1 contre X : immobile, cordons serrés
       if (hud.spike) return { face: 'stress', pose: 'repos' };                     // spike posé : il serre les dents
       if (hud.health != null && hud.health > 0 && hud.health < 30) return { face: 'inquiet', pose: 'repos' };   // presque plus de vie
+      if (score && score.e - score.a >= 4) return { face: 'determine', pose: 'repos' };   // menés de 4 manches ou plus : il a mis son bandeau
       return { face: 'concentre', pose: 'repos' };
     }
     if (musicOn()) return danceState();
     if (cpuMax) return { face: 'effort', pose: 'effort' };                            // CPU à fond
     if (ramFull) return { face: 'confus', pose: 'gratte' };                           // RAM pleine
+    if (downloading && !valo) return { face: 'telecharge', pose: 'repos' };           // gros téléchargement : son écran affiche la progression
     if (panelOpen()) return { face: 'neutre', pose: 'repos' };                        // il lit le panneau avec ses lunettes
+    if (!valo && idle > 15 * 60000) return { face: 'dodo', pose: 'repos' };           // un quart d'heure sans personne : gros dodo
     if (!valo && idle > 5 * 60000) return { face: 'veille', pose: 'repos' };
     if (!valo && idle > 2 * 60000) return { face: 'ennui', pose: 'repos' };
     return { face: night() ? 'fatigue' : 'neutre', pose: 'repos' };
@@ -8909,7 +9039,13 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     () => react('neutre', 'tapote', 3200, 0.5, true),
     () => { lookUntil = now() + 1500; lookDir = Math.random() < .5 ? -1 : 1; setTimeout(() => { lookDir = -lookDir; lookUntil = now() + 1300; }, 1400); },
     () => react('ecoute', 'gratte', 2400, 0.5, true),
-    () => react('clin', 'repos', 1100, 0.5, true, 'bip')
+    () => react('clin', 'repos', 1100, 0.5, true, 'bip'),
+    () => whack(),
+    () => wipe(),
+    () => sneeze(),
+    () => { glanceX = -0.7; glanceY = 0.9; glanceHd = 0; glanceUntil = now() + 2000; react('neutre', 'montre', 2200, 0.5, true, null); },
+    () => react('sifflote', 'poches', 3400, 0.5, true, 'siffle'),
+    () => { if (night()) react('ecoute', 'gratte', 2400, 0.5, true); else chain([Math.random() < 0.5 ? ['effort', 'sport', 4200, null] : ['content', 'pantin', 4200, null], ['essouffle', 'essouffle', 2600, 'essouffle']], 0.5); }   // il se lève faire un peu de sport : squats ou pantin
   ];
   function fidget(base) {
     if (now() < nextFidget || reaction || dragging || splash || lyr.on) return;
@@ -8918,12 +9054,14 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     nextFidget = now() + range[0] + Math.random() * (range[1] - range[0]);
     const calm = ['neutre', 'fatigue', ...Object.values(moodFaces)].includes(base.face);
     if (!calm || !['repos', 'assis', 'tapote'].includes(base.pose)) return;
-    FIDGETS[Math.floor(Math.random() * FIDGETS.length)]();
+    // les 5 d'origine reviennent 7 fois sur 10 ; les nouvelles (plus voyantes) se partagent le reste
+    FIDGETS[Math.random() < 0.7 ? Math.floor(Math.random() * 5) : 5 + Math.floor(Math.random() * (FIDGETS.length - 5))]();
   }
   function wanted() {
     if (dragging || splash || lyr.on) { lastEvent = now(); sitNow = false; }
     if (dragging) return { face: 'surpris', pose: 'attrape' };
     if (splash) return { face: 'surpris', pose: 'repos' };
+    if (reaction && reaction.pose === 'essouffle' && reaction.prio === 2 && musicOn()) reaction = null;   // la musique repart : il repart
     if (reaction && now() < reaction.until) return reaction;
     reaction = null;
     const base = baseState();
@@ -8945,7 +9083,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     for (const k in faces) faces[k].setAttribute('display', k === face ? 'inline' : 'none');
     G.screen.classList.remove('bx-flick'); G.screen.getBoundingClientRect();
     if (!reduce.matches) G.screen.classList.add('bx-flick');
-    G.screen.classList.toggle('bx-dim', face === 'veille');
+    G.screen.classList.toggle('bx-dim', face === 'veille' || face === 'dodo');
   }
   // Capuche : relevée en mode Valorant, baissée sinon. Clic droit pour changer ; le choix est gardé par mode.
   const hoodPref = { normal: 'down', valo: 'up' };
@@ -8965,6 +9103,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const [pf, pp] = prev.split('|');
     if (pp === 'danse' && (w.pose === 'danse' || w.pose === 'attente')) return;
     if (w.pose === 'compte' || w.pose === 'encourage' || w.pose === 'effort' || w.pose === 'cordons' || w.pose === 'hoche' || pp === 'ko') return;
+    if (w.pose === 'menton' || w.pose === 'lit' || w.pose === 'console' || w.pose === 'yoyo' || (OCC_POSES.has(pp) && w.pose === 'assis')) return;   // ses occupations : en silence
     if (w.pose === 'assis' && pp !== 'assis' && w.face !== 'veille') { sfx('boop'); return; }   // pendant la manche ou le PC à fond : silence
     if (reaction && reaction.sound !== undefined && w === reaction) { if (reaction.sound) sfx(reaction.sound); return; }
     if (pp === 'attente' && w.pose === 'danse') return;
@@ -8978,7 +9117,11 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     else if (w.pose === 'sursaut') s = 'oh';
     else if (w.pose === 'cafe') s = 'cafe';
     else if (w.pose === 'flex') s = w.face === 'etoiles' ? 'etoile' : 'victoire';
-    else s = ({ victoire: 'victoire', colere: 'grogne', surpris: 'oh', ko: 'ko', veille: 'dodo', content: 'bip', triste: 'triste', chaud: 'chaud', glitch: 'glitch', ennui: 'baille', etoiles: 'etoile', etourdi: 'tournis', ecoute: 'hein', ouf: 'ouf', clin: 'bip', rire: 'rire', gene: 'gene', confus: 'hein', fier: 'bip' })[w.face] || (pf === 'veille' ? 'reveil' : null);
+    else if (w.pose === 'applaudit') s = 'applaudit';
+    else if (w.pose === 'essouffle') s = 'essouffle';
+    else if (w.pose === 'frime') s = 'frime';
+    else if (w.pose === 'garde') s = 'garde';
+    else s = ({ victoire: 'victoire', colere: 'grogne', surpris: 'oh', ko: 'ko', veille: 'dodo', content: 'bip', triste: 'triste', chaud: 'chaud', glitch: 'glitch', ennui: 'baille', etoiles: 'etoile', etourdi: 'tournis', ecoute: 'hein', ouf: 'ouf', clin: 'bip', rire: 'rire', gene: 'gene', confus: 'hein', fier: 'bip', dodo: 'dodo', micro: 'hein', pleure: 'pleure', rage: 'grogne', sifflote: 'siffle', miam: 'bip', langue: 'bip' })[w.face] || (pf === 'veille' || pf === 'dodo' ? 'reveil' : null);
     if (s === 'bip') { if (now() - lastBip < 15000) return; lastBip = now(); }
     if (s) sfx(s);
   }
@@ -9027,14 +9170,21 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (p === 'cordons') return { rest: -10, len: 1.02, trem: 1 };
     if (f === 'stress') return { rest: -12, len: 1.04, trem: 0.7 };
     if (f === 'inquiet' || f === 'surpris' || f === 'ouf') return { rest: -20, len: 1.06, trem: 0.35 };
-    if (f === 'triste' || f === 'ko' || p === 'abattu') return { rest: 72, len: 0.92 };      // elle tombe
+    if (f === 'rage') return { rest: -8, len: 1.03, trem: 1.2 };                              // elle vibre de colère
+    if (f === 'prie') return { rest: -12, len: 1.04, trem: 0.7 };
+    if (f === 'triste' || f === 'ko' || f === 'pleure' || p === 'abattu') return { rest: 72, len: 0.92 };      // elle tombe
+    if (f === 'dodo') return { rest: 62, len: 0.93 };
+    if (f === 'essouffle') return { rest: 34, len: 0.96 };
     if (f === 'veille' || f === 'fatigue' || f === 'ennui') return { rest: 42, len: 0.96 };
     if (f === 'gene') return { rest: 10 * Math.sin(n / 170), len: 0.98 };                    // elle se tortille
     if (speaking) return { rest: -9, len: 1.03 };
-    if (f === 'ecoute' || f === 'confus') return { rest: -16, len: 1.04 };
+    if (f === 'ecoute' || f === 'confus' || f === 'micro') return { rest: -16, len: 1.04 };
+    if (f === 'reflechit') return { rest: 14 * Math.sin(n / 520), len: 1.02 };              // elle cherche
+    if (f === 'determine') return { rest: -22, len: 1.06 };
+    if (f === 'rock') return { rest: -8, len: 1.05, hop: 1.5 };
     if (p === 'danse' && (favOn() || tasteOn())) return { rest: -24, len: 1.08, hop: 0.7, glow: 1.2 };
     if (f === 'victoire' || f === 'fete' || f === 'etoiles' || f === 'supporter') return { rest: -10, len: 1.05, hop: 1.2 };
-    if (f === 'content' || f === 'rire' || f === 'kiffe' || f === 'fier' || f === 'clin') return { rest: -4, len: 1, hop: 0.45 };
+    if (f === 'content' || f === 'rire' || f === 'kiffe' || f === 'fier' || f === 'clin' || f === 'frime' || f === 'sifflote' || f === 'miam' || f === 'langue') return { rest: -4, len: 1, hop: 0.45 };
     if (f === 'concentre') return { rest: -4, len: 1 };
     return { rest: 0, len: 1 };
   }
@@ -9163,7 +9313,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const level = voiceLevel();
     const playing = inRound || dead || (hud.shop && now() - hudSeen < 8000);
     speaking = level !== null && !playing && !offline && !root.hidden && !lyr.on && w.face !== 'ko' && w.face !== 'glitch';
-    if (speaking && w.face === 'veille') {
+    if (speaking && (w.face === 'veille' || w.face === 'dodo')) {
       lastActivity = now();
       w = {...w, face: 'neutre'};
     }
@@ -9174,6 +9324,16 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const target = Object.assign({}, POSES.repos, P);
     const dancing = w.pose === 'danse' && !reduce.matches;
     updateDanceMood(dancing && !document.hidden && !root.hidden && !gameForMood(), t);
+    // longue danse (1 min 30 ou plus) : quand la musique s'arrête pour de bon, il reprend son souffle
+    if (dancing) { if (!danceRunAt || t - danceRunLast > 2500) danceRunAt = t; danceRunLast = t; }
+    else if (danceRunAt && t - danceRunLast > 2500) {
+      const dur = danceRunLast - danceRunAt; danceRunAt = 0;
+      if (dur > 90000 && !musicOn() && !lyr.on && !gameForMood() && !dragging) react('essouffle', 'essouffle', clamp(dur / 30, 3200, 7000), 2, true);
+    }
+    // après une vanne, il tire la langue
+    if (wasSpeaking && !speaking && speechMood === 'taquin' && !gameForMood() && !lyr.on) react('langue', w.pose === 'assis' ? 'assis' : 'repos', 1300, 2, true);
+    if (wasSpeaking && !speaking) speechMood = null;
+    wasSpeaking = speaking;
     let robot = false; feetCmd = null;
     if (dancing) { const d = dancePose(); robot = d.robot; feetCmd = d.feet || null; delete d.robot; delete d.feet; Object.assign(target, d); }
     if (alertJump > 0) {                                                 // saut d'une alerte dorée (0,65 s)
@@ -9191,8 +9351,33 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (w.pose === 'effort') { target.rot = 1.5 * Math.sin(t / 45); target.sq += 0.1 * Math.sin(t / 70); }
     if (w.pose === 'rire') { target.sq += 0.3 * Math.abs(Math.sin(t / 95)); target.rot = 2 * Math.sin(t / 190); }
     if (w.pose === 'fete') { target.y = -16 * Math.abs(Math.sin(t / 200)); target.al += 15 * Math.sin(t / 150); target.ar -= 15 * Math.sin(t / 150); }
+    // ── Lot « états, visages, danses » : ce qui bouge dans chaque nouvelle pose ──
+    if (w.pose === 'menton') { target.hd += 2 * Math.sin(t / 900); target.er += 6 * Math.pow(Math.max(0, Math.sin(t / 330)), 4); }   // il se tapote le menton
+    if (w.pose === 'essouffle') { const br = Math.sin(t / 240); target.sq += 0.14 * br; target.nd += 0.14 * br; }
+    if (w.pose === 'sport') target.sq = 0.5 + 0.62 * Math.sin(t / 380);
+    if (w.pose === 'pantin') { const o = 0.5 - 0.5 * Math.cos(t / 190); target.al = 20 + 118 * o; target.ar = -20 - 118 * o; target.ll = 7 * o; target.lr = -7 * o; target.y = -11 * Math.abs(Math.sin(t / 190)); }
+    if (w.pose === 'essuie') { target.ar += 11 * Math.sin(t / 105); target.er += 20 * Math.cos(t / 105); }
+    if (w.pose === 'tape_tele') { const k = Math.pow(Math.max(0, Math.sin(t / 230)), 8); target.ar -= 24 * k; target.er -= 6 * k; target.hd -= 6 * k; }
+    if (w.pose === 'console') { target.el += 5 * Math.sin(t / 60); target.er += 5 * Math.sin(t / 47); target.rot = 2 * Math.sin(t / 500); }
+    if (w.pose === 'lit') { const pt = (t % 6200) / 6200; if (pt > 0.9) target.er -= 34 * Math.sin(Math.PI * (pt - 0.9) / 0.1); }   // il tourne la page
+    if (w.pose === 'yoyo') target.er += 7 * Math.cos(t / 210);
+    if (w.pose === 'poches') { target.rot = 2.2 * Math.sin(t / 620); target.sq += 0.12 * Math.sin(t / 310); }                 // il se balance sur ses talons
+    if (w.pose === 'rage') { target.rot = 1.8 * Math.sin(t / 38); const c = Math.abs(Math.sin(t / 90)); target.el -= 8 * c; target.er -= 8 * c; }
+    if (w.pose === 'pleure') { const c = Math.abs(Math.sin(t / 130)); target.sq += 0.12 * c; target.nd = 0.25 * c; }           // sanglots
+    if (w.pose === 'applaudit') { const c = Math.abs(Math.sin(t / 85)); target.al += 30 * c; target.ar -= 30 * c; target.el -= 14 * c; target.er -= 14 * c; }
+    if (w.pose === 'garde') { target.sq += 0.22 * Math.abs(Math.sin(t / 170)); target.x = 3 * Math.sin(t / 340); const j = 12 * Math.sin(t / 170); target.el += j; target.er -= j; }
+    if (w.pose === 'calin') { const c = Math.sin(t / 400); target.al += 6 * c; target.ar -= 6 * c; }
+    if (w.pose === 'prie') target.sq += 0.05 * Math.sin(t / 60);
+    // il parle : ses mains accompagnent ce qu'il dit, au rythme de sa voix
+    if (speaking && (w.pose === 'repos' || w.pose === 'assis') && !reduce.matches) {
+      const ph = t / 520, g = clamp(mouth, 0, 1);
+      target.ar -= (16 + 30 * g) * (0.5 + 0.5 * Math.sin(ph)); target.er += 38 + 30 * g * Math.sin(ph * 1.7);
+      target.al += (8 + 18 * g) * (0.5 + 0.5 * Math.sin(ph + 2.1)); target.el += 28 + 22 * g * Math.sin(ph * 1.3 + 1);
+      target.hd += 2.5 * Math.sin(ph * 0.8);
+    }
     if (sitNow && SIT_OK.has(w.pose)) target.sit = 1;                     // les petites réactions se font assis
     if (w.pose === 'assis' && w.face === 'veille') { target.hd += 7; target.al = 4; target.ar = -4; }   // il pique du nez sur son boîtier
+    if (w.pose === 'assis' && w.face === 'dodo') { target.hd += 11 + 1.5 * Math.sin(t / 1100); target.nd = 0.5 + 0.2 * Math.sin(t / 1100); target.al = 3; target.ar = -3; target.sq += 0.1 * Math.sin(t / 1100); }   // gros dodo : il ronfle
     if (w.pose === 'cordons') { const tug = Math.pow(Math.max(0, Math.sin(t / 700)), 10); target.el += 7 * tug; target.er += 7 * tug; target.sq += 0.06 * tug; }
     if (w.pose === 'hoche' && reaction) { const e = (now() - reaction.at) / 1000; target.nd = e > 0.2 && e < 1 ? Math.sin(Math.PI * (e - 0.2) / 0.8) : 0; target.sq += 0.12 * target.nd; }
     // confiance : une fois en confiance, c'est lui qui se penche vers ton curseur
@@ -9242,8 +9427,8 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const rr = cur.rot * Math.PI / 180, cr = Math.cos(rr), sr = Math.sin(rr);
     if (st > 0.02) {
       // assis : cuisses vues de face (raccourcies), tibias qui pendent et se balancent dans le vide, chacun à son rythme
-      const amp = w.face === 'veille' ? 0.15 : w.face === 'kiffe' || w.face === 'content' ? 1.3 : 1;
-      swingPh += dt * 16.67 / 400 * (w.face === 'veille' ? 0.4 : 1);
+      const amp = w.face === 'dodo' ? 0.04 : w.face === 'veille' ? 0.15 : w.face === 'kiffe' || w.face === 'content' ? 1.3 : OCC_POSES.has(w.pose) ? 0.7 : 1;
+      swingPh += dt * 16.67 / 400 * (w.face === 'veille' || w.face === 'dodo' ? 0.4 : 1);
       legSit(-1, 170, 200 - 30 * cr + cur.x, 400 - 30 * sr + drop, st, swingPh, amp, G.thighl, G.shinl, G.shoel);
       legSit(1, 230, 200 + 30 * cr + cur.x, 400 + 30 * sr + drop, st, swingPh + 2.6, amp, G.thighr, G.shinr, G.shoer);
     } else {
@@ -9268,6 +9453,21 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const mugOn = w.pose === 'cafe';
     if (mugOn !== G.mug._on) { G.mug._on = mugOn; G.mug.setAttribute('display', mugOn ? 'inline' : 'none'); }
     if (mugOn) G.mug.setAttribute('transform', `rotate(${(-(cur.ar + cur.er + cur.hd * 0)).toFixed(2)} 270 388)`);
+    // livre, console, yoyo : visibles seulement pendant l'occupation
+    const bookOn = w.pose === 'lit', consOn = w.pose === 'console', yoOn = w.pose === 'yoyo';
+    if (bookOn !== G.book._on) { G.book._on = bookOn; G.book.setAttribute('display', bookOn ? 'inline' : 'none'); }
+    if (consOn !== G.console._on) { G.console._on = consOn; G.console.setAttribute('display', consOn ? 'inline' : 'none'); }
+    if (consOn) G.consled.setAttribute('opacity', Math.sin(t / 90) * Math.sin(t / 410) > 0 ? '1' : '.3');
+    if (yoOn !== G.yoyo._on) { G.yoyo._on = yoOn; G.yoyo.setAttribute('display', yoOn ? 'inline' : 'none'); }
+    if (yoOn) {
+      const drop = reduce.matches ? 30 : 4 + 64 * Math.abs(Math.sin(t / 420));         // la ficelle se déroule et remonte
+      G.yoyo.setAttribute('transform', `rotate(${(-(cur.ar + cur.er)).toFixed(2)} 270 388)`);
+      G.yoline.setAttribute('y2', (412 + drop).toFixed(1)); G.yodisc.setAttribute('transform', `translate(0 ${drop.toFixed(1)})`);
+    }
+    // reflet sur l'écran qu'il vient d'essuyer
+    const gp = glintUntil > now() ? 1 - (glintUntil - now()) / 900 : -1;
+    if ((gp >= 0) !== !!G.glint._on) { G.glint._on = gp >= 0; G.glint.setAttribute('display', gp >= 0 ? 'inline' : 'none'); }
+    if (gp >= 0) G.glint.setAttribute('transform', `translate(${(70 + 300 * gp).toFixed(1)} 70)`);
     const gl = panelOpen();
     if (gl !== G.glasses._on) { G.glasses._on = gl; G.glasses.setAttribute('display', gl ? 'inline' : 'none'); }
     // mouvements secondaires : l'antenne et les cordons ballottent, la capuche rebondit
@@ -9299,7 +9499,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     requestAnimationFrame(frame);
   }
 
-  // ── Danse : 13 pas choisis selon le tempo et l'énergie, calés sur une grille de tempo qui anticipe le beat ──
+  // ── Danse : 32 pas choisis selon le tempo et l'énergie, calés sur une grille de tempo qui anticipe le beat ──
   // b = position dans les beats (continue) ; f = position dans le beat (0 pile sur le beat) ; s = balancier 2 beats ; s2 = balancier 4 beats
   const hit = f => Math.exp(-6 * f);                       // coup sec sur le beat, puis relâche
   const smooth = v => v * v * (3 - 2 * v);
@@ -9339,6 +9539,34 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       return { al: P[0], el: P[1], ar: P[2], er: P[3], rot: P[4], x: P[5], sq: 0.6 * hit(f) }; },
     // poing : une main à la hanche, l'autre pompe vers le ciel sur le beat
     poing: (b, f, s) => ({ al: 32, el: 105, ar: -140 + 25 * hit(f), er: 40 - 30 * hit(f), sq: 0.7 * hit(f), rot: -2 * s }),
+    // ── Lot « états, visages, danses » : 13 nouveaux pas ──
+    // headbang : la tête plonge sur chaque beat, un poing levé
+    headbang: (b, f, s, s2) => ({ nd: 1.6 * hit(f), sq: 0.5 * hit(f), al: 36, el: 60 + 20 * hit(f), ar: -150 + 12 * s2, er: 14, rot: 2 * s2, hd: 3 * s }),
+    // guitare : air guitar, une main sur le manche, l'autre gratte deux fois par beat
+    guitare: (b, f, s, s2) => ({ al: 108 + 4 * s2, el: 12, ar: 6, er: 72 + 16 * Math.sin(4 * Math.PI * b), rot: -5 + 2 * s2, x: 3, hd: -4 + 3 * s, sq: 0.5 * hit(f), nd: 0.5 * hit(f) }),
+    // dj : une main sur le casque, l'autre scratche devant lui
+    dj: (b, f, s, s2) => ({ al: 142, el: -2, ar: 14, er: 80 + 22 * Math.sin(4 * Math.PI * b) * (Math.floor(b) % 4 < 2 ? 1 : 0.25), hd: -7, nd: 0.6 * hit(f), sq: 0.45 * hit(f), x: 2 * s2, rot: 1.5 * s2 }),
+    // tecktonik : les bras moulinent autour de la tête, l'un après l'autre
+    tecktonik: (b, f, s) => { const p = Math.PI * b; return { al: 104 + 56 * Math.sin(p), el: -40 - 60 * Math.cos(p), ar: -(104 + 56 * Math.sin(p + 1.6)), er: -40 - 60 * Math.cos(p + 1.6), hl: 8 * Math.max(0, s), hr: 8 * Math.max(0, -s), sq: 0.4 * hit(f), rot: 2 * s }; },
+    // cancan : mains sur les hanches, une jambe se lance sur le côté à chaque beat
+    cancan: (b, f) => { const n = Math.floor(b), k = Math.sin(Math.PI * Math.min(1, f * 1.5)), L = ((n % 2) + 2) % 2 === 0; return { ll: L ? 48 * k : 0, lr: L ? 0 : -48 * k, hl: L ? 6 * k : 0, hr: L ? 0 : 6 * k, y: -5 * k, rot: (L ? 4 : -4) * k, al: 32, el: 105, ar: -32, er: 105, sq: 0.3 * hit(f) }; },
+    // égyptien : bras à angle droit, l'un vers le haut, l'autre vers le bas ; ça s'inverse tous les 2 beats
+    egyptien: (b, f) => { const A = ((Math.floor(b / 2) % 2) + 2) % 2 === 0; return { al: 90, el: A ? -90 : 90, ar: -90, er: A ? 90 : -90, x: A ? -5 : 5, hd: A ? -4 : 4, sq: 0.4 * hit(f), robot: 1 }; },
+    // arroseur : une main derrière la tête, l'autre bras balaie par à-coups
+    arroseur: (b, f) => { const q = ((Math.floor(b * 2) % 8) + 8) % 8, p = q < 4 ? q : 7 - q; return { al: 142, el: -2, ar: -55 - 22 * p, er: -5, rot: -3 + 2 * p, hd: -3 + 2 * p, sq: 0.4 * hit(f), robot: 1 }; },
+    // vogue : une pose par beat, les mains encadrent l'écran
+    vogue: (b, f) => { const P = [[148, -22, -148, -22, 0, 0], [148, -22, -32, 105, 5, 3], [92, -105, -92, -105, 0, 0], [32, 105, -148, -22, -5, -3], [148, -22, -148, -22, 0, 0], [-20, 95, 20, 95, -6, -2], [92, -105, -32, 105, 4, 2], [32, 105, -92, -105, -4, -2]][((Math.floor(b) % 8) + 8) % 8];
+      return { al: P[0], el: P[1], ar: P[2], er: P[3], hd: P[4], rot: P[5], sq: 0.5 * hit(f), robot: 1 }; },
+    // slow : morceau très lent, bras serrés contre lui, il se berce
+    slow: (b, f, s, s2) => ({ al: -24, el: 118, ar: 24, er: 118, x: 7 * s2, rot: 5 * s2, hd: 3 * s2, sq: 0.25 + 0.1 * hit(f), nd: 0.25 }),
+    // briquet : un bras levé qui se balance, l'autre main dans la poche
+    briquet: (b, f, s, s2) => ({ ar: -165 + 14 * s2, er: -5, al: -6, el: 62, x: 4 * s2, rot: 3 * s2, hd: 3 * s2, sq: 0.2 * hit(f) }),
+    // dab : il dabbe sur le 1er temps, puis groove jusqu'au suivant
+    dab: (b, f, s) => { const c = ((b % 4) + 4) % 4; return c < 1.5 ? { al: 135, el: -111, ar: -125, er: 0, hd: -10, rot: -5, x: -3, sq: 0.5, nd: 0.4, robot: 1 } : { sq: hit(f), al: 24, ar: -24, el: 45, er: 45, rot: 3 * s }; },
+    // épaules : les épaules roulent deux fois par beat, bras relâchés
+    epaules: (b, f, s, s2) => ({ rot: 3.5 * Math.sin(2 * Math.PI * b), al: 20, el: 35 + 8 * Math.sin(2 * Math.PI * b), ar: -20, er: 35 - 8 * Math.sin(2 * Math.PI * b), x: 2 * s2, sq: 0.3 + 0.2 * hit(f) }),
+    // sautille : petits bonds d'un côté à l'autre
+    sautille: (b, f, s, s2) => ({ x: 8 * s2, y: -7 * Math.sin(Math.PI * f), al: 40 + 10 * s, ar: -40 + 10 * s, el: 60, er: 60, rot: 2 * s2, sq: 0.5 * hit(f) }),
     // glissé (façon moonwalk de côté) : le corps glisse, un pied à plat glisse, l'autre reste sur la pointe
     // chouchou : SA danse, qu'on ne voit que sur son morceau préféré (8 temps : mains sur l'écran, petits pas bras ouverts, il pointe le ciel, petit tour sauté)
     chouchou: (b, f, s) => {
@@ -9353,15 +9581,15 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   };
   // familles de pas selon le tempo (lent < 92 BPM < moyen < 126 BPM < rapide) et l'énergie du passage
   const POOLS = {
-    lent_doux: ['balance', 'vague', 'groove', 'marche'],
-    lent_fort: ['bounce', 'groove', 'clap', 'vague', 'poing'],
-    moyen_doux: ['groove', 'balance', 'clap', 'disco', 'marche'],
-    moyen_fort: ['groove', 'clap', 'disco', 'cote', 'floss', 'bounce', 'bras', 'twist', 'enchaine', 'poing'],
-    rapide_doux: ['groove', 'robot', 'cote', 'glisse', 'marche'],
-    rapide_fort: ['bras', 'robot', 'shuffle', 'floss', 'tour', 'glisse', 'disco', 'pogo', 'twist'],
-    hype: ['bras', 'shuffle', 'tour', 'floss', 'robot', 'pogo']
+    lent_doux: ['balance', 'vague', 'groove', 'marche', 'slow', 'briquet'],
+    lent_fort: ['bounce', 'groove', 'clap', 'vague', 'poing', 'epaules', 'briquet'],
+    moyen_doux: ['groove', 'balance', 'clap', 'disco', 'marche', 'epaules', 'egyptien'],
+    moyen_fort: ['groove', 'clap', 'disco', 'cote', 'floss', 'bounce', 'bras', 'twist', 'enchaine', 'poing', 'dab', 'vogue', 'arroseur', 'cancan', 'dj', 'guitare'],
+    rapide_doux: ['groove', 'robot', 'cote', 'glisse', 'marche', 'sautille', 'egyptien'],
+    rapide_fort: ['bras', 'robot', 'shuffle', 'floss', 'tour', 'glisse', 'disco', 'pogo', 'twist', 'tecktonik', 'headbang', 'guitare', 'cancan', 'dj', 'sautille', 'dab'],
+    hype: ['bras', 'shuffle', 'tour', 'floss', 'robot', 'pogo', 'headbang', 'tecktonik', 'guitare']
   };
-  const NEUTRAL = { al: 14, ar: -14, el: 8, er: 8, hl: 0, hr: 0, hd: 0, y: 0, rot: 0, x: 0, sq: 0, spin: 0 };
+  const NEUTRAL = { al: 14, ar: -14, el: 8, er: 8, hl: 0, hr: 0, ll: 0, lr: 0, hd: 0, nd: 0, y: 0, rot: 0, x: 0, sq: 0, spin: 0 };
   let danceMove = 'groove', prevMove = 'groove', moveSince = -99, lastTour = -99;
   const bpmNow = () => 60000 / beatMs;
   const half = () => beatMs < 430;                         // > 140 BPM : il danse à mi-tempo
@@ -9420,6 +9648,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       return { face: kv && kv.gap ? 'kiffe' : 'chante', pose: 'danse' };
     }
     if (favOn() || tasteOn()) return { face: 'kiffe', pose: 'danse' };
+    if (danceMove === 'headbang' || danceMove === 'guitare') return { face: 'rock', pose: 'danse' };   // ça envoie : visage de rockeur
     const phrase = Math.floor(B / 8);
     if (poolName().startsWith('lent')) return { face: 'kiffe', pose: 'danse' };
     if (eSlow >= 0.22 && phrase % 2 === 1) return { face: 'eq', pose: 'danse' };   // passage instrumental qui tape : l'écran devient un égaliseur
@@ -9524,19 +9753,21 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const n = now(), still = reduce.matches;
     // clignement toutes les 3 à 6 s (neutre, concentré)
     if (n > nextBlink) { blinkUntil = n + 130; nextBlink = n + 3000 + Math.random() * 3000; if (Math.random() < .2) nextBlink = n + 260; }
-    const blink = (face === 'neutre' || face === 'concentre') && n < blinkUntil ? 0.12 : 1;
+    const blink = (face === 'neutre' || face === 'concentre' || face === 'micro' || face === 'lit') && n < blinkUntil ? 0.12 : 1;
     // regard : suit la souris en neutre, se promène en ennui
     let tx = 0, ty = 0;
     if (n < glanceUntil) {
       tx = glanceX * 8; ty = glanceY * 5;
     } else if (face === 'neutre' && n < lookUntil) {
       tx = lookDir * 8; ty = -1;
-    } else if (face === 'neutre' && mouseX >= 0) {
+    } else if ((face === 'neutre' || face === 'micro') && mouseX >= 0) {
       const cx = pos.x + W * 210 / 420, cy = pos.y + H * 185 / 540;
       tx = Math.max(-1, Math.min(1, (mouseX - cx) / 160)) * 8;
       ty = Math.max(-1, Math.min(1, (mouseY - cy) / 160)) * 5;
     } else if (face === 'ennui' && !still) {
       tx = Math.sin(t / 1400) * 9;
+    } else if (face === 'lit') {
+      tx = still ? 0 : -7 + 14 * ((t / 1900) % 1); ty = 6;              // ses yeux suivent les lignes
     }
     lookX += (tx - lookX) * 0.12; lookY += (ty - lookY) * 0.12;
     const eyes = faces[face] && faces[face].querySelector('.bx-eyes');
@@ -9545,6 +9776,29 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     if (face === 'fete') faces.fete.querySelectorAll('.bx-confetti rect').forEach((r, i) => { const y = 80 + ((t / (9 + (i % 5)) + i * 29) % 150); r.setAttribute('y', y.toFixed(1)); r.setAttribute('transform', `rotate(${((t / 4 + i * 40) % 360).toFixed(0)} ${r.getAttribute('x')} ${y.toFixed(1)})`); });
     if (face === 'rire' && !speaking) { const k = 1 + 0.12 * Math.abs(Math.sin(t / 95)); faces.rire.querySelector('.bx-laugh').setAttribute('transform', `translate(200 174) scale(1 ${k.toFixed(3)}) translate(-200 -174)`); }
     if (face === 'etourdi') faces.etourdi.querySelectorAll('.bx-spiral').forEach((g, i) => { const [cx, cy] = g.dataset.c.split(' '); g.setAttribute('transform', `rotate(${((t / 4) * (i ? -1 : 1)) % 360} ${cx} ${cy})`); });
+    // ── Lot « états, visages, danses » : petits détails animés des nouveaux visages ──
+    if (face === 'reflechit') faces.reflechit.querySelectorAll('.bx-dot').forEach((c, i) => c.setAttribute('opacity', still ? '1' : (0.2 + 0.8 * Math.max(0, Math.sin(t / 240 - i * 1.1))).toFixed(2)));
+    if (face === 'micro') faces.micro.querySelectorAll('.bx-wave').forEach((p, i) => p.setAttribute('opacity', still ? '.7' : (0.15 + 0.85 * Math.max(0, Math.sin(t / 150 + (i % 2) * 1.5))).toFixed(2)));
+    if (face === 'dodo') {
+      const r = still ? 9 : 5 + 10 * (0.5 - 0.5 * Math.cos(t / 1100)), bub = faces.dodo.querySelector('.bx-bubble');
+      bub.setAttribute('r', r.toFixed(1)); bub.setAttribute('cx', (205 + r).toFixed(1)); bub.setAttribute('cy', (193 - r * 0.35).toFixed(1));
+      faces.dodo.querySelectorAll('.bx-zz').forEach((z, i) => { const p = still ? 0.5 : (t / 2800 + i / 3) % 1; z.setAttribute('transform', `translate(${(4 * p).toFixed(1)} ${(-9 * p).toFixed(1)})`); z.setAttribute('opacity', Math.sin(Math.PI * p).toFixed(2)); });
+    }
+    if (face === 'essouffle') {
+      if (!speaking) G.puff.setAttribute('height', (15 + 9 * Math.abs(Math.sin(t / 170))).toFixed(1));
+      faces.essouffle.querySelectorAll('.bx-sweat').forEach((d, i) => { const p = still ? 0 : (t / 900 + i * 0.5) % 1; d.setAttribute('transform', `translate(0 ${(16 * p).toFixed(1)})`); d.setAttribute('opacity', (0.9 * (1 - p)).toFixed(2)); });
+    }
+    if (face === 'atchoum' && !still) faces.atchoum.querySelector('.bx-burst').setAttribute('opacity', (0.4 + 0.6 * Math.abs(Math.sin(t / 40))).toFixed(2));
+    if (face === 'sifflote') faces.sifflote.querySelectorAll('.bx-fnote').forEach(g => { const p = still ? 0.4 : (t / 1700 + +g.dataset.o) % 1; g.setAttribute('transform', `translate(${(-16 * p).toFixed(1)} ${(-30 * p).toFixed(1)})`); g.setAttribute('opacity', Math.sin(Math.PI * p).toFixed(2)); });
+    if (face === 'miam' && !still) faces.miam.querySelector('.bx-twinkle').setAttribute('opacity', (0.35 + 0.65 * Math.abs(Math.sin(t / 260))).toFixed(2));
+    if (face === 'pleure' && !still) faces.pleure.querySelectorAll('.bx-tear').forEach(l => { l.style.strokeDashoffset = (-((t / 24) % 19)).toFixed(1); });
+    if (face === 'rage' && !still) faces.rage.querySelector('.bx-vein').setAttribute('transform', `translate(284 104) scale(${(1 + 0.18 * Math.abs(Math.sin(t / 110))).toFixed(3)}) translate(-284 -104)`);
+    if (face === 'rock' && !still) { const o = (0.35 + 0.65 * hit(((beatPos() % 1) + 1) % 1)).toFixed(2); faces.rock.querySelectorAll('.bx-bolt').forEach(p => p.setAttribute('opacity', o)); }
+    if (face === 'telecharge') {
+      const p = still ? 0.6 : (t / 2200) % 1;
+      faces.telecharge.querySelector('.bx-dlbar').setAttribute('width', (6 + 106 * p).toFixed(1));
+      faces.telecharge.querySelector('.bx-dlarrow').setAttribute('transform', `translate(0 ${still ? 0 : (5 * Math.sin(t / 190)).toFixed(1)})`);
+    }
     // égaliseur : 9 barres tirées du spectre (56 bandes regroupées), avec un coup sur le beat
     if (face === 'eq') {
       const bands = (typeof audioData !== 'undefined' && audioData && audioData.bands) || [];
@@ -9566,9 +9820,9 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       G.note.setAttribute('transform', `translate(0 ${(Math.sin(t / 300) * 5).toFixed(1)})`);
     }
     // chaud : il halète, la vapeur monte
-    G.steam.setAttribute('display', face === 'chaud' ? 'inline' : 'none');
-    if (face === 'chaud') {
-      if (!speaking) G.pant.setAttribute('height', (14 + 6 * Math.abs(Math.sin(t / 180))).toFixed(1));
+    G.steam.setAttribute('display', face === 'chaud' || face === 'rage' ? 'inline' : 'none');
+    if (face === 'chaud' || face === 'rage') {
+      if (face === 'chaud' && !speaking) G.pant.setAttribute('height', (14 + 6 * Math.abs(Math.sin(t / 180))).toFixed(1));
       G.steam.setAttribute('transform', `translate(0 ${(-((t / 40) % 14)).toFixed(1)})`);
       G.steam.setAttribute('opacity', (0.55 - ((t / 40) % 14) / 30).toFixed(2));
     }
@@ -9661,6 +9915,43 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     window.dispatchEvent(new Event('phospho:hood'));                     // le boîtier reprend la capuche choisie
     vel.hd += 4; lastActivity = now();
   });
+
+  // Chatouilles : le curseur qui gigote sur lui (6 allers-retours en une seconde, sans cliquer) le fait rire
+  const tk = { x: null, dir: 0, flips: [], last: 0 };
+  root.addEventListener('pointermove', e => {
+    if (start || dragging || root.classList.contains('lyr')) return;
+    const n = now();
+    if (tk.x === null) { tk.x = e.clientX; return; }
+    const dx = e.clientX - tk.x;
+    if (Math.abs(dx) < 3) return;
+    const d = Math.sign(dx);
+    if (tk.dir && d !== tk.dir) tk.flips.push(n);
+    tk.dir = d; tk.x = e.clientX;
+    tk.flips = tk.flips.filter(x => n - x < 1100);
+    if (tk.flips.length >= 6 && n - tk.last > 6000 && !musicOn() && !(inRound && document.body.classList.contains('valo'))) {
+      tk.last = n; tk.flips = [];
+      chain([['rire', 'rire', 2200, 'rire'], ['langue', seatPose(), 1000, null]], 5);
+      trustAdd(0.5);
+    }
+  });
+  root.addEventListener('pointerleave', () => { tk.x = null; tk.dir = 0; tk.flips = []; });
+  // Le curseur lui tourne autour : au bout de 2 tours et demi dans le même sens, il a le tournis
+  const orb = { a: null, sum: 0, at: 0 };
+  window.addEventListener('pointermove', e => {
+    if (pos === null || dragging || lyr.on || root.hidden) return;
+    const cx = pos.x + W * 0.5, cy = pos.y + H * 0.34, dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy), n = now();
+    if (d < W * 0.4 || d > Math.max(280, W * 2.4)) { orb.a = null; orb.sum = 0; return; }
+    const a = Math.atan2(dy, dx);
+    if (orb.a !== null && n - orb.at < 300) {
+      let da = a - orb.a; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+      orb.sum = (orb.sum && Math.sign(da) !== Math.sign(orb.sum) ? 0 : orb.sum) + da;
+    } else orb.sum = 0;
+    orb.a = a; orb.at = n;
+    if (Math.abs(orb.sum) > 5 * Math.PI) {
+      orb.sum = 0;
+      if (!musicOn() && !(inRound && document.body.classList.contains('valo')) && (!reaction || n > reaction.until)) react('etourdi', 'etourdi', 2600, 2, true);
+    }
+  }, { passive: true });
 
   let start = null, lastPet = 0;
   root.addEventListener('pointerdown', e => {
@@ -9769,6 +10060,13 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   map('agentBest agentMain allyCarry ultHoard allyUlts', ['clin', 'salut', 2600, 2]);
   map('lowHp', ['ouf', 'repos', 3000, 3]);
   map('lateNight', ['fatigue', 'etire', 3000, 2]);
+  // Lot « états, visages, danses » : ces alertes ont maintenant leur propre réaction
+  map('winStreak streakWin', ['frime', 'frime', 3200, 3]);               // série de victoires : lunettes de soleil, bras croisés
+  map('matchPointThem', ['prie', 'prie', 3000, 2]);                       // balle de match adverse : il prie
+  map('threw blownLead', ['rage', 'rage', 2600, 3]);                      // avance gâchée : il fume
+  map('rankDown', ['pleure', 'pleure', 3600, 3]);                         // rang perdu : grosses larmes
+  map('halfBad', ['determine', 'garde', 3200, 3]);                        // mauvaise mi-temps : il remet son bandeau
+  map('allyCarry', ['content', 'applaudit', 2600, 2]);                    // un coéquipier porte la partie : il applaudit
   // Clutch gagné : pas de retenue, il explose de joie (antenne qui rebondit dans tous les sens)
   function celebrateClutch() {
     if (now() - celebAt < 8000) return;
@@ -9793,6 +10091,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   });
   window.addEventListener('boxscreen:round', e => {
     const won = !!(e.detail && e.detail.won);
+    if (e.detail && typeof e.detail.a === 'number' && typeof e.detail.e === 'number') score = { a: e.detail.a, e: e.detail.e };   // le score : mené de 4, il met son bandeau
     if (won && clutchAt && now() - clutchAt < 100000) { lossStreak = 0; celebrateClutch(); return; }
     clutchAt = 0;
     if (won && now() - celebAt < 8000) return;                                          // déjà en train de fêter le clutch
@@ -9816,6 +10115,17 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   let hudSeen = 0;
   window.addEventListener('boxscreen:hud', () => { hudSeen = now(); });
   setInterval(() => { if (now() - hudSeen > 8000) { dead = false; inRound = false; } }, 2000);
+  // Début de match : l'écran de choix d'agent laisse place à la partie, il se met en garde
+  let liveWas = null;
+  setInterval(() => {
+    const live = (typeof valState !== 'undefined' && valState && valState.live) || {}, st = live.running === false ? null : live.state || null;
+    if (liveWas === 'PREGAME' && st === 'INGAME' && !lyr.on) react('determine', 'garde', 2800, 3);
+    if (st !== 'INGAME') score = null;
+    if (st !== 'PREGAME') agentLocked = false;
+    liveWas = st;
+  }, 1000);
+  const lockEl = document.getElementById('valo-flash');
+  if (lockEl) new MutationObserver(() => { if (lockEl.classList.contains('play')) agentLocked = true; }).observe(lockEl, { attributes: true, attributeFilter: ['class'] });
   // Nouveau morceau : il tend l'oreille ; musique coupée en pleine danse : il est déçu
   // Son morceau chouchou : dès les premières notes, l'antenne se redresse (et il sort sa danse à lui)
   let favSeen = '';
@@ -9824,9 +10134,15 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     const tr = state.track || null;
     if (tr && isFav() && favSeen !== tr && !lyr.on) { favSeen = tr; antPerkUntil = now() + 2600; react('ecoute', 'oreille', 1800, 2); trustAdd(1); }
     else if (lastTrack !== null && tr && tr !== lastTrack && !lyr.on && !isFav()) react('ecoute', 'oreille', 2200, 1);
+    // Zapping : 3 changements de morceau en 20 s, il ne sait plus où donner de la tête
+    if (lastTrack !== null && tr && tr !== lastTrack) {
+      skips = skips.filter(x => now() - x < 20000); skips.push(now());
+      if (skips.length >= 3 && !lyr.on && !gameForMood()) { skips = []; react('etourdi', 'hausse_epaules', 2400, 2, true, 'tournis'); }
+    }
     if (tr && !isFav()) favSeen = '';
     lastTrack = tr;
   }, 1000);
+  let skips = [], loopTrack = '', loopArmed = false, loops = 0;
   // En comp, il se croit dans le cinq : un petit mot quand ton agent est verrouillé
   const flashEl = document.getElementById('valo-flash');
   let flashWas = false, lastTeamTalk = 0;
@@ -9839,6 +10155,18 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   setInterval(() => {
     if (typeof state === 'undefined' || !state || lyr.on) return;
     const dur = +state.duration || 0, tr = state.track || '';
+    // Le même morceau qui repart du début : au 3e passage d'affilée, il le fait remarquer (si c'est son chouchou, il est ravi)
+    if (tr !== loopTrack) { loopTrack = tr; loopArmed = false; loops = 0; }
+    if (dur && mediaPos != null && mediaPlaying()) {
+      if (dur - mediaPos < 4) loopArmed = true;
+      else if (loopArmed && mediaPos < 4) {
+        loopArmed = false; loops++;
+        if (loops === 2 && !gameForMood()) {
+          if (isFav()) { antBounceUntil = now() + 2600; react('etoiles', 'fete', 2600, 2); }
+          else { react('ennui', 'tapote', 3000, 2, true, 'baille'); say('Encore celle-là ?', 2600); }
+        }
+      }
+    }
     if (!dur || mediaPos == null || !mediaPlaying() || songBowed === tr) return;
     const left = dur - mediaPos;
     if (left > 0 && left < 3) { songBowed = tr; react('kiffe', 'reverence', 3200, 2); }
@@ -9887,6 +10215,11 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       cpuHigh = cp != null && cp >= 95 ? cpuHigh + 1 : 0;
       cpuMax = cpuHigh >= 2;                                         // au moins 10 s à fond
       ramFull = rp != null && rp >= 92;
+      const wasHot = checkHeat.hot; checkHeat.hot = hot;
+      if (wasHot && !hot && !gameForMood() && !musicOn()) setTimeout(wipe, 900);      // refroidi : il essuie la buée
+      const dn = d.net && d.net.down_bps;                                // octets par seconde
+      dlHigh = dn != null && dn >= 6e6 ? dlHigh + 1 : 0;
+      downloading = dlHigh >= 3;                                         // 6 Mo/s ou plus sur 3 relevés de suite
     } catch (e) {}
   }
   setInterval(checkHeat, 10000); setTimeout(checkHeat, 2000);
@@ -9921,8 +10254,15 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
         react('fete', 'fete', 5600, 4); antBounceUntil = now() + 5600; say(msg, 3800); trustAdd(3);
         setTimeout(() => react('etoiles', 'flex', 2600, 4), 5600);
       }
-      else if (/défaite|defaite/i.test(res)) { react('triste', 'abattu', 4500, 4); setTimeout(() => say(pickOne(['On aura la prochaine.', 'On reviendra plus forts.']), 2600), 1800); }
+      else if (/défaite|defaite/i.test(res)) {
+        matchLosses++;
+        // 3e défaite d'affilée : grosses larmes. Dès la 2e, il finit les bras grands ouverts.
+        if (matchLosses >= 3) react('pleure', 'pleure', 4500, 4); else react('triste', 'abattu', 4500, 4);
+        setTimeout(() => say(pickOne(['On aura la prochaine.', 'On reviendra plus forts.']), 2600), 1800);
+        if (matchLosses >= 2) setTimeout(() => react('content', 'calin', 3200, 3, true, null), 4500);
+      }
       else react('ouf', 'repos', 3000, 3);
+      if (/victoire/i.test(res)) matchLosses = 0;
     }, 1450);
   }).observe(wipeEl, { attributes: true, attributeFilter: ['class'] });
 
@@ -9987,7 +10327,27 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
     }, 3000);
   });
   root.addEventListener('pointerleave', () => { hoverAt = 0; clearTimeout(hoverTimer); });
-  ['pointermove', 'keydown'].forEach(t => window.addEventListener(t, () => { lastActivity = now(); }, { passive: true }));
+  ['pointermove', 'keydown'].forEach(t => window.addEventListener(t, () => {
+    if (shownFace === 'dodo' && now() - wokeAt > 4000 && !lyr.on) { wokeAt = now(); wakeUp(); }   // tu le réveilles en plein gros dodo
+    lastActivity = now();
+  }, { passive: true }));
+  // Midi (entre 12 h 15 et 13 h 30, une fois par jour, hors partie) : il regarde l'heure et il a faim
+  setInterval(() => {
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), today = d.toISOString().slice(0, 10);
+    if (m < 735 || m > 810 || gameForMood() || musicOn() || lyr.on || root.hidden || document.hidden || reaction || now() - lastActivity > 60000) return;
+    let seen = ''; try { seen = localStorage.getItem('phospho-midi') || ''; } catch (e) {}
+    if (seen === today) return;
+    try { localStorage.setItem('phospho-midi', today); } catch (e) {}
+    glanceX = -0.7; glanceY = 0.9; glanceHd = 0; glanceUntil = now() + 1800;
+    chain([['neutre', 'montre', 1800, null], ['miam', seatPose(), 2800, 'bip']], 2);
+  }, 60000);
+  // Retour sur le dashboard après 10 min ou plus ailleurs (hors Valorant) : il te salue
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = now(); return; }
+    const away = hiddenAt ? now() - hiddenAt : 0; hiddenAt = 0;
+    if (away > 10 * 60000 && !document.body.classList.contains('valo') && !lyr.on && !root.hidden) setTimeout(() => { react('content', 'salut', 2600, 2); say('Te revoilà !', 2400); }, 700);
+  });
 
   // La visite déplace uniquement sa présence à l'écran. Le miroir continue à dessiner le SVG.
   const visitButton = document.getElementById('phospho-visit');
@@ -10054,7 +10414,13 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       const mic = document.getElementById('voice-indicator');
       mic.hidden = pet.voice_phase !== 'écoute' && pet.voice_phase !== 'réflexion';
       mic.textContent = pet.voice_phase === 'écoute' ? 'Micro actif' : 'Phospho réfléchit';
-      if (!visiting && !mic.hidden) react(pet.voice_phase === 'écoute' ? 'ecoute' : 'chargement', null, 1300, 5, true);
+      // il t'écoute : yeux grands ouverts, main à l'oreille, antenne dressée ; il réfléchit : main au menton
+      if (!visiting && !mic.hidden) {
+        const listening = pet.voice_phase === 'écoute';
+        if (listening && voicePhase !== 'écoute') { antPerkUntil = now() + 1600; vel.hd += 3; }
+        react(listening ? 'micro' : 'reflechit', listening ? 'oreille' : 'menton', 1300, 5, true);
+      }
+      voicePhase = pet.voice_phase || '';
       document.getElementById('phospho-bets').textContent = pet.bets ? 'Paris gagnés · ' + pet.wins + '/' + pet.bets : '';
       if (!visiting && pet.text && pet.voice_ms) {
         say(pet.text, pet.voice_ms, pet.label, pet.id);
@@ -10063,6 +10429,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       }
       if (pet.text && speechId !== pet.id) {
         speechId = pet.id;
+        speechMood = pet.mood || null;
         if (!visiting) {
           if (!pet.voice_ms) say(pet.text, 6000, pet.label);
           const face = {content: 'content', taquin: 'clin', encourage: 'supporter', fatigue: 'fatigue'}[pet.mood];
@@ -10172,7 +10539,9 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       calage: timed ? 'horodaté par le serveur' : 'estimé', attenteMoyenneMs: Math.round(transit), avanceMs: lead }),
     lyricsData: d => { noteMedia(d); lyr.data = d; renderTv(d); },
     dire: (t, ms) => say(t, ms),
-    perso: () => ({ confiance: Math.round(trust), assis: sitNow, clutch: !!clutchAt, victoires: +(localStorage.getItem('phospho-victoires') || 0) }),
+    // petites scènes à rejouer à la main : phospho.scene('eternue'). Sans nom : la liste.
+    scene: n => { const S = { tape: whack, essuie: wipe, eternue: sneeze, reveil: wakeUp, squats: () => chain([['effort', 'sport', 4200, null], ['essouffle', 'essouffle', 2600, 'essouffle']], 5), pantin: () => chain([['content', 'pantin', 4200, null], ['essouffle', 'essouffle', 2600, 'essouffle']], 5) }; if (S[n]) S[n](); return Object.keys(S); },
+    perso: () => ({ confiance: Math.round(trust), assis: sitNow, clutch: !!clutchAt, victoires: +(localStorage.getItem('phospho-victoires') || 0), etat: lastSig, occupation: occ ? occ.pose : null }),
     lecture: () => ({ infos: mediaKnown(), morceau: mediaActive, enLecture: mediaPlaying(), danse: musicOn() }) };
   if (typeof window.lyricsOnlyRefresh === 'function') window.lyricsOnlyRefresh();
   setFace('neutre'); setHood();
