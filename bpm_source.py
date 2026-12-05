@@ -19,6 +19,7 @@ Dépendances : pip install PyAudioWPatch sounddevice librosa numpy requests pywi
 """
 import threading
 import time
+from math import isfinite
 import re
 import os
 import json
@@ -445,6 +446,10 @@ def _audio_bpm(ring, buf_size):
         except Exception: pass
         if not ests:
             raise RuntimeError("aucune des 3 estimations librosa n'a fonctionné")
+        # beat_track peut renvoyer 0. Le doubler ne le fera jamais entrer dans la plage BPM.
+        ests = [bpm for bpm in ests if isfinite(bpm) and bpm > 0]
+        if not ests:
+            return _audio_bpm_numpy(audio)
         def _norm(b):
             while b < BPM_MIN: b *= 2
             while b > BPM_MAX: b /= 2
