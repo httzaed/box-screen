@@ -43,9 +43,23 @@ class LiveLyricsTests(unittest.TestCase):
         with patch.dict('sys.modules', {'lyrics_source': source}), \
                 patch.object(control_server, '_sse_running', True), \
                 patch.object(control_server, '_sse_clients', []), \
-                patch('phospho_memory.recite_saved_lyric') as recite, \
+                patch('phospho_memory.update_saved_lyric') as update, \
                 patch.object(control_server.time, 'sleep', side_effect=lambda _: control_server._sse_stop()):
             control_server._sse_broadcaster()
-        recite.assert_called_once_with(state)
+        update.assert_called_once_with(state)
+
+    def test_saved_lyric_is_sent_with_the_live_position(self):
+        state = {'current_idx': 2}
+        lyric = {'id': 'chorus', 'text': 'Saved line'}
+        source = SimpleNamespace(get_state=lambda: state)
+        with patch.dict('sys.modules', {'lyrics_source': source}), \
+                patch.object(control_server, '_sse_running', True), \
+                patch.object(control_server, '_sse_clients', [object()]), \
+                patch('phospho_memory.update_saved_lyric', return_value=lyric), \
+                patch.object(control_server, '_lyrics_snapshot', return_value=state.copy()), \
+                patch.object(control_server, '_sse_broadcast') as broadcast, \
+                patch.object(control_server.time, 'sleep', side_effect=lambda _: control_server._sse_stop()):
+            control_server._sse_broadcaster()
+        broadcast.assert_any_call('lyrics_position', {**state, 'saved_lyric': lyric})
 
 if __name__ == '__main__': unittest.main()

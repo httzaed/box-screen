@@ -194,7 +194,7 @@ input::placeholder{color:#7fa390}
 .stat b{font-size:22px;font-weight:700;line-height:1.15;color:#eafff2;white-space:nowrap}
 .stat b .unit{font-size:12px}
 .stat:nth-child(2) b{color:var(--m);text-shadow:0 0 14px color-mix(in srgb,var(--m) 70%,transparent)}
-#beatdot{display:inline-block;width:12px;height:12px;margin-left:4px;vertical-align:middle;border-radius:50%;background:var(--m);box-shadow:0 0 8px var(--grn);font-size:0;transition:transform .1s ease-out,box-shadow .1s}
+#beatdot{display:inline-block;width:12px;height:12px;margin-left:4px;vertical-align:middle;border-radius:50%;background:var(--m);box-shadow:0 0 8px var(--m);font-size:0;transition:transform .1s ease-out,box-shadow .1s}
 .levels{grid-template-columns:auto 80px;font-size:10px;padding-bottom:5px;gap:6px}.levels .level{width:80px}
 .level{height:7px;border-radius:0;background:#0f2a1c}.level>div{box-shadow:0 0 8px var(--grn)}
 
@@ -841,12 +841,40 @@ body.valo.valo-show{overflow:hidden}
 .vr-r .k i{width:6px;height:6px;background:var(--hot)}
 .vr-r .c{font:800 8px/1 var(--font-display);letter-spacing:0;text-transform:uppercase;text-align:center;color:var(--hot);white-space:nowrap;overflow:hidden;min-height:9px}
 .vd-enter .vr-r{animation:vr-pop .35s both;animation-delay:calc(.45s + var(--i) * 40ms)}
+/* Économie : une courbe par mi-temps (et prolongation), calée sur la frise des manches ; écart en dessous */
+.vr-rounds{--gut:50px}
+.vr-strip{padding-right:var(--gut)}
+.vr-r.hov small{color:var(--ink)}
+.vr-r.hov b{box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--dim)}
 .vr-eco{flex:1 1 auto;min-height:0;position:relative}
+.vr-eco.can{cursor:pointer}
 .vr-eco svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.vr-eco .grid{stroke:#24141a;stroke-width:1;vector-effect:non-scaling-stroke}
-.vr-eco .ally{fill:none;stroke:var(--ink);stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.vr-eco .enemy{fill:none;stroke:var(--r1);stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.vr-eco .ally-a{fill:rgba(240,237,232,.07)}.vr-eco .enemy-a{fill:rgba(208,2,27,.12)}
+.vr-eco text{font:600 10px var(--font-terminal);letter-spacing:.08em;fill:var(--dim)}
+.vr-eco .seg{fill:rgba(240,237,232,.04)}
+.vr-eco .seg-t{font-size:11px;letter-spacing:.14em}
+.vr-eco .seg-s{font:800 13px var(--font-display);letter-spacing:.04em;fill:var(--ink)}
+.vr-eco .thr{stroke:#5a343e;stroke-width:1;stroke-dasharray:3 5}
+.vr-eco .base{stroke:#5a343e;stroke-width:1}
+.vr-eco .tick{opacity:.65}
+.vr-eco .ally{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.vr-eco .enemy{fill:none;stroke:var(--r1);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.vr-eco .dot-a{fill:var(--ink);stroke:#0d080c;stroke-width:1.5}.vr-eco .dot-e{fill:var(--r1);stroke:#0d080c;stroke-width:1.5}
+.vr-eco .bar-a{fill:var(--ink)}.vr-eco .bar-e{fill:var(--r1)}
+.vr-eco .cross{stroke:var(--dim);stroke-width:1;visibility:hidden}
+.vr-eco .hd{stroke:#0d080c;stroke-width:2;visibility:hidden}
+.vr-eco .on{visibility:visible}
+.vr-eco-leg i{display:inline-block;width:16px;height:3px;margin:0 7px 0 16px;vertical-align:middle;background:var(--ink)}
+.vr-eco-leg i.e{background:var(--r1)}
+.vr-eco-empty{position:absolute;left:0;right:0;top:40%;text-align:center;font:600 12px/1.4 var(--font-terminal);color:var(--dim)}
+.vr-eco-tip{position:absolute;z-index:2;left:0;top:0;pointer-events:none;min-width:236px;padding:10px 12px;background:#150a0f;border:1px solid #5a343e;box-shadow:0 8px 24px rgba(0,0,0,.55);font:600 12px/1.2 var(--font-terminal);color:var(--dim);white-space:nowrap}
+.vr-eco-tip .h{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.vr-eco-tip .h b{font:800 15px/1 var(--font-display);text-transform:uppercase;color:var(--ink)}
+.vr-eco-tip .r{display:grid;grid-template-columns:16px minmax(0,1fr) auto 104px;gap:8px;align-items:center;padding:3px 0}
+.vr-eco-tip .r i{display:block;height:3px;background:var(--ink)}.vr-eco-tip .r i.e{background:var(--r1)}
+.vr-eco-tip .r b{font:800 14px/1 var(--font-display);font-variant-numeric:tabular-nums;color:var(--ink);text-align:right}
+.vr-eco-tip .r em{font-style:normal;font-size:11px}
+.vr-eco-tip .f{margin-top:6px;padding-top:7px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
+.vr-eco-tip .f b{font:800 13px/1 var(--font-display);color:var(--ink)}
 .vd-enter .vr-eco svg{animation:vr-draw 1.4s cubic-bezier(.4,0,.2,1) .7s both}
 @keyframes vr-draw{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 .vr-boardwrap{display:flex;flex-direction:column;gap:12px;min-height:0;flex:1 1 auto}
@@ -2068,8 +2096,8 @@ body:not(.valo-show) .vl{display:none!important}
 <section class="vd-pnl vr-rounds" style="--d:1" aria-labelledby="vr-rounds-h">
 <div class="vd-eye"><b>02</b><span id="vr-rounds-h">Manches</span><span class="vd-src">E élim. · S explosé · D désamorcé · T temps · clic ou ← → : détail</span></div>
 <div class="vr-strip" id="vr-strip"></div>
-<div class="vd-eye" id="vr-eco-eye"><span>Économie de départ par manche</span><span class="vd-src" id="vr-eco-legend"></span></div>
-<div class="vr-eco" id="vr-eco-box"><svg id="vr-eco" viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Valeur d’équipement de ton équipe et des adversaires à chaque manche"></svg></div>
+<div class="vd-eye" id="vr-eco-eye"><span>Économie de départ par manche</span><span class="vd-src vr-eco-leg" id="vr-eco-legend"><i class="a"></i>Ton équipe<i class="e"></i>Adversaires</span></div>
+<div class="vr-eco" id="vr-eco-box"><svg id="vr-eco" role="img" aria-label="Valeur d’équipement de ton équipe et des adversaires à chaque manche, par mi-temps"></svg><div class="vr-eco-empty" id="vr-eco-empty" hidden>Pas d’économie à afficher pour ce mode.</div><div class="vr-eco-tip" id="vr-eco-tip" hidden></div></div>
 <div class="vr-rd" id="vr-rd" hidden></div>
 </section>
 <section class="vd-pnl vr-board" style="--d:2" aria-labelledby="vr-board-h">
@@ -3055,10 +3083,10 @@ function updateConnection(connected) {
 // (cascade only : plus de boutons mode/hud/viz à mettre à jour)
 
 function updateAudioMeters() {
-  const bpm = state.bpm || 0;
+  const bpm = Number(state.bpm);
   const level = state.level || 0;
 
-  document.getElementById('bpm').textContent = Math.round(bpm);
+  document.getElementById('bpm').textContent = Number.isFinite(bpm) && bpm > 0 ? Math.round(bpm) : '—';
   document.getElementById('peak').textContent = level > 0 ? `-${Math.round((1 - level) * 20)} dB` : '-inf dB';
 
   // Beat dot animation
@@ -3685,10 +3713,10 @@ function connectSSE() {
       const dot = document.getElementById('beatdot');
       if (dot) {
         dot.style.transform = 'scale(1.8)';
-        dot.style.boxShadow = '0 0 18px #2bff88';
+        dot.style.boxShadow = '0 0 18px var(--m)';
         setTimeout(() => {
           dot.style.transform = 'scale(1)';
-          dot.style.boxShadow = '0 0 8px #2bff88';
+          dot.style.removeProperty('box-shadow');
         }, 120);
       }
     } catch (err) {
@@ -3715,7 +3743,12 @@ function connectSSE() {
   });
 
   eventSource.addEventListener('lyrics_position', e => {
-    try { const data=JSON.parse(e.data); lastLyricsEvent=Date.now(); renderLiveLyrics(data); }
+    try {
+      const data = JSON.parse(e.data);
+      lastLyricsEvent = Date.now();
+      window.dispatchEvent(new CustomEvent('phospho-saved-lyric', {detail: data.saved_lyric}));
+      renderLiveLyrics(data);
+    }
     catch(err) { console.error('[sse] lyrics_position:',err); }
   });
 
@@ -4292,8 +4325,9 @@ refreshAmbience();setInterval(refreshAmbience,2500);
     if ((me.weapons || []).length) wp.prepend(el('div', 'vd-eye', 'Kills par arme'));
     const rounds = r.rounds || [];
     const strip = $('vr-strip'); strip.replaceChildren(); strip.style.setProperty('--n', Math.max(rounds.length, 1));
+    const cuts = new Set(rcSegs(r).slice(1).map(s => s.a));
     rounds.forEach((x, i) => {
-      const d = el('div', 'vr-r ' + (x.win ? 'win' : 'loss') + (x.n === 13 ? ' half' : '')); d.style.setProperty('--i', i);
+      const d = el('div', 'vr-r ' + (x.win ? 'win' : 'loss') + (cuts.has(i) ? ' half' : '')); d.style.setProperty('--i', i);
       d.title = 'Manche ' + x.n + ' · ' + (x.win ? 'gagnée' : 'perdue') + (x.weapon ? ' · ' + x.weapon : '') + (x.ceremony ? ' · ' + x.ceremony : '');
       const k = el('div', 'k'); for (let j = 0; j < Math.min(5, x.my_kills || 0); j++) k.append(el('i'));
       d.append(el('b', '', { elim: 'E', spike: 'S', defuse: 'D', time: 'T' }[x.kind] || '·'), el('small', '', String(x.n)), k, el('div', 'c', x.ceremony || ''));
@@ -4304,7 +4338,7 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       }
       strip.append(d);
     });
-    drawEco(rounds);
+    drawEco(r);
     const board = $('vr-board'); board.replaceChildren();
     [['ally', 'Ton équipe', r.rounds_won], ['enemy', 'Adversaires', r.rounds_lost]].forEach(([team, label, score]) => {
       const t = el('div', 'vr-team ' + team); const h = el('h3'); h.append(el('span', '', label), el('span', '', score != null ? String(score) : '')); t.append(h);
@@ -4424,20 +4458,146 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       showRound(rdSel == null ? (d > 0 ? 0 : n - 1) : (rdSel + d + n) % n);
     } else if (e.key === 'Escape' && rdSel != null) { e.preventDefault(); closeRound(); }
   });
-  function drawEco(rounds) {
-    const svg = $('vr-eco'), NS = 'http://www.w3.org/2000/svg';
-    svg.replaceChildren();
-    const n = rounds.length; if (n < 2) return;
-    const max = Math.max(1, ...rounds.map(x => Math.max(x.eco_ally || 0, x.eco_enemy || 0)));
-    const X = i => i / (n - 1) * 600, Y = v => 196 - (v / max) * 186;
-    [0.25, 0.5, 0.75, 1].forEach(f => { const g = document.createElementNS(NS, 'line'); g.setAttribute('class', 'grid'); g.setAttribute('x1', 0); g.setAttribute('x2', 600); g.setAttribute('y1', Y(max * f)); g.setAttribute('y2', Y(max * f)); svg.append(g); });
-    [['enemy', 'eco_enemy'], ['ally', 'eco_ally']].forEach(([cls, k]) => {
-      const pts = rounds.map((x, i) => X(i).toFixed(1) + ',' + Y(x[k] || 0).toFixed(1));
-      const area = document.createElementNS(NS, 'polygon'); area.setAttribute('class', cls + '-a'); area.setAttribute('points', '0,196 ' + pts.join(' ') + ' 600,196'); svg.append(area);
-      const line = document.createElementNS(NS, 'polyline'); line.setAttribute('class', cls); line.setAttribute('points', pts.join(' ')); line.setAttribute('pathLength', '1'); svg.append(line);
-    });
-    txt('vr-eco-legend', 'Blanc : ton équipe · Rouge : adversaires · max ' + max.toLocaleString('fr-FR') + ' crédits');
+  // ── Économie du récap ──
+  // Découpage du match : 1re mi-temps, 2e mi-temps, prolongation. La frise des manches et la courbe s'en servent toutes les deux.
+  const RC_HALF = { 'Compétition': 12, 'Non classé': 12, 'Premier': 12, 'Nouvelle map': 12, 'Swiftplay': 4, 'Réplication': 4, 'Spike Rush': 3, '': 12 };
+  function rcSegs(r) {
+    const rounds = (r && r.rounds) || [], n = rounds.length, P = (r && r.players) || [];
+    const half = RC_HALF[(r && r.mode) || ''] || 0;
+    const segs = [];
+    if (!half) segs.push({ a: 0, b: n, kind: '' });        // mode sans mi-temps : un seul bloc
+    else {
+      segs.push({ a: 0, b: Math.min(half, n), kind: 'h1' });
+      if (n > half) segs.push({ a: half, b: Math.min(2 * half, n), kind: 'h2' });
+      if (n > 2 * half) segs.push({ a: 2 * half, b: n, kind: 'ot' });
+      // Côté : l'équipe qui pose le spike attaque. On compte les poses des deux mi-temps.
+      let s = 0;
+      rounds.forEach((x, i) => { const p = x.plant && P[x.plant.p]; if (p && i < 2 * half) s += (p.team === 'ally') === (i < half) ? 1 : -1; });
+      const start = s > 0 ? 'attack' : s < 0 ? 'defense' : '';
+      segs[0].side = start; if (segs[1]) segs[1].side = other(start);
+    }
+    segs.forEach(g => { g.w = 0; g.l = 0; for (let i = g.a; i < g.b; i++) rounds[i].win ? g.w++ : g.l++; });
+    return segs;
   }
+  const kfr = v => (Math.round(v / 100) / 10).toLocaleString('fr-FR') + 'k';
+  let ecoRec = null, ecoGeo = null, ecoHov = null;
+  function drawEco(r) { ecoRec = r || null; ecoPaint(); }
+  function ecoPaint() {
+    const box = $('vr-eco-box'), svg = $('vr-eco'), NS = 'http://www.w3.org/2000/svg';
+    const W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) return;                                  // panneau caché : redessiné à l'affichage (ResizeObserver)
+    const s = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+    ecoOut(); ecoGeo = null; svg.replaceChildren(); box.classList.remove('can');
+    const rounds = (ecoRec && ecoRec.rounds) || [], n = rounds.length;
+    const cells = [...document.querySelectorAll('#vr-strip .vr-r')];
+    const has = n >= 2 && cells.length === n && rounds.some(x => x.eco_ally || x.eco_enemy);
+    $('vr-eco-legend').hidden = !has; $('vr-eco-empty').hidden = has;
+    if (!has) return;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    // Chaque point est centré sous sa case de la frise
+    const C = cells.map(c => [c.offsetLeft - box.offsetLeft, c.offsetLeft - box.offsetLeft + c.offsetWidth]);
+    const X = i => (C[i][0] + C[i][1]) / 2, cw = C[n - 1][1] - C[n - 1][0];
+    const x0 = C[0][0], x1 = C[n - 1][1], gx = x1 + 9;
+    const A = rounds.map(x => x.eco_ally || 0), E = rounds.map(x => x.eco_enemy || 0);
+    const segs = rcSegs(ecoRec);
+    // Deux étages : les courbes en haut, l'écart entre les deux équipes en bas (si la place le permet)
+    const two = H >= 300, top = 24, dH = two ? Math.round((H - top) * 0.27) : 0, gap = two ? 34 : 0;
+    const y0 = top + 12, y1 = H - 3 - dH - gap, d0 = y1 + gap, d1 = H - 3;
+    const max = Math.max(24000, Math.max(...A, ...E) * 1.04);
+    const Y = v => y1 - v / max * (y1 - y0);
+    // Blocs : un fond et un titre par mi-temps
+    segs.forEach(g => {
+      const l = C[g.a][0], r2 = C[g.b - 1][1], w = r2 - l;
+      svg.append(s('rect', { class: 'seg', x: l, y: top, width: w, height: H - top }));
+      if (!g.kind) return;
+      const sd = sideFr(g.side), base = { h1: '1re mi-temps', h2: '2e mi-temps', ot: 'Prolongation' }[g.kind];
+      const names = g.kind === 'ot' ? [base, 'Prol.'] : [sd ? base + ' · ' + sd : base, base, sd, g.kind === 'h1' ? '1re' : '2e'].filter(Boolean);
+      const sc = s('text', { class: 'seg-s', x: r2 - 2, y: top - 8, 'text-anchor': 'end' }, g.w + '–' + g.l);
+      const t = s('text', { class: 'seg-t', x: l + 2, y: top - 8 });
+      svg.append(t, sc);
+      const sw = sc.getComputedTextLength();
+      if (!names.some(nm => { t.textContent = nm.toUpperCase(); return t.getComputedTextLength() + sw + 14 <= w; })) t.remove();
+      if (sw + 4 > w) sc.remove();
+    });
+    // Repères d'achat (mêmes seuils que l'écran En partie) : éco, force, achat complet
+    svg.append(s('line', { class: 'base', x1: x0, x2: x1, y1: y1, y2: y1 }));
+    IG_ECO.forEach(v => svg.append(s('line', { class: 'thr', x1: x0, x2: x1, y1: Y(v), y2: Y(v) }), s('text', { class: 'tick', x: gx, y: Y(v) + 3.5 }, kfr(v))));
+    [['ÉCO', IG_ECO[0] / 2], ['FORCE', (IG_ECO[0] + IG_ECO[1]) / 2], ['ACHAT', (IG_ECO[1] + max) / 2]].forEach(([nm, v]) => svg.append(s('text', { x: gx, y: Y(v) + 3.5 }, nm)));
+    // Courbes : une par bloc, jamais reliées d'une mi-temps à l'autre (l'argent repart de zéro)
+    [['enemy', E, 'dot-e'], ['ally', A, 'dot-a']].forEach(([cls, V, dot]) => {
+      segs.forEach(g => {
+        const pts = []; for (let i = g.a; i < g.b; i++) pts.push(X(i).toFixed(1) + ',' + Y(V[i]).toFixed(1));
+        if (pts.length > 1) svg.append(s('polyline', { class: cls, points: pts.join(' ') }));
+      });
+      V.forEach((v, i) => svg.append(s('circle', { class: dot, cx: X(i), cy: Y(v), r: 3.2 })));
+    });
+    // Écart : barre vers le haut quand ton équipe est mieux équipée, vers le bas sinon
+    let dm = 0, hh = 0, dmax = 0;
+    if (two) {
+      dm = (d0 + d1) / 2; hh = (d1 - d0) / 2;
+      dmax = Math.max(5000, ...A.map((v, i) => Math.abs(v - E[i])));
+      svg.append(s('text', { class: 'seg-t', x: x0, y: d0 - 13 }, 'ÉCART D’ÉQUIPEMENT'));
+      svg.append(s('line', { class: 'thr', x1: x0, x2: x1, y1: d0, y2: d0 }), s('line', { class: 'thr', x1: x0, x2: x1, y1: d1, y2: d1 }), s('line', { class: 'base', x1: x0, x2: x1, y1: dm, y2: dm }));
+      svg.append(s('text', { class: 'tick', x: gx, y: d0 + 3.5 }, kfr(dmax)), s('text', { x: gx, y: dm - hh / 2 + 3.5 }, 'VOUS'), s('text', { x: gx, y: dm + hh / 2 + 3.5 }, 'EUX'));
+      const bw = Math.max(4, Math.min(cw * 0.56, 22));
+      A.forEach((v, i) => {
+        const d = v - E[i]; if (!d) return;
+        const h = Math.max(1.5, Math.abs(d) / dmax * (hh - 1));
+        svg.append(s('rect', { class: d > 0 ? 'bar-a' : 'bar-e', x: X(i) - bw / 2, y: d > 0 ? dm - h : dm, width: bw, height: h }));
+      });
+    }
+    // Survol : repère vertical et deux points mis en avant
+    const cross = s('line', { class: 'cross', y1: top, y2: H }), ha = s('circle', { class: 'hd dot-a', r: 5.5 }), he = s('circle', { class: 'hd dot-e', r: 5.5 });
+    svg.append(cross, he, ha);
+    ecoGeo = { n, X, x0, x1, cw, A, E, Y, segs, rounds, cells, cross, ha, he, W, H };
+    box.classList.toggle('can', rounds.some(x => x.pl || x.kf));
+  }
+  function ecoAt(e) {
+    const g = ecoGeo; if (!g) return null;
+    const mx = e.clientX - $('vr-eco-box').getBoundingClientRect().left;
+    if (mx < g.x0 - 6 || mx > g.x1 + 6) return null;
+    let best = 0; for (let i = 1; i < g.n; i++) if (Math.abs(g.X(i) - mx) < Math.abs(g.X(best) - mx)) best = i;
+    return best;
+  }
+  function ecoOut() {
+    const g = ecoGeo; ecoHov = null;
+    const tip = $('vr-eco-tip'); if (tip) tip.hidden = true;
+    if (!g) return;
+    [g.cross, g.ha, g.he].forEach(e => e.classList.remove('on'));
+    g.cells.forEach(c => c.classList.remove('hov'));
+  }
+  function ecoOver(i, e) {
+    const g = ecoGeo, box = $('vr-eco-box'), tip = $('vr-eco-tip');
+    if (ecoHov !== i) {
+      ecoHov = i;
+      const x = g.rounds[i], a = g.A[i], b = g.E[i], d = a - b, cx = g.X(i);
+      g.cross.setAttribute('x1', cx); g.cross.setAttribute('x2', cx);
+      g.ha.setAttribute('cx', cx); g.ha.setAttribute('cy', g.Y(a)); g.he.setAttribute('cx', cx); g.he.setAttribute('cy', g.Y(b));
+      [g.cross, g.ha, g.he].forEach(q => q.classList.add('on'));
+      g.cells.forEach((c, j) => c.classList.toggle('hov', j === i));
+      const sg = g.segs.find(q => i >= q.a && i < q.b) || {};
+      const pistol = (sg.kind === 'h1' || sg.kind === 'h2') && i === sg.a;
+      const buy = v => pistol ? 'Pistol' : igBuy(v);
+      const head = el('div', 'h'); head.append(el('b', '', 'Manche ' + x.n), el('span', '', [x.win ? 'gagnée' : 'perdue', { h1: '1re mi-temps', h2: '2e mi-temps', ot: 'prolongation' }[sg.kind]].filter(Boolean).join(' · ')));
+      const row = (cls, label, v) => { const r = el('div', 'r'); r.append(el('i', cls), el('span', '', label), el('b', '', v.toLocaleString('fr-FR')), el('em', '', buy(v))); return r; };
+      const foot = el('div', 'f'); foot.append(el('span', '', 'Écart'), el('b', '', d ? Math.abs(d).toLocaleString('fr-FR') + (d > 0 ? ' pour vous' : ' pour eux') : 'égalité'));
+      tip.replaceChildren(head, row('a', 'Ton équipe', a), row('e', 'Adversaires', b), foot);
+      tip.hidden = false;
+    }
+    // Bulle à côté du repère, du côté où il y a de la place
+    const bx = box.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, cx = g.X(i);
+    const left = cx + 14 + tw <= g.W ? cx + 14 : Math.max(0, cx - 14 - tw);
+    const topY = Math.max(0, Math.min(g.H - th, e.clientY - bx.top - th - 12));
+    tip.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(topY) + 'px)';
+  }
+  (function () {
+    const box = $('vr-eco-box');
+    box.addEventListener('mousemove', e => { const i = ecoAt(e); i == null ? ecoOut() : ecoOver(i, e); });
+    box.addEventListener('mouseleave', ecoOut);
+    box.addEventListener('click', e => { const i = ecoAt(e), x = i != null && ecoGeo.rounds[i]; if (x && (x.pl || x.kf)) showRound(i); });
+    if (window.ResizeObserver) new ResizeObserver(() => ecoPaint()).observe(box);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => ecoPaint());
+  })();
   function replayRecap() {
     recapEl.classList.remove('vd-enter'); void recapEl.offsetWidth; recapEl.classList.add('vd-enter');
     setTimeout(() => recapEl.classList.remove('vd-enter'), 3200);
@@ -7189,13 +7349,19 @@ refreshAmbience();setInterval(refreshAmbience,2500);
       if (cbb) topics.combo = Q.fact[4];
       if (pt.solo && pt.group && pt.solo.games && pt.group.games) topics.party = Q.fact[5];
       if (du.multis) topics.multis = Q.fact[6];
-      // Lore : deux sujets (général et Hush) pour peser autant que les stats, plus ton agent et ta map
+      // Lore : deux sujets (général et Hush) pour peser autant que les stats.
+      // Tes agents les plus joués (stats.mains) et ta meilleure map (stats.best_maps), et non plus la meilleure combo,
+      // rejoignent le tirage général : chaque phrase ne revient qu’une fois par tour complet du lore.
       topics.lore = 'lore'; topics.lorehush = 'lorehush';
-      if (cbb && LORE_AGENT[cbb.agent]) topics.loreagent = ['Ton agent fétiche, ' + cbb.agent + ', s’appelle en vrai ' + LORE_AGENT[cbb.agent] + '.'];
-      if (cbb && LORE_MAP[cbb.map]) topics.loremap = ['Ta meilleure map, ' + cbb.map + ', se trouve à ' + LORE_MAP[cbb.map][0] + ', sur la Terre ' + LORE_MAP[cbb.map][1] + '.'];
+      const lorePerso = [];
+      (stats.mains || []).forEach((m, i) => {
+        if (m && LORE_AGENT[m.name]) lorePerso.push((i ? m.name + ', ton agent n° ' + (i + 1) : 'Ton main, ' + m.name) + ', s’appelle en vrai ' + LORE_AGENT[m.name] + '.');
+      });
+      const bestMap = (stats.best_maps || [])[0];
+      if (bestMap && LORE_MAP[bestMap.name]) lorePerso.push('Ta meilleure map, ' + bestMap.name + ', se trouve à ' + LORE_MAP[bestMap.name][0] + ', sur la Terre ' + LORE_MAP[bestMap.name][1] + '.');
       const id = bagNext('fact', Object.keys(topics));
       let list = topics[id];
-      if (list === 'lore') list = [bagNext('lore', LORE)];
+      if (list === 'lore') list = [bagNext('lore', LORE.concat(lorePerso))];
       if (list === 'lorehush') list = [bagNext('lorehush', LORE_HUSH)];
       quip('fact' + id + lastQuipFact, list, {
         pistol: sd.pistol, kast: stats.kast, atk: sd.atk, def: sd.def, plants: (stats.spike || {}).plants,
@@ -7543,7 +7709,7 @@ body.valo .wr-tag b{color:#100103}
 .wr-head h2{margin:0;display:block;font:800 clamp(28px,4.6vh,52px)/.95 var(--font-display)!important;letter-spacing:.01em;text-transform:uppercase;color:var(--ink);transform:skewX(-8deg);transform-origin:left bottom;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 22px color-mix(in srgb,var(--grn) 55%,transparent)}
 .wr-head h2.long{font-size:clamp(24px,3.6vh,40px)!important}
-.wr-ctrl{flex:none;display:flex;align-items:center;gap:6px}
+.wr-ctrl{flex:0 1 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px}
 #wr-periods{display:flex;gap:4px;margin-right:6px}
 #wrapped .save-btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;font-size:11px}
 #wrapped .save-btn .kc{min-width:18px;height:18px;padding:0 4px;font-size:10px;border-bottom-width:2px}
@@ -7555,6 +7721,28 @@ body.valo #wrapped .save-btn[aria-pressed=true]{color:#100103!important}
 #wr-status{margin:0;font:600 11px/1.2 var(--font-terminal)!important;letter-spacing:.14em;text-transform:uppercase;color:var(--grn);min-height:0}
 #wr-status:empty{display:none}
 #wr-status.err{position:absolute;left:0;right:0;top:50%;text-align:center;font-size:14px;color:var(--amb)}
+
+#wrapped.wr-story-open{grid-template-columns:minmax(0,1fr);padding:0 clamp(16px,5vw,80px)}
+.wr-story-open .wr-hero,.wr-story-open .wr-board,.wr-story-open .wr-chips,.wr-story[hidden]{display:none}
+.wr-story-open .wr-main{grid-template-rows:auto minmax(0,1fr);min-height:0}
+.wr-story{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-height:min(65vh,480px);gap:clamp(12px,3vh,28px);padding:clamp(16px,4vw,60px);border:1px solid var(--line);border-top:3px solid var(--grn);overflow:auto;
+  background:radial-gradient(ellipse at 86% 30%,color-mix(in srgb,var(--grn) 18%,transparent),transparent 65%),var(--bg0)}
+.wr-story-progress{display:flex;gap:6px}
+.wr-story-progress span{flex:1;height:3px;background:var(--line)}
+.wr-story-progress .seen{background:var(--grn)}
+.wr-story-card{display:flex;align-items:center;justify-content:space-between;gap:clamp(14px,5vw,72px);min-width:0}
+.wr-story-copy{min-width:0}
+.wr-story-copy h3{margin:12px 0;color:var(--ink);font:800 clamp(28px,6.6vw,104px)/.98 var(--font-display)!important;letter-spacing:-.03em;overflow-wrap:anywhere}
+#wrapped .wr-story-copy h3{font-family:var(--font-display)!important}
+.wr-story-copy p{margin:0;color:var(--dim);font-size:clamp(14px,2vw,24px);overflow-wrap:anywhere}
+.wr-story-cover{width:min(28vw,35vh,360px)}
+.wr-story-nav{display:flex;justify-content:space-between;gap:8px;align-items:center}
+@media(max-width:600px){
+  #wrapped.wr-story-open{padding:0}
+  .wr-story-card{flex-direction:column;justify-content:center;align-items:flex-start}
+  .wr-story-cover{width:min(42vw,24vh)}
+  #wrapped .wr-story-nav .save-btn{padding:0 6px;letter-spacing:0}
+}
 
 /* Bandeau : comparaison, série, note d'estimation */
 .wr-chips{display:flex;flex-wrap:wrap;gap:8px;min-width:0;max-height:34px;overflow:hidden}
@@ -7732,6 +7920,7 @@ body.valo .lo-chip{color:#100103}
         <div id="wr-periods" role="group" aria-label="Période"></div>
         <button type="button" class="save-btn" id="wr-prev" title="Période précédente (←)" aria-label="Période précédente">←</button>
         <button type="button" class="save-btn" id="wr-next" title="Période suivante (→)" aria-label="Période suivante">→</button>
+        <button type="button" class="save-btn" id="wr-story-toggle" aria-controls="wr-story" aria-pressed="false" disabled>Voir le récap</button>
         <button type="button" class="save-btn" id="wr-close" title="Fermer (W ou Échap)">Fermer <span class="kc">W</span></button>
       </div>
     </header>
@@ -7743,6 +7932,15 @@ body.valo .lo-chip{color:#100103}
       <section class="wr-pnl wr-p-hours" aria-labelledby="wr-h-hours"><h3 id="wr-h-hours">Par heure</h3><div class="wr-cols wr-hrs dense" id="wr-hours"></div></section>
       <section class="wr-facts" id="wr-moments" aria-label="Faits marquants"></section>
     </div>
+    <section class="wr-story" id="wr-story" aria-label="Récap en cartes" hidden>
+      <div class="wr-story-progress" id="wr-story-progress" aria-hidden="true"></div>
+      <div class="wr-story-card" id="wr-story-card" aria-live="polite" aria-atomic="true"></div>
+      <div class="wr-story-nav">
+        <button type="button" class="save-btn" id="wr-story-prev" aria-label="Carte précédente">← Précédente</button>
+        <span class="wr-k" id="wr-story-count"></span>
+        <button type="button" class="save-btn" id="wr-story-next">Suivante →</button>
+      </div>
+    </section>
   </div>
 </div>
 <script>
@@ -7786,6 +7984,7 @@ body.valo .lo-chip{color:#100103}
   const wr = $('wrapped');
   const PERIODS = [['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année'], ['all', 'Tout']];
   let wOpen = false, period = 'week', offset = 0, wData = null, wReq = 0;
+  let storyOpen = false, storyIndex = 0, storyCards = [];
   PERIODS.forEach(([k, label], i) => {
     const b = T('button', null, 'save-btn'); b.type = 'button'; b.dataset.period = k;
     b.append(label + ' ', T('span', String(i + 1), 'kc'));
@@ -7798,6 +7997,7 @@ body.valo .lo-chip{color:#100103}
     const id = ++wReq;
     const st = $('wr-status'); st.classList.remove('err');
     st.textContent = 'Chargement…';
+    $('wr-story-toggle').disabled = !storyOpen;
     try {
       const r = await fetch('/api/wrapped?period=' + period + '&offset=' + offset, { cache: 'no-store' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -7806,6 +8006,11 @@ body.valo .lo-chip{color:#100103}
       wData = data; window.wrappedData = data;
       st.textContent = '';
       window.renderWrapped(data, wr);
+      storyCards = makeStory(data);
+      storyIndex = 0;
+      if (!storyCards.length && storyOpen) setStory(false, $('wr-close'));
+      if (storyOpen) renderStory();
+      $('wr-story-toggle').disabled = !storyCards.length;
       window.dispatchEvent(new CustomEvent('wrapped:data', { detail: data }));
     } catch (e) {
       if (id === wReq) { st.classList.add('err'); st.textContent = 'Wrapped indisponible (' + e.message + ')'; }
@@ -7819,6 +8024,69 @@ body.valo .lo-chip{color:#100103}
     wLoad();
   }
   window.wrappedExclude = excludeArtist;
+
+  function makeStory(d) {
+    if (d.empty) return [];
+    const t = d.totals;
+    const [track] = d.top_tracks;
+    const [artist] = d.top_artists;
+    const cards = [{ label: 'Temps d’écoute', title: dur(t.minutes),
+      detail: [plural(t.plays, 'écoute', 'écoutes'), plural(t.tracks, 'morceau', 'morceaux'),
+        plural(t.days_active, 'jour actif', 'jours actifs')].join(' · ') }];
+    if (track) cards.push({ label: 'Morceau le plus joué', title: track.title, track,
+      detail: track.artist + ' · ' + plural(track.plays, 'écoute', 'écoutes') });
+    if (artist) cards.push({ label: 'Artiste le plus écouté', title: artist.artist,
+      detail: dur(artist.minutes) + ' · ' + pct(artist.share) + ' du temps d’écoute' });
+    const discovery = d.discoveries[0];
+    if (discovery) cards.push({ label: 'Découverte la plus écoutée', title: discovery.artist,
+      detail: dur(discovery.minutes) + ' · Première écoute le ' + dayLabel(discovery.first_heard) });
+    const back = d.comeback;
+    if (back) cards.push({ label: 'Le retour', title: back.title, track: back,
+      detail: back.artist + ' · Ressorti le ' + dayLabel(back.date) + ' après ' + nf(back.gap_days) + ' jours' });
+    const session = d.longest_session;
+    if (session) cards.push({ label: 'Plus longue session', title: dur(session.minutes),
+      detail: dayLabel(session.start) + ' à ' + clock(session.start) + ' · ' + plural(session.tracks, 'écoute', 'écoutes') });
+    return cards;
+  }
+
+  function renderStory() {
+    const card = storyCards[storyIndex];
+    const last = storyIndex === storyCards.length - 1;
+    $('wr-story-card').innerHTML = `<div class="wr-story-copy"><span class="wr-k on">${esc(card.label)}</span>` +
+      `<h3>${esc(card.title)}</h3><p>${esc(card.detail)}</p></div>` +
+      (card.track ? cover(card.track, 'wr-story-cover') : '');
+    $('wr-story-progress').innerHTML = storyCards.map((_, i) => i <= storyIndex ? '<span class="seen"></span>' : '<span></span>').join('');
+    $('wr-story-count').textContent = (storyIndex + 1) + ' / ' + storyCards.length;
+    $('wr-story-prev').disabled = storyIndex === 0;
+    const next = $('wr-story-next');
+    next.textContent = last ? 'Voir les stats' : 'Suivante →';
+    next.setAttribute('aria-label', last ? 'Voir les stats' : 'Carte suivante');
+  }
+
+  function setStory(open, focusTarget = $('wr-story-toggle')) {
+    storyOpen = open;
+    wr.classList.toggle('wr-story-open', open);
+    $('wr-story').hidden = !open;
+    const toggle = $('wr-story-toggle');
+    toggle.setAttribute('aria-pressed', String(open));
+    toggle.textContent = open ? 'Voir les stats' : 'Voir le récap';
+    if (open) { storyIndex = 0; renderStory(); wr.scrollTop = 0; }
+    focusTarget?.focus();
+  }
+
+  function moveStory(step) {
+    const index = storyIndex + step;
+    if (index < 0 || index >= storyCards.length) return;
+    storyIndex = index;
+    renderStory();
+    if ($('wr-story-prev').disabled && document.activeElement === $('wr-story-prev')) $('wr-story-next').focus();
+  }
+  $('wr-story-toggle').addEventListener('click', () => setStory(!storyOpen));
+  $('wr-story-prev').addEventListener('click', () => moveStory(-1));
+  $('wr-story-next').addEventListener('click', () => {
+    if (storyIndex === storyCards.length - 1) setStory(false);
+    else moveStory(1);
+  });
 
   // Colonnes verticales (jours, mois ou heures). items : [{v, label, cls}]
   function columns(el, items, opts = {}) {
@@ -7934,7 +8202,8 @@ body.valo .lo-chip{color:#100103}
       if (d.streak_days > 0) fact('Série', plural(d.streak_days, 'jour', 'jours'), 'd’affilée avec de la musique');
       fact('La nuit', pct(d.night_share), 'entre minuit et 5' + NB + 'h');
       const disc = d.discoveries || [];
-      fact('Découvertes', disc.length ? (disc.length > 1 ? plural(disc.length, 'artiste', 'artistes') : disc[0].artist) : 'Aucune', disc.length > 1 ? disc.map(x => x.artist).join(', ') : disc.length ? dur(disc[0].minutes) + ' écoutées, depuis le ' + parseDay(disc[0].first_heard).getDate() : 'que des artistes déjà connus');
+      const count = d.discovery_count ?? disc.length;
+      fact('Découvertes', count ? (count > 1 ? plural(count, 'artiste', 'artistes') : disc[0].artist) : 'Aucune', count > 1 ? disc.map(x => x.artist).join(', ') : count ? dur(disc[0].minutes) + ' écoutées, depuis le ' + parseDay(disc[0].first_heard).getDate() : 'que des artistes déjà connus');
     }
     $('wr-moments').innerHTML = facts.slice(0, 7).join('');
     $('wr-moments').style.setProperty('--n', Math.max(1, Math.min(7, facts.length)));
@@ -7944,7 +8213,11 @@ body.valo .lo-chip{color:#100103}
   };
 
   function wShow() { wOpen = true; wr.hidden = false; document.body.classList.add('wrapped-open'); wLoad(); }
-  function wHide() { wOpen = false; wr.hidden = true; document.body.classList.remove('wrapped-open'); }
+  function wHide() {
+    wOpen = false; ++wReq;
+    if (storyOpen) setStory(false, null);
+    wr.hidden = true; document.body.classList.remove('wrapped-open');
+  }
   function wMove(step) {
     if (!wData) return;
     if (step < 0 && !wData.period.has_previous) return;
@@ -8029,9 +8302,9 @@ body.valo .lo-chip{color:#100103}
     const k = e.key.toLowerCase();
     if (k === 'w') { e.preventDefault(); e.stopImmediatePropagation(); wOpen ? wHide() : wShow(); return; }
     if (wOpen) {
-      if (k === 'escape') wHide();
-      else if (k === 'arrowleft') wMove(-1);
-      else if (k === 'arrowright') wMove(1);
+      if (k === 'escape') storyOpen ? setStory(false) : wHide();
+      else if (k === 'arrowleft') storyOpen ? moveStory(-1) : wMove(-1);
+      else if (k === 'arrowright') storyOpen ? moveStory(1) : wMove(1);
       else if (/^[1-4]$/.test(k)) { period = PERIODS[Number(k) - 1][0]; offset = 0; wLoad(); }
       else if (k.length > 1 && !k.startsWith('arrow')) return;   // Tab, etc.
       e.preventDefault(); e.stopImmediatePropagation();          // les autres raccourcis attendent la fermeture
@@ -9303,16 +9576,18 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   // Bulle de texte au-dessus de sa tête
   const bulle = document.createElement('div'); bulle.id = 'phospho-bulle'; bulle.setAttribute('role', 'status'); bulle.setAttribute('aria-live', 'polite');
   document.body.appendChild(bulle);
-  let bulleTimer = null, bulleVoiceId = null;
+  let bulleTimer = null, bulleVoiceId = null, bulleLyricId = null;
   function placeBulle() { const bw = bulle.offsetWidth || 120, bh = bulle.offsetHeight || 36; bulle.style.left = clamp(pos.x + W * 0.32, 8, innerWidth - bw - 8) + 'px'; bulle.style.top = clamp(pos.y - bh - 8, 8, innerHeight - bh - 8) + 'px'; }
   function hideBulle() {
     clearTimeout(bulleTimer);
     bulleVoiceId = null;
+    bulleLyricId = null;
     bulle.classList.remove('on');
   }
-  function say(text, ms, label, voiceId = null) {
-    if (root.hidden || root.classList.contains('lyr') || (bulleVoiceId && !voiceId)) return;
-    if (!voiceId || bulleVoiceId !== voiceId) {
+  function say(text, ms, label, voiceId = null, lyricId = null) {
+    if (root.hidden || (!lyricId && root.classList.contains('lyr'))
+        || (bulleVoiceId && !voiceId) || (bulleLyricId && !lyricId && !voiceId)) return;
+    if ((!voiceId && !lyricId) || bulleVoiceId !== voiceId || bulleLyricId !== lyricId) {
       bulle.textContent = text;
       if (label) {
         const header = document.createElement('span');
@@ -9323,8 +9598,16 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
       placeBulle(); bulle.classList.add('on');
     }
     bulleVoiceId = voiceId;
+    bulleLyricId = lyricId;
     clearTimeout(bulleTimer); bulleTimer = setTimeout(hideBulle, ms || 3000);
   }
+  window.addEventListener('phospho-saved-lyric', ({detail: lyric}) => {
+    if (!lyric || visiting || root.hidden) {
+      if (bulleLyricId) hideBulle();
+      return;
+    }
+    say(lyric.text, 500, null, null, lyric.id);
+  });
   setInterval(() => { if (bulle.classList.contains('on')) placeBulle(); }, 200);
 
   // ── Position, glisser-déposer, mémorisée ──
@@ -10284,6 +10567,716 @@ setInterval(refreshIaStatus, 10000);
     llmRefresh();
   };
   llmRefresh(); setInterval(() => {if (!document.hidden && llmState.getClientRects().length) llmRefresh();}, 15000);
+})();
+</script>
+<!-- ── La chambre de Phospho (touche R) : pièce en 3D vue de l'intérieur ──────────────────
+     Disques (un par mois), trophée (clutchs gagnés), cadre (dernier échange gardé) : GET /api/phospho/chambre.
+     Les paroles du morceau défilent sur le mur gauche. La vue est fixe.
+     Touche I : inventaire. Échap : fermer. Rien sur le boîtier, aucun appel à l'IA. Voir PLAN_PHOSPHO_CHAMBRE_DESIGN.md. -->
+<style>
+#chambre{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:43,255,136;--void:#010302;--panel:#06140d;--sunken:#020b06;--screen:#010503;--l1:#123021;--l2:#1d4a31;--l3:#2b6b47;--sig:#2bff88;--alt:#2bff88;--onsig:#011006;--ink:#eafff2;--txt:#d6f5e3;--dim:#8fb39f;--faint:#6f917e;--ghost:#4d6e5c;--ml:#4fc486;--mm:#1d7347;--md:#0a2e1c;--mg:#03140b;--gh:inset 0 0 18px #2bff8847,0 0 14px #2bff884d;--ga:0 0 22px #2bff888c,inset 0 0 12px #ffffff59;--gt:0 0 14px #2bff88b3;
+  position:fixed;inset:0;z-index:9000;overflow:hidden;background:var(--void);color:var(--txt);font-family:'JetBrains Mono',Consolas,monospace;font-size:13px;line-height:1.4;perspective:900px;cursor:default;user-select:none;-webkit-user-select:none}
+body.valo #chambre{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:255,43,63;--void:#08080e;--panel:#14070a;--sunken:#0b0203;--screen:#0b0203;--l1:#2a1419;--l2:#3d0f14;--l3:#99414a;--sig:#ff2b3f;--alt:#d0021b;--onsig:#100203;--ink:#faf2f3;--txt:#ecdfe1;--dim:#a98387;--faint:#94767a;--ghost:#6e5256;--ml:#e0525c;--mm:#94202b;--md:#3a080e;--mg:#160407;--gh:inset 0 0 18px #ff2b3f47,0 0 14px #ff2b3f4d;--ga:0 0 22px #ff2b3f8c,inset 0 0 12px #ffffff59;--gt:0 0 14px #ff2b3fb3}
+#chambre[hidden]{display:none}
+body.chambre-open #bonhomme{z-index:9002!important}
+body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-overlay{visibility:hidden}
+#chambre .ch-world{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 50% 900px}
+#chambre .ch-face{position:absolute;box-sizing:border-box;border:1px solid var(--l3);background-color:var(--screen);overflow:hidden}
+#chambre .ch-face::before{content:'';position:absolute;inset:-80px;background-image:linear-gradient(var(--l2) 2px,transparent 2px),linear-gradient(90deg,var(--l2) 2px,transparent 2px);background-size:80px 80px;will-change:transform;pointer-events:none}
+#chambre .ch-side{background-color:var(--sunken)}
+@keyframes ch-gl{to{transform:translateX(-80px)}}@keyframes ch-gr{to{transform:translateX(80px)}}@keyframes ch-gf{to{transform:translateY(80px)}}@keyframes ch-gc{to{transform:translateY(-80px)}}
+/* 80 pas d'un pixel en 30 s : le mouvement reste fluide à l'oeil, mais l'écran ne se recalcule que 3 fois par seconde */
+#chambre .ch-wl::before{animation:ch-gl 30s steps(80) infinite}#chambre .ch-wr::before{animation:ch-gr 30s steps(80) infinite}#chambre .ch-wf::before{animation:ch-gf 30s steps(80) infinite}#chambre .ch-wc::before{animation:ch-gc 30s steps(80) infinite}
+#chambre .ch-back{left:0;top:0;width:100%;height:100%;transform:translateZ(-700px)}
+#chambre .ch-wl{left:0;top:0;width:1200px;height:100%;transform-origin:left center;transform:translateZ(500px) rotateY(90deg)}
+#chambre .ch-wr{right:0;top:0;width:1200px;height:100%;transform-origin:right center;transform:translateZ(500px) rotateY(-90deg)}
+#chambre .ch-wc{left:0;top:0;width:100%;height:1200px;transform-origin:center top;transform:translateZ(500px) rotateX(-90deg)}
+#chambre .ch-wf{left:0;bottom:0;width:100%;height:1200px;transform-origin:center bottom;transform:translateZ(500px) rotateX(90deg)}
+#chambre .ch-par{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#chambre .ch-pl{position:absolute;left:-40px;right:-40px;top:-24px;bottom:-24px;overflow:hidden;transform:translate(calc(var(--px,0) * var(--k)),calc(var(--py,0) * var(--k) * .5));transition:transform .4s ease-out}
+#chambre .ch-art{position:absolute;left:0;top:0;width:200%;height:100%;image-rendering:pixelated;will-change:transform}
+@keyframes ch-drift{to{transform:translateX(-50%)}}
+#chambre .ch-l0{opacity:.9}
+#chambre .ch-l1{opacity:.85;animation:ch-drift 160s linear infinite}
+#chambre .ch-l2{opacity:.95;animation:ch-drift 100s linear infinite}
+#chambre .ch-l3{opacity:1;animation:ch-drift 60s linear infinite}
+#chambre .ch-stage{position:absolute;left:50%;top:50%;width:620px;height:440px;transform:translate(-50%,-50%) scale(1.6)}
+#chambre .ch-shelf{position:absolute;left:36px;right:36px;top:300px;height:7px;box-sizing:border-box;background:var(--mm);border-top:2px solid var(--ml)}
+#chambre .ch-eq{position:absolute;top:307px;width:14px;height:14px;background:var(--md)}
+#chambre .ch-tag{position:absolute;font-size:7px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+#chambre .ch-obj{position:absolute;padding:0;margin:0;background:none;border:1px solid transparent;border-radius:0;cursor:pointer;font:inherit;color:inherit;transition:box-shadow .15s,border-color .15s}
+#chambre .ch-obj:hover{border-color:var(--sig);box-shadow:var(--gh)}
+#chambre .ch-obj:focus-visible,#chambre .ch-row:focus-visible,#chambre .ch-btn:focus-visible{outline:2px solid var(--sig);outline-offset:3px}
+#chambre .ch-obj.ch-sel{border-color:var(--sig);box-shadow:var(--ga)}
+#chambre .ch-obj.ch-ghost .ch-fill{background:none!important;border:1px dashed var(--ghost)!important;color:transparent!important;box-shadow:none!important;outline:0!important}
+#chambre .ch-obj.ch-ghost .ch-tick{display:none}
+#chambre .ch-fill{position:absolute;box-sizing:border-box}
+#chambre .ch-spines{position:absolute;left:6px;bottom:0;display:flex;gap:3px;align-items:flex-end}
+#chambre .ch-spine{width:13px;height:88px;box-sizing:border-box;background:var(--md);border:1px solid var(--mm);color:var(--dim);font-size:8px;writing-mode:vertical-rl;display:flex;align-items:center;justify-content:center}
+#chambre .ch-spine:nth-child(even){background:var(--mm);border-color:var(--ml);color:var(--ink)}
+#chambre .ch-lyr{position:absolute;left:510px;right:30px;top:3%;bottom:5%;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+#chambre .ch-lines{position:absolute;inset:0;display:grid;grid-template-rows:1fr auto 1fr}
+#chambre .ch-lines>div{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#chambre .ch-lines>div:first-child{justify-content:flex-end}
+#chambre .ch-lines.ch-step{animation:ch-step .25s ease-out}
+@keyframes ch-step{from{transform:translateY(40px)}to{transform:none}}
+#chambre .ch-ly{flex:none;font-family:Oxanium,'JetBrains Mono',sans-serif;text-transform:uppercase;padding:0;margin:10px 20px;line-height:1.1;white-space:normal;overflow-wrap:break-word;text-wrap:balance;font-size:34px;font-weight:700;color:rgba(var(--sr),.28);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#chambre .ch-ly:empty{display:none}
+#chambre .ch-ly.ch-near{font-size:42px;color:rgba(var(--sr),.45)}
+#chambre .ch-ly.ch-now{font-size:64px;font-weight:800;letter-spacing:.02em;color:rgba(var(--sr),.82);text-shadow:0 0 10px rgba(var(--sr),.45);-webkit-line-clamp:5;margin:16px 20px}
+#chambre .ch-ly.ch-now.ch-long{font-size:44px}
+/* Effet CRT sur les paroles : lignes de balayage, barre qui descend, léger scintillement, couleurs décalées */
+#chambre .ch-lyr::before{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,rgba(0,0,0,.5) 3px 5px)}
+#chambre .ch-lyr::after{content:'';position:absolute;left:0;right:0;top:-30%;height:30%;z-index:3;pointer-events:none;background:linear-gradient(transparent,rgba(var(--sr),.10) 60%,rgba(var(--sr),.18) 70%,transparent);animation:ch-sweep 6s linear infinite}
+@keyframes ch-sweep{to{transform:translateY(433%)}}
+@keyframes ch-flick{0%,100%{opacity:1}8%{opacity:.9}10%{opacity:1}47%{opacity:.95}49%{opacity:1}83%{opacity:.88}84%{opacity:1}}
+@keyframes ch-jit{0%,92%,100%{transform:none}93%{transform:translateX(-3px) skewX(-2deg)}95%{transform:translateX(4px)}97%{transform:none}}
+#chambre .ch-lyr{animation:ch-flick 3.1s steps(1) infinite;will-change:opacity}
+#chambre .ch-ly.ch-now{text-shadow:-3px 0 rgba(255,61,110,.5),3px 0 rgba(61,224,255,.45),0 0 12px rgba(var(--sr),.55);animation:ch-jit 4.7s steps(1) infinite}
+#chambre .ch-ly.ch-near{text-shadow:-2px 0 rgba(255,61,110,.28),2px 0 rgba(61,224,255,.25)}
+#chambre .ch-hz{background:repeating-linear-gradient(-45deg,var(--alt) 0 7px,transparent 7px 14px)}
+@keyframes ch-fl{0%{transform:scaleY(.38)}20%{transform:scaleY(.82)}40%{transform:scaleY(.55)}60%{transform:scaleY(.96)}80%{transform:scaleY(.48)}100%{transform:scaleY(.38)}}
+#chambre .ch-fire{position:absolute;left:110px;bottom:0;width:540px;height:50%;display:flex;flex-direction:column}
+#chambre .ch-flc{flex:1;align-self:flex-end;display:flex}
+#chambre .ch-fl{flex:1;align-self:stretch;transform-origin:bottom;will-change:transform;background:linear-gradient(to top,var(--ink) 0 14%,var(--sig) 14% 52%,var(--ml) 52% 78%,var(--mm) 78% 100%);animation:ch-fl 1.6s steps(1) infinite}
+#chambre .ch-hud{position:absolute;z-index:5}
+#chambre .ch-warp{position:absolute;left:0;right:0;top:-40%;bottom:-40%;z-index:4;pointer-events:none;opacity:0;mix-blend-mode:screen;background:linear-gradient(transparent 0 11%,rgba(var(--sr),.55) 11% 12.5%,transparent 12.5% 37%,rgba(var(--sr),.35) 37% 41%,transparent 41% 63%,rgba(var(--sr),.6) 63% 63.8%,transparent 63.8% 82%,rgba(var(--sr),.3) 82% 85%,transparent 85%),repeating-linear-gradient(transparent 0 3px,rgba(var(--sr),.12) 3px 4px);will-change:transform,opacity}
+#chambre .ch-lt{position:absolute;pointer-events:none}
+#chambre .ch-led{position:absolute;height:6px;background:var(--sig);pointer-events:none;opacity:.3;will-change:opacity}
+#chambre .ch-led::after{content:'';position:absolute;left:0;right:0;top:100%;height:64px;background:linear-gradient(rgba(var(--sr),.6),transparent)}
+#chambre .ch-lt.ch-pulse{opacity:.7;will-change:opacity}
+#chambre .ch-bulb{opacity:.75;will-change:opacity}
+@keyframes ch-feu{0%{opacity:.75}25%{opacity:1}50%{opacity:.6}75%{opacity:.9}100%{opacity:.75}}
+#chambre .ch-feu{animation:ch-feu 1.6s steps(1) infinite;will-change:opacity}
+#chambre .ch-plinthe{position:absolute;left:0;right:0;bottom:0;height:18px;background:var(--mm);border-top:3px solid var(--ml)}
+#chambre .ch-bx{position:absolute;box-sizing:border-box;background:var(--t3);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+#chambre .ch-flat{position:absolute;pointer-events:none}
+#chambre .ch-flat svg{display:block;overflow:visible}
+#chambre .ch-rug{position:absolute;left:27%;width:46%;top:240px;height:520px;box-sizing:border-box;background:repeating-linear-gradient(45deg,transparent 0 22px,var(--t3) 22px 24px),repeating-linear-gradient(-45deg,transparent 0 22px,var(--t3) 22px 24px),var(--t2);border:14px solid var(--t4);outline:2px solid var(--t5);outline-offset:-22px;box-shadow:0 0 0 4px var(--t2)}
+#chambre .ch-rug::before,#chambre .ch-rug::after{content:'';position:absolute;left:-14px;right:-14px;height:12px;background:repeating-linear-gradient(90deg,var(--t4) 0 2px,transparent 2px 6px)}
+#chambre .ch-rug::before{top:-26px}#chambre .ch-rug::after{bottom:-26px}
+#chambre .ch-curtain{position:absolute;top:30px;bottom:0;width:170px;background:linear-gradient(90deg,rgba(0,0,0,.35),transparent 18%,transparent 82%,rgba(0,0,0,.35)),repeating-linear-gradient(90deg,var(--t3) 0 10px,var(--t4) 10px 20px,var(--t3) 20px 28px,var(--t2) 28px 34px)}
+#chambre .ch-candle{position:absolute;bottom:0;width:10px;background:var(--t6)}
+#chambre .ch-candle::before{content:'';position:absolute;left:2px;top:-12px;width:6px;height:10px;border-radius:50% 50% 40% 40%;background:var(--t8);box-shadow:0 0 10px 3px rgba(var(--sr),.7);animation:ch-candle 2.3s steps(1) infinite}
+@keyframes ch-candle{0%,100%{transform:scaleY(1)}30%{transform:scaleY(.8) translateX(1px)}55%{transform:scaleY(1.1)}80%{transform:scaleY(.9) translateX(-1px)}}
+#chambre .ch-ck{position:absolute;width:18px;height:18px;border:0 solid var(--l3);z-index:5;pointer-events:none}
+#chambre .ch-key{font-size:11px;font-weight:700;padding:4px 7px;border:1px solid var(--l3);background:var(--panel);color:var(--ink)}
+#chambre .ch-btn,#chambre .ch-row{display:flex;text-align:left;min-height:44px;background:var(--panel);border:1px solid var(--l2);border-radius:2px;color:var(--txt);font:inherit;cursor:pointer;transition:box-shadow .15s,border-color .15s}
+#chambre .ch-btn{align-items:center;gap:8px;padding:0 12px;font-size:12px;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+#chambre .ch-row{flex-direction:column;gap:4px;padding:12px;width:100%;box-sizing:border-box}
+#chambre .ch-btn:hover,#chambre .ch-row:hover{border-color:var(--sig);box-shadow:var(--gh)}
+#chambre .ch-btn.ch-sel,#chambre .ch-row.ch-sel{background:var(--sig);border-color:var(--sig);color:var(--onsig);box-shadow:var(--ga)}
+#chambre .ch-row b{font-family:Oxanium,sans-serif;font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+#chambre .ch-row span{font-size:12px;color:var(--dim)}
+#chambre .ch-row.ch-sel span{color:var(--onsig)}
+#chambre .ch-row.ch-ghost b,#chambre .ch-row.ch-ghost span{color:var(--faint)}
+#chambre .ch-inv{align-self:stretch;box-sizing:border-box;padding:16px;background:var(--panel);border:1px solid var(--l2);display:flex;flex-direction:column;gap:12px;cursor:default}
+#chambre .ch-inv[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){#chambre .ch-candle::before,#chambre .ch-face::before,#chambre .ch-face,#chambre .ch-fl,#chambre .ch-lines,#chambre .ch-feu,#chambre .ch-art,#chambre .ch-lyr,#chambre .ch-lyr::after,#chambre .ch-ly{animation:none!important}#chambre .ch-pl{transform:none!important}#chambre .ch-obj,#chambre .ch-row,#chambre .ch-btn{transition:none!important}}
+</style>
+<div id="chambre" hidden role="dialog" aria-modal="true" aria-labelledby="ch-title">
+  <div class="ch-warp" id="ch-warp" aria-hidden="true"></div>
+  <div class="ch-world" id="ch-world">
+    <div class="ch-face ch-back">
+      <div class="ch-par" id="ch-par" role="img" aria-label="Ville en pixel art, en plusieurs plans">
+        <div class="ch-pl" style="--k:4px"><canvas class="ch-art ch-l0" width="384" height="108"></canvas></div>
+        <div class="ch-pl" style="--k:10px"><canvas class="ch-art ch-l1" width="384" height="108"></canvas></div>
+        <div class="ch-pl" style="--k:20px"><canvas class="ch-art ch-l2" width="384" height="108"></canvas></div>
+        <div class="ch-pl" style="--k:36px"><canvas class="ch-art ch-l3" width="384" height="108"></canvas></div>
+      </div>
+      <div class="ch-plinthe"></div>
+      <div class="ch-curtain" style="left:0"></div>
+      <div class="ch-curtain" style="right:0"></div>
+      <div style="position:absolute;left:-10px;right:-10px;top:24px;height:6px;background:var(--t4);border-radius:3px"></div>
+      <div class="ch-lt" style="left:0;right:0;top:0;height:34%;background:linear-gradient(rgba(var(--sr),.26),transparent)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at 340px calc(100% - 120px),rgba(var(--sr),.38),transparent 300px)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at calc(100% - 120px) calc(100% - 60px),rgba(var(--sr),.22),transparent 320px)"></div>
+      <div class="ch-led" style="left:0;right:0;top:12px"></div>
+      <div class="ch-stage">
+        <div class="ch-shelf"></div>
+        <div class="ch-led" style="left:44px;right:44px;top:308px;height:2px"></div>
+        <div class="ch-lt ch-pulse" style="left:36px;right:36px;top:310px;height:70px;background:linear-gradient(rgba(var(--sr),.3),transparent)"></div>
+        <div class="ch-eq" style="left:60px;clip-path:polygon(0 0,100% 0,0 100%)"></div>
+        <div class="ch-eq" style="right:60px;clip-path:polygon(0 0,100% 0,100% 100%)"></div>
+        <button class="ch-obj ch-ghost" id="ch-disque" data-k="disque" title="Un disque par mois, pour l'artiste du mois de Phospho." style="left:56px;top:196px;width:250px;height:104px">
+          <span class="ch-spines" id="ch-spines"></span>
+          <span class="ch-fill" id="ch-vinyl" style="right:12px;bottom:6px;width:76px;height:76px;border-radius:50%;background:var(--mg);border:1px solid var(--mm);box-shadow:inset 0 0 0 26px var(--mg),inset 0 0 0 30px var(--ml)"></span>
+          <span class="ch-fill" id="ch-cover" style="right:34px;bottom:0;width:88px;height:88px;padding:8px;background:var(--mm);border:1px solid var(--ml);display:flex;flex-direction:column;justify-content:space-between;text-align:left;color:var(--ink);overflow:hidden">
+            <canvas id="ch-cover-art" width="24" height="24" hidden style="position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;filter:grayscale(1) contrast(1.35) brightness(1.2)"></canvas>
+            <span id="ch-cover-tint" hidden style="position:absolute;inset:0;background:var(--sig);mix-blend-mode:multiply"></span>
+            <span id="ch-cover-month" style="position:relative;align-self:flex-start;font-size:8px;letter-spacing:.12em;text-transform:uppercase;background:var(--md);padding:1px 3px"></span>
+            <span id="ch-cover-artist" style="position:relative;align-self:flex-start;font-family:Oxanium,sans-serif;font-weight:800;font-size:12px;line-height:1.05;text-transform:uppercase;overflow-wrap:anywhere;background:var(--md);padding:1px 3px"></span>
+          </span>
+        </button>
+        <button class="ch-obj ch-ghost" id="ch-cadre" data-k="cadre" title="La dernière réponse que tu as gardée." style="left:235px;top:70px;width:150px;height:110px">
+          <span class="ch-fill" id="ch-cadre-text" style="inset:6px;padding:10px;background:var(--mg);border:1px solid var(--mm);outline:3px solid var(--md);display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px;line-height:1.35;color:var(--txt);overflow:hidden"></span>
+          <span class="ch-tick" aria-hidden="true" style="position:absolute;left:0;top:0;width:10px;height:10px;border-left:2px solid var(--sig);border-top:2px solid var(--sig)"></span>
+          <span class="ch-tick" aria-hidden="true" style="position:absolute;right:0;bottom:0;width:10px;height:10px;border-right:2px solid var(--sig);border-bottom:2px solid var(--sig)"></span>
+        </button>
+        <button class="ch-obj ch-ghost" id="ch-trophee" data-k="trophee" title="Gagné à chaque clutch remporté." style="left:440px;top:196px;width:110px;height:104px">
+          <span class="ch-fill" style="left:25px;top:10px;width:60px;height:50px;background:var(--ml);clip-path:polygon(0 0,100% 0,100% 55%,70% 100%,30% 100%,0 55%)"></span>
+          <span class="ch-fill" style="left:49px;top:60px;width:12px;height:18px;background:var(--mm)"></span>
+          <span class="ch-fill" style="left:13px;top:14px;width:12px;height:20px;border:3px solid var(--mm);border-right:0"></span>
+          <span class="ch-fill" style="left:85px;top:14px;width:12px;height:20px;border:3px solid var(--mm);border-left:0"></span>
+          <span class="ch-fill" id="ch-trophee-n" style="left:22px;bottom:0;width:66px;height:26px;background:var(--md);border:1px solid var(--mm);clip-path:polygon(0 0,100% 0,100% 100%,10px 100%,0 calc(100% - 10px));display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--ink)"></span>
+        </button>
+      </div>
+    </div>
+    <div class="ch-face ch-side ch-wl">
+      <div class="ch-plinthe"></div>
+      <div class="ch-lt" style="left:0;right:0;top:0;height:30%;background:linear-gradient(rgba(var(--sr),.2),transparent)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at 1130px calc(100% - 110px),rgba(var(--sr),.3),transparent 320px)"></div>
+      <div class="ch-led" style="left:0;right:0;top:12px"></div>
+      <div class="ch-lyr">
+        <div class="ch-lines" id="ch-lines"></div>
+      </div>
+    </div>
+    <div class="ch-face ch-side ch-wr">
+      <div class="ch-plinthe"></div>
+      <div class="ch-lt" style="left:0;right:0;top:0;height:30%;background:linear-gradient(rgba(var(--sr),.2),transparent)"></div>
+      <div class="ch-lt ch-feu" style="inset:0;background:radial-gradient(ellipse at 380px 78%,rgba(var(--sr),.34),transparent 520px)"></div>
+      <div class="ch-led" style="left:0;right:0;top:12px"></div>
+      <div aria-hidden="true" style="position:absolute;left:290px;bottom:calc(50% + 70px);width:180px;height:180px;border-radius:50%;border:8px solid var(--t4);box-sizing:border-box;background:radial-gradient(circle at 35% 30%,var(--t3),var(--t1) 70%);box-shadow:0 0 30px rgba(var(--sr),.25)"></div>
+      <div aria-hidden="true" style="position:absolute;left:150px;bottom:calc(50% + 12px);width:120px;height:70px">
+        <span class="ch-candle" style="left:10px;height:44px"></span><span class="ch-candle" style="left:30px;height:30px;animation-delay:-.7s"></span><span class="ch-candle" style="left:50px;height:56px"></span>
+      </div>
+      <div aria-hidden="true" style="position:absolute;left:500px;bottom:calc(50% + 12px);width:110px;height:120px" id="ch-mantel-plant"></div>
+      <div class="ch-fire" role="img" aria-label="Cheminée">
+        <div style="height:22px;margin:0 -18px;box-sizing:border-box;background:var(--mm);border-top:3px solid var(--ml);border-bottom:3px solid var(--md)"></div>
+        <div style="flex:1;display:flex;background:var(--md);border-left:3px solid var(--mm);border-right:3px solid var(--mm);padding:34px 44px 0 44px;box-sizing:border-box">
+          <div style="flex:1;position:relative;display:flex;gap:4px;padding:0 40px 18px 40px;box-sizing:border-box;background:var(--mg);border:3px solid var(--mm);border-bottom:0;box-shadow:var(--ga)">
+            <span class="ch-flc" style="height:34%"><span class="ch-fl" style="animation-delay:-.2s"></span></span>
+            <span class="ch-flc" style="height:52%"><span class="ch-fl" style="animation-delay:-.9s"></span></span>
+            <span class="ch-flc" style="height:70%"><span class="ch-fl" style="animation-delay:-.5s"></span></span>
+            <span class="ch-flc" style="height:88%"><span class="ch-fl" style="animation-delay:-1.3s"></span></span>
+            <span class="ch-flc" style="height:100%"><span class="ch-fl" style="animation-delay:-.7s"></span></span>
+            <span class="ch-flc" style="height:84%"><span class="ch-fl" style="animation-delay:-1.1s"></span></span>
+            <span class="ch-flc" style="height:66%"><span class="ch-fl" style="animation-delay:-.4s"></span></span>
+            <span class="ch-flc" style="height:50%"><span class="ch-fl" style="animation-delay:-1.5s"></span></span>
+            <span class="ch-flc" style="height:32%"><span class="ch-fl" style="animation-delay:-.8s"></span></span>
+            <div style="position:absolute;left:14px;right:14px;bottom:0;height:18px;background:repeating-linear-gradient(90deg,var(--mm) 0 38px,var(--md) 38px 44px);border-top:3px solid var(--ml)"></div>
+          </div>
+        </div>
+        <div style="height:12px;margin:0 -26px;background:var(--mm);border-top:3px solid var(--ml)"></div>
+      </div>
+    </div>
+    <div class="ch-face ch-side ch-wc">
+      <div class="ch-lt ch-pulse" style="inset:0;background:radial-gradient(circle at 50% 830px,rgba(var(--sr),.2),transparent 260px)"></div>
+    </div>
+    <div class="ch-face ch-wf" style="background:repeating-linear-gradient(0deg,var(--t1) 0 46px,var(--t2) 46px 48px),var(--screen)">
+      <div class="ch-rug" aria-hidden="true"></div>
+      <div class="ch-lt" style="left:24px;top:14px;width:272px;height:462px;background:rgba(var(--sr),.16);box-shadow:0 0 46px 14px rgba(var(--sr),.5)"></div>
+      <div class="ch-lt ch-pulse" style="inset:0;background:radial-gradient(circle at 50% 370px,rgba(var(--sr),.42),transparent 330px)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at 340px 80px,rgba(var(--sr),.34),transparent 240px)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at calc(100% - 400px) 340px,rgba(var(--sr),.3),transparent 260px)"></div>
+      <div class="ch-lt ch-feu" style="inset:0;background:radial-gradient(ellipse at 100% 380px,rgba(var(--sr),.5),transparent 460px)"></div>
+    </div>
+  </div>
+  <h2 id="ch-title" hidden>Chambre de Phospho</h2>
+  <span class="ch-ck" aria-hidden="true" style="left:10px;top:10px;border-left-width:2px;border-top-width:2px"></span>
+  <span class="ch-ck" aria-hidden="true" style="right:10px;top:10px;border-right-width:2px;border-top-width:2px"></span>
+  <span class="ch-ck" aria-hidden="true" style="left:10px;bottom:10px;border-left-width:2px;border-bottom-width:2px"></span>
+  <span class="ch-ck" aria-hidden="true" style="right:10px;bottom:10px;border-right-width:2px;border-bottom-width:2px"></span>
+  <div class="ch-hud" style="right:24px;top:20px;width:min(300px,calc(100% - 48px));display:flex;flex-direction:column;align-items:flex-end;gap:12px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;font-size:12px;color:var(--dim)">
+      <button class="ch-btn" id="ch-inv-btn" title="Inventaire · Raccourci : I" aria-label="Inventaire" aria-expanded="false" aria-controls="ch-inv" style="padding:0 14px;font-size:12px;font-weight:700">I</button>
+    </div>
+    <aside class="ch-inv" id="ch-inv" hidden aria-label="Inventaire">
+      <button class="ch-row ch-ghost" data-k="disque"><b>Disques</b><span id="ch-row-disque">Pas encore gagné</span></button>
+      <button class="ch-row ch-ghost" data-k="trophee"><b>Trophée</b><span id="ch-row-trophee">Pas encore gagné</span></button>
+      <button class="ch-row ch-ghost" data-k="cadre"><b>Cadre</b><span id="ch-row-cadre">Pas encore gagné</span></button>
+    </aside>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('chambre');
+  if (!root) return;
+  const $ = id => document.getElementById(id);
+  const world = $('ch-world'), par = $('ch-par'), linesEl = $('ch-lines'), inv = $('ch-inv'), invBtn = $('ch-inv-btn');
+  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const SPINES_MAX = 9;                         // tranches visibles sur l'étagère, en plus de la pochette du mois
+  const NONE = 'Pas encore gagné';
+  let open = false, sel = null, timer = 0, dataTimer = 0, lyrKey = null, artTheme = null;
+
+  // ── Regard : la vue est fixe, droit devant ──
+  const stop = () => {};
+
+  // ── Décoration : un intérieur élégant et chaleureux ──
+  // Bois à lattes, tissus, plantes, lampes douces. Tout reste dans la couleur du thème (nuances --t1 à --t8).
+  // Les meubles sont des boîtes en 3D (face avant, dessus, deux côtés) ; les plantes sont deux plans croisés
+  // dessinés en SVG, ce qui leur donne du volume quand on les voit de biais.
+  const WOOD = 'repeating-linear-gradient(90deg,var(--t3) 0 16px,var(--t2) 16px 18px,var(--t3) 18px 30px,var(--t4) 30px 31px)';
+  const WOODH = 'repeating-linear-gradient(0deg,var(--t3) 0 9px,var(--t2) 9px 10px)';
+  const FABRIC = c => `repeating-linear-gradient(0deg,transparent 0 3px,rgba(0,0,0,.12) 3px 4px),${c}`;
+  const mk = (css, cls) => { const e = document.createElement('div'); e.className = cls || 'ch-bx'; e.setAttribute('aria-hidden', 'true'); Object.assign(e.style, css); world.append(e); return e; };
+  function box(left, w, h, d, zf, y, top, front, side) {
+    const Y = typeof y === 'number' ? y + 'px' : y, Yh = `calc(${Y} + ${h}px)`;
+    side = side || 'var(--t2)';
+    mk({ left, bottom: Y, width: d + 'px', height: h + 'px', transformOrigin: 'left center', transform: `translateZ(${zf}px) rotateY(90deg)`, background: side });
+    mk({ left: `calc(${left} + ${w - d}px)`, bottom: Y, width: d + 'px', height: h + 'px', transformOrigin: 'right center', transform: `translateZ(${zf}px) rotateY(-90deg)`, background: side });
+    mk({ left, bottom: Yh, width: w + 'px', height: d + 'px', transformOrigin: 'center bottom', transform: `translateZ(${zf}px) rotateX(90deg)`, background: top || 'var(--t4)' });
+    return mk({ left, bottom: Y, width: w + 'px', height: h + 'px', transform: `translateZ(${zf}px)`, background: front || 'var(--t3)' });
+  }
+  // Plan vertical libre (face avant d'un objet plat : abat-jour, plante, flamme)
+  const flat = (left, y, w, h, z, html, extra) => mk(Object.assign({ left, bottom: typeof y === 'number' ? y + 'px' : y, width: w + 'px', height: h + 'px', transform: `translateZ(${z}px)` }, extra || {}), 'ch-flat').innerHTML = html;
+  // Plante : deux plans croisés avec le même dessin
+  function plant(left, y, w, h, z, svg) {
+    flat(left, y, w, h, z, svg);
+    flat(left, y, w, h, z, svg, { transform: `translateZ(${z}px) rotateY(90deg)` });
+  }
+
+  // ── Dessins de plantes en SVG (graine fixe : toujours les mêmes feuilles) ──
+  let ps = 11;
+  const pr = () => { ps = (ps * 16807) % 2147483647; return ps / 2147483647; };
+  const F = c => `style="fill:var(${c})"`, S = (c, w) => `style="fill:none;stroke:var(${c});stroke-width:${w};stroke-linecap:round"`;
+  const leaf = (x, y, len, wid, ang, c, vein) => {
+    const p = `M0 0 C ${wid} ${-len * .25} ${wid * .8} ${-len * .8} 0 ${-len} C ${-wid * .8} ${-len * .8} ${-wid} ${-len * .25} 0 0 Z`;
+    let cuts = '';
+    if (vein === 'monstera') for (let k = 1; k < 5; k++) { const t = -len * k / 5.2; cuts += `<path d="M0 ${t} L ${wid * .75} ${t - len * .12}" ${S('--t2', 2.2)}/><path d="M0 ${t} L ${-wid * .75} ${t - len * .12}" ${S('--t2', 2.2)}/>`; }
+    return `<g transform="translate(${x} ${y}) rotate(${ang})"><path d="${p}" ${F(c)}/><path d="M0 0 L0 ${-len * .95}" ${S('--t3', 1.2)}/>${cuts}</g>`;
+  };
+  const pot = (cx, top, w, h) => `<path d="M${cx - w / 2} ${top} L${cx + w / 2} ${top} L${cx + w * .38} ${top + h} L${cx - w * .38} ${top + h} Z" ${F('--t3')}/><rect x="${cx - w / 2 - 2}" y="${top - 4}" width="${w + 4}" height="6" ${F('--t4')}/><path d="M${cx - w / 2 + 4} ${top + h * .45} L${cx + w / 2 - 4} ${top + h * .45}" ${S('--t2', 2)}/>`;
+  function svgPlant(kind) {
+    let g = '';
+    if (kind === 'monstera') {
+      for (let k = 0; k < 9; k++) {
+        const a = -70 + k * 17 + (pr() - .5) * 10, L = 60 + pr() * 40, sx = 100 + Math.sin(a * Math.PI / 180) * L * .9, sy = 190 - Math.cos(a * Math.PI / 180) * L * .9;
+        g += `<path d="M100 190 Q ${100 + (sx - 100) * .3} ${170} ${sx} ${sy}" ${S('--t4', 2.5)}/>`;
+        g += leaf(sx, sy, 46 + pr() * 22, 30 + pr() * 10, a + (pr() - .5) * 30, k % 3 ? '--t5' : '--t6', 'monstera');
+      }
+      return `<svg viewBox="0 0 200 250" width="100%" height="100%">${g}${pot(100, 186, 70, 60)}</svg>`;
+    }
+    if (kind === 'fiddle') {
+      g += `<path d="M100 236 C 96 180 106 120 100 30" ${S('--t3', 5)}/>`;
+      for (let k = 0; k < 15; k++) { const y = 210 - k * 12, side = k % 2 ? 1 : -1; g += leaf(100 + side * 4, y, 30 + pr() * 12, 18 + pr() * 6, side * (35 + pr() * 30), k % 4 ? '--t5' : '--t6'); }
+      return `<svg viewBox="0 0 200 300" width="100%" height="100%">${g}${pot(100, 232, 60, 64)}</svg>`;
+    }
+    if (kind === 'snake') {
+      for (let k = 0; k < 7; k++) { const x = 70 + k * 10 + (pr() - .5) * 6, hh = 70 + pr() * 60, lean = (k - 3) * 4; g += `<path d="M${x - 6} 150 Q ${x + lean} ${150 - hh * .6} ${x + lean * 1.6} ${150 - hh} Q ${x + lean + 2} ${150 - hh * .5} ${x + 6} 150 Z" ${F(k % 2 ? '--t5' : '--t4')}/><path d="M${x} 148 L${x + lean * 1.4} ${150 - hh * .9}" ${S('--t6', 1)}/>`; }
+      return `<svg viewBox="0 0 200 210" width="100%" height="100%">${g}${pot(105, 148, 64, 56)}</svg>`;
+    }
+    if (kind === 'hanging') {
+      g += `<path d="M100 0 L70 60 M100 0 L130 60 M100 0 L100 60" ${S('--t4', 1.4)}/><path d="M64 60 L136 60 Q 132 98 100 100 Q 68 98 64 60 Z" ${F('--t3')}/>`;
+      for (let k = 0; k < 9; k++) {
+        const x0 = 70 + k * 7.5, L = 60 + pr() * 130, sway = (pr() - .5) * 40;
+        g += `<path d="M${x0} 64 C ${x0 - 10} ${80} ${x0 + sway} ${64 + L * .6} ${x0 + sway * .7} ${64 + L}" ${S('--t4', 2)}/>`;
+        for (let t = 14; t < L; t += 13) { const yy = 64 + t, xx = x0 + sway * .7 * (t / L) ** 1.4; g += leaf(xx, yy, 11, 6, (t / 13) % 2 ? 140 : -140, t % 26 ? '--t5' : '--t6'); }
+      }
+      for (let k = 0; k < 6; k++) g += leaf(78 + k * 9, 64, 18, 9, -60 + k * 24, '--t5');
+      return `<svg viewBox="0 0 200 270" width="100%" height="100%">${g}</svg>`;
+    }
+    // petite plante ronde
+    for (let k = 0; k < 11; k++) g += leaf(50, 62, 22 + pr() * 10, 11, -80 + k * 16, k % 3 ? '--t5' : '--t6');
+    return `<svg viewBox="0 0 100 100" width="100%" height="100%">${g}${pot(50, 60, 40, 36)}</svg>`;
+  }
+
+  // ── Lit : sommier en bois, matelas, couette pliée, plaid rayé, oreillers, tête de lit à lattes ──
+  box('34px', 256, 190, 16, -676, 0, 'var(--t4)', WOOD, 'var(--t2)');
+  box('34px', 256, 34, 450, -226, 0, 'var(--t4)', WOOD, WOODH);
+  box('40px', 244, 26, 440, -232, 34, 'var(--t5)', 'var(--t4)', 'var(--t4)');
+  box('38px', 248, 16, 300, -232, 60, FABRIC('var(--t5)'), FABRIC('var(--t5)'), FABRIC('var(--t4)'));
+  box('38px', 248, 8, 46, -520, 76, 'var(--t6)', 'var(--t6)', 'var(--t5)');
+  box('36px', 252, 5, 96, -230, 76, 'repeating-linear-gradient(90deg,var(--t3) 0 14px,var(--t6) 14px 18px,var(--t3) 18px 32px)', 'var(--t3)', 'var(--t3)');
+  box('52px', 104, 26, 54, -600, 60, 'var(--t7)', 'var(--t6)', 'var(--t5)');
+  box('170px', 104, 26, 54, -600, 60, 'var(--t7)', 'var(--t6)', 'var(--t5)');
+  box('92px', 70, 22, 40, -560, 60, 'var(--t6)', FABRIC('var(--t4)'), 'var(--t4)');
+  // ── Table de chevet en bois et lampe à abat-jour ──
+  box('310px', 86, 68, 74, -594, 0, 'var(--t4)', `linear-gradient(transparent 0 30px,var(--t2) 30px 32px,transparent 32px),${WOOD}`, WOODH);
+  box('338px', 30, 26, 30, -616, 68, 'var(--t4)', 'var(--t3)');
+  flat('322px', 94, 66, 42, -604, `<svg viewBox="0 0 66 42" width="100%" height="100%"><path d="M14 0 H52 L64 42 H2 Z" style="fill:var(--t7)"/><path d="M2 40 H64" style="stroke:var(--t8);stroke-width:3"/></svg>`, { filter: 'drop-shadow(0 0 16px rgba(var(--sr),.8))' });
+  // ── Buffet bas contre la fenêtre : portes à lattes, platine, vase, plantes ──
+  box('calc(50% - 270px)', 540, 84, 74, -626, 0, 'var(--t4)', `linear-gradient(90deg,transparent 0 33%,var(--t1) 33% calc(33% + 3px),transparent calc(33% + 3px) 66%,var(--t1) 66% calc(66% + 3px),transparent calc(66% + 3px)),repeating-linear-gradient(90deg,var(--t3) 0 8px,var(--t2) 8px 10px)`, WOODH);
+  box('calc(50% - 250px)', 110, 12, 60, -634, 84, 'var(--t3)', 'var(--t2)');
+  mk({ left: 'calc(50% - 236px)', bottom: '96px', width: '56px', height: '56px', borderRadius: '50%', background: 'radial-gradient(circle,var(--t7) 0 4px,var(--t1) 4px 9px,var(--t2) 9px 10px,var(--t1) 10px 16px,var(--t2) 16px 17px,var(--t1) 17px)', transformOrigin: 'center bottom', transform: 'translateZ(-640px) rotateX(90deg)' }, 'ch-flat ch-disc');
+  box('calc(50% - 168px)', 6, 30, 6, -660, 96, 'var(--t5)', 'var(--t5)');
+  flat('calc(50% + 60px)', 84, 70, 92, -650, svgPlant('snake'));
+  flat('calc(50% + 160px)', 84, 34, 70, -650, `<svg viewBox="0 0 34 70" width="100%" height="100%"><path d="M10 70 Q0 40 12 26 L14 6 H20 L22 26 Q34 40 24 70 Z" style="fill:var(--t4)"/><path d="M17 8 Q10 -20 2 -30 M17 8 Q24 -16 32 -26" style="fill:none;stroke:var(--t5);stroke-width:2"/></svg>`);
+  // ── Table basse sur le tapis : plateau, pieds, livres, tasse, petite plante ──
+  box('calc(50% - 140px)', 280, 10, 140, -300, 34, 'var(--t4)', 'var(--t3)');
+  for (const [lx, lz] of [[-132, -308], [124, -308], [-132, -428], [124, -428]]) box(`calc(50% + ${lx}px)`, 8, 34, 8, lz, 0, 'var(--t2)', 'var(--t2)');
+  box('calc(50% - 110px)', 70, 8, 50, -330, 44, 'var(--t6)', 'var(--t5)');
+  box('calc(50% - 104px)', 60, 8, 44, -334, 52, 'var(--t3)', 'var(--t4)');
+  box('calc(50% + 20px)', 16, 18, 16, -350, 44, 'var(--t6)', 'var(--t5)');
+  flat('calc(50% + 60px)', 44, 60, 60, -340, svgPlant('small'));
+  // ── Fauteuil lounge et repose-pieds, tournés vers la cheminée ──
+  for (const [lx, lz] of [[0, -250], [152, -250], [0, -392], [152, -392]]) box(`calc(100% - ${520 - lx}px)`, 8, 16, 8, lz, 0, 'var(--t2)', 'var(--t2)');
+  box('calc(100% - 520px)', 160, 40, 150, -248, 16, FABRIC('var(--t5)'), FABRIC('var(--t4)'), FABRIC('var(--t3)'));
+  box('calc(100% - 520px)', 160, 120, 28, -372, 16, 'var(--t5)', FABRIC('var(--t4)'), FABRIC('var(--t3)'));
+  box('calc(100% - 528px)', 22, 74, 150, -248, 16, 'var(--t6)', FABRIC('var(--t4)'), FABRIC('var(--t3)'));
+  box('calc(100% - 346px)', 22, 74, 150, -248, 16, 'var(--t6)', FABRIC('var(--t4)'), FABRIC('var(--t3)'));
+  box('calc(100% - 498px)', 50, 34, 18, -266, 56, 'var(--t7)', 'var(--t6)', 'var(--t5)');
+  box('calc(100% - 640px)', 96, 34, 80, -170, 0, FABRIC('var(--t5)'), FABRIC('var(--t4)'), FABRIC('var(--t3)'));
+  // ── Suspension en dôme au-dessus du tapis ──
+  mk({ left: 'calc(50% - 1px)', top: '0', width: '2px', height: 'calc(40% - 40px)', background: 'var(--t4)', transform: 'translateZ(-330px)' }, 'ch-flat');
+  flat('calc(50% - 70px)', 'calc(60% - 6px)', 140, 52, -330, `<svg viewBox="0 0 140 52" width="100%" height="100%"><path d="M0 50 Q 6 4 70 2 Q 134 4 140 50 Z" style="fill:var(--t4)"/><path d="M8 46 Q 16 10 70 8" style="fill:none;stroke:var(--t6);stroke-width:2"/><rect x="0" y="47" width="140" height="5" style="fill:var(--t3)"/></svg>`);
+  const bulb = mk({ left: 'calc(50% - 22px)', bottom: 'calc(60% - 14px)', width: '44px', height: '16px', borderRadius: '50%', background: 'var(--t8)', boxShadow: 'var(--ga)', transform: 'translateZ(-330px)' }, 'ch-flat ch-bulb');
+  // ── Lampadaire arc derrière le fauteuil ──
+  box('calc(100% - 300px)', 52, 8, 52, -400, 0, 'var(--t4)', 'var(--t3)');
+  box('calc(100% - 277px)', 6, 250, 6, -423, 8, 'var(--t4)', 'var(--t4)');
+  box('calc(100% - 352px)', 80, 5, 5, -423, 258, 'var(--t4)', 'var(--t4)');
+  flat('calc(100% - 380px)', 222, 56, 36, -420, `<svg viewBox="0 0 56 36" width="100%" height="100%"><path d="M0 34 Q 4 2 28 2 Q 52 2 56 34 Z" style="fill:var(--t5)"/><rect x="6" y="31" width="44" height="5" style="fill:var(--t8)"/></svg>`, { filter: 'drop-shadow(0 6px 14px rgba(var(--sr),.8))' });
+  // ── Plantes ──
+  $('ch-mantel-plant').innerHTML = svgPlant('small');
+  plant('calc(100% - 230px)', 0, 160, 240, -640, svgPlant('fiddle'));
+  plant('calc(50% + 290px)', 0, 170, 210, -600, svgPlant('monstera'));
+  flat('200px', 0, 230, 0, -330, svgPlant('hanging'), { bottom: 'auto', top: '0', height: '54%' });
+
+  // ── Pixel art du mur du fond, en 4 plans : ciel fixe, nuages ou smog, ville lointaine, ville proche ──
+  // Chaque plan fait 192 x 108 pixels et se répète : il défile en boucle sans couture.
+  // Tirage pseudo-aléatoire à graine fixe : la ville est la même à chaque ouverture.
+  // ── Pixel art du mur du fond, en 4 plans : ciel fixe, plan qui dérive (dirigeables ou smog), ville lointaine, ville proche ──
+  // 192 x 108 pixels par plan, répétés pour défiler en boucle. 8 nuances, de la couleur du fond jusqu'au signal puis au blanc :
+  // la ville reste dans la couleur du thème mais gagne du relief, du brouillard et des lumières.
+  // Vert : utopie (tours fines lumineuses, aqueduc envahi par la végétation, dirigeables, gros nuages).
+  // Rouge : dystopie (monolithes noirs dans le smog, feux rouges d'aviation, fenêtres éparses, brume de rue).
+  // Tirage pseudo-aléatoire à graine fixe par plan : la ville est la même à chaque ouverture et à toute heure.
+  function phase() {
+    const h = new Date().getHours();
+    return h >= 21 || h < 6 ? 'nuit' : h >= 18 || h < 8 ? 'couchant' : 'jour';
+  }
+  function drawArt() {
+    const valo = document.body.classList.contains('valo'), ph = phase(), key = (valo ? 'valo-' : 'vert-') + ph;
+    if (artTheme === key) return;
+    artTheme = key;
+    const W = 192, H = 108, nuit = ph === 'nuit', soir = ph === 'couchant';
+    const layers = [0, 1, 2, 3].map(() => new Uint8Array(W * H));
+    let g = layers[0], seed = 0;
+    const on = n => { g = layers[n]; seed = (valo ? 7331 : 2026) + n * 977; };
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+    const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const wx = x => ((Math.round(x) % W) + W) % W;
+    const put = (x, y, c) => { y = Math.round(y); if (y >= 0 && y < H) g[y * W + wx(x)] = c; };
+    const get = (x, y) => (y >= 0 && y < H ? g[y * W + wx(x)] : 0);
+    const dith = (x, y, c, d) => { if (d > (BAY[(Math.round(y) & 3) * 4 + (wx(x) & 3)] + .5) / 16) put(x, y, c); };
+    const rect = (x, y, w, h, c) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(x + i, y + j, c); };
+    const disc = (cx, cy, r, c, flat) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + r && !(flat && y > 0)) put(cx + x, cy + y, c); };
+    const ell = (cx, cy, rx, ry, c) => { for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) if ((x / rx) ** 2 + (y / ry) ** 2 <= 1.05) put(cx + x, cy + y, c); };
+    const fog = (y0, y1, c, d0, d1) => { for (let y = y0; y < y1; y++) { const d = d0 + (d1 - d0) * (y - y0) / Math.max(1, y1 - y0); for (let x = 0; x < W; x++) dith(x, y, c, d); } };
+    const sky = (c0, c1) => { for (let y = 0; y < H; y++) { const f = y / (H - 1) * (c1 - c0); for (let x = 0; x < W; x++) { put(x, y, c0 + Math.floor(f)); dith(x, y, c0 + Math.floor(f) + 1, f % 1); } } };
+    const lit = (a, b) => { const r = rnd(); return r < (nuit ? a * 2.6 : soir ? a * 1.6 : a) ? 7 : r < b ? 5 : 3; };
+
+    if (!valo) {
+      // ── Vert : grande ville la nuit (ta dernière image) : ciel nuageux, lueur à l'horizon, tours dans la brume, toits serrés ──
+      const HZ = 62;                                             // ligne d'horizon, là où la lueur est la plus forte
+      on(0);
+      for (let y = 0; y < H; y++) {
+        const f = y < HZ ? y / HZ : Math.max(0, 1 - (y - HZ) / 30);
+        const base = nuit ? 1 + f * 2.2 : soir ? 1 + f * 4.6 : 2 + f * 3.4;
+        for (let x = 0; x < W; x++) { put(x, y, Math.floor(base)); dith(x, y, Math.floor(base) + 1, base % 1); }
+      }
+      fog(HZ - 6, HZ + 2, nuit ? 5 : 7, .1, .8); fog(HZ + 2, HZ + 6, nuit ? 4 : 6, .8, .1);
+      if (nuit) for (let k = 0; k < 80; k++) { const x = ri(0, W - 1), y = ri(0, 40), r = rnd(); put(x, y, r < .15 ? 8 : r < .5 ? 5 : 4); }
+      else if (!soir) { disc(160, 18, 8, 7); for (let y = -13; y <= 13; y++) for (let x = -13; x <= 13; x++) { const d = Math.hypot(x, y); if (d > 8 && d < 13) dith(160 + x, 18 + y, 5, 1 - (d - 8) / 5); } }
+      for (let k = 0; k < 7; k++) {                               // bancs de nuages en haut : ventre sombre, bord éclairé
+        const cx = ri(0, W), cy = ri(2, 30), rx = ri(26, 50), ry = ri(4, 9);
+        for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
+          const d = (x / rx) ** 2 + (y / ry) ** 2 + Math.sin((x + k * 11) * .35) * .1;
+          if (d > 1) continue;
+          put(cx + x, cy + y, nuit ? 1 : 2);
+          if (y > ry * .35) dith(cx + x, cy + y, nuit ? 3 : soir ? 6 : 5, .7 * (1 - d) + .15);
+        }
+      }
+      on(1);                                                     // traînées de nuages qui dérivent
+      for (let k = 0; k < 10; k++) { const x = ri(0, W), y = ri(10, 52), w = ri(14, 46); for (let i = 0; i < w; i++) dith(x + i, y + ((i >> 4) & 1), nuit ? 3 : 4, .55); }
+      on(2);                                                     // tours lointaines, pâles dans la brume, avec feux et flèches
+      for (let x = 0; x < W;) {
+        const w = ri(4, 11), h = ri(36, 98), top = H - h;
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(x + i, top + j, i === 0 ? 5 : i === w - 1 ? 3 : 4);
+        if (rnd() < .45) { const sp = ri(4, 14); rect(x + (w >> 1), top - sp, 1, sp, 4); put(x + (w >> 1), top - sp - 1, 8); }
+        else if (rnd() < .5) { for (let i = 1; i < w - 1; i++) put(x + i, top - 1, 4); rect(x + 1, top - 3, w - 2, 2, 4); }
+        for (let y = top + 3; y < H - 3; y += 2) for (let i = 1; i < w - 1; i += 2) if (rnd() < (nuit ? .35 : .18)) put(x + i, y, rnd() < .2 ? 7 : 6);
+        if (rnd() < .5) { put(x, top, 8); put(x + w - 1, top, 8); }
+        x += w + ri(0, 4);
+      }
+      fog(70, H, 5, .05, .55);
+      on(3);                                                     // toits serrés au premier plan et deux grandes tours proches
+      for (const [tx, tw, th] of [[26, 14, 92], [150, 18, 100]]) {
+        const top = H - th;
+        for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) put(tx + i, top + j, i === 0 ? 3 : i === tw - 1 ? 1 : 2);
+        rect(tx - 1, top, tw + 2, 2, 3); rect(tx + (tw >> 1), top - 16, 1, 16, 3); rect(tx + 3, top - 8, 1, 8, 3);
+        put(tx + (tw >> 1), top - 17, 8); put(tx + 3, top - 9, 8);
+        for (let y = top + 4; y < H - 2; y += 2) for (let i = 2; i < tw - 2; i += 2) { const r = rnd(); if (r < (nuit ? .6 : .38)) put(tx + i, y, r < .1 ? 8 : r < .3 ? 7 : 5); }
+        for (let k = 0; k < 4; k++) { put(tx - 1, top + 10 + k * 20, 8); put(tx + tw, top + 18 + k * 20, 8); }
+      }
+      for (let row = 0; row < 3; row++) {                         // trois rangées de toits, de plus en plus proches
+        const base = H - [26, 16, 6][row], c = [2, 1, 1][row];
+        for (let x = 0; x < W;) {
+          const w = ri(5, 14), h = ri(4, [16, 18, 12][row]), top = base - h;
+          for (let y = top; y < H; y++) for (let i = 0; i < w; i++) put(x + i, y, i === 0 && row < 2 ? c + 1 : c);
+          if (rnd() < .35) { const sh = ri(3, 10); rect(x + ri(1, w - 2), top - sh, 1, sh, c + 1); }
+          if (rnd() < .25) put(x + (w >> 1), top - 1, 8);
+          for (let y = top + 2; y < H; y += 3) for (let i = 1; i < w - 1; i += 2) { const r = rnd(); if (r < (nuit ? .32 : .16)) put(x + i, y, r < .06 ? 8 : 6); }
+          x += w + ri(0, 2);
+        }
+      }
+      fog(H - 30, H - 22, 5, .0, .25);
+    } else {
+      // ── Dystopie ──
+      on(0);                                                     // ciel de smog clair derrière des silhouettes sombres
+      sky(nuit ? 2 : 3, nuit ? 4 : soir ? 5 : 5);
+      if (!nuit) { const sx = soir ? 150 : 42, sy = soir ? 74 : 26, sr = soir ? 18 : 11; for (let y = -sr; y <= sr; y++) for (let x = -sr; x <= sr; x++) if (x * x + y * y <= sr * sr) dith(sx + x, sy + y, soir ? 7 : 6, .8); }
+      for (let k = 0; k < 11; k++) {                               // nappes de nuages lourds : ventre sombre, crête éclairée
+        const cx = ri(0, W), cy = ri(2, 46), rx = ri(22, 48), ry = ri(5, 11);
+        for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
+          const d = (x / rx) ** 2 + (y / ry) ** 2 + Math.sin((x + k * 7) * .4) * .08;
+          if (d > 1) continue;
+          put(cx + x, cy + y, y > ry * .2 ? 2 : 3);
+          if (y < -ry * .3) dith(cx + x, cy + y, nuit ? 4 : 5, .6 * (1 - d));
+        }
+      }
+      on(1);                                                     // bancs de smog qui dérivent
+      for (let k = 0; k < 9; k++) {
+        const cx = ri(0, W), cy = ri(30, 96), rx = ri(26, 64), ry = ri(4, 9);
+        for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) { const d = (x / rx) ** 2 + (y / ry) ** 2; if (d <= 1) dith(cx + x, cy + y, d < .5 ? 5 : 4, .5 * (1 - d) + .08); }
+      }
+      on(2);                                                     // monolithes au loin, dans la brume
+      for (let x = 0; x < W;) {
+        const w = ri(14, 28), h = ri(64, 104), top = H - h;
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(x + i, top + j, i >= w - 2 ? 3 : 2);
+        for (let y = top + 3; y < H - 2; y += 3) for (let i = 2; i < w - 2; i += 2) { const r = rnd(); if (r < (nuit ? .4 : .26)) put(x + i, y, r < .04 ? 7 : r < .12 ? 5 : 4); }
+        const ax = x + ri(2, w - 3), ah = ri(4, 12); rect(ax, top - ah, 1, ah, 3);
+        for (const [lx, ly] of [[ax, top - ah - 1], [x, top], [x + w - 1, top]]) { put(lx, ly, 8); dith(lx - 1, ly, 7, .9); dith(lx + 1, ly, 7, .9); dith(lx, ly - 1, 6, .9); dith(lx, ly + 1, 6, .9); }
+        x += w + ri(3, 9);
+      }
+      fog(52, 74, 5, .05, .45); fog(74, 98, 5, .45, .12);
+      on(3);                                                     // monolithes proches, étages allumés, panneaux, brume de rue
+      for (let x = 0; x < W - 6;) {
+        const w = ri(20, 34), h = ri(44, 88), top = H - h;
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(x + i, top + j, i === 0 ? 3 : i === w - 1 ? 2 : 1);
+        const lo = ri(2, h - 14), hi = lo + ri(6, 16);
+        for (let y = top + 3; y < H - 4; y += 3) for (let i = 2; i < w - 2; i += 2) {
+          const inband = y - top >= lo && y - top < hi, r = rnd();
+          if (inband ? r < .85 : r < (nuit ? .22 : .12)) put(x + i, y, inband ? (r < .15 ? 8 : 6) : r < .04 ? 6 : 3);
+        }
+        if (rnd() < .6) { const ax = x + ri(3, w - 4), ah = ri(8, 18); rect(ax, top - ah, 1, ah, 3); rect(ax - 2, top - ah + 5, 5, 1, 3); put(ax, top - ah - 1, 8); for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-2, 0], [2, 0]]) dith(ax + dx, top - ah - 1 + dy, 7, .85); }
+        for (const lx of [x + 1, x + w - 2]) { put(lx, top, 8); dith(lx - 1, top, 7, .8); dith(lx + 1, top, 7, .8); dith(lx, top - 1, 6, .8); }
+        x += w + ri(6, 16);
+      }
+      for (const [bx, bw] of [[4, 24], [116, 28]]) {              // bâtiments bas et panneaux en X
+        const top = H - 24;
+        rect(bx, top, bw, 24, 1); rect(bx, top, bw, 1, 5); rect(bx, top + 23, bw, 1, 4);
+        rect(bx + 2, top + 3, 15, 15, 2);
+        for (let i = 0; i < 14; i++) { put(bx + 2 + i, top + 3 + i, 6); put(bx + 16 - i, top + 3 + i, 6); }
+        rect(bx + 2, top + 3, 15, 1, 6); rect(bx + 2, top + 17, 15, 1, 6);
+        rect(bx + bw - 6, top + 4, 3, 6, 7); rect(bx + bw - 6, top + 12, 3, 2, 5);
+      }
+      fog(H - 20, H, 5, 0, .75);
+      for (let x = 0; x < W; x += ri(9, 18)) rect(x, H - 4, ri(3, 8), 1, 7);
+    }
+
+    // Palette : 8 nuances entre le fond, le signal et le blanc du thème
+    const css = getComputedStyle(root), hex = v => { const h = css.getPropertyValue(v).trim(); return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); };
+    const bg = hex('--void'), sg = hex('--sig'), ik = hex('--ink');
+    const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+    const pal = [null, mix(bg, sg, .1), mix(bg, sg, .19), mix(bg, sg, .3), mix(bg, sg, .44), mix(bg, sg, .6), mix(bg, sg, .8), sg, mix(sg, ik, .55)];
+    par.querySelectorAll('canvas').forEach((cv, n) => {
+      const ctx = cv.getContext('2d'), L = layers[n], img = ctx.createImageData(W, H), d = img.data;
+      for (let i = 0; i < W * H; i++) { const c = pal[L[i]]; if (!c) continue; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; }
+      ctx.clearRect(0, 0, cv.width, H);
+      ctx.putImageData(img, 0, 0);
+      if (n) ctx.drawImage(cv, 0, 0, W, H, W, 0, W, H);
+    });
+  }
+
+  // ── Parallaxe à la souris : chaque plan se décale un peu, le plus proche le plus fort ──
+  root.addEventListener('pointermove', e => {
+    root.style.setProperty('--px', ((innerWidth / 2 - e.clientX) / innerWidth * 2).toFixed(3));
+    root.style.setProperty('--py', ((innerHeight / 2 - e.clientY) / innerHeight * 2).toFixed(3));
+  });
+
+  // ── Paroles sur le mur gauche : lues dans l'état que la page reçoit déjà ──
+  function drawLyrics() {
+    let d = null;
+    try { d = liveLyrics; } catch (_) {}
+    const playing = d && d.active !== false && (d.artist || d.title);
+    const cur = playing && !d.loading ? (d.current_line || '') : '';
+    let rows;
+    if (!playing) rows = [['', ''], ['', ''], ['', ''], ['Rien ne joue', 'ch-near'], ['', ''], ['', ''], ['', '']];
+    else {
+      const b = (d.before || []).slice(-3), a = (d.after || []).slice(0, 3);
+      while (b.length < 3) b.unshift('');
+      while (a.length < 3) a.push('');
+      rows = [[b[0], ''], [b[1], ''], [b[2], 'ch-near'], [cur || '♪', 'ch-now'], [a[0], 'ch-near'], [a[1], ''], [a[2], '']];
+    }
+    const key = JSON.stringify(rows);
+    if (key === lyrKey) return;
+    const step = lyrKey !== null && playing && cur;
+    lyrKey = key;
+    linesEl.textContent = '';
+    const groups = [rows.slice(0, 3), rows.slice(3, 4), rows.slice(4)];
+    for (const group of groups) {
+      const box = document.createElement('div');
+      for (const [text, cls] of group) {
+        const el = document.createElement('div');
+        el.className = 'ch-ly' + (cls ? ' ' + cls : '') + (cls === 'ch-now' && [...(text || '')].length > 56 ? ' ch-long' : '');
+        el.textContent = text || '';
+        box.append(el);
+      }
+      linesEl.append(box);
+    }
+    linesEl.classList.remove('ch-step');
+    if (step) { void linesEl.offsetWidth; linesEl.classList.add('ch-step'); }
+  }
+
+  // ── Objets : disques, trophée, cadre ──
+  const monthLabel = m => { const [y, mo] = String(m).split('-'); return (MOIS[Number(mo) - 1] || mo) + ' ' + y; };
+  // Pochette : miniature YouTube du morceau le plus écouté de l'artiste, réduite à 24 x 24 pixels
+  // puis passée en niveaux de gris et teintée à la couleur du thème (filtre et fondu CSS).
+  let coverUrl = null;
+  function drawCover(url) {
+    const cv = $('ch-cover-art'), tint = $('ch-cover-tint');
+    if (url === coverUrl) return;
+    coverUrl = url || null;
+    cv.hidden = tint.hidden = true;
+    if (!url) return;
+    const img = new Image();
+    img.onload = () => {
+      if (coverUrl !== url) return;
+      const ctx = cv.getContext('2d'), side = Math.min(img.naturalWidth, img.naturalHeight * 0.75);
+      ctx.imageSmoothingEnabled = true;
+      ctx.clearRect(0, 0, 24, 24);
+      ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 24, 24);
+      cv.hidden = tint.hidden = false;
+    };
+    img.src = url;
+  }
+  function setObj(k, has, rowText) {
+    for (const el of root.querySelectorAll(`[data-k="${k}"]`)) el.classList.toggle('ch-ghost', !has);
+    $('ch-row-' + k).textContent = has ? rowText : NONE;
+  }
+  function render(data) {
+    const discs = (data && data.disques) || [], last = discs[discs.length - 1];
+    const spines = $('ch-spines'); spines.textContent = '';
+    for (const d of discs.slice(0, -1).slice(-SPINES_MAX)) {
+      const s = document.createElement('span');
+      s.className = 'ch-spine ch-fill'; s.style.position = 'static';
+      s.textContent = String(d.month).slice(5); s.title = d.artist + ' · ' + monthLabel(d.month);
+      spines.append(s);
+    }
+    $('ch-cover-month').textContent = last ? monthLabel(last.month) : '';
+    drawCover(last && last.thumbnail);
+    $('ch-cover-artist').textContent = last ? last.artist : '';
+    const plays = last && last.ecoutes ? ' · ' + last.ecoutes + ' écoute' + (last.ecoutes > 1 ? 's' : '') : '';
+    setObj('disque', !!last, last ? last.artist + plays + ' · ' + monthLabel(last.month) + (discs.length > 1 ? ' · ' + discs.length + ' disques' : '') : '');
+    const n = data && data.trophee ? data.trophee.count : 0;
+    $('ch-trophee-n').textContent = n ? '× ' + n : '';
+    setObj('trophee', n > 0, n + ' clutch' + (n > 1 ? 's' : '') + ' gagné' + (n > 1 ? 's' : ''));
+    const c = data && data.cadre;
+    $('ch-cadre-text').textContent = c ? '« ' + c.text + ' »' : '';
+    const when = c && c.at ? new Date(c.at * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
+    setObj('cadre', !!c, c ? '« ' + (c.text.length > 60 ? c.text.slice(0, 59) + '…' : c.text) + ' »' + (when ? ' · ' + when : '') : '');
+    pick(sel, true);
+  }
+  function pick(k, keep) {
+    sel = keep ? k : (sel === k ? null : k);
+    for (const el of root.querySelectorAll('[data-k]')) el.classList.toggle('ch-sel', el.dataset.k === sel && !el.classList.contains('ch-ghost'));
+  }
+  root.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-k]'); if (b) pick(b.dataset.k); });
+  async function load() {
+    try {
+      const r = await fetch('/api/phospho/chambre', { cache: 'no-store' });
+      if (r.ok && open) render(await r.json());
+    } catch (_) {}
+  }
+
+  // ── Inventaire, ouverture, touches ──
+  function setInv(on) { inv.hidden = !on; invBtn.classList.toggle('ch-sel', on); invBtn.setAttribute('aria-expanded', on ? 'true' : 'false'); }
+  invBtn.addEventListener('click', () => setInv(inv.hidden));
+  // ── Entrée et sortie : on est projeté dans la chambre, puis aspiré dehors ──
+  // Entrée : l'écran s'allume comme un vieux tube (une ligne qui s'ouvre), la chambre surgit du fond du noir,
+  // des parasites d'écran passent, puis la pièce se pose. Sortie : la chambre recule dans le noir à toute vitesse,
+  // l'écran s'éteint en une ligne puis un point, et le dashboard revient.
+  const warp = $('ch-warp'), FAR = 'translateZ(-2800px)';
+  // Parasites d'écran pendant le passage : des barres horizontales qui sautent par à-coups, comme un signal qui accroche
+  const GLITCH = [
+    { opacity: 0, transform: 'translateY(0)' }, { opacity: .9, transform: 'translateY(-14%)' }, { opacity: .5, transform: 'translateY(9%)' },
+    { opacity: .85, transform: 'translateY(-4%)' }, { opacity: .3, transform: 'translateY(17%)' }, { opacity: .7, transform: 'translateY(-11%)' },
+    { opacity: .2, transform: 'translateY(6%)' }, { opacity: 0, transform: 'translateY(0)' }];
+  let anims = [], busy = false;
+  const stopAnims = () => { anims.forEach(a => a.cancel()); anims = []; };
+  const play = (el, frames, opts) => { const a = el.animate(frames, opts); anims.push(a); return a; };
+  function start() {
+    open = true; root.hidden = false;
+    artTheme = null; lyrKey = null; drawArt(); drawLyrics(); load();
+    timer = setInterval(() => { drawArt(); drawLyrics(); }, 250);
+    if (!raf) raf = requestAnimationFrame(pulse);
+    dataTimer = setInterval(load, 60000);
+  }
+  function show() {
+    stopAnims(); busy = false;
+    start();
+    if (still.matches) { document.body.classList.add('chambre-open'); return; }
+    const hud = [...root.querySelectorAll('.ch-hud, .ch-ck')];
+    play(root, [
+      { transform: 'scale(0, .004)', filter: 'brightness(4)' },
+      { transform: 'scale(1, .004)', filter: 'brightness(4)', offset: .4 },
+      { transform: 'scale(1, 1)', filter: 'brightness(1.8)', offset: .75 },
+      { transform: 'none', filter: 'none' }], { duration: 460, easing: 'cubic-bezier(.3,0,.2,1)' })
+      .finished.then(() => { if (open) document.body.classList.add('chambre-open'); }, () => {});
+    play(world, [{ transform: FAR }, { transform: FAR, offset: .22 }, { transform: 'translateZ(40px)', offset: .86 }, { transform: 'none' }],
+      { duration: 1500, easing: 'cubic-bezier(.22,.9,.3,1)' });
+    play(warp, GLITCH, { duration: 900, delay: 260, easing: 'steps(9)' });
+    hud.forEach(el => play(el, [{ opacity: 0 }, { opacity: 0, offset: .7 }, { opacity: 1 }], { duration: 1500 }));
+  }
+  function finish() {
+    stopAnims(); busy = false;
+    open = false; root.hidden = true; document.body.classList.remove('chambre-open');
+    cancelAnimationFrame(raf); raf = 0; lastT = 0;
+    clearInterval(timer); clearInterval(dataTimer); stop();
+  }
+  function hide() {
+    if (busy) return;
+    if (still.matches) { finish(); return; }
+    stopAnims(); busy = true;
+    const opt = { fill: 'forwards' };
+    play(world, [{ transform: 'none' }, { transform: 'translateZ(60px)', offset: .15 }, { transform: FAR }], { ...opt, duration: 700, easing: 'cubic-bezier(.55,0,.85,.35)' });
+    play(warp, GLITCH, { ...opt, duration: 600, easing: 'steps(7)' });
+    root.querySelectorAll('.ch-hud, .ch-ck').forEach(el => play(el, [{ opacity: 1 }, { opacity: 0 }], { ...opt, duration: 250 }));
+    setTimeout(() => {
+      if (!busy) return;
+      document.body.classList.remove('chambre-open');                  // le dashboard réapparaît derrière l'écran qui s'éteint
+      play(root, [
+        { transform: 'none', filter: 'none' },
+        { transform: 'scale(1, .004)', filter: 'brightness(4)', offset: .55 },
+        { transform: 'scale(0, .004)', filter: 'brightness(4)' }], { ...opt, duration: 320, easing: 'cubic-bezier(.6,0,.9,.5)' })
+        .finished.then(() => { if (busy) finish(); }, () => {});
+    }, 520);
+  }
+  // Pulsation des lumières, toujours en mode « Impulsions », à la couleur du thème :
+  // la luminosité suit le niveau des basses (state.level, 20 fois par seconde), avec la même
+  // enveloppe que led_fans._pulse_envelope (montée 8 ms, retombée 75 ms).
+  let raf = 0, env = 0, lastT = 0, shown = -1, pulsers = null;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  function pulse(t) {
+    const dt = lastT ? Math.min(.2, (t - lastT) / 1000) : 0;
+    lastT = t;
+    let lvl = 0;
+    try { lvl = Number(state.level) || 0; } catch (_) {}
+    const target = Math.min(1, Math.max(0, lvl)), tau = target > env ? .008 : .075;
+    env += (target - env) * (1 - Math.exp(-dt / tau));
+    if (target < .003 && env < .003) env = 0;
+    const b = still.matches ? .6 : env;
+    if (Math.abs(b - shown) > .004) {
+      shown = b;
+      if (!pulsers) pulsers = { led: [...root.querySelectorAll('.ch-led')], pool: [...root.querySelectorAll('.ch-lt.ch-pulse')], bulb: [...root.querySelectorAll('.ch-bulb')] };
+      for (const e of pulsers.led) e.style.opacity = (.3 + .7 * b).toFixed(3);
+      for (const e of pulsers.pool) e.style.opacity = Math.min(1, .7 + .5 * b).toFixed(3);
+      for (const e of pulsers.bulb) e.style.opacity = (.75 + .25 * b).toFixed(3);
+    }
+    raf = open ? requestAnimationFrame(pulse) : 0;
+  }
+  window.chambre = { show, hide, get open() { return open; } };
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'r') { e.preventDefault(); e.stopImmediatePropagation(); open && !busy ? hide() : show(); return; }
+    if (!open) return;
+    if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); hide(); }
+    else if (k === 'i') { e.preventDefault(); e.stopImmediatePropagation(); setInv(inv.hidden); }
+  }, true);
 })();
 </script>
 </body></html>

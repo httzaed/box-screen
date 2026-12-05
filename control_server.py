@@ -231,11 +231,16 @@ def _sse_broadcaster():
                 last_lyrics_time = now
                 raw_lyrics = lyrics_source.get_state()
                 try:
+                    saved_lyric = phospho_memory.update_saved_lyric(raw_lyrics)
+                except (OSError, ValueError):
+                    saved_lyric = None
+                try:
                     if _sse_clients:
-                        _sse_broadcast('lyrics_position', _lyrics_snapshot(raw_lyrics))
+                        snapshot = _lyrics_snapshot(raw_lyrics)
+                        snapshot['saved_lyric'] = saved_lyric
+                        _sse_broadcast('lyrics_position', snapshot)
                 except Exception:
                     pass
-                phospho_memory.recite_saved_lyric(raw_lyrics)
 
             # Early-return si aucun client connecte - economise CPU
             if not _sse_clients:
@@ -397,6 +402,9 @@ class _Handler(BaseHTTPRequestHandler):
             elif p == "/api/phospho/humeur":
                 import phospho_humeur
                 self._send(200, "application/json", json.dumps(phospho_humeur.snapshot()))
+            elif p == "/api/phospho/chambre":
+                import phospho_chambre
+                self._send(200, "application/json", json.dumps(phospho_chambre.snapshot(), ensure_ascii=False))
             elif p == "/api/align/status":
                 import karaoke_align
                 self._send(200, "application/json", json.dumps(karaoke_align.status()))
