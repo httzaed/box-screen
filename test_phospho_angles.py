@@ -18,9 +18,9 @@ class Angles(unittest.TestCase):
         track = song(listened=29)
         self.assertEqual(angles.candidates(track, [], NOW), {})
         track["listened"] = 30
-        self.assertEqual(angles.candidates(track, [], NOW), {
-            "decouverte": {"titre": "Gorilla", "artiste": "Little Simz"}
-        })
+        options = angles.candidates(track, [], NOW)
+        self.assertEqual(options["decouverte"], {"titre": "Gorilla", "artiste": "Little Simz"})
+        self.assertEqual(set(options), {"critique", "decouverte"})
         self.assertNotIn("decouverte", angles.candidates(track, [song("Introvert", at=NOW - DAY)], NOW))
 
     def test_boucle_jour_troisieme_ecoute_et_uniquement_les_faits_du_jour(self):
@@ -65,6 +65,32 @@ class Angles(unittest.TestCase):
         self.assertEqual(angles.candidates(track, [], NOW, mood="ronchon")["humeur"], {
             "titre": "Gorilla", "artiste": "Little Simz", "humeur de Phospho": "ronchon"
         })
+
+    def test_critique_a_la_premiere_ecoute_du_morceau_seulement(self):
+        first = angles.candidates(song(), [song("Introvert", at=NOW - DAY)], NOW)
+        self.assertEqual(list(first)[0], "critique")                         # elle passe avant les autres angles
+        fact = first["critique"]
+        self.assertEqual((fact["titre"], fact["artiste"]), ("Gorilla", "Little Simz"))
+        self.assertIn(fact["note de Phospho sur 10"], range(1, 11))
+        self.assertEqual(fact["avis de Phospho"], "un artiste qu'il connaît un peu")
+        self.assertNotIn("critique", angles.candidates(song(), [song(at=NOW - DAY)], NOW))      # déjà entendu
+        self.assertNotIn("critique", angles.candidates(song(listened=10), [], NOW))             # à peine lancé
+
+    def test_note_stable_et_plus_haute_pour_un_artiste_tres_ecoute(self):
+        fan = [song(f"Titre {i}", at=NOW - DAY - i) for i in range(40)]
+        self.assertEqual(angles.note(song(), fan), angles.note(song(), fan))
+        self.assertEqual(angles.note(song(), fan)[1], "un artiste qu'il entend tout le temps")
+        self.assertEqual(angles.note(song(), [])[1], "un artiste qu'il découvre")
+        marks = lambda plays: [angles.note(song(f"T{i}"), plays)[0] for i in range(30)]
+        self.assertTrue(set(marks(fan)) <= {7, 8, 9} and set(marks([])) <= {4, 5, 6})
+        self.assertGreater(len(set(marks(fan))), 1)                          # pas la même note pour tout l'artiste
+
+    def test_critique_jusqu_a_quatre_par_jour(self):
+        recent = [(NOW - 3000, "critique"), (NOW - 2000, "heure"), (NOW - 1500, "critique"), (NOW - 1000, "heure")]
+        self.assertEqual(angles.pick({"critique": {}}, recent, NOW), "critique")
+        full = recent + [(NOW - 900, "critique"), (NOW - 800, "heure"), (NOW - 700, "critique"), (NOW - 600, "heure")]
+        self.assertIsNone(angles.pick({"critique": {}}, full, NOW))
+        self.assertIsNone(angles.pick({"heure": {}}, recent + [(NOW - 500, "critique")], NOW))   # les autres : deux
 
     def test_palier_et_rotation(self):
         past = [song(at=NOW - i * DAY) for i in range(9, 0, -1)]

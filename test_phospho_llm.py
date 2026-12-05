@@ -502,6 +502,24 @@ class Moments(Base):
         self.alerts.push.assert_not_called()
         self.assertIn("2026-12|littlesimz", llm._load(llm.LINES, {})["gouts_annonces"])
 
+    def test_critique_repli_sans_ollama_et_note_de_l_artiste_du_mois(self):
+        now = time.mktime((2026, 12, 3, 13, 0, 0, 0, 0, -1))
+        row = {"a": "Little Simz", "ti": "Gorilla", "ak": "littlesimz", "tk": "littlesimz|gorilla"}
+        fact = {"titre": "Gorilla", "artiste": "Little Simz", "note de Phospho sur 10": 6,
+                "avis de Phospho": "un artiste qu'il connaît un peu"}
+        with patch.object(llm, "available", return_value=False):
+            event = ((row["tk"], now - 30), row, {"critique": fact}, "little simz|gorilla")
+            self.assertEqual(llm._music_tick(now, "2026-12-03", event), "Gorilla ? Je mets 6 sur 10.")
+        self.assertEqual(llm.valid("Gorilla, première écoute : 6 sur 10, pas mal.", fact), 
+                         "Gorilla, première écoute : 6 sur 10, pas mal.")
+        seen = {}
+        with patch("phospho_gouts.relation", return_value="artiste_du_mois"), \
+                patch.object(llm, "_generate", side_effect=lambda m, facts, **kw: seen.update(m=m, facts=facts)):
+            other = {**row, "ti": "Venom", "tk": "littlesimz|venom"}
+            llm._music_tick(now + 600, "2026-12-03", ((other["tk"], now + 570), other, {"critique": fact}, "x"))
+        self.assertEqual(seen["m"], "morceau:artiste_du_mois")              # son artiste du mois passe d'abord
+        self.assertIn("morceau:critique", llm.MOMENTS)
+
     def test_angle_pas_son_truc_a_un_delai_par_jour(self):
         now = time.mktime((2026, 12, 3, 13, 0, 0, 0, 0, -1))
         row = {"a": "Little Simz", "ti": "Gorilla", "ak": "littlesimz", "tk": "littlesimz|gorilla"}

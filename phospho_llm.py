@@ -743,7 +743,7 @@ def _misplaced_listen_count(low, angle):
         return False
     for hit in LISTEN_COUNT.finditer(low):
         word, unit = hit.groups()
-        if angle == "decouverte" and word in ("premiere", "1re") and unit == "ecoute":
+        if angle in ("decouverte", "critique") and word in ("premiere", "1re") and unit == "ecoute":
             continue
         if not (_numbers(word) or word.endswith("ieme") or word in ("une", "un", "premier", "premiere", "neuf")):
             continue
@@ -1319,6 +1319,10 @@ def _music_tick(now, day, event):
                 relation = "artiste_du_mois"
         if relation in ("artiste_du_mois", "pas_son_truc"):
             options = {relation: {"titre": current["ti"], "artiste": current["a"]}, **options}
+        if "critique" in options and relation in ("artiste_du_mois", "chouchou"):
+            # Son artiste du mois ne peut pas avoir une petite note
+            options = {**options, "critique": {**options["critique"], "avis de Phospho": "c'est son artiste du mois",
+                                               "note de Phospho sur 10": max(9, options["critique"]["note de Phospho sur 10"])}}
     with _lock:
         if _state["track"] == listening:
             return None
@@ -1337,6 +1341,9 @@ def _music_tick(now, day, event):
         fallback = ("Encore ce morceau ? Bon, je danse quand même.", "taquin")
     elif angle == "artiste_du_mois":
         fallback = (f'{current["a"]} passe ? Je vais danser deux fois plus.', "content")
+    elif angle == "critique":
+        mark = options[angle]["note de Phospho sur 10"]
+        fallback = (f'{current["ti"]} ? Je mets {mark} sur 10.', "content" if mark >= 7 else "taquin")
     text = _generate("morceau:" + angle, options[angle], now=now, music_key=keys[angle], fallback=fallback)
     if text is None and _abort.is_set():
         with _lock:

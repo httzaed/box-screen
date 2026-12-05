@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import datetime
 import time
+import zlib
 
 import wrapped
 
@@ -16,8 +17,24 @@ DESCRIPTIONS = {
     "pas_son_truc": "Phospho râle avec tendresse sur un morceau, puis danse quand même",
     "humeur": "Phospho réagit au morceau depuis son humeur du jour et parle de ce qu'il ressent",
     "palier": "Hedi atteint un gros palier d'écoutes pour ce morceau",
+    "critique": "Hedi écoute ce morceau pour la première fois et Phospho, critique musical de mauvaise foi, "
+                "annonce sa note sur 10 avec une raison en quelques mots",
 }
 PALIER = {10, 25, 50, 100}
+PER_DAY = {"critique": 4}          # phrases par jour pour un angle (2 pour les autres)
+
+
+def note(st, plays):
+    """La note de Phospho sur 10 pour un morceau entendu pour la première fois, et son avis en quelques mots.
+    Plus Hedi écoute l'artiste, plus Phospho est conquis d'avance. Un écart fixe par morceau (de -1 à +1)
+    évite que tous les morceaux d'un artiste aient la même note. Toujours la même note pour le même morceau."""
+    known = sum(row["ak"] == st["ak"] for row in plays)
+    base, avis = ((8, "un artiste qu'il entend tout le temps") if known >= 30 else
+                  (7, "un artiste qu'il connaît bien") if known >= 8 else
+                  (6, "un artiste qu'il connaît un peu") if known >= 1 else
+                  (5, "un artiste qu'il découvre"))
+    swing = zlib.crc32(st["tk"].encode("utf-8")) % 3 - 1
+    return max(1, min(10, base + swing)), avis
 
 
 def identity(artist, title):
@@ -67,6 +84,9 @@ def candidates(st, plays, now, *, mood=None):
     track = [row for row in plays if row["tk"] == st["tk"]]
     song = {"titre": st["ti"], "artiste": st["a"]}
     options = {}
+    if not track and st.get("listened", 0) >= 30:       # première écoute du morceau : la critique passe en premier
+        mark, avis = note(st, plays)
+        options["critique"] = {**song, "note de Phospho sur 10": mark, "avis de Phospho": avis}
 
     today = 1 + sum(datetime.fromtimestamp(row["t"]).date() == day for row in track)
     if today == 3:
@@ -106,7 +126,7 @@ def pick(options, recent, now=None):
     day = time.localtime(time.time() if now is None else now)[:3]
     counts = Counter(angle for at, angle in recent if time.localtime(at)[:3] == day)
     previous = recent[-1][1] if recent else None
-    eligible = [angle for angle in options if angle != previous and counts[angle] < 2]
+    eligible = [angle for angle in options if angle != previous and counts[angle] < PER_DAY.get(angle, 2)]
     return min(eligible, key=lambda angle: (angle == "palier", counts[angle]), default=None)
 
 
