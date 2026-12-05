@@ -93,3 +93,6 @@ pc_health_log.jsonl*
 Claude outputs/
 .refonte-*
 diag_souris.*
+
+# Fiches de coaching Valorant (données perso)
+coaching/

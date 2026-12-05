@@ -3369,6 +3369,14 @@ def _recap_store(mid: str, puuid: str, recap: dict) -> None:
             os.replace(tmp, RECAPS_PATH)
         except Exception as e:
             print(f"[VALORANT] Récaps non enregistrés : {e}")
+        kept = [it["recap"] for it in _recaps.values() if it.get("puuid") == puuid]
+    # Fiche de coaching du match (coach_fiches.py) : un fichier par match, rangé par session, pour un coaching
+    # à froid. Écrite à côté des récaps, après la partie. Une panne ici ne touche jamais au récap.
+    try:
+        import coach_fiches
+        coach_fiches.on_recap(recap, kept, RECAPS_PATH.parent / "coaching")
+    except Exception as e:
+        print(f"[COACH] fiche non écrite : {e}")
 
 
 def _recap_fetch(mid: str, puuid: str) -> tuple[dict | None, str]:
