@@ -402,12 +402,14 @@ def stats(period="week", offset=0, now=None):
 
     # Noms affichés : la forme la plus fréquente sur tout l'historique
     a_names, t_names = defaultdict(Counter), defaultdict(Counter)
-    first_track, first_artist = {}, {}
+    first_track, first_artist, last_before = {}, {}, {}
     for p in all_music:
         a_names[p["ak"]][p["a"]] += 1
         t_names[p["tk"]][p["ti"]] += 1
         first_track.setdefault(p["tk"], p["t"])
         first_artist.setdefault(p["ak"], p["t"])
+        if p["t"] < t0:
+            last_before[p["tk"]] = p
 
     res = {
         "period": {"kind": period, "offset": offset, "label": label,
@@ -420,9 +422,11 @@ def stats(period="week", offset=0, now=None):
     }
     if not plays:
         res.update(totals={"minutes": 0, "plays": 0, "tracks": 0, "artists": 0, "days_active": 0},
-                   top_tracks=[], top_artists=[], discoveries=[], timeline=_timeline(period, start, end, []),
+                   top_tracks=[], top_artists=[], discoveries=[], discovery_count=0, comeback=None,
+                   timeline=_timeline(period, start, end, []),
                    by_hour=[0] * 24, on_repeat=None, peak=None, longest_session=None, tempo=None,
-                   night_share=0, streak_days=0, profile=None, vs_previous=_vs_previous(period, offset, 0, 0, now))
+                   night_share=0, streak_days=0, profile=None,
+                   vs_previous=_vs_previous(period, offset, 0, 0, now, all_music))
         return res
 
     minutes = sum(p["listened"] for p in plays) / 60
@@ -467,7 +471,22 @@ def stats(period="week", offset=0, now=None):
 
     discoveries = [{"artist": _display(a_names[k]), "minutes": round(e["minutes"], 1),
                     "first_heard": datetime.fromtimestamp(first_artist[k]).strftime("%Y-%m-%d")}
-                   for k, e in a_ranked if t0 <= first_artist[k] < t1][:TOP_N]
+                   for k, e in a_ranked if t0 <= first_artist[k] < t1]
+
+    # Première réécoute de la période après une pause d'au moins deux semaines.
+    comeback = None
+    for p in plays:
+        previous = last_before.pop(p["tk"], None)
+        if previous is None or previous.get("approx") or p.get("approx"):
+            continue
+        previous_day = datetime.fromtimestamp(previous["t"]).date()
+        return_day = datetime.fromtimestamp(p["t"]).date()
+        gap = (return_day - previous_day).days
+        if gap >= 14 and (comeback is None or gap > comeback["gap_days"]):
+            vid = p.get("vid")
+            comeback = {"artist": _display(a_names[p["ak"]]), "title": _display(t_names[p["tk"]]),
+                        "gap_days": gap, "date": return_day.isoformat(),
+                        "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else None}
 
     # En boucle : le plus d'écoutes d'un même morceau en une journée
     per_day = Counter((datetime.fromtimestamp(p["t"]).date(), p["tk"]) for p in plays)
@@ -535,7 +554,8 @@ def stats(period="week", offset=0, now=None):
                 "tracks": len(tr), "artists": len(ar), "days_active": len(days),
                 "first_play": datetime.fromtimestamp(plays[0]["t"]).isoformat(timespec="minutes"),
                 "last_play": datetime.fromtimestamp(plays[-1]["t"]).isoformat(timespec="minutes")},
-        top_tracks=top_tracks, top_artists=top_artists, discoveries=discoveries,
+        top_tracks=top_tracks, top_artists=top_artists, discoveries=discoveries[:TOP_N],
+        discovery_count=len(discoveries), comeback=comeback,
         timeline=timeline, by_hour=[round(x, 1) for x in by_hour], on_repeat=on_repeat,
         peak=peak, longest_session=longest_session, tempo=tempo, night_share=night_share,
         streak_days=best_streak,

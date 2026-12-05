@@ -64,6 +64,25 @@ class StatsTests(unittest.TestCase):
         wrapped.set_excluded("Little Simz", False)
         self.assertEqual(wrapped.stats("week", 0, now=datetime(2026, 11, 27))["totals"]["plays"], 3)
 
+    def test_discovery_count_is_not_limited_to_displayed_artists(self):
+        day = datetime(2026, 11, 24).timestamp()
+        for i in range(wrapped.TOP_N + 1):
+            wrapped.append_play({"t": day + i * 200, "artist": f"Artiste {i}",
+                                 "title": "Titre (Official Video)", "listened": 180})
+        s = wrapped.stats("week", now=datetime(2026, 11, 27))
+        self.assertEqual(len(s["discoveries"]), wrapped.TOP_N)
+        self.assertEqual(s["discovery_count"], wrapped.TOP_N + 2)
+
+    def test_comeback_uses_last_play_before_period_and_first_play_within_it(self):
+        for day in (1, 10):
+            wrapped.append_play({"t": datetime(2026, 11, day).timestamp(), "artist": "Little Simz",
+                                 "title": "Open Arms (Official Video)", "listened": 180})
+        s = wrapped.stats("week", now=datetime(2026, 11, 27))
+        self.assertEqual(s["comeback"]["title"], "Open Arms")
+        self.assertEqual(s["comeback"]["gap_days"], 15)
+        self.assertEqual(s["comeback"]["date"], "2026-11-25")
+        self.assertIsNone(wrapped.stats("all", now=datetime(2026, 11, 27))["comeback"])
+
     def test_bad_line_is_skipped(self):
         with open(wrapped.HISTORY_FILE, "a", encoding="utf-8") as f:
             f.write('{"t": 1, "tit\n')

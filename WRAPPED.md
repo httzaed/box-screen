@@ -18,6 +18,7 @@ La logique et la mise en page sont finies (style du dashboard : néon, Oxanium +
 - **W** : ouvre ou ferme le Wrapped, depuis n'importe quel écran (classique ou Valorant).
   - ← / → : période précédente / suivante
   - 1 / 2 / 3 / 4 : semaine / mois / année / depuis le début
+  - **Voir le récap** : cartes de la période sélectionnée. ← / → changent de carte et Échap revient aux stats.
   - Échap : fermer
   - Tant que le Wrapped est ouvert, les autres raccourcis (S, V, L, F…) attendent.
 - **P** : paroles seules, sur le dashboard ET sur l'écran du boîtier. P ou Échap pour quitter.
@@ -61,6 +62,8 @@ Dans le bloc à la fin de `phosphor_ui.html` :
   "top_artists": [ { "rank": 1, "artist": "KAYTRANADA", "minutes": 123.8, "plays": 39,
                      "tracks": 10, "top_track": "Snap My Finger", "share": 0.108, "new": false } ],
   "discoveries": [ { "artist": "LinLin", "minutes": 5.9, "first_heard": "2026-11-26" } ],
+  "discovery_count": 1,                 // total, même si la liste est limitée aux cinq plus écoutés
+  "comeback": null,                     // ou { artist, title, gap_days, date, thumbnail }, après 14 jours d'écart
   "on_repeat": { "artist": "…", "title": "…", "plays": 34, "date": "2026-11-26", "weekday": "jeudi" },  // ou null
   "peak": { "bucket": "mer 25", "date": "2026-11-25", "minutes": 294.7, "hour": 16 },
   "longest_session": { "start": "2026-11-25T10:36", "end": "…", "minutes": 145.7, "tracks": 50 },
