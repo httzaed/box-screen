@@ -71,9 +71,12 @@ CLAUDE_PAUSE_LONG = 60 * 60   # clé refusée, crédits épuisés ou modèle inc
 # "claude_daily" : nombre d'appels à Claude par jour au plus, contre un bug qui tournerait en boucle.
 # "claude_workspace" : seulement pour une clé créée avec le scope « Organization » (identifiant du workspace,
 # wrkspc_...). Une clé créée pour un workspace n'en a pas besoin.
+# "claude_outils" : Claude peut chercher dans tes données (musique, matchs, PC) pour répondre à une question.
+# Voir phospho_outils.py. false : il répond avec le seul contexte, comme avant.
 DEFAULTS = {"enabled": True, "models": ["qwen3.5:9b", "gemma3:4b", "qwen3:4b"], "keep_alive": "10m",
             "claude": True, "claude_key": "", "claude_model": "claude-sonnet-5-5", "claude_daily": 300,
-            "claude_workspace": ""}
+            "claude_workspace": "", "claude_outils": True}
+TOOL_ROUNDS = 2               # allers-retours d'outils au plus par question (chacun est un appel de plus)
 # Prix en dollars par million de tokens (lus, écrits), relevés le 5 décembre 2026 : pour l'estimation du jour.
 CLAUDE_PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0)}
 MAX_LEN = 90
@@ -177,6 +180,15 @@ WRITE_CLAUDE = (
 )
 # Les tournures des exemples ci-dessus : une phrase qui les reprend est refusée, sinon elles reviendraient à chaque match.
 EXAMPLE_ECHO = re.compile(r"porte plainte contre la map|mon ecran regardait ailleurs|fait la ola|mieux que mon propre code")
+TOOLS_RULE = (
+    " Tu as trois outils pour chercher dans les données de Hedi : « musique » (ce qu'il a écouté), « matchs » "
+    "(ses parties de Valorant) et « pc » (l'état de son PC). Ce qu'ils renvoient compte comme des données de "
+    "contexte. Quand sa question demande un chiffre, un classement ou un bilan que le contexte ne donne pas, "
+    "appelle l'outil au lieu de dire que tu ne l'as pas sous les yeux. Pour le reste, n'appelle aucun outil. "
+    "Passe à l'outil le nom que tu penses être le bon, même si la voix l'a écorché. "
+    "Ta réponse reste courte : un ou deux chiffres, jamais la liste entière."
+)
+
 HISTORY_RULE = (
     " Tes derniers échanges avec Hedi sont fournis, du plus ancien au plus récent. Sers-t'en pour suivre le fil "
     "(« et hier ? », « pourquoi ? »), sans les répéter. Sa dernière phrase reste prioritaire."
@@ -207,7 +219,8 @@ _state = {"available": None, "checked": 0.0, "model": None, "last": "", "last_at
           "last_gen": 0.0, "match": None, "day": None, "day_retry_at": 0.0, "track": None,
           "loaded": False, "music_seen": None, "music_event": None, "soir_retry_at": 0.0, "souvenir_retry_at": 0.0, "gout_retry_at": 0.0, "gout_retry_key": None,
           # Claude : pause après une erreur, dernière erreur, formes de demande refusées, et qui a répondu en dernier
-          "claude_retry_at": 0.0, "claude_error": "", "claude_refused": (), "brain": None, "used": None}
+          "claude_retry_at": 0.0, "claude_error": "", "claude_refused": (), "brain": None, "used": None,
+          "claude_tools_off": False}                # l'API a refusé les outils : sans eux jusqu'au prochain lancement
 _thread = None
 _stop = threading.Event()
 
@@ -305,6 +318,10 @@ class ClaudeError(OSError):
         self.pause = pause
 
 
+class ClaudeRefused(ClaudeError):
+    """L'API a refusé la demande elle-même (erreur 400 sur toutes les formes)."""
+
+
 def _daily_limit(s):
     try:
         return max(0, int(s.get("claude_daily", DEFAULTS["claude_daily"])))
@@ -397,10 +414,13 @@ def _claude_message(error):
             pass
 
 
-def _claude(messages, schema, max_tokens=400, think=False, *, effort=None, label="appel"):
+def _claude(messages, schema, max_tokens=400, think=False, *, effort=None, label="appel", tools=None,
+            last=False, full=False):
     """Contenu texte de la réponse de Claude. Lève ClaudeError s'il ne peut pas répondre.
     think=True : Claude peut réfléchir avant de répondre (plus lent, meilleur). effort : low, medium ou high
     (par défaut low sans réflexion, medium avec). label : pour la ligne de debug.
+    tools : les outils que Claude peut appeler (voir _claude_reply). last=True : il doit répondre sans en
+    appeler d'autre. full=True : renvoie la réponse entière de l'API (blocs et raison de l'arrêt).
 
     Trois formes de demande, de la plus précise à la plus simple. Si l'API refuse une forme (erreur 400),
     on essaie la suivante et on s'en souvient jusqu'au prochain lancement :
@@ -420,6 +440,10 @@ def _claude(messages, schema, max_tokens=400, think=False, *, effort=None, label
     base = {"model": model, "max_tokens": max_tokens + (8000 if think else 1000),
             "system": "\n\n".join(m["content"] for m in messages if m["role"] == "system"),
             "messages": [{"role": m["role"], "content": m["content"]} for m in messages if m["role"] != "system"]}
+    if tools:
+        base["tools"] = tools
+        if last:
+            base["tool_choice"] = {"type": "none"}
     config = {"format": {"type": "json_schema", "schema": _strict(schema)}, "effort": effort or ("medium" if think else "low")}
     forms = [("sans réglage de réflexion", {**base, "output_config": config}), ("simple", base)]
     if not think:
@@ -427,6 +451,7 @@ def _claude(messages, schema, max_tokens=400, think=False, *, effort=None, label
     with _lock:
         refused = set(_state["claude_refused"])
     out, why, sent, started = None, "", "", time.monotonic()
+    failed = []
     for name, body in forms:
         if name in refused and name != "simple":
             continue
@@ -453,12 +478,19 @@ def _claude(messages, schema, max_tokens=400, think=False, *, effort=None, label
                 raise ClaudeError(f"modèle Claude inconnu ({model})", CLAUDE_PAUSE_LONG) from None
             if code != 400:
                 raise ClaudeError(f"Claude ne répond pas (erreur {code})") from None
-            with _lock:                                   # forme refusée : on passe à la suivante
-                _state["claude_refused"] = tuple(sorted(set(_state["claude_refused"]) | {name}))
+            # Forme refusée : on passe à la suivante. Avec des outils, le refus peut venir d'eux : on ne retient
+            # la forme comme refusée que si une forme suivante passe avec les mêmes outils.
+            failed.append(name)
+            if not tools:
+                with _lock:
+                    _state["claude_refused"] = tuple(sorted(set(_state["claude_refused"]) | {name}))
         except (OSError, ValueError) as e:                # réseau coupé, délai dépassé, réponse illisible
             raise ClaudeError(f"Claude ne répond pas ({type(e).__name__})") from None
     if not isinstance(out, dict):
-        raise ClaudeError(f"demande refusée par Claude ({why[:80] or 'erreur 400'})")
+        raise ClaudeRefused(f"demande refusée par Claude ({why[:80] or 'erreur 400'})")
+    if tools and failed:
+        with _lock:
+            _state["claude_refused"] = tuple(sorted(set(_state["claude_refused"]) | set(failed)))
     usage = out.get("usage") if isinstance(out.get("usage"), dict) else {}
     line = (f"{label} · {_fr(time.monotonic() - started)} s · {usage.get('input_tokens', '?')} lus, "
             f"{usage.get('output_tokens', '?')} écrits")
@@ -476,10 +508,56 @@ def _claude(messages, schema, max_tokens=400, think=False, *, effort=None, label
         _state.update(claude_error="", brain="claude", used=model)
     if background and _abort.is_set():
         raise Interrupted("question de Hedi")
-    # La réponse peut contenir des blocs de réflexion : on ne garde que le texte.
-    # Un refus ou une réponse coupée donne un texte vide ou incomplet : _parse renverra None, sans rien casser.
-    return "".join(b.get("text") or "" for b in out.get("content") or []
-                   if isinstance(b, dict) and b.get("type") == "text")
+    if full:
+        return out
+    return _claude_text(out.get("content"))
+
+
+def _claude_text(content):
+    """Le texte d'une réponse de Claude. Elle peut contenir des blocs de réflexion : on ne garde que le texte.
+    Un refus ou une réponse coupée donne un texte vide ou incomplet : _parse renverra None, sans rien casser."""
+    return "".join(b.get("text") or "" for b in content or [] if isinstance(b, dict) and b.get("type") == "text")
+
+
+def _tools_on():
+    """Claude peut se servir de ses outils : réglage allumé, et l'API ne les a pas refusés depuis le lancement."""
+    with _lock:
+        off = _state.get("claude_tools_off")
+    return bool(settings().get("claude_outils")) and not off
+
+
+def _claude_reply(messages, max_tokens, label):
+    """Réponse de Claude à une question de Hedi, avec ses outils (phospho_outils) : s'il en appelle un, on
+    l'exécute ici, on lui rend le résultat et il répond. TOOL_ROUNDS allers-retours au plus, puis il doit
+    répondre. Si l'API refuse les outils, on répond sans eux et on ne les propose plus jusqu'au prochain lancement.
+    Renvoie le texte de la réponse finale (du JSON, comme _claude)."""
+    import phospho_outils
+    convo = list(messages)
+    try:
+        for turn in range(TOOL_ROUNDS + 1):
+            out = _claude(convo, REPLY_SCHEMA, max_tokens, label=label if not turn else f"{label} (après outil)",
+                          tools=phospho_outils.TOOLS, last=turn == TOOL_ROUNDS, full=True)
+            content = out.get("content") or []
+            calls = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id")]
+            if out.get("stop_reason") != "tool_use" or not calls:
+                return _claude_text(content)
+            results = []
+            for call in calls:
+                result = phospho_outils.run(call.get("name"), call.get("input"))
+                _debug("Claude outil", f"{call.get('name')} {json.dumps(call.get('input'), ensure_ascii=False)} → "
+                                       f"{result[:160]}")
+                results.append({"type": "tool_result", "tool_use_id": call["id"], "content": result})
+            # La réponse de Claude repart telle quelle (réflexion comprise), suivie des résultats
+            convo += [{"role": "assistant", "content": content}, {"role": "user", "content": results}]
+        return ""
+    except ClaudeRefused as e:
+        plain = [{**m, "content": m["content"].replace(TOOLS_RULE, "")} if m["role"] == "system" else m
+                 for m in messages]
+        raw = _claude(plain, REPLY_SCHEMA, max_tokens, label=label)   # refusée aussi : ce n'étaient pas les outils
+        with _lock:
+            _state["claude_tools_off"] = True
+        _debug("Claude outil", f"outils refusés par l'API ({e}) · réponses sans outils jusqu'au prochain lancement")
+        return raw
 
 
 # ── Ollama ──────────────────────────────────────────────────────────────────
@@ -1046,7 +1124,8 @@ def reply(question, facts, *, memory=None):
 
 
 def _reply(question, facts, memory, *, claude):
-    system = REPLY_SYSTEM_CLAUDE if claude else REPLY_SYSTEM
+    tools = claude and _tools_on()
+    system = (REPLY_SYSTEM_CLAUDE + (TOOLS_RULE if tools else "")) if claude else REPLY_SYSTEM
     context = {"faits": {k: v for k, v in facts.items() if v not in (None, "", [])}}
     if "morceau en cours" in facts:
         system += (" Le morceau en cours est un titre fourni par le lecteur. Tu peux nommer le titre. "
@@ -1076,7 +1155,9 @@ def _reply(question, facts, memory, *, claude):
     if _in_game():
         return None
     try:
-        if claude:
+        if claude and tools:
+            raw = _claude_reply(messages, 120, "question")                             # ClaudeError remonte aussi
+        elif claude:
             raw = _claude(messages, REPLY_SCHEMA, max_tokens=120, label="question")   # ClaudeError remonte : reply passe à Ollama
         else:
             raw = _chat(messages, REPLY_SCHEMA, max_tokens=120, temperature=0.25)

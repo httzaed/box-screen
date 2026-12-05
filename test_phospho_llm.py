@@ -47,6 +47,7 @@ class FakeClaude:
     content = ""          # texte renvoyé par Claude
     errors = []           # à lever d'abord, dans l'ordre : (code HTTP, message) ou une exception
     refuse = ()           # champs de la demande refusés par une erreur 400
+    turns = []            # réponses complètes à renvoyer d'abord, dans l'ordre (appels d'outils)
     requests = []
 
     @classmethod
@@ -66,7 +67,14 @@ class FakeClaude:
             raise HTTPError(request.full_url, error[0], "erreur", None, io.BytesIO(json.dumps(payload).encode()))
         payload = {"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": cls.content}],
                    "stop_reason": "end_turn", "usage": {"input_tokens": 500, "output_tokens": 40}}
+        if cls.turns:
+            payload = {**payload, **cls.turns.pop(0)}
         return io.BytesIO(json.dumps(payload).encode())
+
+
+def FakeClaude_turn(case):
+    """Le contenu de la réponse « appel d'outil » du test, tel que la fausse API l'a renvoyé."""
+    return case._tool_call("musique", {"jours": 30, "artiste": "Theodora"})["content"]
 
 
 MATCH = {"match_id": "m2", "map": "Ascent", "agent": "Jett", "mode": "Compétition", "result": "loss",
@@ -551,6 +559,7 @@ class Claude(Base):
     def setUp(self):
         super().setUp()
         FakeClaude.content, FakeClaude.errors, FakeClaude.refuse, FakeClaude.requests = "", [], (), []
+        FakeClaude.turns = []
         self.enterContext(patch.object(llm.urllib.request, "urlopen", FakeClaude.open))
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(phospho_conversation, "FILE", folder / "conversation.jsonl"))
@@ -588,7 +597,7 @@ class Claude(Base):
         self.say("Ça va, et toi ?")
         self.assertEqual(llm.reply("Ça va ?", {}), "Ça va, et toi ?")
         system = FakeClaude.requests[-1]["body"]["system"]
-        self.assertTrue(system.startswith(llm.REPLY_SYSTEM_CLAUDE + llm.CULTURE_RULE))
+        self.assertTrue(system.startswith(llm.REPLY_SYSTEM_CLAUDE + llm.TOOLS_RULE + llm.CULTURE_RULE))
         self.assertTrue(system.endswith("Tu es de gauche radicale.\n- Sans Transition est le média de Hedi."))
         self.assertNotIn("note pour Hedi", system)                                  # les commentaires restent sur le PC
         llm._save(llm.CONFIG, {})                                                   # sans clé : Ollama reste neutre
@@ -599,10 +608,10 @@ class Claude(Base):
     def test_sans_fichier_de_culture_le_prompt_ne_change_pas(self):
         self.say("Ça va, et toi ?")
         llm.reply("Ça va ?", {})
-        self.assertEqual(FakeClaude.requests[-1]["body"]["system"], llm.REPLY_SYSTEM_CLAUDE)
+        self.assertEqual(FakeClaude.requests[-1]["body"]["system"], llm.REPLY_SYSTEM_CLAUDE + llm.TOOLS_RULE)
         llm.CULTURE.write_text("# rien que des notes\n\n", encoding="utf-8")
         llm.reply("Ça va ?", {})
-        self.assertEqual(FakeClaude.requests[-1]["body"]["system"], llm.REPLY_SYSTEM_CLAUDE)
+        self.assertEqual(FakeClaude.requests[-1]["body"]["system"], llm.REPLY_SYSTEM_CLAUDE + llm.TOOLS_RULE)
 
     def test_culture_plafonnee(self):
         llm.CULTURE.write_text("a" * (llm.CULTURE_MAX + 500), encoding="utf-8")
@@ -715,16 +724,100 @@ class Claude(Base):
         self.assertNotIn("thinking", FakeClaude.requests[2]["body"])
         FakeClaude.refuse, FakeClaude.requests = ("thinking", "output_config"), []
         self.assertEqual(llm.reply("Ça va ?", {}), "Je vais bien !")                # la forme simple suffit
-        self.assertEqual(sorted(FakeClaude.requests[-1]["body"]), ["max_tokens", "messages", "model", "system"])
+        self.assertEqual(sorted(FakeClaude.requests[-1]["body"]), ["max_tokens", "messages", "model", "system", "tools"])
         self.assertEqual(llm._state["claude_retry_at"], 0.0)
         self.assertEqual(FakeOllama.bodies, [])
 
     def test_toutes_les_formes_refusees(self):
-        FakeClaude.errors = [(400, "messages: bad"), (400, "messages: bad"), (400, "messages: bad")]
+        FakeClaude.errors = [(400, "messages: bad")] * 6                # avec les outils, puis sans : même refus
         FakeOllama.content = json.dumps({"reponse": "Ça va, et toi ?"})
         self.assertEqual(llm.reply("Ça va ?", {}), "Ça va, et toi ?")
-        self.assertEqual(len(FakeClaude.requests), 3)
+        self.assertEqual(len(FakeClaude.requests), 6)
+        self.assertEqual(["tools" in r["body"] for r in FakeClaude.requests], [True] * 3 + [False] * 3)
         self.assertIn("demande refusée par Claude (messages: bad)", llm.status()["claude"]["erreur"])
+        self.assertFalse(llm._state["claude_tools_off"])                # les outils n'y étaient pour rien
+
+    def _tool_call(self, name, data, call_id="toolu_1"):
+        return {"content": [{"type": "thinking", "thinking": "", "signature": "s"},
+                            {"type": "tool_use", "id": call_id, "name": name, "input": data}],
+                "stop_reason": "tool_use"}
+
+    def test_claude_appelle_un_outil_puis_repond(self):
+        FakeClaude.turns = [self._tool_call("musique", {"jours": 30, "artiste": "Theodora"})]
+        self.say("142 écoutes de Theodora ce mois-ci, t'es accro.")
+        with patch("phospho_outils.run", return_value='{"artiste":"THEODORA","écoutes":142}') as run, \
+                patch("builtins.print") as printed:
+            self.assertEqual(llm.reply("Combien de fois j'ai écouté Theodora ce mois-ci ?", {}),
+                             "142 écoutes de Theodora ce mois-ci, t'es accro.")
+        run.assert_called_once_with("musique", {"jours": 30, "artiste": "Theodora"})
+        first, second = (r["body"] for r in FakeClaude.requests)
+        self.assertEqual([t["name"] for t in first["tools"]], ["musique", "matchs", "pc"])
+        self.assertNotIn("tool_choice", first)
+        self.assertIn("« musique »", first["system"])
+        # la réponse de Claude repart telle quelle (réflexion comprise), suivie du résultat de l'outil
+        self.assertEqual(second["messages"][1], {"role": "assistant", "content": FakeClaude_turn(self)})
+        self.assertEqual(second["messages"][2], {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "toolu_1", "content": '{"artiste":"THEODORA","écoutes":142}'}]})
+        self.assertEqual(second["tools"], first["tools"])
+        lines = [call.args[0] for call in printed.call_args_list]
+        self.assertTrue(any(line.startswith("[Claude outil] musique ") for line in lines))
+        self.assertEqual(llm.status()["claude"]["appels"], 2)                       # chaque aller-retour compte
+        self.assertEqual(FakeOllama.bodies, [])
+
+    def test_sans_appel_d_outil_un_seul_appel(self):
+        self.say(self.BASQUIAT)
+        with patch("phospho_outils.run") as run:
+            self.assertEqual(llm.reply("C'est qui Basquiat ?", {}), self.BASQUIAT)
+        run.assert_not_called()
+        self.assertEqual(len(FakeClaude.requests), 1)
+
+    def test_outils_bornes_puis_reponse_obligatoire(self):
+        FakeClaude.turns = [self._tool_call("matchs", {}, f"toolu_{i}") for i in range(llm.TOOL_ROUNDS)]
+        self.say("16 victoires cette semaine.")
+        with patch("phospho_outils.run", return_value='{"victoires":16}') as run:
+            self.assertEqual(llm.reply("Mon bilan de la semaine ?", {}), "16 victoires cette semaine.")
+        self.assertEqual(run.call_count, llm.TOOL_ROUNDS)
+        self.assertEqual(len(FakeClaude.requests), llm.TOOL_ROUNDS + 1)
+        self.assertEqual(FakeClaude.requests[-1]["body"]["tool_choice"], {"type": "none"})
+        self.assertNotIn("tool_choice", FakeClaude.requests[-2]["body"])
+
+    def test_outils_refuses_par_l_api_reponse_sans_outils(self):
+        FakeClaude.refuse = ("tools",)
+        self.say("Je vais bien !")
+        with patch("builtins.print"):
+            self.assertEqual(llm.reply("Ça va ?", {}), "Je vais bien !")
+        self.assertEqual(["tools" in r["body"] for r in FakeClaude.requests], [True, True, True, False])
+        self.assertNotIn("« musique »", FakeClaude.requests[-1]["body"]["system"])
+        self.assertTrue(llm._state["claude_tools_off"])
+        self.assertEqual(llm._state["claude_refused"], ())                          # les formes n'y étaient pour rien
+        self.assertEqual(llm._state["claude_retry_at"], 0.0)                        # Claude n'est pas mis en pause
+        FakeClaude.requests = []
+        self.assertEqual(llm.reply("Ça va ?", {}), "Je vais bien !")                # ensuite : sans outils d'emblée
+        self.assertEqual(len(FakeClaude.requests), 1)
+        self.assertNotIn("tools", FakeClaude.requests[0]["body"])
+        self.assertIn("thinking", FakeClaude.requests[0]["body"])                   # et toujours la forme complète
+
+    def test_forme_refusee_avec_outils_retenue_quand_la_suivante_passe(self):
+        FakeClaude.refuse = ("thinking",)
+        self.say("Je vais bien !")
+        self.assertEqual(llm.reply("Ça va ?", {}), "Je vais bien !")
+        self.assertEqual(llm._state["claude_refused"], ("complète",))
+        self.assertFalse(llm._state["claude_tools_off"])
+
+    def test_outils_coupes_dans_les_reglages(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test", "claude_outils": False})
+        self.say("Je vais bien !")
+        self.assertEqual(llm.reply("Ça va ?", {}), "Je vais bien !")
+        body = FakeClaude.requests[0]["body"]
+        self.assertNotIn("tools", body)
+        self.assertEqual(body["system"], llm.REPLY_SYSTEM_CLAUDE)
+
+    def test_ollama_n_a_pas_d_outils(self):
+        llm._save(llm.CONFIG, {})
+        FakeOllama.content = json.dumps({"reponse": "Ça va, et toi ?"})
+        self.assertEqual(llm.reply("Ça va ?", {}), "Ça va, et toi ?")
+        self.assertNotIn("tools", FakeOllama.bodies[-1])
+        self.assertNotIn("« musique »", FakeOllama.bodies[-1]["messages"][0]["content"])
 
     def test_limite_du_jour_et_compteur(self):
         llm._save(llm.CONFIG, {"claude_key": "sk-ant-test", "claude_daily": 2})
@@ -902,7 +995,7 @@ class Claude(Base):
         self.assertRegex(lines[6], r"^\[Claude\] en pause jusqu'à \d\d h \d\d : crédits Claude épuisés · Ollama prend le relais$")
         self.assertNotIn("sk-ant-test", "\n".join(lines))
         self.assertIn("écorche souvent les noms propres", FakeClaude.requests[0]["body"]["system"])
-        self.assertTrue(FakeClaude.requests[0]["body"]["system"].endswith("Réponds uniquement en JSON."))
+        self.assertTrue(FakeClaude.requests[0]["body"]["system"].endswith("Réponds uniquement en JSON." + llm.TOOLS_RULE))
 
     def test_essai_montre_les_deux_series_sans_rien_retenir(self):
         FakeClaude.content = json.dumps({"phrases": [{"texte": "9 à 13 sur Ascent, c'est pas la honte."}], "notes": [4]})
