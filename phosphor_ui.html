@@ -10579,6 +10579,8 @@ setInterval(refreshIaStatus, 10000);
 body.valo #chambre{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:255,43,63;--void:#08080e;--panel:#14070a;--sunken:#0b0203;--screen:#0b0203;--l1:#2a1419;--l2:#3d0f14;--l3:#99414a;--sig:#ff2b3f;--alt:#d0021b;--onsig:#100203;--ink:#faf2f3;--txt:#ecdfe1;--dim:#a98387;--faint:#94767a;--ghost:#6e5256;--ml:#e0525c;--mm:#94202b;--md:#3a080e;--mg:#160407;--gh:inset 0 0 18px #ff2b3f47,0 0 14px #ff2b3f4d;--ga:0 0 22px #ff2b3f8c,inset 0 0 12px #ffffff59;--gt:0 0 14px #ff2b3fb3}
 #chambre[hidden]{display:none}
 body.chambre-open #bonhomme{z-index:9002!important}
+/* Sa bulle le suit au-dessus de la chambre et du Wrapped (elle restait derrière, à 8001) */
+body.chambre-open #phospho-bulle,body:has(#bonhomme.over-wrapped) #phospho-bulle{z-index:9003!important}
 body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-overlay{visibility:hidden}
 #chambre .ch-world{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 50% 900px}
 #chambre .ch-face{position:absolute;box-sizing:border-box;border:1px solid var(--l3);background-color:var(--screen);overflow:hidden}
