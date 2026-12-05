@@ -246,6 +246,8 @@ def _connect():
         if zones:
             if saved.get("device") != device.name or [z.name for z in device.zones] != [z["name"] for z in zones]:
                 print("[LED] Peripherique different du mapping — refaire map_leds.py")
+                # Ne pas rester accroché à cet appareil : le bon peut arriver plus tard.
+                _lw.forget_device()
                 return False, None
             for index, config in enumerate(zones):
                 zone = device.zones[index]
@@ -265,7 +267,17 @@ def _connect():
         print(f"[LED] Device principal: {device.name}  —  zones: {[z.name for z in device.zones]}")
         return True, device
     except Exception as e:
-        print(f"[LED] connexion device principal échouée: {e}")
+        print(f"[LED] connexion device principal échouée: {type(e).__name__}: {e}")
+        # led_wave garde l'appareil en mémoire : si sa connexion est morte, le
+        # réutiliser ferait échouer toutes les tentatives suivantes. On le jette
+        # (et le clavier avec) pour que le prochain essai rouvre une connexion.
+        global _keyboard_device
+        try:
+            import led_wave as _stale
+            _stale._device = None
+        except Exception:
+            pass
+        _keyboard_device = None
         return False, None
 
 

@@ -13,7 +13,56 @@ BAND  = 18     # largeur d'une bande en LEDs
 # ── Singleton OpenRGB ────────────────────────────────────────────────────────
 _server = None
 _device = None
+_client = None          # connexion qui porte _device ; fermée quand on jette l'appareil
 _lock   = threading.Lock()
+_last_missing = None    # dernier message "appareil pas encore là" affiché (évite la répétition)
+_missing_since = None   # depuis quand l'appareil principal manque (time.monotonic)
+_missing_hint_shown = False
+
+
+def _expected_device_name():
+    """Nom de l'appareil principal enregistré dans led_map.json, ou None."""
+    try:
+        import json
+        from pathlib import Path
+        data = json.loads((Path(__file__).parent / "led_map.json").read_text(encoding="utf-8"))
+        return data.get("device") or None
+    except Exception:
+        return None
+
+
+def _pick_device(devices, expected):
+    """Appareil principal (boîtier/ventilos) parmi ceux qu'OpenRGB a déjà détectés, ou None.
+
+    OpenRGB trouve ses périphériques un par un au démarrage : le clavier arrive avant la
+    carte mère. Tant que l'appareil attendu n'est pas là on ne prend rien, pour ne pas
+    rester accroché au clavier.
+    """
+    if expected:
+        return next((d for d in devices if d.name == expected), None)
+    for d in devices:
+        if "TUF" in d.name or "B550" in d.name or "Aura" in d.name:
+            return d
+    return devices[0] if devices else None
+
+
+def _close_client():
+    """Ferme la connexion OpenRGB gardée en mémoire (sans jamais lever)."""
+    global _client
+    client, _client = _client, None
+    if client is not None:
+        try:
+            client.disconnect()
+        except Exception:
+            pass
+
+
+def forget_device():
+    """Jette l'appareil gardé en mémoire : le prochain essai rouvre une connexion."""
+    global _device
+    with _lock:
+        _device = None
+        _close_client()
 
 
 def _is_openrgb_running() -> bool:
@@ -47,14 +96,20 @@ def _find_openrgb() -> str | None:
 
 
 def _ensure_server() -> bool:
-    global _server, _device
+    global _server, _device, _client, _last_missing, _missing_since, _missing_hint_shown
     with _lock:
         if _device is not None:
             return True
+        # Une ancienne connexion peut traîner si l'appareil a été jeté ailleurs.
+        _close_client()
         try:
             if _is_openrgb_running():
                 print("[LED] OpenRGB déjà en cours — connexion directe")
             else:
+                if _server is not None and _server.poll() is None:
+                    # Déjà lancé par nous et toujours en vie : ne pas en empiler un second.
+                    print("[LED] OpenRGB lancé mais pas encore prêt — nouvel essai")
+                    return False
                 openrgb_exe = _find_openrgb()
                 if openrgb_exe is None:
                     print("[LED] OpenRGB introuvable — LEDs désactivées")
@@ -79,12 +134,30 @@ def _ensure_server() -> bool:
             names = "".join(f"\n[LED]   • {device.name}" for device in devices)
             print(f"[LED] {len(devices)} devices détectés{names}")
 
-            for d in devices:
-                if "TUF" in d.name or "B550" in d.name or "Aura" in d.name:
-                    _device = d
-                    break
-            if _device is None:
-                _device = devices[0]
+            expected = _expected_device_name()
+            picked = _pick_device(devices, expected)
+            if picked is None:
+                seen = ", ".join(d.name for d in devices) or "aucun"
+                message = (f"[LED] '{expected or 'appareil principal'}' pas encore détecté par OpenRGB "
+                           f"(vus : {seen}) — nouvel essai")
+                if message != _last_missing:
+                    print(message)
+                    _last_missing = message
+                if _missing_since is None:
+                    _missing_since = time.monotonic()
+                elif not _missing_hint_shown and time.monotonic() - _missing_since > 30:
+                    print("[LED] Toujours absent après 30 s — si le matériel a changé, refaire map_leds.py")
+                    _missing_hint_shown = True
+                try:
+                    client.disconnect()
+                except Exception:
+                    pass
+                return False
+            _last_missing = None
+            _missing_since = None
+            _missing_hint_shown = False
+            _device = picked
+            _client = client
             # set_mode : essaie "direct" puis "Direct" (sensibilité à la casse selon version)
             try:
                 _device.set_mode("direct")
@@ -136,6 +209,7 @@ def run(stop_event: threading.Event, get_colors):
 def shutdown():
     global _server, _device
     _device = None
+    _close_client()
     if _server:
         _server.terminate()
         _server = None
