@@ -167,6 +167,7 @@ _CFG_DEFAULTS = {
     "case_decay":    0.45,
     "keyboard_enabled": True,
     "keyboard_min_brightness": 0.30,
+    "win_flames": True,             # flammes sur les ventilateurs après 3 victoires de suite à Valorant
 }
 
 def _load_cfg():
@@ -489,6 +490,44 @@ def _spike_fans(all_colors, fan_idxs, left, now, mk):
             all_colors[ZONE_OFFSET + idx] = mk(255, 0, 0, level * dim)
 
 
+STREAK_WINS = 3                 # victoires de suite pour allumer les flammes
+STREAK_FRESH_S = 3 * 3600       # elles s'éteignent 3 h après le début du dernier match gagné
+_NO_STREAK_MODES = ("Deathmatch", "Combat à mort")
+
+
+def _win_streak(matches, now=None):
+    """Victoires de suite dans les derniers matchs de Valorant (le plus récent d'abord, comme
+    valorant_source._state["matches"]). Les deathmatchs ne comptent pas. 0 si le dernier match est trop vieux."""
+    import datetime as _dt
+    now = time.time() if now is None else now
+    streak, newest = 0, None
+    for m in matches or []:
+        if not isinstance(m, dict) or m.get("mode") in _NO_STREAK_MODES:
+            continue
+        if newest is None:
+            newest = m
+        if m.get("result") != "win":
+            break
+        streak += 1
+    if not streak:
+        return 0
+    try:
+        started = _dt.datetime.fromisoformat(str(newest.get("started_at")).replace("Z", "+00:00")).timestamp()
+    except (ValueError, TypeError):
+        return 0
+    return streak if now - started <= STREAK_FRESH_S else 0
+
+
+def _flame_fans(all_colors, fan_idxs, now, mk):
+    """Flammes sur les ventilateurs : chaque LED vacille à son rythme, du rouge sombre à l'orange vif."""
+    for ring in _fan_rings(fan_idxs):
+        for i, idx in enumerate(ring):
+            slow = 0.5 + 0.5 * math.sin(now * 5.1 + i * 1.9)
+            fast = 0.5 + 0.5 * math.sin(now * 13.7 + i * 0.7 + 1.3)
+            heat = 0.25 + 0.75 * slow * (0.55 + 0.45 * fast)
+            all_colors[ZONE_OFFSET + idx] = mk(255, 30 + 140 * heat * heat, 0, 0.3 + 0.7 * heat)
+
+
 def _keyboard_hud_colors(state, mk):
     colors = {}
     if state is None:
@@ -623,6 +662,9 @@ def _run_inner(stop_event):
     valorant_active = False
     valorant_breathe_t = 0.0
     valorant_target = valorant_speed = 1.0
+    valorant_in_round = False       # une manche est en cours : les flammes laissent la place à la respiration
+    win_streak = 0
+    streak_check_at = 0.0
     keyboard_hud = None
     hud_read_at = 0.0
     game_check_at = 0.0
@@ -635,6 +677,7 @@ def _run_inner(stop_event):
             except Exception:
                 valorant_active = False
             valorant_target = 1.0
+            valorant_in_round = False
             keyboard_hud = None
             if valorant_active:
                 try:
@@ -644,10 +687,25 @@ def _run_inner(stop_event):
                     read_at = time.time()
                     keyboard_hud = screen_round_hud(snap, read_at)
                     hud_read_at = now
-                    valorant_target = _valorant_breathe_multiplier(screen_view(snap, read_at))
+                    view = screen_view(snap, read_at)
+                    valorant_in_round = bool(view) and view[0] in ("round", "spike")
+                    valorant_target = _valorant_breathe_multiplier(view)
                 except Exception:
                     pass  # The baseline breathing also works without the HUD.
             game_check_at = now + 0.5
+        if now >= streak_check_at:
+            # Série de victoires : relue toutes les 20 s, sans jamais attendre le verrou de Valorant
+            streak_check_at = now + 20.0
+            try:
+                import valorant_source
+                if valorant_source._lock.acquire(timeout=0.05):
+                    try:
+                        recent = list(valorant_source._state.get("matches") or [])
+                    finally:
+                        valorant_source._lock.release()
+                    win_streak = _win_streak(recent)
+            except Exception:
+                win_streak = 0
         last_progress = now
         dt = max(0.0, now - previous_frame)
         previous_frame = now
@@ -971,6 +1029,8 @@ def _run_inner(stop_event):
                                     for i, channel in enumerate((color.red, color.green, color.blue))])
                          for color in kb_colors]
 
+        # Trois victoires de suite : les ventilateurs passent en flammes (jamais pendant une manche ni en musique)
+        flames = bool(fan_idxs) and win_streak >= STREAK_WINS and cfg.get("win_flames", True)
         # Music playback takes priority over the temporary game lighting.
         import music_playback
         if valorant_active and not music_playback.is_playing():
@@ -982,9 +1042,13 @@ def _run_inner(stop_event):
                 all_colors[ZONE_OFFSET + idx] = mk(255, 0, 0, intensity)
             for idx in case_idxs:
                 all_colors[ZONE_OFFSET + idx] = mk(255, 0, 0)
+            if flames and not valorant_in_round:
+                _flame_fans(all_colors, fan_idxs, now, mk)          # menus et sélection d'agent
         else:
             valorant_breathe_t = 0.0
             valorant_speed = 1.0
+            if flames and fan_idle:
+                _flame_fans(all_colors, fan_idxs, now, mk)          # hors du jeu, quand rien ne joue
 
         # Spike posée : les ventilateurs se vident en rouge pendant les 45 s, même en musique
         spike_left = keyboard_hud[2] if (valorant_active and keyboard_hud) else None
