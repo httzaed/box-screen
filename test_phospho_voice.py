@@ -6,6 +6,7 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 
+import phospho_conversation
 import phospho_llm as llm
 import phospho_voice as voice
 from phospho_text import strip_tags
@@ -26,6 +27,9 @@ class Dialogue(unittest.TestCase):
         self.enterContext(patch.object(voice, "settings", dict(voice.defaults)))
         self.enterContext(patch("ia_workers.workers.status", return_value={"voix": "en marche"}))
         self.reply = self.enterContext(patch("phospho_llm.reply", return_value=None))
+        # Les échanges des tests ne vont jamais dans le vrai phospho_conversation.jsonl
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(phospho_conversation, "FILE", folder / "conversation.jsonl"))
         voice.reset()
         self.addCleanup(voice.reset)
 
@@ -292,6 +296,33 @@ class VoiceRegressions(Dialogue):
         self.reply.assert_not_called()
 
 
+class Conversation(Dialogue):
+    def ask(self, text):
+        self.assertTrue(voice.listen())
+        token = self.command("cmd")["id"]
+        self.command("thinking", id=token)
+        result = self.command("heard", id=token, text=text)
+        self.command("done", id=token)
+        return result
+
+    def test_chaque_echange_est_garde_avec_sa_voie(self):
+        self.reply.return_value = "Basquiat, c'est un peintre de New York."
+        with patch("phospho_llm.last_brain", return_value="claude"):
+            result = self.ask("C'est qui Basquiat ?")
+        self.assertEqual(result["voie"], "claude")
+        self.memory.speak_exchange.assert_called_once()          # une réponse de Claude peut être aimée, comme les autres
+        with patch("phospho_llm.last_brain", return_value="ollama"):
+            self.assertEqual(self.ask("Et il est né quand ?")["voie"], "ollama")
+        kept = phospho_conversation.recent()
+        self.assertEqual([(e["hedi"], e["phospho"], e["voie"]) for e in kept], [
+            ("C'est qui Basquiat ?", "Basquiat, c'est un peintre de New York.", "claude"),
+            ("Et il est né quand ?", "Basquiat, c'est un peintre de New York.", "ollama")])
+
+    def test_rien_entendu_ne_garde_rien(self):
+        self.assertTrue(self.ask("...")["text"])                 # Phospho dit qu'il n'a rien entendu
+        self.assertEqual(phospho_conversation.recent(), [])
+
+
 class AccentMarkup(unittest.TestCase):
     def test_ollama_social_reply_gets_the_utterance_alone(self):
         question = "Tu me remontes le moral ?"
@@ -323,7 +354,9 @@ class AccentMarkup(unittest.TestCase):
 class MotDeReveil(Dialogue):
     def test_reveil_puis_reponse_et_compteurs(self):
         self.assertFalse(self.command("wake_ok", model=False)["ok"])                 # pas de modèle : pas d'écoute
-        self.assertTrue(self.command("wake_ok", model=True)["ok"])
+        self.assertFalse(self.command("wake_ok", model=True, active=False)["ok"])
+        self.assertFalse(voice.status()["wake_listening"])
+        self.assertTrue(self.command("wake_ok", model=True, active=True)["ok"])
         self.assertTrue(voice.status()["wake_listening"])
         token = self.command("wake", score=0.8)["id"]
         self.assertEqual(voice.status()["phase"], "écoute")

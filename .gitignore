@@ -75,6 +75,7 @@ wrapped_panel_state.json
 phospho_memory.json
 phospho_humeur.json
 phospho_gouts.json
+phospho_chambre.json
 phospho_kit/
 .phospho-ia/
 models/
@@ -83,6 +84,7 @@ phospho_voice.json
 phospho_lines.json
 phospho_llm_log.jsonl*
 phospho_voice_log.jsonl*
+phospho_conversation.jsonl*
 pc_health_log.jsonl*
 *.before-*.html
 *.before-*.toml

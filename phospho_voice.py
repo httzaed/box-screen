@@ -1,4 +1,8 @@
-"""Dialogue local avec le worker vocal. Le texte entendu reste en mémoire."""
+"""Dialogue local avec le worker vocal.
+
+Chaque échange (ta phrase et la réponse de Phospho) est gardé dans phospho_conversation.jsonl (hors git),
+à la demande de Hedi le 5 décembre : rien n'est effacé, voir phospho_conversation.py.
+"""
 import json
 from pathlib import Path
 import re
@@ -244,7 +248,8 @@ def command(action, body, read_music):
         if action == "wake_ok":
             # Le worker demande chaque seconde s'il peut écouter le mot « Phospho »
             wake.update(seen=time.monotonic(), model=bool(body.get("model")), error=str(body.get("error") or "")[:160])
-            wake["listening"] = bool(settings["wake"] and wake["model"] and not valid() and not blocked(allow_hidden=True))
+            wake["listening"] = bool(settings["wake"] and wake["model"] and body.get("active", True)
+                                     and not valid() and not blocked(allow_hidden=True))
             return {"ok": wake["listening"], "seuil": settings["wake_seuil"], "voix": settings["voice"],
                     "journal": journal_on()}
         if action == "wake_faux":
@@ -312,7 +317,10 @@ def command(action, body, read_music):
             hide_after_reply = route.get("question") == "cache_toi"
             spoken = settings["spoken"] and not blush
             if not blush:
-                if display and _words(text) and route["last"] in ("commande", "ollama") and not hide_after_reply:
+                if display and _words(text):
+                    import phospho_conversation
+                    phospho_conversation.add(text, display, route["last"])
+                if display and _words(text) and route["last"] in ("commande", "claude", "ollama") and not hide_after_reply:
                     phospho_memory.speak_exchange(display, question=text, music=music, ticket=asked,
                                                   spoken=spoken, label=label)
                 else:
@@ -343,7 +351,7 @@ def _words(text):
 
 
 def answer(text, read_music, *, metadata=None):
-    """Les questions de base sont dans phospho_reponses.toml ; le reste part chez Ollama."""
+    """Les questions de base sont dans phospho_reponses.toml ; le reste part chez Claude ou Ollama."""
     import phospho_reponses
     general = phospho_reponses.config()["general"]
     route.update(last="commande", question=None)
@@ -362,10 +370,20 @@ def answer(text, read_music, *, metadata=None):
         return general["en_partie"]
     free = free_answer(text, read_music)
     if free:
-        route["last"] = "ollama"
+        route["last"] = _brain()
         return free
     route["last"] = "aide (pas compris)"
     return general["incompris"]
+
+
+def _brain():
+    """Le cerveau qui vient de répondre à la question libre : "claude" ou "ollama"."""
+    try:
+        import phospho_llm
+        brain = phospho_llm.last_brain()
+    except Exception:
+        brain = None
+    return brain if brain == "claude" else "ollama"
 
 
 def free_answer(text, read_music):

@@ -161,6 +161,46 @@ class LauncherWatchdogTests(unittest.TestCase):
         self.assertNotIn('Première réponse', visible)
         self.assertEqual(log.getvalue(), history)
 
+    def test_claude_debug_box_spans_the_width_under_the_phospho_band(self):
+        history = ('[LAUNCHER] Mode audio\n'
+                   '[PHOSPHO] Humeur positive\n'
+                   '[BPM] Tempo 123\n'
+                   '[Claude appel] question · 2,1 s · 1204 lus, 61 écrits\n'
+                   '[Claude] prêt · claude-sonnet-5-5 · 8 appels sur 300 · 7100 lus, 790 écrits · environ 0,022 $\n'
+                   '[Claude phrase] match : aucune gardée sur 12 en 2 séries · relecture 11, longueur 1\n'
+                   '[Claude reponse] « Il est mort quand ? » → « En 1988, à 27 ans. »\n'
+                   '[Claude appel] relecture · 3,4 s · 990 lus, 310 écrits\n')
+        for columns, wide in ((200, True), (80, False)):
+            with self.subTest(columns=columns):
+                log, console = io.StringIO(), io.StringIO()
+                with (patch('sys.stdout', console),
+                      patch('launcher_console.enable_style', return_value=True),
+                      patch('launcher_console.shutil.get_terminal_size', return_value=(columns, 40))):
+                    mirror_output(io.StringIO(history), log)
+                rows = visible_log_rows(console.getvalue())
+                box = next(i for i, row in enumerate(rows) if ' CLAUDE ' in row)
+                phospho = next(i for i, row in enumerate(rows) if ' PHOSPHO + VOIX ' in row)
+                bpm = next(i for i, row in enumerate(rows) if ' BPM + LYRICS ' in row)
+                self.assertLess(phospho, box)
+                self.assertLess(box, bpm)
+                self.assertEqual(rows[box].count('┌'), 1)                 # une seule boîte sur la bande
+                self.assertEqual(len(rows[box]), len(rows[phospho]))      # aussi large que la bande du dessus
+                self.assertEqual(rows[phospho].count('┌'), 2 if wide else 1)
+                end = next(i for i in range(box + 1, len(rows)) if rows[i].startswith('└'))
+                content = [row.split('│')[1].strip() for row in rows[box + 1:end]]
+                expected = ['prêt · claude-sonnet-5-5 · 8 appels sur 300 · 7100 lus, 790 écrits · environ 0,022 $',
+                            'relecture · 3,4 s · 990 lus, 310 écrits',        # le dernier appel remplace le précédent
+                            'match : aucune gardée sur 12 en 2 séries · relecture 11, longueur 1',
+                            '« Il est mort quand ? » → « En 1988, à 27 ans. »']
+                if wide:
+                    self.assertEqual(content, expected)
+                else:                                                     # fenêtre étroite : les longues lignes passent sur 2 lignes
+                    self.assertEqual(' '.join(content), ' '.join(expected))
+                    self.assertGreater(len(content), len(expected))
+                self.assertNotIn('question · 2,1 s', '\n'.join(rows))
+                self.assertNotIn('[Claude', '\n'.join(rows))
+                self.assertEqual(log.getvalue(), history)                 # le journal garde tout, y compris l'appel remplacé
+
     def test_launcher_and_led_boxes_follow_terminal_width(self):
         history = ('[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant\n'
                    '[LAUNCHER] Mode audio (manuel) · HUD lyrics · http://localhost:7420\n'

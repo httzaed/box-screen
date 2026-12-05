@@ -49,21 +49,25 @@ _CATEGORY_GROUPS = (
     ("PANEL", "SEND", "RENDER", "CASCADE"),
     ("MUSIC", "SMTC", "BPM", "AUDIO VIZ", "VIZ", "WRAPPED", "YT", "YT API",
      "LYRICS", "LYRICS API", "LYRICS MANAGER", "LYRICS-JP", "CALIB", "TRAD"),
-    ("PHOSPHO", "VOIX"),
+    ("PHOSPHO", "VOIX", "CLAUDE", "CLAUDE APPEL", "CLAUDE PHRASE", "CLAUDE REPONSE"),
     ("VALORANT", "VALO_HUD", "MATCH", "CAPTURE"),
     ("DASHBOARD", "API", "HTTP", "SSE"),
     ("SYSTEM", "OK", "PC"),
     ("LED", "LED API", "LG"),
 )
 _GROUP_ORDER = {category: index for index, group in enumerate(_CATEGORY_GROUPS) for category in group}
+# Une bande = une ou deux boîtes. Une boîte seule prend toute la largeur.
+# CLAUDE (debug du cerveau de Phospho, lignes écrites par phospho_llm.py) : état et coût du jour, dernier appel,
+# dernière phrase écrite, dernière réponse à une question.
 _BOX_GROUPS = (
     (("LAUNCHER", ("HOTKEYS", "LAUNCHER", "CASCADE")), ("PHOSPHO + VOIX", ("PHOSPHO", "VOIX"))),
+    (("CLAUDE", ("CLAUDE", "CLAUDE APPEL", "CLAUDE PHRASE", "CLAUDE REPONSE")),),
     (("LED", ("LED", "LED API", "LG")),
      ("BPM + LYRICS", ("BPM", "LYRICS", "LYRICS API", "LYRICS MANAGER", "LYRICS-JP", "CALIB", "TRAD"))),
     (("ÉCRAN", ("PANEL", "SEND")), ("VALORANT", ("VALORANT", "MATCH", "VALO_HUD", "CAPTURE"))),
 )
 _BOX_TAGS = {tag for pair in _BOX_GROUPS for _, tags in pair for tag in tags}
-_STACK_ORDER = ("LAUNCHER", "LED", "PHOSPHO + VOIX", "BPM + LYRICS", "ÉCRAN", "VALORANT")
+_STACK_ORDER = ("LAUNCHER", "LED", "PHOSPHO + VOIX", "CLAUDE", "BPM + LYRICS", "ÉCRAN", "VALORANT")
 
 
 def _load_banner(name):
@@ -445,10 +449,11 @@ class ConsoleOutput:
         wide = columns >= 100 and width >= 43
         left_width = (width - 9) // 2 if wide else width - 4
         right_width = width - left_width - 9 if wide else left_width
+        full_width = width - 4 if wide else left_width
         bands = []
         for pair in _BOX_GROUPS:
             band = []
-            for (title, tags), width in zip(pair, (left_width, right_width)):
+            for (title, tags), width in zip(pair, (left_width, right_width) if len(pair) > 1 else (full_width,)):
                 entries = [(tag, self._categories[tag]) for tag in tags if tag in self._categories]
                 if title == "LED":
                     entries.extend(("LED", line) for line in self._devices[:6])
@@ -460,7 +465,7 @@ class ConsoleOutput:
         if not wide:
             bands.sort(key=lambda band: _STACK_ORDER.index(band[0][0]))
 
-        minimum_heights = [2 + max(min(len(entries), 3 if title == "LAUNCHER" else 2)
+        minimum_heights = [2 + max(min(len(entries), 3 if title in ("LAUNCHER", "CLAUDE") else 2)
                                    for title, _, entries in band) for band in bands]
         # Give the boxes room for their main lines, while always leaving an alert row.
         room = min(room + _MIN_LOG_ROWS - 1, max(room, sum(minimum_heights)))
@@ -479,7 +484,7 @@ class ConsoleOutput:
                 for position, (tag, line) in enumerate(selected):
                     message = format_line(line, styled=False)
                     spare = limit - len(lines) - (len(selected) - position)
-                    if title == "LAUNCHER" and spare > 0:
+                    if title in ("LAUNCHER", "CLAUDE") and spare > 0:
                         lines.extend(textwrap.wrap(message, width, max_lines=2, placeholder="…") or [""])
                     else:
                         lines.append(message)
@@ -488,7 +493,7 @@ class ConsoleOutput:
             panel_height = max(len(lines) for _, _, lines in panels)
             frames = [_framed_box(title, lines + [""] * (panel_height - len(lines)), width, self._valorant)
                       if lines else () for title, width, lines in panels]
-            if wide:
+            if wide and len(frames) > 1:
                 blank_left = ' ' * (left_width + 4)
                 band_rows = tuple((left or blank_left) + ' ' + right if right else left
                                   for left, right in zip_longest(*frames, fillvalue=''))
