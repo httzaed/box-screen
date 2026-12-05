@@ -65,6 +65,7 @@ def _stream(child, first, read_music, feedback):
     previous = None
     checked = 0
     accent = None
+    lyric = None
     try:
         while child.poll() is None:
             frame = phospho_mirror.current() or first
@@ -81,6 +82,9 @@ def _stream(child, first, read_music, feedback):
                 said = phospho_memory.state(read_music, allow_mirror=True)
                 packet["speech"] = {key: said.get(key) for key in ("id", "text", "label", "voice_ms")}
                 packet["like_id"] = said["like_id"]
+            current_lyric = phospho_memory.saved_lyric()
+            if current_lyric != lyric:
+                packet["lyric"] = lyric = current_lyric
             if not feedback.empty():
                 packet["liked"] = feedback.get()
             color = phospho_mirror.accent()
@@ -133,6 +137,7 @@ def window():
     jump_height = 0
     speech, speech_id, speech_label, speech_until, accent = "", None, None, 0, "#2bff88"
     speech_voiced = False
+    lyric = None
     greeting_until = 0
     liked_until = 0
     like_id = None
@@ -149,7 +154,7 @@ def window():
 
     def update():
         nonlocal image, rendered, last_angle, lean, speech, scaled, speech_id, speech_label, speech_until, accent
-        nonlocal like_id, liked_until, greeting_until, speech_voiced
+        nonlocal like_id, liked_until, greeting_until, speech_voiced, lyric
         while not inbox.empty():
             packet = inbox.get()
             if packet is None:
@@ -168,6 +173,8 @@ def window():
                 if said["text"] and (speech_voiced or said["id"] != speech_id):
                     speech_id, speech, speech_label = said["id"], said["text"], said.get("label")
                     speech_until = time.monotonic() + (said["voice_ms"] / 1000 if speech_voiced else 6)
+            if "lyric" in packet:
+                lyric = packet["lyric"]
             if "accent" in packet:
                 accent = packet["accent"]
             if "like_id" in packet:
@@ -179,7 +186,10 @@ def window():
                     greeting_until = time.monotonic() + 1.8
         now = time.monotonic()
         show_speech = now < speech_until and (speech_voiced or now >= max(greeting_until, liked_until))
-        if show_speech:
+        show_lyric = lyric is not None and not (show_speech and speech_voiced)
+        if show_lyric:
+            text = lyric["text"]
+        elif show_speech:
             text = speech
         elif now < liked_until:
             text = "Je garde ça."
@@ -190,7 +200,7 @@ def window():
         if bubble is not None:
             # Comme placeBulle() du dashboard : bord gauche à 32 % de Phospho, 8 px au-dessus de sa tête
             ratio = image.height / image.width if image is not None else 386 / 300
-            label = speech_label if show_speech else None
+            label = speech_label if show_speech and not show_lyric else None
             bubble.show(text if image is not None else "", accent, label)
             bubble.place(root.winfo_rootx() + width/2 - sprite_width*.18,
                          root.winfo_rooty() + height - 5 - sprite_width*ratio)

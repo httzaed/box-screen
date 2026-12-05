@@ -18,7 +18,7 @@ MAX_EXCHANGES = 30
 TRACK_GAP = 15
 BET_WINDOW = 9
 LYRIC_START_WINDOW = 0.75
-LYRIC_VOICE_WINDOW = 1.5
+FINAL_LYRIC_DURATION = 5
 MIRROR_HOURS = range(9, 24)
 MIRROR_DAILY_COUNT = 4
 MIRROR_IDLE_LIMIT = 120
@@ -87,6 +87,8 @@ class Companion:
         self.mirror_offer = None
         self.voice_reply = None
         self.lyric_occurrence = None
+        self.lyric_bubble = None
+        self.visible_lyric = None
 
     def save(self):
         tmp = self.path.with_suffix(".json.tmp")
@@ -189,28 +191,47 @@ class Companion:
         self.save()
         self.say("Celle-là, je la garde.", now)
 
-    def saved_lyric_occurrence(self, state):
+    def update_saved_lyric(self, state):
         if not state or not state.get("has_sync"):
             self.lyric_occurrence = None
+            self.lyric_bubble = None
             return None
-        if not state.get("playing") or state.get("position") is None:
+        position = state.get("position")
+        if position is None:
+            self.lyric_occurrence = None
+            self.lyric_bubble = None
             return None
 
         idx = state["current_idx"]
         lines = state["lines"]
         start, text = lines[idx] if 0 <= idx < len(lines) else (None, "")
-        occurrence = (state["artist"], state["title"], idx, start)
-        if occurrence == self.lyric_occurrence:
+        if start is None or not text or position < start:
+            self.lyric_occurrence = None
+            self.lyric_bubble = None
             return None
-        self.lyric_occurrence = occurrence
-        if start is None or not text:
+
+        occurrence = (state["artist"], state["title"], idx, start, text)
+        if not state.get("playing"):
+            if occurrence != self.lyric_occurrence:
+                self.lyric_occurrence = None
+                self.lyric_bubble = None
             return None
-        elapsed = state["position"] - start
-        if 0 <= elapsed <= LYRIC_START_WINDOW:
+
+        if occurrence != self.lyric_occurrence:
+            self.lyric_occurrence = occurrence
+            self.lyric_bubble = None
             saved = self.data.get("jokes", {}).get(track_key(state["artist"], state["title"]))
-            if text == saved:
-                return text, time.time() + LYRIC_VOICE_WINDOW - elapsed
-        return None
+            if text == saved and position - start <= LYRIC_START_WINDOW:
+                self.lyric_bubble = {"id": uuid4().hex, "text": text}
+
+        if self.lyric_bubble:
+            karaoke = state.get("karaoke") or {}
+            end = karaoke.get("end")
+            if end is None and idx == len(lines) - 1:
+                end = start + FINAL_LYRIC_DURATION
+            if end is not None and position >= end:
+                self.lyric_bubble = None
+        return self.lyric_bubble
 
     def index(self):
         history = wrapped.load_history()
@@ -328,13 +349,16 @@ def related_exchange(question, music):
         return _get_companion().related_exchange(question, music, time.time())
 
 
-def recite_saved_lyric(state):
+def update_saved_lyric(state):
     with _lock:
-        occurrence = _get_companion().saved_lyric_occurrence(state)
-    if occurrence is not None:
-        import phospho_voice
-        text, expires_at = occurrence
-        phospho_voice.announce(text, expires_at=expires_at)
+        pet = _get_companion()
+        pet.visible_lyric = pet.update_saved_lyric(state)
+        return pet.visible_lyric
+
+
+def saved_lyric():
+    with _lock:
+        return _get_companion().visible_lyric
 
 
 def state(read_music, lesson=None, *, allow_mirror=False):

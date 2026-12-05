@@ -201,32 +201,56 @@ class MusicBets(unittest.TestCase):
 
 
 class SavedLyrics(unittest.TestCase):
-    def test_recites_each_occurrence_once_using_the_existing_saved_line(self):
+    def setUp(self):
         folder = self.enterContext(TemporaryDirectory())
         pet = memory.Companion(Path(folder) / "memory.json")
-        verse = "Je connais ce refrain"
-        pet.learn("Artiste", "Morceau", verse, 100)
-        pet = memory.Companion(pet.path)
-        self.enterContext(patch.object(memory, "_companion", pet))
-        announce = self.enterContext(patch("phospho_voice.announce"))
-        self.enterContext(patch.object(memory.time, "time", return_value=200))
-        lyrics = {"artist": "Artiste", "title": "Morceau", "has_sync": True,
-                  "lines": [(10, verse), (12, verse), (14, "Autre ligne"), (20, verse)],
-                  "playing": True}
+        self.verse = "Je connais ce refrain"
+        pet.learn("Artiste", "Morceau", self.verse, 100)
+        self.enterContext(patch.object(memory, "_companion", memory.Companion(pet.path)))
+        self.lyrics = {"artist": "Artiste", "title": "Morceau", "has_sync": True,
+                       "lines": [(10, self.verse), (12, self.verse), (14, "Autre ligne"), (20, self.verse)],
+                       "playing": True}
 
-        for idx, second in enumerate((10, 12, 14, 20)):
-            state = {**lyrics, "current_idx": idx, "position": second}
-            memory.recite_saved_lyric({**state, "playing": False})
-            memory.recite_saved_lyric(state)
-            memory.recite_saved_lyric({**state, "position": second + 0.1})
-        self.assertEqual(announce.call_count, 3)
-        announce.assert_called_with(verse, expires_at=201.5)
+    def update(self, idx, position, **overrides):
+        return memory.update_saved_lyric({**self.lyrics, "current_idx": idx, "position": position, **overrides})
 
-        memory.recite_saved_lyric(None)
-        memory.recite_saved_lyric({**lyrics, "current_idx": 0, "position": 11})
-        self.assertEqual(announce.call_count, 3)
-        memory.recite_saved_lyric({**lyrics, "current_idx": 1, "position": 12})
-        self.assertEqual(announce.call_count, 4)
+    def test_each_occurrence_shows_the_existing_saved_line_silently(self):
+        with patch("phospho_voice.announce") as announce:
+            first = self.update(0, 10)
+            self.assertEqual(first["text"], self.verse)
+            self.assertEqual(self.update(0, 11.9), first)
+            repeated = self.update(1, 12)
+            self.assertNotEqual(repeated["id"], first["id"])
+            self.assertEqual(repeated["text"], self.verse)
+            self.assertIsNone(self.update(2, 14))
+            self.assertEqual(self.update(3, 20)["text"], self.verse)
+            self.assertEqual(memory.saved_lyric()["text"], self.verse)
+            announce.assert_not_called()
+
+    def test_pause_resume_and_track_change(self):
+        self.assertIsNone(self.update(0, 9.9))
+        first = self.update(0, 10)
+        self.assertIsNone(self.update(0, 11, playing=False))
+        self.assertIsNone(memory.saved_lyric())
+        self.assertEqual(self.update(0, 11), first)
+        self.assertIsNone(self.update(0, 11.2, title="Autre morceau"))
+        self.assertIsNone(memory.saved_lyric())
+
+    def test_bubble_clears_at_the_karaoke_line_end(self):
+        karaoke = {"end": 11.5}
+        self.assertEqual(self.update(0, 10, karaoke=karaoke)["text"], self.verse)
+        self.assertIsNotNone(self.update(0, 11.4, karaoke=karaoke))
+        self.assertIsNone(self.update(0, 11.5, karaoke=karaoke))
+        self.assertIsNotNone(self.update(1, 12))
+
+    def test_replay_and_seek_do_not_show_a_late_bubble(self):
+        first = self.update(0, 10)
+        memory.update_saved_lyric(None)
+        self.assertIsNone(self.update(0, 11))
+        self.assertIsNone(self.update(0, 9.9))
+        self.assertNotEqual(self.update(0, 10)["id"], first["id"])
+        self.assertEqual(self.update(3, 20)["text"], self.verse)
+        self.assertIsNone(self.update(3, 25))
 
 
 class LikedExchanges(unittest.TestCase):
