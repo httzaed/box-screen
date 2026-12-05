@@ -19,7 +19,7 @@ class LyricsRefinementTests(unittest.TestCase):
 
         real_load = source._load_lyrics_for
 
-        def load(artist, title, video_id, fast_first=False):
+        def load(artist, title, video_id, fast_first=False, **kwargs):
             return real_load(artist, title, video_id, True) if fast_first else synced
 
         with patch.object(source, "_load_lyrics_fast", return_value=plain), \

@@ -96,9 +96,14 @@ class LyricsTimingTests(unittest.TestCase):
               patch.object(source, '_is_playing', side_effect=lambda: now != 15004.0)):
             source._run()
 
+        # Windows voit le morceau en premier, puis l'extension arrive avec son propre nom : on passe
+        # une fois sur le nom de l'extension (un seul nom par morceau, donc un seul décalage gardé),
+        # puis les coupures de l'extension ne rechargent plus rien.
         self.assertEqual([frame['title'] for frame in frames],
-                         [windows_title] * 4 + ['Guess'] * 2 + ['Gorilla'] * 7 + ['Next song'] * 2)
-        self.assertEqual([title for title, _ in lookups], [windows_title, 'Guess', 'Gorilla', 'Next song'])
+                         [windows_title] + ['Paint The Town Red'] * 3 + ['Guess'] * 2
+                         + ['Gorilla'] * 7 + ['Next song'] * 2)
+        self.assertEqual([title for title, _ in lookups],
+                         [windows_title, 'Paint The Town Red', 'Guess', 'Gorilla', 'Next song'])
         for title, loading_state in lookups:
             self.assertEqual(loading_state['title'], title)
             self.assertEqual(loading_state['lines'], [])

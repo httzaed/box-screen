@@ -67,14 +67,14 @@ class CalibratorTests(unittest.TestCase):
         cal = lc.Calibrator()
         cal.song = lc._Song("k", "a", "t", [(4, "hello")], False, None)
         cal.song.cnt[:500] = 1
-        with patch.object(lc, "best_lag", return_value=(2, 0.8, 0.3)), \
+        with patch.object(lc, "best_lag", return_value=(1, 0.8, 0.3)), \
                 patch.object(cal, "_use") as apply, patch.object(cal, "_learn_lines"):
             cal._evaluate(10)
             cal._evaluate(20)
             apply.assert_not_called()
             cal.song.cnt[500:580] = 1
             cal._evaluate(30)
-            apply.assert_called_once_with(2, 0.8, 1.0)
+            apply.assert_called_once_with(1, 0.8, 1.0)
 
     def test_calibrator_receives_word_timestamps(self):
         import lyrics_source as ls

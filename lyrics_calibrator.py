@@ -7,11 +7,14 @@ voix est présente. Le décalage est le retard qui superpose le mieux les deux.
 1. Écoute : le son capté par bpm_source (tap_audio), horodaté. On garde
    l'énergie « voix » (bande 250-3500 Hz, sans les coups de batterie) et on la
    range selon la position de lecture brute du morceau (sans décalage).
-2. Comparaison : toutes les 5 s, dès 25 s d'écoute, on essaie chaque décalage
-   de -60 s à +60 s (les clips avec une intro vont jusqu'à 30 s et plus) et on
-   mesure la ressemblance (corrélation). On ne retient un résultat que s'il
-   est net (score suffisant, nettement devant le 2e meilleur) et stable sur
-   deux mesures de suite.
+2. Comparaison : toutes les 5 s, dès 25 s d'écoute, on essaie les décalages
+   proches de celui déjà en place (± 1,5 s) et on mesure la ressemblance
+   (corrélation). On ne retient un résultat que s'il est net (score suffisant,
+   nettement devant le 2e meilleur) et stable sur deux mesures de suite.
+   Le calibreur fait donc du réglage fin. Il ne déplace plus les paroles de
+   plusieurs secondes tout seul : sur ± 60 s, la recherche trouvait surtout de
+   faux pics (paroles envoyées 30 à 50 s à côté, fausses vitesses qui font
+   dériver tout le morceau). L'intro d'un clip se règle à la main, une fois.
 3. Décalage manuel : il a toujours le dernier mot.
    - Morceau réglé à la main : le calibreur mesure mais ne touche à rien.
    - Chaque fois qu'un réglage manuel existe à côté d'une mesure auto, l'écart
@@ -52,10 +55,15 @@ MIN_SCORE = 0.22       # corrélation minimale
 MIN_MARGIN = 0.05      # avance minimale sur le 2e meilleur décalage (à plus de 1 s)
 STABLE = 0.2           # deux mesures de suite à moins de 0,2 s
 APPLY_DELTA = 0.15     # on ne change le décalage appliqué que pour plus de 0,15 s
-BIAS_MAX = 2.0         # écart manuel - auto au-delà : mesure ratée, pas un exemple
+BIAS_MAX = 0.6         # écart manuel - auto au-delà : mesure ratée ou autres paroles, pas la latence d'une sortie
 BIAS_KEEP = 20
 BIAS_MIN = 3           # exemples nécessaires avant de corriger
 FEATURE_DELAY = 0.05   # l'analyse place la voix ~50 ms trop tôt (mesuré sur sons de test)
+AUTO_MAX_SHIFT = 1.5   # le calibreur ne cherche qu'à ± 1,5 s du décalage en place
+EDGE = 0.1             # meilleur décalage collé au bord de la fenêtre : pas un vrai pic
+SPEED_LAG_WINDOW = 6.0 # une autre vitesse n'est crue que si son décalage reste à ± 6 s de celui en place
+SPEED_MIN_SCORE = 0.30 # et avec un score plus exigeant (beaucoup plus de combinaisons essayées)
+MIN_GAIN = 0.05        # un autre décalage doit faire nettement mieux que celui en place, sinon on garde
 
 
 # ── Apprentissage du décalage manuel ─────────────────────────────────────────
@@ -94,9 +102,10 @@ def record_bias(device, manual, auto_raw, song=""):
 def bias_for(device):
     """Correction apprise pour cette sortie (médiane des exemples), 0 si pas assez d'exemples."""
     data = _load_learning().get("bias", {})
-    diffs = [x["diff"] for x in data.get(device or "?", [])]
+    ok = lambda items: [x["diff"] for x in items if abs(x["diff"]) <= BIAS_MAX]   # anciens exemples trop grands ignorés
+    diffs = ok(data.get(device or "?", []))
     if len(diffs) < BIAS_MIN:                       # pas assez pour cette sortie : toutes sorties confondues
-        diffs = [x["diff"] for items in data.values() for x in items]
+        diffs = [d for items in data.values() for d in ok(items)]
     if len(diffs) < BIAS_MIN:
         return 0.0
     return float(np.median(diffs))
@@ -236,6 +245,15 @@ def best_lag(measured, mask, expected, lag_min=LAG_MIN, lag_max=LAG_MAX):
     return round(float(lag) + FEATURE_DELAY, 2), float(best), float(best - second)
 
 
+def score_at(measured, mask, expected, lag, speed=1.0):
+    """Ressemblance pour un décalage donné (même échelle que best_lag), -1 si pas mesurable."""
+    prep = _prepare(measured, mask, expected)
+    if prep is None:
+        return -1.0
+    _, ez, ri, vals = prep
+    return _scorer(ez, ri, vals)(lag - FEATURE_DELAY, speed)
+
+
 SPEED_MIN, SPEED_MAX = 0.76, 1.30   # sped up / nightcore jusqu'à x1,3 ; versions ralenties
 SPEED_STEP, SPEED_FINE = 0.02, 0.002
 SPEED_GAIN = 0.05                   # la vitesse doit faire nettement mieux que la vitesse normale
@@ -278,10 +296,13 @@ def best_speed(measured, mask, expected, normal_score, lag_min=LAG_MIN, lag_max=
 # ── Session d'un morceau ─────────────────────────────────────────────────────
 
 class _Song:
-    def __init__(self, key, artist, title, lines, manual, manual_offset):
+    def __init__(self, key, artist, title, lines, manual, manual_offset, ref=0.0):
         self.key, self.artist, self.title = key, artist, title
         self.lines = lines
         self.manual, self.manual_offset = manual, manual_offset
+        self.ref = float(ref or 0.0)   # décalage en place (sans l'écart appris) : on cherche autour
+        self.base = self.ref           # décalage mesuré actuellement appliqué : il reste tant qu'un autre n'est pas nettement meilleur
+        self.undecided = False         # dernière mesure : pas de quoi départager, décalage en place gardé
         nb = int(MAX_SONG / BIN)
         self.sum = np.zeros(nb, dtype=np.float64)
         self.cnt = np.zeros(nb, dtype=np.int32)
@@ -293,6 +314,7 @@ class _Song:
         self.score = 0.0
         self.applied = None
         self.applied_speed = 1.0
+        self.applied_score = 0.0  # score de la mesure appliquée : seule une mesure au moins aussi sûre la remplace
         self.speed = 1.0
         self.speed_tried = float("-inf")
         self.learned = {}         # lignes déjà analysées pour le karaoké
@@ -333,10 +355,17 @@ class Calibrator:
         import lyrics_source as ls
         key = ls._cache_key(st.get("artist", ""), st.get("title", ""))
         entry = ls._get_disk_cache().get(key, {})
-        manual = entry.get("offset_source") == "manual"
+        source = entry.get("offset_source")
+        manual = source == "manual"
         lines = [(t, txt) for t, txt in (st.get("lines") or []) if t is not None]
+        ref = entry.get("offset") if manual else entry.get("auto_offset_raw") if source == "auto" else 0.0
         self.song = _Song(key, st.get("artist", ""), st.get("title", ""), lines, manual,
-                          entry.get("offset") if manual else None)
+                          entry.get("offset") if manual else None, ref)
+        if source == "auto" and entry.get("offset") is not None:
+            # Déjà calé à une écoute précédente : on repart de là, pas de zéro.
+            self.song.applied = float(entry["offset"])
+            self.song.applied_score = float(entry.get("auto_score") or 0.0)
+            self.song.applied_speed = float(entry.get("speed") or 1.0)
         self.song.sig = ls.lyrics_sig(st.get("lines") or [])
         self.song.source_lines = st["lines"]
         self.pmap.clear()
@@ -391,7 +420,10 @@ class Calibrator:
         s.evaluated_coverage = coverage
         mask = s.cnt > 0
         measured = np.divide(s.sum, s.cnt, out=np.zeros_like(s.sum), where=mask)
-        res = best_lag(measured, mask, s.expected)
+        lo, hi = s.ref - AUTO_MAX_SHIFT, s.ref + AUTO_MAX_SHIFT
+        res = best_lag(measured, mask, s.expected, lo, hi)
+        if res and not lo + EDGE <= res[0] - FEATURE_DELAY <= hi - EDGE:
+            res = None                              # le mieux est au bord : le vrai décalage est ailleurs, on ne touche à rien
         lag, score, margin = res if res else (None, -1.0, 0.0)
         speed = 1.0
         clean = res is not None and score >= MIN_SCORE and margin >= MIN_MARGIN
@@ -400,8 +432,9 @@ class Calibrator:
         tried = False
         if (not clean or s.speed != 1.0) and s.coverage() >= 45 and now - s.speed_tried >= 15:
             s.speed_tried, tried = now, True
-            fast = best_speed(measured, mask, s.expected, max(score, 0.0))
-            if fast and fast[2] >= MIN_SCORE and fast[3] >= MIN_MARGIN:
+            fast = best_speed(measured, mask, s.expected, max(score, 0.0),
+                              s.ref - SPEED_LAG_WINDOW, s.ref + SPEED_LAG_WINDOW)
+            if fast and fast[2] >= SPEED_MIN_SCORE and fast[3] >= MIN_MARGIN:
                 lag, speed, score, margin = fast
                 clean = True
         if not clean and not tried and s.prev is not None and s.prev[1] != 1.0:
@@ -410,12 +443,19 @@ class Calibrator:
             s.status = "pas net" if res is None else f"pas net (score {score:.2f})"
             s.prev = None
             return
+        s.undecided = False
+        if speed == 1.0 and s.speed == 1.0 and abs(lag - s.base) > APPLY_DELTA:
+            # Le pic de ressemblance est large : à quelques dixièmes près, deux décalages se valent.
+            # Sans gain net, on garde celui en place au lieu de promener les paroles d'une écoute à l'autre.
+            here = score_at(measured, mask, s.expected, s.base)
+            if score - here < MIN_GAIN:
+                lag, score, s.undecided = s.base, max(here, 0.0), True
         stable = s.prev is not None and abs(lag - s.prev[0]) <= STABLE and abs(speed - s.prev[1]) <= 0.006
         s.prev = (lag, speed)
         if not stable:
             s.status = "à confirmer"
             return
-        s.raw, s.score, s.speed = lag, score, speed
+        s.raw, s.score, s.speed, s.base = lag, score, speed, lag
         self._use(lag, score, speed)
         try:
             self._learn_lines(measured, mask, lag, speed)
@@ -432,18 +472,20 @@ class Calibrator:
             if abs(speed - 1.0) > 0.01 and s.applied_speed != speed:
                 ls.set_auto_offset(s.artist, s.title, s.manual_offset or 0.0, lag, score, speed=speed)
                 s.applied_speed = speed
-            if not s.bias_noted and s.manual_offset is not None:
+            if not s.bias_noted and s.manual_offset is not None and not s.undecided:
                 record_bias(device, s.manual_offset, lag, f"{s.artist} - {s.title}")
                 s.bias_noted = True
             return
         final = round(lag + bias_for(device), 2)
         s.status = "calé"
         if s.applied is None or abs(final - s.applied) > APPLY_DELTA or s.applied_speed != speed:
+            if s.applied is not None and score < s.applied_score:
+                return                                  # mesure moins sûre que celle déjà appliquée : on garde
             if ls.set_auto_offset(s.artist, s.title, final, lag, score, speed=speed):
                 extra = f", vitesse x{1 / speed:.3f}" if abs(speed - 1.0) > 0.01 else ""
                 print(f"[CALIB] {s.artist} - {s.title} : décalage auto {final:+.2f} s "
                       f"(mesure {lag:+.2f}, score {score:.2f}{extra})")
-                s.applied, s.applied_speed = final, speed
+                s.applied, s.applied_speed, s.applied_score = final, speed, score
             else:                                       # réglé à la main entre-temps
                 s.manual = True
 
@@ -516,6 +558,8 @@ class Calibrator:
         raw = s.raw if s and s.key == key else ls._get_disk_cache().get(key, {}).get("auto_offset_raw")
         if s and s.key == key:
             s.manual, s.manual_offset = True, offset
+            if abs(offset - s.ref) > 0.01:              # on cherche maintenant autour du nouveau réglage
+                s.ref, s.base, s.prev = float(offset), float(offset), None
         if raw is not None and not (s and s.key == key and s.bias_noted):
             if record_bias(_device(), offset, raw, f"{artist} - {title}") is not None and s and s.key == key:
                 s.bias_noted = True
@@ -527,6 +571,9 @@ class Calibrator:
         if s and s.key == ls._cache_key(artist, title):
             s.manual, s.manual_offset, s.applied = False, None, offset
             s.bias_noted = False
+            s.applied_score = 0.0
+            s.ref = s.base = float(offset) if offset is not None else 0.0
+            s.prev = None
 
     def tick(self, now):
         import lyrics_source as ls

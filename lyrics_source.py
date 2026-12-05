@@ -593,10 +593,77 @@ def _load_cache() -> dict:
             con.close()
         _saved_rows = saved
         print(f"[LYRICS] cache chargé: {len(data)} chansons")
+        _repair_auto_settings(data)
         return data
     except Exception as e:
         print(f"[LYRICS] erreur chargement cache: {e}")
     return {}
+
+
+_SPEED_LAG_WINDOW = 6.0     # même règle que lyrics_calibrator.SPEED_LAG_WINDOW
+_AUTO_OFFSET_LIMIT = 2.5    # au-delà, une mesure du calibreur n'est pas reprise telle quelle (réglage fin seulement)
+_REPAIR_BACKUP = "lyrics_cache.before-recalage.db.bak"   # *.bak : hors git
+
+
+def _repair_auto_settings(data: dict) -> int:
+    """Retire les réglages automatiques que l'ancien calibreur a posés à tort.
+
+    L'ancien calibreur cherchait sur ± 60 s et à toutes les vitesses : il a souvent trouvé
+    de faux pics. Deux cas sont retirés, une seule fois (les réglages manuels ne bougent pas) :
+      - une vitesse dont le décalage mesuré est à plus de 6 s du décalage en place
+        (elle faisait dériver les paroles tout le long du morceau, même réglé à la main) ;
+      - un décalage auto qui placerait la 1re ligne plus de 3 s avant le début du morceau.
+    Les valeurs retirées restent dans l'entrée (speed_rejected, auto_offset_raw).
+    """
+    global _cache_dirty
+    speeds = offsets = kept = 0
+    for entry in data.values():
+        if not isinstance(entry, dict):
+            continue
+        source = entry.get("offset_source")
+        try:
+            if "speed" in entry and not entry.get("speed_ok"):
+                raw = entry.get("auto_offset_raw")
+                ref = float(entry.get("offset") or 0.0) if source == "manual" else 0.0
+                if raw is not None and abs(float(raw) - ref) <= _SPEED_LAG_WINDOW:
+                    entry["speed_ok"] = 1
+                    kept += 1
+                else:
+                    entry["speed_rejected"] = entry.pop("speed")
+                    speeds += 1
+                    if source == "auto":            # décalage trouvé avec cette vitesse : sans elle il ne vaut rien
+                        entry["offset"] = 0.5
+                        entry.pop("offset_source", None)
+                        source = None
+            if source == "auto":
+                first = next((l[0] for l in entry.get("synced") or []
+                              if l and l[0] is not None and any(c.isalnum() for c in str(l[1]))), None)
+                if first is not None and float(first) + float(entry.get("offset") or 0.0) < -3.0:
+                    entry["offset"] = 0.5
+                    entry.pop("offset_source", None)
+                    offsets += 1
+        except (TypeError, ValueError, IndexError):
+            continue
+    if speeds or offsets:
+        try:
+            import sqlite3
+            backup = _cache_db_path().with_name(_REPAIR_BACKUP)
+            with _cache_lock:
+                if _cache_db_path().exists() and not backup.exists():
+                    src = _db_connect()
+                    dst = sqlite3.connect(str(backup))
+                    try:
+                        src.backup(dst)
+                    finally:
+                        dst.close()
+                        src.close()
+        except Exception as e:
+            print(f"[LYRICS] copie avant réparation impossible : {e}")
+        print(f"[LYRICS] réglages auto retirés : {speeds} vitesse(s), {offsets} décalage(s) impossible(s) "
+              f"(copie d'avant : {_REPAIR_BACKUP})")
+    if speeds or offsets or kept:
+        _cache_dirty = True
+    return speeds + offsets
 
 
 def _changed_rows(cache: dict):
@@ -648,6 +715,8 @@ def _get_disk_cache() -> dict:
     global _disk_cache
     if _disk_cache is None:
         _disk_cache = _load_cache()
+        if _cache_dirty:                # réparation faite au chargement : on l'écrit tout de suite
+            _flush_cache_if_dirty()
     return _disk_cache
 
 
@@ -747,8 +816,30 @@ def _get_cached_lyrics(artist: str, title: str) -> dict | None:
     return None
 
 
-def _set_cached_lyrics(artist: str, title: str, synced: list, plain: str, offset: float = 0.5):
-    """Sauvegarde les lyrics dans le cache."""
+def _timed(synced) -> bool:
+    """True si ces lignes ont des heures (au moins la 1re)."""
+    try:
+        return bool(synced) and synced[0][0] is not None
+    except (IndexError, TypeError):
+        return False
+
+
+def _same_version(a, b) -> bool:
+    """True si deux listes de lignes sont la même version des paroles (mêmes heures)."""
+    try:
+        return _timed(a) and _timed(b) and lyrics_sig(a) == lyrics_sig(b)
+    except (TypeError, ValueError, IndexError):
+        return False
+
+
+def _set_cached_lyrics(artist: str, title: str, synced: list, plain: str, offset: float = 0.5,
+                       source: str | None = None, force: bool = False) -> bool:
+    """Sauvegarde les lyrics dans le cache. Renvoie False si les paroles déjà gardées restent en place.
+
+    Le décalage d'un morceau est réglé sur une version précise des paroles : une fois réglé
+    (à la main ou par le calibreur), une recherche automatique ne remplace plus ces paroles
+    par une autre version. `force` : demande explicite (menu des paroles).
+    """
     key = _cache_key(artist, title)
     cache = _get_disk_cache()
     import time
@@ -757,9 +848,15 @@ def _set_cached_lyrics(artist: str, title: str, synced: list, plain: str, offset
         # Paroles choisies dans le menu : la recherche automatique ne les remplace pas.
         existing["last_played"] = time.time()
         _mark_cache_dirty()
-        return
-    if existing.get("offset_source") in ("manual", "auto"):   # réglé à la main ou par le calibreur
+        return False
+    tuned = existing.get("offset_source") in ("manual", "auto")   # réglé à la main ou par le calibreur
+    if tuned:
         offset = existing["offset"]
+        if not force and _timed(existing.get("synced")) and not _same_version(existing["synced"], synced):
+            existing["last_played"] = time.time()
+            _mark_cache_dirty()
+            print(f"[LYRICS] cache : paroles gardées (décalage déjà réglé dessus) : {artist} - {title}")
+            return False
     cache[key] = {
         **existing,
         "artist": artist,
@@ -770,8 +867,24 @@ def _set_cached_lyrics(artist: str, title: str, synced: list, plain: str, offset
         "last_played": time.time(),
         "play_count": 1
     }
+    if source and source != "cache":
+        cache[key]["source"] = str(source).replace("lrclib_fast", "lrclib")
     _mark_cache_dirty()
     print(f"[LYRICS] cache SAVE: {artist} - {title}")
+    return True
+
+
+def _cached_synced(artist: str, title: str) -> dict | None:
+    """Paroles synchronisées déjà gardées pour ce morceau, ou None.
+
+    Ce sont elles qu'on réaffiche à chaque écoute : le décalage du morceau a été réglé dessus.
+    """
+    entry = _get_disk_cache().get(_cache_key(artist, title)) or {}
+    lines = [(l[0], l[1]) for l in entry.get("synced") or [] if isinstance(l, (list, tuple)) and len(l) >= 2]
+    if not _timed(lines):
+        return None
+    return {"synced": lines, "plain": entry.get("plain", ""),
+            "source": entry.get("source") or "cache", "_cached": True}
 
 
 def _mark_cache_dirty():
@@ -856,6 +969,7 @@ def set_auto_offset(artist: str, title: str, offset: float, raw: float, score: f
     speed = float(speed or 1.0)
     if abs(speed - 1.0) > 0.01:
         entry["speed"] = round(speed, 4)
+        entry["speed_ok"] = 1
     else:
         entry.pop("speed", None)
         speed = 1.0
@@ -887,6 +1001,8 @@ def reset_offset_to_auto(artist: str, title: str):
     key = _cache_key(artist, title)
     entry = _get_disk_cache().setdefault(key, {"artist": artist, "title": title})
     raw = entry.get("auto_offset_raw")
+    if raw is not None and abs(raw) > _AUTO_OFFSET_LIMIT:
+        raw = None                     # mesure loin de zéro : pas fiable, on repart sans décalage
     offset = None
     if raw is not None:
         try:
@@ -962,7 +1078,7 @@ def _get_cached(artist: str, title: str) -> dict | None:
     return _get_cached_lyrics(artist, title)
 
 
-def _set_cached(artist: str, title: str, result: dict | None):
+def _set_cached(artist: str, title: str, result: dict | None, force: bool = False):
     if result:
         # PRÉSERVER L'OFFSET si présent dans le résultat
         offset = result.get("offset", 0.5)
@@ -973,7 +1089,8 @@ def _set_cached(artist: str, title: str, result: dict | None):
             key = _cache_key(artist, title)
             if key in cache and "offset" in cache[key]:
                 offset = cache[key]["offset"]
-        _set_cached_lyrics(artist, title, result.get("synced", []), result.get("plain", ""), offset)
+        _set_cached_lyrics(artist, title, result.get("synced", []), result.get("plain", ""), offset,
+                           source=result.get("source"), force=force)
 
 # ── Fetch lyrics ──────────────────────────────────────────────────────────────
 
@@ -2280,19 +2397,11 @@ def _load_lyrics_fast(artist: str, title: str, video_id: str | None) -> dict | N
     """
     import re as _re
 
-    # 1) Cache d'abord - instantané !
-    key = _cache_key(artist, title)
-    cache = _get_disk_cache()
-    if key in cache:
-        cached = cache[key]
-        cached_lyrics = cached.get("lyrics")
-        if cached_lyrics:
-            print(f"[LYRICS] FAST Cache hit: {len(cached_lyrics)} lignes")
-            return {
-                "synced": cached_lyrics,
-                "plain": cached.get("plain", ""),
-                "source": "cache"
-            }
+    # 1) Cache d'abord - instantané, et toujours la même version des paroles d'une écoute à l'autre
+    cached = _cached_synced(artist, title)
+    if cached:
+        print(f"[LYRICS] FAST Cache hit: {len(cached['synced'])} lignes")
+        return cached
 
     # 2) Sinon, lrclib avec timeout court
     clean_title = title
@@ -2317,13 +2426,16 @@ def _load_lyrics_fast(artist: str, title: str, video_id: str | None) -> dict | N
     return None
 
 
-def _load_lyrics_for(artist: str, title: str, video_id: str | None, fast_first: bool = False) -> dict | None:
+def _load_lyrics_for(artist: str, title: str, video_id: str | None, fast_first: bool = False,
+                     save: bool = True) -> dict | None:
     """
     Charge les paroles en utilisant un SYSTÈME DE SCORING DE QUALITÉ.
 
     Modes:
       - fast_first=False (défaut): Fetch complet avec scoring
-      - fast_first=True: Essaie lrclib rapide d'abord, puis continue en arrière-plan
+      - fast_first=True: paroles déjà gardées si elles sont synchronisées (aucune recherche),
+        sinon lrclib rapide d'abord, puis recherche complète en arrière-plan
+      - save=False: ne touche pas au cache (l'appelant décide quelle version garder)
 
     Pour une chanson donnée:
       1) Fetch les candidats disponibles (lrclib + YouTube captions)
@@ -2349,23 +2461,33 @@ def _load_lyrics_for(artist: str, title: str, video_id: str | None, fast_first: 
     # Fast mode : retourne immédiatement si lrclib trouve
     if fast_first:
         fast_result = _load_lyrics_fast(artist, title, video_id)
+        if fast_result and fast_result.get("_cached"):
+            # Déjà gardées et synchronisées : on réaffiche exactement ces paroles, sans nouvelle
+            # recherche. Une autre version décalerait tout par rapport au réglage du morceau.
+            # Pour en changer : menu des paroles.
+            return fast_result
         if fast_result:
             # A late upgrade belongs only to this load, even after a song change.
             fast_result = dict(fast_result)
             pending = {}
             fast_result["_refinement"] = pending
+            # Le cache garde toujours la version affichée.
+            _set_cached(artist, title, fast_result)
+            _flush_cache_if_dirty()
             # Continue en arrière-plan pour trouver un meilleur candidat
             def _background_refine():
                 try:
-                    full_result = _load_lyrics_for(artist, title, video_id, fast_first=False)
+                    full_result = _load_lyrics_for(artist, title, video_id, fast_first=False, save=False)
                     if full_result:
                         # Comparer les scores
                         fast_score, _ = score_lyrics_candidate(fast_result, artist, title, media_duration, video_id)
                         full_score, _ = score_lyrics_candidate(full_result, artist, title, media_duration, video_id)
                         if full_score > fast_score * 1.2:  # 20% mieux
+                            if _has_sync(fast_result) and _offset_source(artist, title) in ("manual", "auto"):
+                                return  # décalage réglé entre-temps sur les paroles affichées : on n'y touche plus
                             print(f"[LYRICS] [REFRESH] Upgrade: {fast_result['source']} -> {full_result['source']} (score {fast_score:.0f} -> {full_score:.0f})")
                             # Met à jour le cache
-                            _set_cached(artist, title, full_result)
+                            _set_cached(artist, title, full_result, force=True)
                             _flush_cache_if_dirty()
                             with _lock:
                                 pending["result"] = full_result
@@ -2496,7 +2618,8 @@ def _load_lyrics_for(artist: str, title: str, video_id: str | None, fast_first: 
                 if result:
                     print(f"[LYRICS] OK Genius (fallback): {artist!r} / {clean_title!r}")
                     result["source"] = "genius_fallback"
-                    _set_cached(artist, title, result)
+                    if save:
+                        _set_cached(artist, title, result)
                     return result
         except Exception as e:
             print(f"[LYRICS]   Genius erreur: {e}")
@@ -2508,7 +2631,8 @@ def _load_lyrics_for(artist: str, title: str, video_id: str | None, fast_first: 
                 result = _result_to_lyrics(data)
                 if result:
                     result["source"] = "lyrics_ovh_fallback"
-                    _set_cached(artist, title, result)
+                    if save:
+                        _set_cached(artist, title, result)
                     return result
         return None
 
@@ -2538,14 +2662,16 @@ def _load_lyrics_for(artist: str, title: str, video_id: str | None, fast_first: 
     print(f"[LYRICS] [OK] Meilleur candidat: {best_source} (score={best_score:.0f})")
 
     # Sauvegarde dans le cache avec métadonnées
-    existing = _get_disk_cache().get(_cache_key(artist, title), {})
-    _set_cached_lyrics(
-        artist, title,
-        best_candidate.get("synced", []),
-        best_candidate.get("plain", ""),
-        existing.get("offset", 0.5),
-    )
-    _flush_cache_if_dirty()
+    if save:
+        existing = _get_disk_cache().get(_cache_key(artist, title), {})
+        _set_cached_lyrics(
+            artist, title,
+            best_candidate.get("synced", []),
+            best_candidate.get("plain", ""),
+            existing.get("offset", 0.5),
+            source=best_candidate.get("source"),
+        )
+        _flush_cache_if_dirty()
 
     return best_candidate
 
@@ -2566,6 +2692,8 @@ def _source_label(source) -> str:
         return "auto"
     if s.startswith("choix:"):
         return "Choisies · " + s[6:]
+    if s == "cache":
+        return "Cache"
     if s.startswith("youtube_captions"):
         return "Sous-titres YouTube"
     if s.startswith("lrclib"):
@@ -2877,9 +3005,11 @@ def reset_lyrics_choice() -> dict:
             _mark_cache_dirty()
             _flush_cache_if_dirty(force=True)
     video_id = _youtube_video_id if (_youtube_title and _youtube_title.lower() in title.lower()) else None
-    lyrics = _load_lyrics_for(artist, title, video_id, fast_first=False)
+    lyrics = _load_lyrics_for(artist, title, video_id, fast_first=False, save=False)
     if not lyrics:
         return {"ok": False, "error": "Aucune parole trouvée automatiquement"}
+    _set_cached(artist, title, lyrics, force=True)      # demande explicite : remplace les paroles gardées
+    _flush_cache_if_dirty(force=True)
     with _lock:
         _pending_choice = {"key": key, "lyrics": lyrics}
     return {"ok": True, "source": _source_label(lyrics.get("source"))}
@@ -2897,6 +3027,59 @@ def _same_playback_track(artist, title, other_artist, other_title):
     if first == second:
         return not first_artist or not second_artist or first_artist == second_artist
     return first == f"{second_artist} - {second}" or second == f"{first_artist} - {first}"
+
+
+def _is_tuned(entry) -> bool:
+    """True si le morceau a un réglage à lui : décalage (manuel ou auto) ou paroles choisies."""
+    return bool(entry) and (entry.get("offset_source") in ("manual", "auto")
+                            or bool(entry.get("chosen") and entry.get("synced")))
+
+
+def _adopt_song_settings(src: tuple, dst: tuple) -> bool:
+    """Un même morceau vu sous deux noms (lecteur Windows et extension YouTube).
+
+    Si le nom d'arrivée n'a encore aucun réglage, il reprend les paroles et le décalage
+    du nom de départ. Sinon rien ne bouge. Renvoie True si quelque chose a été repris.
+    """
+    import copy
+    cache = _get_disk_cache()
+    src_key, dst_key = _cache_key(*src), _cache_key(*dst)
+    old = cache.get(src_key)
+    if src_key == dst_key or not _is_tuned(old) or not _timed(old.get("synced")):
+        return False
+    if _is_tuned(cache.get(dst_key)):
+        return False
+    with _cache_lock:
+        cache[dst_key] = {**copy.deepcopy(old), "artist": dst[0], "title": dst[1]}
+        _mark_cache_dirty()
+    _flush_cache_if_dirty()
+    print(f"[LYRICS] réglages repris de « {src[0]} - {src[1]} » pour « {dst[0]} - {dst[1]} »")
+    return True
+
+
+def _windows_track() -> tuple | None:
+    """(artiste, titre, position) du morceau tel que le lecteur Windows le donne, ou None."""
+    r = _winrt_fetch()
+    if not r or not r[1]:
+        return None
+    a, t = r[0], r[1]
+    if " - " in t and not a:
+        a, t = [x.strip() for x in t.split(" - ", 1)]
+    return _clean_artist(a), t, r[2]
+
+
+def _windows_name() -> tuple | None:
+    """(artiste, titre) du morceau tel que le lecteur Windows le nomme, ou None."""
+    track = _windows_track()
+    return track[:2] if track else None
+
+
+def _name_overlap(a: tuple, b: tuple) -> float:
+    """Part de mots communs entre deux noms de morceau (artiste, titre), de 0 à 1."""
+    import re as _re
+    words = lambda parts: set(_re.findall(r"\w+", " ".join(str(x or "") for x in parts).lower()))
+    x, y = words(a), words(b)
+    return len(x & y) / len(x | y) if x and y else 0.0
 
 
 def _run():
@@ -2924,6 +3107,9 @@ def _run():
     smtc_pos_t      = None    # monotonic au moment où smtc_pos a été lu
     song_start_t    = None    # monotonic quand la chanson a été détectée
     last_youtube_position = None
+    last_youtube_t  = None    # monotonic de last_youtube_position
+    yt_windows      = None    # (artiste, titre, position) que Windows donnait pendant que l'extension parlait
+    yt_quiet_same   = False   # extension muette, mais Windows confirme que c'est toujours le même morceau
 
     def _raw_pos(playing: bool) -> float | None:
         global _beat_counter, _last_sync_pos, _youtube_pos, _youtube_pos_t
@@ -2997,6 +3183,16 @@ def _run():
                 # ── YouTube extension (priorité absolue) ────────────────────────────────
                 if yt_key:
                     global _youtube_captions_tried  # Déclarer global ici pour toute la section
+
+                    # Ce que Windows dit du morceau pendant que l'extension parle : si l'extension
+                    # se tait ensuite, on saura que Windows parle toujours du même morceau.
+                    yt_quiet_same = False
+                    if yt_key != last_key:
+                        yt_windows = None
+                    try:
+                        yt_windows = _windows_track() or yt_windows
+                    except Exception:
+                        pass
     
                     # Clé UNIQUE basée sur video_id pour détecter tout changement de vidéo
                     # (video_id change TOUJOURS la clé, même si artiste/titre identiques)
@@ -3027,10 +3223,21 @@ def _run():
                     # Si on a déjà des lyrics pour CETTE chanson (même artiste/titre), pas besoin de refaire
                     if (last_key and not last_key.startswith("yt:") and _has_sync(lyrics)
                             and _same_playback_track(artist, title, yt_artist, yt_title)):
-                        last_key = yt_key
-                        need_refetch = False
-                        if int(now) % 30 == 0:
-                            print(f"[LYRICS] [SKIP]  Lyrics déjà chargés pour cette chanson")
+                        yt_name = (_clean_artist(_remove_topic_noise(yt_artist)), yt_title)
+                        if is_suspicious_channel or _cache_key(artist, title) == _cache_key(*yt_name):
+                            last_key = yt_key
+                            need_refetch = False
+                            if int(now) % 30 == 0:
+                                print(f"[LYRICS] [SKIP]  Lyrics déjà chargés pour cette chanson")
+                        else:
+                            # Windows a vu le morceau en premier, sous un autre nom que l'extension.
+                            # On garde un seul nom par morceau (celui de l'extension) : sinon, selon
+                            # qui arrive en premier, on retombe sur d'autres paroles et un autre décalage.
+                            try:
+                                _adopt_song_settings((artist, title), yt_name)
+                            except Exception as e:
+                                print(f"[LYRICS] reprise des réglages impossible : {e}")
+                            need_refetch = True
 
                     if need_refetch:
                         # Annule toute recherche en cours
@@ -3060,6 +3267,14 @@ def _run():
                                 "loading": True,  # <- État de chargement
                             }
     
+                        # Même morceau déjà réglé sous son nom Windows : on reprend ses réglages.
+                        try:
+                            windows_name = _windows_name()
+                            if windows_name and _same_playback_track(*windows_name, artist, title):
+                                _adopt_song_settings(windows_name, (artist, title))
+                        except Exception as e:
+                            print(f"[LYRICS] reprise des réglages impossible : {e}")
+
                         # Première écoute jamais ? (vérifier avant _fetch qui ajoute au cache)
                         _first_listen_mode = _cache_key(artist, title) not in _get_disk_cache()
     
@@ -3109,6 +3324,7 @@ def _run():
                         pass
     
                     r = _winrt_fetch() or r_from_bpm
+                    yt_quiet_same = False
     
                     if r is None:
                         fail_count += 1
@@ -3126,7 +3342,12 @@ def _run():
                         a, t, p = r
                         fail_count = 0
     
-                        if p is not None and p >= 0 and p != smtc_pos:
+                        # Morceau suivi par l'extension, et Windows redonne la position qu'il donnait
+                        # déjà quand elle parlait (Chrome ne la met pas à jour) : position périmée,
+                        # on ne saute pas dessus, l'horloge YouTube continue.
+                        frozen = bool(last_key and last_key.startswith("yt:")
+                                      and yt_windows is not None and p == yt_windows[2])
+                        if p is not None and p >= 0 and p != smtc_pos and not frozen:
                             smtc_pos = p
                             smtc_pos_t = now
     
@@ -3137,10 +3358,17 @@ def _run():
                             a, t = parts[0], parts[1]
                         a = _clean_artist(a)
                         key = f"{a.lower()}|{t.lower()}"
-                        if last_key and last_key.startswith("yt:") and _same_playback_track(artist, title, a, t):
+                        if last_key and last_key.startswith("yt:") and (
+                                _same_playback_track(artist, title, a, t)
+                                or (yt_windows is not None and (a, t) == yt_windows[:2]
+                                    and _name_overlap((artist, title), (a, t)) >= 0.4)):
                             # L'extension peut se taire brièvement. Le lecteur Windows peut
                             # suivre la position du même morceau sans recharger ses paroles.
+                            # Même morceau si les noms se ressemblent, ou si Windows donne toujours
+                            # le nom qu'il donnait quand l'extension parlait (l'extension réécrit
+                            # parfois le titre : « ft. » déplacé, mentions retirées).
                             key = last_key
+                            yt_quiet_same = True
                         if key != last_key:
                             artist, title = a, t
                             last_key = key
@@ -3217,10 +3445,22 @@ def _run():
                 eff_pos = _effective_pos(raw_pos)
                 if yt_key:
                     last_youtube_position = raw_pos
+                    last_youtube_t = time.monotonic()
                 elif smtc_pos_t is not None:
                     playing = playing and now - smtc_pos_t < SMTC_CLOCK_GRACE
                 elif last_youtube_position is not None:
-                    playing = False
+                    # Extension muette : si Windows confirme le même morceau en lecture, l'horloge
+                    # YouTube continue (avant : paroles figées). En pause, elle reste sur place.
+                    t_now = time.monotonic()
+                    if not playing:
+                        last_youtube_t = t_now
+                    elif yt_quiet_same and last_youtube_t is not None:
+                        last_youtube_position += t_now - last_youtube_t
+                        last_youtube_t = t_now
+                        raw_pos = last_youtube_position
+                        eff_pos = _effective_pos(raw_pos)
+                    else:
+                        playing = False                 # pas encore confirmé par Windows : on attend sur place
                 clock_source = ("youtube" if yt_key
                                 else "player" if smtc_pos is not None or last_youtube_position is not None
                                 else "estimated")
@@ -3455,5 +3695,11 @@ def resync():
         _calibrated_offset = None
         _next_sample_pos = 5.0
         _first_listen_mode = True
+        current = (_state.get("artist"), _state.get("title")) if _state else None
+    if current and current[0] is not None and current[1]:
+        # Le décalage gardé pour ce morceau reste appliqué (avant : remis à zéro jusqu'au morceau suivant).
+        offset, done = _load_offset(*current)
+        with _lock:
+            _calibrated_offset, _calibration_done = offset, done
     _kalman_init()
     print("[LYRICS] [REFRESH] resync demandé - recherche + recalibration relancées")
