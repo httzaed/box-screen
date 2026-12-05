@@ -87,6 +87,13 @@ function sendToBoxScreen(data) {
             console.log('[BoxScreen] Timecode connected to localhost:7420');
             syncConnected = true;
         }
+        // Phospho DJ : « mets du Peggy Gou » → Box Screen renvoie la vidéo à lancer, on change dans le même onglet.
+        // Seule une adresse de vidéo YouTube est acceptée.
+        if (response?.navigate && /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(response.navigate)
+                && response.navigate !== window.location.href) {
+            console.log('[BoxScreen] Phospho DJ:', response.navigate);
+            window.location.href = response.navigate;
+        }
     });
 }
 

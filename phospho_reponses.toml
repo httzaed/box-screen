@@ -21,7 +21,7 @@
 #            valorant_dernier, valorant_dernier_comp, valorant_jour, valorant_meilleurs, pc, paris, minuteur
 #   action   (facultatif) ce que Phospho fait : paroles_on, paroles_off, traduction_on, traduction_off,
 #            cacher, revenir, media_suivant, media_precedent, media_pause, media_lecture,
-#            volume_plus, volume_moins, minuteur_lancer, minuteur_annuler
+#            volume_plus, volume_moins, minuteur_lancer, minuteur_annuler, dj_lancer
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
 #
 # Si plusieurs questions correspondent, c'est la formulation la plus longue qui gagne
@@ -792,6 +792,23 @@ donnees = "pc"
 
 
 # ── Minuteur ────────────────────────────────────────────────────────────────
+
+[[question]]
+nom = "dj"
+# « Mets du Peggy Gou », « mets le dernier Theodora », « mets Wo, man » : lance un morceau que tu as déjà écouté.
+dit = ["mets du", "mets de la", "mets des", "mets moi du", "mets moi de la", "mets moi des", "mets nous du",
+       "joue du", "joue moi du", "joue de la", "lance du", "lance moi du", "balance du", "envoie du",
+       "je veux ecouter", "fais moi ecouter", "mets le dernier", "mets moi le dernier", "remets du",
+]
+sans = ["musique", "son", "timer", "chrono", "minuteur", "paroles", "traduction", "volume", "pause"]
+reponse = [
+    "Je lance <titre>{titre}</titre> de <titre>{artiste}</titre>.",
+    "<titre>{artiste}</titre>, ça marche. Voilà <titre>{titre}</titre>.",
+    "C'est parti : <titre>{titre}</titre> de <titre>{artiste}</titre>.",
+]
+sinon = "Je ne trouve pas ça dans ce que tu as déjà écouté."
+action = "dj_lancer"
+hors_partie = true
 
 [[question]]
 nom = "minuteur"

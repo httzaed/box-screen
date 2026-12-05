@@ -377,6 +377,16 @@ def press(key, times=1):
         user32.keybd_event(VK[key], 0, 2, 0)
 
 
+def _dj_lancer(ctx):
+    """« Mets du Peggy Gou » : lance un morceau déjà écouté (phospho_dj.py)."""
+    import phospho_dj
+    track = phospho_dj.find(ctx.text)
+    if not track:
+        return {ECHEC: True}
+    phospho_dj.play(track["vid"])
+    return {"titre": track["titre"], "artiste": track["artiste"]}
+
+
 def _media(key, times=1):
     def action(ctx):
         press(key, times)
@@ -480,6 +490,7 @@ ACTIONS = {
     "volume_moins": (_media("moins", 5), set()),
     "minuteur_lancer": (_minuteur_lancer, {"duree"}),
     "minuteur_annuler": (_minuteur_annuler, set()),
+    "dj_lancer": (_dj_lancer, {"titre", "artiste"}),
 }
 
 ECHEC = "_echec"                 # une source ou une action renvoie {ECHEC: True} → la réponse « sinon »

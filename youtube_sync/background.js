@@ -10,8 +10,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(message.data),
         signal: AbortSignal.timeout(3000)
-    }).then(response => {
-        respond({ok: response.ok, error: response.ok ? null : `HTTP ${response.status}`});
+    }).then(async response => {
+        // Phospho DJ : Box Screen peut répondre avec une vidéo à ouvrir dans cet onglet
+        let navigate = null;
+        try { navigate = (await response.json()).navigate || null; } catch (e) {}
+        respond({ok: response.ok, error: response.ok ? null : `HTTP ${response.status}`, navigate});
     }).catch(error => respond({ok: false, error: error.message}));
     return true;
 });
