@@ -8,6 +8,13 @@ Micro coupé : partie compétitive, réglage coupé, ou pendant qu'il parle. Pho
 « Phospho, reviens » (le reste est ignoré par le serveur).
 Annonces sans question (fin de minuteur) : le serveur les donne par la même file que le raccourci.
 
+Fenêtre de réponse (6 décembre) : après une réponse, le micro reste ouvert quelques secondes sans le mot
+« Phospho » (durée donnée par le serveur). Si tu parles, c'est une nouvelle demande ; sinon il se rendort.
+Garde-fous : seulement avec le micro Input 1 de la MiniFuse (l'entrée Windows par défaut reçoit aussi la musique),
+0,5 s ignorée au début (fin de sa propre voix), il faut 240 ms de voix plus forte que le fond, les phrases que
+Whisper invente sur du bruit sont jetées, et le serveur fait taire Phospho si la phrase n'est pas pour lui.
+6 échanges à la suite au plus. Pour la couper : "suite": false dans phospho_voice.json.
+
 Enregistrer ta voix pour mieux reconnaître « Phospho » : python voice_worker.py --exemples
 Voir en direct ce que le détecteur entend (launcher arrêté) : python voice_worker.py --test-reveil
 """
@@ -212,6 +219,12 @@ WAKE_LOOSE = re.compile(r"[fp][aeio]{1,2}[st][a-z]{0,6}")
 WAKE_SKELETON = re.compile(r"ft?st?f")
 WAKE_SKELETON_FULL = re.compile(r"ft?st?f[lrstx]{0,2}")
 WAKE_SKELETON_SCORE = 0.98
+
+
+def sound_plain(text):
+    """Minuscules sans accents, pour comparer une phrase entière."""
+    text = unicodedata.normalize("NFKD", str(text).lower().replace("’", "'"))
+    return "".join(char for char in text if not unicodedata.combining(char))
 
 
 def sound(text):
@@ -781,6 +794,75 @@ def capture_after_wake(stream, preroll, allowed, after=()):
     return np.concatenate(frames)
 
 
+BLOCK = RATE * 8 // 100     # 80 ms, comme les blocs du détecteur (un multiple des tranches de l'annuleur d'écho)
+SUITE_MAX = 6               # échanges à la suite au plus sans redire « Phospho »
+SUITE_WARMUP = 6            # blocs ignorés à l'ouverture (0,5 s) : fin de la voix de Phospho, annuleur d'écho qui se cale
+SUITE_START = 3             # blocs forts à la suite pour dire « Hedi parle » (240 ms)
+SUITE_FLOOR_MAX = 0.03      # le fond mesuré à l'ouverture ne compte pas au-delà (Hedi a déjà commencé à parler)
+# Phrases que Whisper écrit tout seul sur du bruit ou du silence (sous-titres de vidéos de son entraînement)
+SUITE_GHOSTS = re.compile(r"sous[- ]?titr|amara\.org|merci d'avoir regarde|abonnez[- ]vous|a bientot pour une nouvelle video")
+
+
+def _level(samples):
+    return float(np.sqrt(np.mean(samples ** 2)))
+
+
+def capture_follow(allowed, seconds):
+    """Fenêtre de réponse : le micro reste ouvert `seconds` secondes après la réponse de Phospho.
+    Si Hedi parle, renvoie sa phrase (jusqu'à 0,65 s de silence, 8 s au plus). Personne ne parle : tableau vide.
+    Écoute coupée, ou pas de micro dédié : None."""
+    import sounddevice as sd
+    if mic_device(sd) is None:
+        return None
+    with Mic(sd, BLOCK) as stream:
+        warm = [_level(stream.read(BLOCK)[0][:, 0]) for _ in range(SUITE_WARMUP)]
+        floor = min(float(np.median(warm)), SUITE_FLOOR_MAX)
+        loud = max(0.008, floor * 2.0)                # même règle que capture_after_wake : 2 × le fond
+        frames = deque(maxlen=SUITE_WARMUP)           # la demi-seconde d'avant les premiers mots reste devant
+        run = 0
+        for i in range(int(seconds * RATE / BLOCK)):
+            if i % 4 == 0 and not allowed():
+                return None
+            samples = stream.read(BLOCK)[0][:, 0].copy()
+            frames.append(samples)
+            run = run + 1 if _level(samples) >= loud else 0
+            if run >= SUITE_START:
+                break
+        else:
+            return np.empty(0, dtype=np.float32)
+        frames = list(frames)
+        recent = deque((_level(f) for f in frames[-SMOOTH:]), maxlen=SMOOTH)
+        silent = 0
+        for i in range(int(8 * RATE / BLOCK)):
+            if i % 4 == 0 and not allowed():
+                return None
+            samples = stream.read(BLOCK)[0][:, 0].copy()
+            frames.append(samples)
+            recent.append(_level(samples))
+            silent = 0 if np.mean(recent) >= loud else silent + 1
+            if silent >= 8:
+                break
+    return np.concatenate(frames)
+
+
+def follow_up(speech, stop, seconds):
+    """Après une réponse : tant que Hedi enchaîne, chaque phrase est une nouvelle demande, sans le mot « Phospho ».
+    seconds : la durée de la fenêtre donnée par le serveur (0 : pas de fenêtre)."""
+    import sounddevice as sd
+    turns = 0
+    while seconds and turns < SUITE_MAX and not stop.is_set():
+        if mic_device(sd) is None:                    # pas de micro dédié : l'entrée par défaut entend la musique
+            return
+        try:
+            order = api("suite")
+        except API_ERRORS:
+            return
+        if not order.get("id"):
+            return
+        seconds = interact(order["id"], speech, stop, suite=float(order.get("s") or seconds))
+        turns += 1
+
+
 LOG = ROOT / "phospho_voice_log.jsonl"
 LOG_MAX = 5 * 1024 * 1024
 
@@ -816,13 +898,18 @@ def keep_false_wake(clip):
         return ""
 
 
-def interact(token, speech, stop, wake=None, woke_at=None, info=None):
+def interact(token, speech, stop, wake=None, woke_at=None, info=None, suite=None):
     """Une demande. wake = (flux du micro, son d'avant le réveil, blocs déjà lus) quand c'est le mot « Phospho »
     qui l'a lancée (réveil déjà vérifié). woke_at : l'heure du réveil, pour le relevé des temps.
-    info : ce que le réveil sait déjà (note, texte de la vérification, journal actif), pour le journal."""
+    info : ce que le réveil sait déjà (note, texte de la vérification, journal actif), pour le journal.
+    suite : durée en secondes de la fenêtre de réponse quand la demande vient d'elle (sans le mot « Phospho »).
+    Renvoie la durée de la fenêtre de réponse à ouvrir ensuite (0 ou None : aucune)."""
     import sounddevice as sd
-    entry = {"type": "demande", "source": "réveil" if wake is not None else "raccourci", **(info or {})}
+    entry = {"type": "demande", "source": "suite" if suite else "réveil" if wake is not None else "raccourci",
+             **(info or {})}
     log_on = entry.pop("journal", False)
+    follow = 0
+    quiet = False                                     # fenêtre de réponse restée vide : ni note ni journal
     times = [("vérification", woke_at)] if woke_at else []
     times.append(("écoute", time.monotonic()))
     def allowed():
@@ -832,7 +919,13 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None):
     try:
         if not allowed():
             return
-        audio = capture(allowed) if wake is None else capture_after_wake(wake[0], wake[1], allowed, wake[2])
+        if suite:
+            audio = capture_follow(allowed, suite)
+            if audio is None or not len(audio):       # personne n'a enchaîné : il se rendort sans rien dire
+                quiet = True
+                return
+        else:
+            audio = capture(allowed) if wake is None else capture_after_wake(wake[0], wake[1], allowed, wake[2])
         if audio is None or not api("thinking", id=token).get("ok"):
             return
         stage = "transcription"
@@ -853,6 +946,9 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None):
             text = rest
         times.append(("réponse", time.monotonic()))
         entry["demande"] = text
+        if suite and (not text.strip() or SUITE_GHOSTS.search(sound_plain(text))):
+            entry["voie"] = "suite (bruit)"           # du bruit, ou une phrase inventée par Whisper : rien à dire
+            return
         if not text.strip() and wake is None:
             note = "Aucune parole reconnue sur " + mic_name(sd, mic_device(sd))
         # La réponse peut passer par Ollama (quelques secondes, plus s'il doit recharger le modèle)
@@ -868,6 +964,7 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None):
             times.append(("lecture", time.monotonic()))
             stage = "lecture Windows"
             speak_response(response, token, stop, speech, data)
+        follow = float(response.get("suite") or 0)    # la fenêtre de réponse, si le serveur en veut une
     except Exception as exc:
         note = f"Erreur {stage} ({type(exc).__name__})"
         if isinstance(exc, sd.PortAudioError):
@@ -879,7 +976,7 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None):
                            if a != "lecture")          # la lecture dure le temps de la phrase : pas utile
         if len(times) > 2:
             print(f"[Voix] temps : {steps}", flush=True)
-        if log_on:
+        if log_on and not quiet:
             entry["temps"] = {a: round(b - t, 2) for (a, t), (_, b) in zip(times, times[1:]) if a != "lecture"}
             if note:
                 entry["erreur"] = note
@@ -888,6 +985,7 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None):
             api("done", id=token, note=note)
         except API_ERRORS as exc:
             print(f"[Voix] fin de demande non transmise ({type(exc).__name__})", flush=True)
+    return follow
 
 
 def wake_input_recent():
@@ -911,6 +1009,7 @@ class Wake:
         self.voice_name = "fr_FR-tom-medium"
         self.journal = False
         self.pending = None                 # (heure, empreintes) d'un faux réveil pas encore gardé
+        self.suite = 0                      # fenêtre de réponse à ouvrir après la dernière demande (secondes)
 
     def _window(self):
         """Les 16 empreintes que la tête vient de noter, ou None."""
@@ -1064,10 +1163,11 @@ class Wake:
                         self.detector.process(raw, allow_wake=False)
                     continue                          # Phospho ne bouge pas, on continue d'écouter
                 if order.get("id"):
-                    interact(order["id"], speech, stop, wake=(stream, np.concatenate(before), after), woke_at=woke_at,
-                             info={"note réveil": round(self.detector.score, 3), "vérification": heard,
-                                   "musique": round(stream.music, 4), "indice": self.via_hint,
-                                   "journal": self.journal})
+                    self.suite = interact(order["id"], speech, stop, wake=(stream, np.concatenate(before), after),
+                                          woke_at=woke_at,
+                                          info={"note réveil": round(self.detector.score, 3), "vérification": heard,
+                                                "musique": round(stream.music, 4), "indice": self.via_hint,
+                                                "journal": self.journal})
                 self.checked = -10.0
                 return
 
@@ -1195,9 +1295,11 @@ def main():
             if order and not stop.is_set() and order.get("say"):
                 say_aloud(order, speech)
             elif order and not stop.is_set():
-                interact(order["id"], speech, stop)
+                follow_up(speech, stop, interact(order["id"], speech, stop))
             elif wake.allowed():
-                wake.listen(orders, stop, speech)
+                wake.suite = 0
+                wake.listen(orders, stop, speech)     # le micro du réveil est refermé au retour
+                follow_up(speech, stop, wake.suite)
         except Exception as exc:
             print(f"[Voix] {type(exc).__name__}: {exc}", flush=True)
             stop.wait(1)

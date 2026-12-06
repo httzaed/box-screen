@@ -723,6 +723,130 @@ class EmpreintesDesReveils(unittest.TestCase):
         self.assertEqual(prints[-1, 0, 0], 5)
 
 
+class FakeMic:
+    """Micro simulé : un niveau par bloc de 80 ms, puis du silence."""
+    def __init__(self, levels):
+        self.levels = iter(levels)
+        self.read_blocks = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, n):
+        self.read_blocks += 1
+        return np.full((n, 1), next(self.levels, 0.0), np.float32), False
+
+
+class FenetreDeReponse(unittest.TestCase):
+    """Après une réponse, le micro reste ouvert quelques secondes sans le mot « Phospho »."""
+    def _capture(self, levels, seconds=2, allowed=lambda: True, device=3):
+        mic = FakeMic(levels)
+        with patch.object(voice_worker, "Mic", return_value=mic), patch.object(voice_worker, "mic_device", return_value=device), \
+                patch.dict(sys.modules, sounddevice=MagicMock()):
+            return voice_worker.capture_follow(allowed, seconds), mic
+
+    def test_personne_ne_parle_la_fenetre_se_referme(self):
+        audio, mic = self._capture([0.001] * 100, seconds=2)
+        self.assertEqual(len(audio), 0)
+        self.assertEqual(mic.read_blocks, voice_worker.SUITE_WARMUP + 25)             # 0,5 s ignorée puis 2 s d'écoute
+
+    def test_hedi_enchaine_sa_phrase_est_gardee_jusqu_au_silence(self):
+        levels = [0.001] * 10 + [0.2] * 12 + [0.001] * 40
+        audio, mic = self._capture(levels, seconds=6)
+        self.assertGreater(len(audio), 12 * voice_worker.BLOCK)
+        self.assertLess(mic.read_blocks, 40)                                          # arrêt peu après la dernière syllabe
+
+    def test_un_claquement_ou_la_fin_de_sa_propre_voix_ne_comptent_pas(self):
+        audio, _ = self._capture([0.3] * 4 + [0.001] * 5 + [0.3, 0.001] * 6 + [0.001] * 60, seconds=2)
+        self.assertEqual(len(audio), 0)                                               # jamais 240 ms de suite
+
+    def test_fond_musical_il_faut_parler_plus_fort_que_lui(self):
+        audio, _ = self._capture([0.02] * 60, seconds=2)
+        self.assertEqual(len(audio), 0)
+        audio, _ = self._capture([0.02] * 10 + [0.09] * 10 + [0.02] * 40, seconds=2)
+        self.assertGreater(len(audio), 0)
+
+    def test_coupure_et_micro_par_defaut(self):
+        self.assertIsNone(self._capture([0.001] * 50, allowed=lambda: False)[0])
+        audio, mic = self._capture([0.2] * 50, device=None)                           # l'entrée par défaut entend la musique
+        self.assertIsNone(audio)
+        self.assertEqual(mic.read_blocks, 0)
+
+    def _interact(self, audio, heard=None, text="Et hier ?"):
+        calls = []
+        def api(action, **body):
+            calls.append((action, body))
+            if action == "heard":
+                return heard or {}
+            return {"ok": True, "spoken": False} if action in ("check", "thinking") else {}
+        speech = MagicMock()
+        speech.ask.return_value = (text, {"whisper": "small", "langue": "fr"})
+        with patch.object(voice_worker, "api", api), patch.dict(sys.modules, sounddevice=MagicMock()), \
+                patch.object(voice_worker, "capture_follow", return_value=audio), patch.object(voice_worker, "journal") as log:
+            follow = voice_worker.interact("t", speech, MagicMock(is_set=lambda: False), suite=6, info={"journal": True})
+        return follow, calls, speech, log
+
+    def test_fenetre_vide_ni_transcription_ni_note_ni_journal(self):
+        for audio in (np.empty(0, np.float32), None):
+            follow, calls, speech, log = self._interact(audio)
+            self.assertFalse(follow)
+            self.assertEqual([a for a, _ in calls], ["check", "done"])
+            self.assertEqual(calls[-1][1], {"id": "t", "note": ""})
+            speech.ask.assert_not_called()
+            log.assert_not_called()
+
+    def test_phrase_enchainee_envoyee_sans_chercher_le_nom(self):
+        follow, calls, speech, log = self._interact(np.ones(RATE, np.float32),
+                                                    heard={"text": "Hier, 2 victoires.", "voie": "claude", "suite": 6})
+        self.assertEqual(follow, 6)                                                   # la fenêtre se rouvre derrière
+        self.assertEqual([b["text"] for a, b in calls if a == "heard"], ["Et hier ?"])
+        speech.ask.assert_called_once()
+        self.assertIsNone(speech.ask.call_args.args[1])                               # pas d'indice « Phospho ? »
+        self.assertEqual(log.call_args.args[0]["source"], "suite")
+
+    def test_bruit_et_phrases_inventees_par_whisper_jetes(self):
+        for text in ("", "  ", "Sous-titres réalisés par la communauté d'Amara.org", "Merci d'avoir regardé cette vidéo !"):
+            follow, calls, _, _ = self._interact(np.ones(RATE, np.float32), text=text)
+            self.assertFalse(follow, text)
+            self.assertNotIn("heard", [a for a, _ in calls], text)
+            self.assertEqual(calls[-1], ("done", {"id": "t", "note": ""}))
+
+    def test_reponse_sans_fenetre(self):
+        follow, _, _, _ = self._interact(np.ones(RATE, np.float32), heard={"silence": True, "voie": "suite (silence)"})
+        self.assertFalse(follow)
+
+    def test_enchainement_jusqu_au_silence_et_six_au_plus(self):
+        orders = []
+        def api(action, **body):
+            orders.append(action)
+            return {"id": f"s{len(orders)}", "s": 6}
+        with patch.object(voice_worker, "api", api), patch.object(voice_worker, "mic_device", return_value=3), \
+                patch.dict(sys.modules, sounddevice=MagicMock()), \
+                patch.object(voice_worker, "interact", side_effect=[6, 6, 0]) as interact:
+            voice_worker.follow_up(MagicMock(), MagicMock(is_set=lambda: False), 6)
+            self.assertEqual(interact.call_count, 3)
+            self.assertEqual(interact.call_args.kwargs["suite"], 6.0)
+            interact.reset_mock(side_effect=True)
+            interact.return_value = 6
+            voice_worker.follow_up(MagicMock(), MagicMock(is_set=lambda: False), 6)
+            self.assertEqual(interact.call_count, voice_worker.SUITE_MAX)
+            interact.reset_mock()
+            voice_worker.follow_up(MagicMock(), MagicMock(is_set=lambda: False), 0)   # pas de fenêtre demandée
+            interact.assert_not_called()
+
+    def test_serveur_qui_refuse_ou_micro_par_defaut_rien_ne_s_ouvre(self):
+        with patch.object(voice_worker, "api", return_value={}), patch.object(voice_worker, "mic_device", return_value=3), \
+                patch.dict(sys.modules, sounddevice=MagicMock()), patch.object(voice_worker, "interact") as interact:
+            voice_worker.follow_up(MagicMock(), MagicMock(is_set=lambda: False), 6)
+            interact.assert_not_called()
+        with patch.object(voice_worker, "api") as api, patch.object(voice_worker, "mic_device", return_value=None), \
+                patch.dict(sys.modules, sounddevice=MagicMock()):
+            voice_worker.follow_up(MagicMock(), MagicMock(is_set=lambda: False), 6)
+            api.assert_not_called()
+
 class TestReveilDu5Decembre(unittest.TestCase):
     def test_four_en_chiffre(self):
         for text in ("Fus4", "Fus4 ?"):

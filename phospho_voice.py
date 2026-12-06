@@ -2,6 +2,12 @@
 
 Chaque échange (ta phrase et la réponse de Phospho) est gardé dans phospho_conversation.jsonl (hors git),
 à la demande de Hedi le 5 décembre : rien n'est effacé, voir phospho_conversation.py.
+
+Fenêtre de réponse (6 décembre) : après une réponse de Phospho, le worker reste à l'écoute quelques secondes
+("suite_s", 6 par défaut) sans le mot « Phospho ». Si tu enchaînes, c'est une nouvelle demande (action « suite »).
+Garde-fous : rien d'entendu, phrase pas comprise ou pas adressée à lui → il se tait, sans bulle ni voix, et la
+fenêtre se referme. Pas de fenêtre après une commande qui n'appelle pas de suite (cache-toi, bonne nuit, pause…).
+Pour la couper : "suite": false dans phospho_voice.json.
 """
 import json
 from pathlib import Path
@@ -19,7 +25,11 @@ VOICES = ("fr_FR-tom-medium", "fr_FR-siwis-medium")
 lock = threading.Condition()
 defaults = {"enabled": True, "spoken": True, "radio": True, "hidden": False,
             "volume": 0.65, "voice": VOICES[0], "wake": True, "wake_seuil": 0.0, "journal_jusqua": 0.0,
-            "lipsync_ms": 60}
+            "lipsync_ms": 60, "suite": True, "suite_s": 6}
+SUITE_SECONDS = (2, 15)          # durée permise pour la fenêtre de réponse
+# Après ces commandes, pas de fenêtre de réponse : elles n'appellent pas de suite
+SUITE_SANS = {"cache_toi", "bonne_nuit", "suivant", "precedent", "pause", "lecture", "volume_plus", "volume_moins",
+              "paroles_on", "paroles_off", "traduction_on", "traduction_off", "minuteur_annuler", "oui_vas_y"}
 try:
     settings = {**defaults, **json.loads(FILE.read_text(encoding="utf-8"))}
 except (OSError, ValueError):
@@ -49,6 +59,7 @@ hide_after_reply = False
 announcements = []               # phrases à dire sans question (fin de minuteur), prises par le worker
 # Mot de réveil : état vu par le worker, et compteurs du jour (jamais le texte entendu)
 wake = {"seen": -10.0, "listening": False, "model": False, "error": "", "day": "", "ok": 0, "faux": 0}
+follow = {"ticket": None}        # la demande en cours vient de la fenêtre de réponse (sans le mot « Phospho »)
 
 
 # Une seule lecture à la fois. L'identifiant protège la lecture courante d'un ancien arrêt.
@@ -183,6 +194,8 @@ def configure(body):
                     raise ValueError("Réglage vocal inconnu")
             if key == "lipsync_ms" and not -250 <= value <= 500:
                 raise ValueError("Décalage vocal inconnu")
+            if key == "suite_s" and not SUITE_SECONDS[0] <= value <= SUITE_SECONDS[1]:
+                raise ValueError("Durée de la fenêtre de réponse inconnue")
             if key in ("volume", "wake_seuil") and not 0 <= value <= 1 or key == "voice" and value not in VOICES:
                 raise ValueError("Valeur vocale inconnue")
         updated = {**settings, **body}
@@ -207,6 +220,7 @@ def status():
         _wake_day()
         listening = wake["listening"] and time.monotonic() - wake["seen"] < 4
         return {**settings, "phase": phase, "note": note, "wake_listening": listening, "journal": journal_on(),
+                "suite_ouverte": bool(ticket) and ticket == follow["ticket"] and phase == "écoute",
                 "wake_model": wake["model"], "wake_error": wake["error"],
                 "wakes_today": wake["ok"], "false_wakes_today": wake["faux"],
                 "wake_seen_s": round(time.monotonic() - wake["seen"], 1)}
@@ -257,6 +271,17 @@ def command(action, body, read_music):
             _wake_day()
             wake["faux"] += 1
             return {}
+        if action == "suite":
+            # Fenêtre de réponse : le worker vient de finir de lire une réponse et reste à l'écoute, sans le nom
+            if not settings["suite"] or valid() or blocked():
+                return {}
+            seconds = settings["suite_s"]
+            if type(seconds) is not int or not SUITE_SECONDS[0] <= seconds <= SUITE_SECONDS[1]:
+                seconds = defaults["suite_s"]
+            ticket = follow["ticket"] = secrets.token_hex(16)
+            phase, deadline = "écoute", time.monotonic() + seconds + 16
+            lock.notify_all()
+            return {"id": ticket, "s": seconds}
         if action == "wake":
             if not settings["wake"] or valid() or blocked(allow_hidden=True):
                 return {}
@@ -285,17 +310,21 @@ def command(action, body, read_music):
                     route.update(last="caché (ignoré)", question=None)
                     return {}
             metadata = {}
+            follow_up = asked == follow["ticket"]
             lock.release()
             try:
                 try:
                     music = read_music() or {}
                 except (OSError, RuntimeError):
                     music = {}
-                reply = answer(text, lambda: music, metadata=metadata)
+                reply = answer(text, lambda: music, metadata=metadata, suite=follow_up)
             finally:
                 lock.acquire()
             if ticket != asked or phase != "réflexion" or not valid():
                 return {}
+            if follow_up and reply is None:
+                # Fenêtre de réponse : rien d'intelligible, ou une phrase qui n'était pas pour lui. Il se tait.
+                return {"silence": True, "voie": route["last"], "journal": journal_on()}
             import phospho_humeur
             import phospho_memory
             if metadata.get("compliment"):
@@ -326,8 +355,11 @@ def command(action, body, read_music):
                 else:
                     phospho_memory.speak(display, label=label, voice_ticket=asked if spoken else None)
             phase, deadline = "réponse", time.monotonic() + 45
+            # La fenêtre de réponse s'ouvre après une vraie réponse, pas après une commande sans suite
+            window = (settings["suite"] and not blush and bool(display) and not hide_after_reply
+                      and route["last"] in ("commande", "claude", "ollama") and route.get("question") not in SUITE_SANS)
             return {**settings, "text": display, "speech_text": reply, "voie": route["last"],
-                    "spoken": spoken,
+                    "spoken": spoken, "suite": settings["suite_s"] if window else 0,
                     "journal": journal_on(), "length_scale": phospho_humeur.voice_speed()}
         if action == "done":
             if body.get("faux") is True:
@@ -350,14 +382,16 @@ def _words(text):
     return " ".join(re.findall(r"[a-z0-9]+", words))
 
 
-def answer(text, read_music, *, metadata=None):
-    """Les questions de base sont dans phospho_reponses.toml ; le reste part chez Claude ou Ollama."""
+def answer(text, read_music, *, metadata=None, suite=False):
+    """Les questions de base sont dans phospho_reponses.toml ; le reste part chez Claude ou Ollama.
+    suite=True : la phrase vient de la fenêtre de réponse (sans le mot « Phospho »). Tout ce qui donnerait
+    « je n'ai pas compris » donne alors None : Phospho se tait."""
     import phospho_reponses
     general = phospho_reponses.config()["general"]
     route.update(last="commande", question=None)
     if not _words(text):
-        route["last"] = "rien entendu"
-        return general["rien_entendu"]
+        route["last"] = "suite (rien entendu)" if suite else "rien entendu"
+        return None if suite else general["rien_entendu"]
     found = phospho_reponses.match(text)
     in_game = _in_game()
     if found and not (found.get("hors_partie") and in_game):
@@ -367,13 +401,13 @@ def answer(text, read_music, *, metadata=None):
         return phospho_reponses.respond(found, text, read_music, metadata=metadata)
     if in_game:
         route["last"] = "partie en cours"
-        return general["en_partie"]
-    free = free_answer(text, read_music)
+        return None if suite else general["en_partie"]
+    free = free_answer(text, read_music, suite=suite)
     if free:
         route["last"] = _brain()
         return free
-    route["last"] = "aide (pas compris)"
-    return general["incompris"]
+    route["last"] = "suite (silence)" if suite else "aide (pas compris)"
+    return None if suite else general["incompris"]
 
 
 def _brain():
@@ -386,8 +420,9 @@ def _brain():
     return brain if brain == "claude" else "ollama"
 
 
-def free_answer(text, read_music):
-    """Une question libre reçoit seulement le contexte du sujet qu'elle aborde."""
+def free_answer(text, read_music, suite=False):
+    """Une question libre reçoit seulement le contexte du sujet qu'elle aborde.
+    suite=True : phrase captée sans le mot « Phospho » ; le cerveau peut se taire si elle n'est pas pour lui."""
     try:
         import phospho_llm
         import phospho_memory
@@ -412,9 +447,10 @@ def free_answer(text, read_music):
             if rank.get("rr") is not None:
                 facts["RR de Hedi"] = rank["rr"]
         memory = phospho_memory.related_exchange(text, track)
+        extra = {"suite": True} if suite else {}       # sans suite, l'appel reste exactement le même qu'avant
         if memory:
-            return phospho_llm.reply(text, facts, memory=memory)
-        return phospho_llm.reply(text, facts)
+            return phospho_llm.reply(text, facts, memory=memory, **extra)
+        return phospho_llm.reply(text, facts, **extra)
     except Exception as exc:
         print(f"[Voix] réponse libre impossible : {exc}", flush=True)
         return None

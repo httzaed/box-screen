@@ -417,6 +417,68 @@ class MotDeReveil(Dialogue):
                 self.assertEqual(self.command("heard", id=token, text=question)["text"], "Cards de Doja Cat")
                 self.command("done", id=token)
 
+    def _answer(self, token, text):
+        self.command("thinking", id=token)
+        answer = self.command("heard", id=token, text=text)
+        self.command("done", id=token)
+        return answer
+
+    def test_fenetre_de_reponse_apres_une_reponse(self):
+        token = self.command("wake", score=0.9)["id"]
+        self.assertEqual(self._answer(token, "c'est quoi ce son")["suite"], 6)       # une vraie réponse : fenêtre de 6 s
+        order = self.command("suite")
+        self.assertEqual(order["s"], 6)
+        status = voice.status()
+        self.assertEqual((status["phase"], status["suite_ouverte"]), ("écoute", True))
+        self.assertFalse(self.command("wake_ok", model=True)["ok"])                  # le micro est pris par la fenêtre
+        self.reply.return_value = "Parce que c'est un tube."
+        answer = self._answer(order["id"], "et pourquoi tu l'aimes")
+        self.assertEqual((answer["text"], answer["suite"]), ("Parce que c'est un tube.", 6))
+        self.assertIs(self.reply.call_args.kwargs["suite"], True)                    # le cerveau sait qu'il n'a pas été appelé
+        status = voice.status()
+        self.assertEqual((status["phase"], status["suite_ouverte"], status["wakes_today"]), ("repos", False, 1))
+
+    def test_fenetre_de_reponse_il_se_tait_si_ce_n_est_pas_pour_lui(self):
+        token = self.command("wake", score=0.9)["id"]
+        self._answer(token, "c'est quoi ce son")
+        self.memory.reset_mock()
+        for heard in ("et je danse danse danse", "", "..."):                         # paroles de chanson, silence, bruit
+            order = self.command("suite")
+            answer = self._answer(order["id"], heard)
+            self.assertEqual(answer.get("silence"), True, heard)
+            self.assertNotIn("text", answer)
+            self.assertEqual(voice.status()["phase"], "repos")
+        self.memory.speak.assert_not_called()                                        # ni bulle, ni voix
+        self.memory.speak_exchange.assert_not_called()
+        self.assertEqual(phospho_conversation.recent(), phospho_conversation.recent()[:1])   # rien de plus gardé
+
+    def test_demande_normale_incomprise_repond_toujours(self):
+        token = self.command("wake", score=0.9)["id"]
+        answer = self._answer(token, "et je danse danse danse")                      # avec son nom : il dit qu'il n'a pas compris
+        self.assertTrue(answer["text"])
+        self.assertEqual(answer["suite"], 0)                                         # mais pas de fenêtre derrière
+        self.assertNotIn("suite", self.reply.call_args.kwargs)
+
+    def test_pas_de_fenetre_apres_une_commande_sans_suite_ni_si_coupee(self):
+        token = self.command("wake", score=0.9)["id"]
+        self.assertEqual(self._answer(token, "Phospho cache-toi")["suite"], 0)
+        voice.settings["hidden"] = False
+        voice.settings["suite"] = False
+        token = self.command("wake", score=0.9)["id"]
+        self.assertEqual(self._answer(token, "c'est quoi ce son")["suite"], 0)
+        self.assertEqual(self.command("suite"), {})
+        voice.settings["suite"] = True
+        self.live.update(state="INGAME", queue_id="competitive")
+        self.assertEqual(self.command("suite"), {})                                  # jamais en compétition
+
+    def test_duree_de_la_fenetre_reglable(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(voice, "FILE", Path(folder) / "voice.json"):
+            voice.configure({"suite_s": 9})
+            self.assertEqual(self.command("suite")["s"], 9)
+            for wrong in (1, 40, 4.5, "6"):
+                with self.assertRaises(ValueError):
+                    voice.configure({"suite_s": wrong})
+
     def test_pas_de_reveil_en_competition_cache_ou_coupe(self):
         self.live.update(state="INGAME", queue_id="competitive")
         self.assertFalse(self.command("wake_ok", model=True)["ok"])
