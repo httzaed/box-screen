@@ -387,6 +387,21 @@ def _dj_lancer(ctx):
     return {"titre": track["titre"], "artiste": track["artiste"]}
 
 
+def _accepter(ctx):
+    """« Vas-y » : Hedi dit oui au morceau que Phospho vient de proposer (son artiste du mois, un son oublié)."""
+    import phospho_memory
+    track = phospho_memory.accept()
+    if not track:
+        return {ECHEC: True}
+    return {"titre": track["titre"], "artiste": track.get("artiste") or ""}
+
+
+def _generique(ctx):
+    """« Bonne nuit » : le générique de la journée défile sur le dashboard."""
+    import phospho_memory
+    phospho_memory.show("generique")
+
+
 def _media(key, times=1):
     def action(ctx):
         press(key, times)
@@ -491,6 +506,8 @@ ACTIONS = {
     "minuteur_lancer": (_minuteur_lancer, {"duree"}),
     "minuteur_annuler": (_minuteur_annuler, set()),
     "dj_lancer": (_dj_lancer, {"titre", "artiste"}),
+    "accepter": (_accepter, {"titre", "artiste"}),
+    "generique": (_generique, set()),
 }
 
 ECHEC = "_echec"                 # une source ou une action renvoie {ECHEC: True} → la réponse « sinon »

@@ -169,10 +169,11 @@ Phospho parle, commente ce qui se passe sur le PC et répond aux questions.
 | `phospho_conversation.py` | garde tous les échanges dans `phospho_conversation.jsonl` |
 | `phospho_reponses.py` + `.toml` | réponses aux demandes simples (minuteur, heure, etc.) |
 | `phospho_humeur.py`, `phospho_gouts.py`, `phospho_souvenirs.py`, `phospho_angles.py` | humeur du jour, goûts musicaux, souvenirs, variété des phrases |
-| `phospho_dj.py` | « mets du… » : relance un morceau déjà écouté |
-| `phospho_chambre.py` | la chambre de Phospho (disques, trophées, aquarium, avis de recherche) |
+| `phospho_dj.py` | « mets du… » : relance un morceau déjà écouté ; retrouve sur YouTube un morceau proposé par Phospho |
+| `phospho_journee.py` | la journée de Phospho (de 5 h à 5 h) : briefing du premier lancement du jour, générique de fin |
+| `phospho_chambre.py` | la chambre de Phospho (disques, trophées, aquarium, avis de recherche, tableau de gare du morceau en cours) |
 | `phospho_solo.py`, `phospho_mirror.py`, `phospho_desktop.py`, `phospho_bulle.py` | Phospho hors de la page : sur le boîtier et sur le bureau Windows |
-| `phospho_memory.py` | ce qu'il dit dans sa bulle |
+| `phospho_memory.py` | ce qu'il dit dans sa bulle, et ce qu'il propose pendant une pause de musique (son artiste du mois, un son oublié) : un clic sur lui ou « Phospho, vas-y » pour dire oui |
 
 Détails : `PLAN_PHOSPHO_IA.md`, `PLAN_PHOSPHO_VIVANT.md`, `PLAN_PHOSPHO_CHAMBRE_DESIGN.md`.
 
@@ -203,6 +204,7 @@ Détails : `PLAN_PHOSPHO_IA.md`, `PLAN_PHOSPHO_VIVANT.md`, `PLAN_PHOSPHO_CHAMBRE
 | P | paroles seules (dashboard et boîtier) |
 | T | traduction des paroles |
 | R | chambre de Phospho (I : inventaire) |
+| G | générique de fin de la journée (aussi : « Phospho, bonne nuit ») |
 | F | visu forcée |
 | ↑ / ↓ | luminosité |
 | B | cacher ou montrer Phospho (Maj + B : couper ses sons) |

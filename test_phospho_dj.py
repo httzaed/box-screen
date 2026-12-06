@@ -128,6 +128,18 @@ class Commande(unittest.TestCase):
                              "Je ne trouve pas ça dans ce que tu as déjà écouté.")
         play_.assert_not_called()
 
+    def test_formes_ecorchees_par_whisper(self):
+        import phospho_reponses as rep
+        for text in ("Mais du théodorat.", "Mais du théodora ?", "Met du Peggy Gou", "Mes de la Theodora",
+                     "Mais moi du Doja Cat", "Mais le dernier Theodora"):
+            with self.subTest(text=text):
+                self.assertEqual(rep.match(text)["nom"], "dj")
+        self.assertEqual(dj.find("Mais du théodorat.", PLAYS, random.Random(0))["artiste"], "THEODORA")
+        for text in ("Mais du coup c'est quoi ce son ?", "Mais du calme", "Mais non"):
+            with self.subTest(text=text):
+                found = rep.match(text)
+                self.assertTrue(found is None or found["nom"] != "dj" or text == "Mais du calme")
+
     def test_les_autres_commandes_ne_sont_pas_prises(self):
         import phospho_reponses as rep
         for text, name in (("mets un timer de cinq minutes", "minuteur"), ("mets la musique sur pause", "pause"),
@@ -135,6 +147,64 @@ class Commande(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(rep.match(text)["nom"], name)
         self.assertIsNone(rep.match("mets de la musique"))
+
+
+class Propose(unittest.TestCase):
+    """Un morceau proposé par Phospho : lancé tout de suite si la vidéo est connue, sinon cherché sur YouTube."""
+
+    def done(self, stdout):
+        return type("Done", (), {"stdout": stdout})()
+
+    def test_recherche_lit_l_identifiant_donne_par_yt_dlp(self):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append((cmd, kw))
+            return self.done("un avertissement\nVID=dQw4w9WgXcQ\n")
+        self.assertEqual(dj.search("  Mahalia   Sober ", run=run), "dQw4w9WgXcQ")
+        cmd, kw = calls[0]
+        self.assertEqual((cmd[1], cmd[3], kw["timeout"]), ("-c", "Mahalia Sober", dj.SEARCH_S))
+        self.assertIn("ytsearch1:", cmd[2])
+        compile(cmd[2], "recherche", "exec")                      # le petit programme envoyé à l'atelier est valide
+
+    def test_recherche_sans_resultat_ou_en_panne(self):
+        self.assertIsNone(dj.search("Mahalia Sober", run=lambda *a, **k: self.done("VID=\n")))
+        self.assertIsNone(dj.search("Mahalia Sober", run=lambda *a, **k: self.done("VID=pas un identifiant\n")))
+        self.assertIsNone(dj.search("Mahalia Sober", run=lambda *a, **k: self.done("")))
+        self.assertIsNone(dj.search("   ", run=lambda *a, **k: self.fail("rien à chercher")))
+
+        def broken(*a, **k):
+            raise TimeoutError
+        with patch("builtins.print"):
+            self.assertIsNone(dj.search("Mahalia Sober", run=broken))
+
+    def test_video_connue_lancee_tout_de_suite(self):
+        with patch.object(dj, "play") as play_, patch.object(dj, "search") as search:
+            self.assertEqual(dj.launch({"vid": "AAAAAAAAAAA", "artiste": "Peggy Gou", "titre": "Wo, man"}), "lancé")
+        play_.assert_called_once_with("AAAAAAAAAAA")
+        search.assert_not_called()
+
+    def test_video_inconnue_cherchee_puis_lancee(self):
+        import threading
+        with patch.object(dj, "play") as play_, patch.object(dj, "search", return_value="BBBBBBBBBBB") as search, \
+                patch("builtins.print"):
+            self.assertEqual(dj.launch({"vid": None, "artiste": "Mahalia", "titre": "Sober"}), "recherche")
+            for thread in threading.enumerate():
+                if thread.name == "phospho-dj-recherche":
+                    thread.join(5)
+        search.assert_called_once_with("Mahalia Sober")
+        play_.assert_called_once_with("BBBBBBBBBBB")
+
+    def test_video_introuvable_il_le_dit(self):
+        import threading
+        failed = []
+        with patch.object(dj, "play") as play_, patch.object(dj, "search", return_value=None):
+            dj.launch({"vid": None, "artiste": "Mahalia", "titre": "Sober"}, on_fail=lambda: failed.append(1))
+            for thread in threading.enumerate():
+                if thread.name == "phospho-dj-recherche":
+                    thread.join(5)
+        play_.assert_not_called()
+        self.assertEqual(failed, [1])
 
 
 if __name__ == "__main__":

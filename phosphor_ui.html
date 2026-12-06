@@ -1841,7 +1841,7 @@ body:not(.valo-show) .vl{display:none!important}
   100%{opacity:1;transform:none;text-shadow:0 0 18px rgba(208,2,27,.5)}}
 @media(prefers-reduced-motion:reduce){.vl-wipe{display:none}}
 #valo-dash #vd-exit kbd{display:inline-block;margin-left:8px;padding:2px 5px;border:1px solid currentColor;font:700 10px/1 var(--font-terminal)!important;opacity:.75}
-</style></head><body><div class="bg-floor" aria-hidden="true"><i></i></div><div class="crt-overlay"></div><main class="app"><header><div class="hz logo-mark" aria-hidden="true"></div><div class="brand"><h1 class="glitch" data-text="HEDJI’S DASHBOARD">HEDJI’S DASHBOARD</h1><p class="muted">Box Screen Control <span class="on">//</span> Écran 1920 × 462</p></div><div class="sweep" aria-hidden="true"><i></i></div><div class="services" role="status"><span class="service" id="conn">Connexion…</span><span class="service" id="hostip">Serveur local</span><span class="service mono" id="clock">--:--:--</span></div><span class="shortcuts"><span class="kc">F</span> visualisation <span class="kc">↑</span><span class="kc">↓</span> luminosité <span class="kc">P</span> paroles seules <span class="kc">T</span> traduction <span class="kc">W</span> wrapped</span><details class="pnl journal"><summary>Journal</summary><button type="button" class="save-btn" id="phospho-visit">Envoyer Phospho sur le bureau</button><button type="button" class="save-btn" id="voice-listen">Parler à Phospho</button><small id="voice-state" role="status"></small><label><input id="voice-enabled" type="checkbox"> Micro sur raccourci</label><label title="Le micro reste ouvert pour repérer « Phospho », en mémoire seulement. Caché, Phospho n'écoute que « Phospho, reviens ». Coupé en partie compétitive et pendant qu'il parle."><input id="voice-wake" type="checkbox"> Réveil par « Phospho »</label><label><input id="voice-spoken" type="checkbox"> Réponse orale</label><label>Voix <select id="voice-voice"><option value="fr_FR-tom-medium">Tom</option><option value="fr_FR-siwis-medium">Siwis</option></select></label><label><input id="voice-radio" type="checkbox"> Timbre robotique</label><label>Volume <input type="range" min="0" max="1" step=".05" id="voice-volume"></label><label title="Phospho écrit ses phrases avec Ollama, sur ton PC, à partir de tes vrais chiffres. Jamais pendant une partie."><input id="llm-enabled" type="checkbox"> Phrases écrites par Phospho</label><small id="llm-state" role="status"></small><small id="phospho-bets"></small><button type="button" class="save-btn" id="phospho-gouts-tirage">Relancer ses goûts du mois</button><span id="phospho-feedback" role="status"></span><div id="log"></div></details><small id="voice-indicator" role="status" hidden></small><button type="button" class="save-btn" id="valo-back" hidden title="Revenir au dashboard Valorant (touche V)" aria-keyshortcuts="V">◆ Dashboard Valorant · V</button><button class="save-btn" id="crt-toggle" aria-pressed="false">Effet CRT</button></header><div class="dashboard-grid"><div class="dashboard-column"><section class="pnl hero-grid" id="overview" aria-label="Vue d’ensemble"><div class="preview"><span class="live-tag" aria-hidden="true">LIVE · APERÇU ÉCRAN</span><canvas id="screen" aria-label="Visualisation simplifiée du signal audio"></canvas></div><div class="progress" role="progressbar" aria-label="Progression du morceau" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pbar"></div></div><div class="cascade" title="Ordre automatique : les paroles d’abord, puis Valorant si le jeu est ouvert, sinon la visualisation musicale, sinon l’ambiance au repos."><ol id="cascade-steps" aria-label="Affichage en cours"><li data-step="lyrics">Paroles</li><li class="arrow" aria-hidden="true">→</li><li data-step="valorant">Valorant</li><li class="arrow" aria-hidden="true">→</li><li data-step="audio">Visualisation</li><li class="arrow" aria-hidden="true">→</li><li data-step="idle">Ambiance au repos</li></ol><div class="cascade-opts"><label class="force-viz" title="Afficher la visualisation musicale même quand il y a des paroles. Raccourci : F">Visu forcée <button id="force-viz-btn" class="save-btn">[ off ]</button></label><div class="val-panel-modes" role="group" aria-label="Place de Valorant sur l’écran du boîtier"><span>Valorant</span><button class="save-btn" data-val-panel="after_lyrics" aria-pressed="false" title="Paroles d’abord, puis Valorant quand le jeu est ouvert">Après paroles</button><button class="save-btn" data-val-panel="priority" aria-pressed="false" title="Valorant passe avant les paroles quand le jeu est ouvert">Prio</button><button class="save-btn" data-val-panel="off" aria-pressed="false" title="Jamais sur l’écran du boîtier">Off</button></div></div></div><div class="now"><div class="track"><span class="eyebrow">Lecture en cours · <span id="play">En attente</span></span><h2 id="trackname">En attente d’un morceau</h2></div><div class="stats"><div class="stat"><small>Position</small><b class="mono" id="ptime">0:00</b></div><div class="stat"><small>Tempo</small><b><span id="bpm">—</span> <span class="unit">BPM</span> <span id="beatdot">·</span></b></div><div class="stat"><small>Niveau</small><div class="levels" role="img" aria-label="Niveau audio gauche et droite"><span>G</span><div class="level"><div id="vuL"></div></div><span>D</span><div class="level"><div id="vuR"></div></div></div></div></div></div><div hidden=""><canvas id="mini"></canvas><b id="modename">Automatique</b><span id="peak"></span><span id="uptime"></span><span id="screen-mode">Automatique</span><span id="cascade-state">En attente</span><span id="cascade-track"></span></div></section><section class="pnl lyrics-panel" aria-labelledby="lyrics-section"><div class="section-head"><div><h2 id="lyrics-section"><i aria-hidden="true">01</i>Paroles</h2></div><span class="muted">Source : <span id="lyrics-source-name">Automatique</span><small id="lyrics-align-state"></small></span><button id="lyrics-choose-btn" aria-haspopup="dialog" title="Le meilleur choix s’affiche automatiquement. Ce menu montre les autres versions si tu veux en prendre une autre.">Choisir les paroles</button></div><div id="lyrics-current"><p id="lyrics-live-status" class="hint">Connexion aux paroles…</p><div id="lyrics-previous-line-3" class="lyrics-context far farther"></div><div id="lyrics-previous-line-2" class="lyrics-context far"></div><div id="lyrics-previous-line" class="lyrics-context"></div><div id="lyrics-current-line" role="status" aria-live="polite">En attente d’un morceau…</div><div id="lyrics-next-line" class="lyrics-context"></div><div id="lyrics-next-line-2" class="lyrics-context far"></div><div id="lyrics-next-line-3" class="lyrics-context far farther"></div></div><div id="lyrics-feedback" role="status" style="display:none"><span></span></div><div class="lyrics-search"><input id="lyrics-artist" aria-label="Artiste" placeholder="Artiste"><input id="lyrics-title" aria-label="Titre du morceau" placeholder="Titre du morceau"><button id="lyrics-search-btn" class="save-btn">Rechercher les paroles</button></div><div class="slider-row offset-row"><label for="lyrics-offset" title="Positif : retarder les paroles. Négatif : les avancer. Le réglage est mémorisé pour ce morceau.">Décalage</label><button type="button" class="save-btn" data-offset-step="-0.1" aria-label="Avancer les paroles de 0,1 seconde">− 0,1</button><input type="range" id="lyrics-offset" min="-60" max="60" step="0.1" value="0"><button type="button" class="save-btn" data-offset-step="0.1" aria-label="Retarder les paroles de 0,1 seconde">+ 0,1</button><span class="slider-val">0,0 s</span><button type="button" class="save-btn" id="lyrics-offset-reset">Remettre à 0</button></div><dialog id="lyrics-menu" aria-labelledby="lyrics-menu-title"><div class="lm-head"><div><span class="eyebrow">Choisir les paroles</span><h3 id="lyrics-menu-title">Morceau en cours</h3></div><button type="button" class="save-btn" id="lyrics-menu-close">Fermer</button></div><p id="lyrics-menu-status" class="hint" role="status"></p><ul id="lyrics-menu-list" class="lm-list"></ul><div class="lm-foot"><button type="button" class="save-btn" id="lyrics-menu-reset" hidden>Revenir au choix automatique</button><button type="button" class="save-btn" id="lyrics-menu-refresh">Relancer la recherche</button></div></dialog></section></div><div class="dashboard-column"><section class="pnl case-panel" aria-label="Boîtier 3D"><div class="case-heading"><h2><i aria-hidden="true">02</i>Boîtier</h2><div class="view-buttons"><button class="save-btn" data-view="tq">3/4</button><button class="save-btn" data-view="face">Vitre</button><button class="save-btn" data-view="rear">Arrière</button><button class="save-btn" data-view="side">Côté</button><button class="save-btn" data-view="top">Dessus</button></div></div><div class="case-stage"><div id="pc3dwrap" role="img" aria-label="Boîtier Thermalright en ASCII 3D"><div id="pc3d"></div></div><div class="stage-caption"><span>Thermalright · 8 ventilateurs RGB</span><span>Glisser pour tourner</span></div></div><div class="case-options"><button class="preview-switch" data-case-option="auto" role="switch" aria-checked="true" title="Le boîtier tourne doucement"><span><strong>Rotation auto</strong></span><i></i></button><button class="preview-switch" data-case-option="explode" role="switch" aria-checked="false" title="Écarter les panneaux"><span><strong>Vue éclatée</strong></span><i></i></button><button class="preview-switch" data-case-option="interior" role="switch" aria-checked="true" title="Carte mère, ventilateurs et GPU"><span><strong>Intérieur visible</strong></span><i></i></button></div><div class="case-sliders"><label class="preview-slider">Zoom<input type="range" id="case-zoom" min=".35" max="1.1" step=".01" value=".64"></label><label class="preview-slider">Animation<input type="range" id="case-speed" min="0" max="10" step="1" value="5"></label></div></section><section class="pnl pc-panel" id="pc-health" aria-labelledby="pc-section"><div class="pc-head"><h2 id="pc-section"><i aria-hidden="true">04</i>Santé du PC</h2><span class="pc-status" id="pc-status" role="status">Connexion…</span></div><div class="pc-gauges"><div class="pc-g" id="pc-g-cpu"><span>CPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-gpu"><span>GPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-ram"><span>RAM</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-vram"><span>VRAM</span><b>—</b><i><em></em></i><small></small></div></div><div class="pc-mid"><div class="pc-chart"><span class="pc-leg"><i class="c"></i>CPU <i class="g"></i>GPU <i class="r"></i>RAM <span>· 90 s</span></span><svg id="pc-chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Charge CPU, GPU et RAM sur les 90 dernières secondes"></svg></div><div class="pc-cores-box"><span class="pc-leg" id="pc-cores-l">Cœurs</span><div class="pc-cores" id="pc-cores" role="img" aria-label="Charge de chaque cœur du processeur"></div></div></div><div class="pc-low"><div class="pc-disks" id="pc-disks" aria-label="Disques"></div><dl class="pc-kv" id="pc-kv"></dl><small id="ia-status" aria-live="polite"></small></div></section>
+</style></head><body><div class="bg-floor" aria-hidden="true"><i></i></div><div class="crt-overlay"></div><main class="app"><header><div class="hz logo-mark" aria-hidden="true"></div><div class="brand"><h1 class="glitch" data-text="HEDJI’S DASHBOARD">HEDJI’S DASHBOARD</h1><p class="muted">Box Screen Control <span class="on">//</span> Écran 1920 × 462</p></div><div class="sweep" aria-hidden="true"><i></i></div><div class="services" role="status"><span class="service" id="conn">Connexion…</span><span class="service" id="hostip">Serveur local</span><span class="service mono" id="clock">--:--:--</span></div><span class="shortcuts"><span class="kc">F</span> visualisation <span class="kc">↑</span><span class="kc">↓</span> luminosité <span class="kc">P</span> paroles seules <span class="kc">T</span> traduction <span class="kc">W</span> wrapped <span class="kc">G</span> générique</span><details class="pnl journal"><summary>Journal</summary><button type="button" class="save-btn" id="phospho-visit">Envoyer Phospho sur le bureau</button><button type="button" class="save-btn" id="voice-listen">Parler à Phospho</button><small id="voice-state" role="status"></small><label><input id="voice-enabled" type="checkbox"> Micro sur raccourci</label><label title="Le micro reste ouvert pour repérer « Phospho », en mémoire seulement. Caché, Phospho n'écoute que « Phospho, reviens ». Coupé en partie compétitive et pendant qu'il parle."><input id="voice-wake" type="checkbox"> Réveil par « Phospho »</label><label><input id="voice-spoken" type="checkbox"> Réponse orale</label><label>Voix <select id="voice-voice"><option value="fr_FR-tom-medium">Tom</option><option value="fr_FR-siwis-medium">Siwis</option></select></label><label><input id="voice-radio" type="checkbox"> Timbre robotique</label><label>Volume <input type="range" min="0" max="1" step=".05" id="voice-volume"></label><label title="Phospho écrit ses phrases avec Ollama, sur ton PC, à partir de tes vrais chiffres. Jamais pendant une partie."><input id="llm-enabled" type="checkbox"> Phrases écrites par Phospho</label><small id="llm-state" role="status"></small><small id="phospho-bets"></small><button type="button" class="save-btn" id="phospho-gouts-tirage">Relancer ses goûts du mois</button><span id="phospho-feedback" role="status"></span><div id="log"></div></details><small id="voice-indicator" role="status" hidden></small><button type="button" class="save-btn" id="valo-back" hidden title="Revenir au dashboard Valorant (touche V)" aria-keyshortcuts="V">◆ Dashboard Valorant · V</button><button class="save-btn" id="crt-toggle" aria-pressed="false">Effet CRT</button></header><div class="dashboard-grid"><div class="dashboard-column"><section class="pnl hero-grid" id="overview" aria-label="Vue d’ensemble"><div class="preview"><span class="live-tag" aria-hidden="true">LIVE · APERÇU ÉCRAN</span><canvas id="screen" aria-label="Visualisation simplifiée du signal audio"></canvas></div><div class="progress" role="progressbar" aria-label="Progression du morceau" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pbar"></div></div><div class="cascade" title="Ordre automatique : les paroles d’abord, puis Valorant si le jeu est ouvert, sinon la visualisation musicale, sinon l’ambiance au repos."><ol id="cascade-steps" aria-label="Affichage en cours"><li data-step="lyrics">Paroles</li><li class="arrow" aria-hidden="true">→</li><li data-step="valorant">Valorant</li><li class="arrow" aria-hidden="true">→</li><li data-step="audio">Visualisation</li><li class="arrow" aria-hidden="true">→</li><li data-step="idle">Ambiance au repos</li></ol><div class="cascade-opts"><label class="force-viz" title="Afficher la visualisation musicale même quand il y a des paroles. Raccourci : F">Visu forcée <button id="force-viz-btn" class="save-btn">[ off ]</button></label><div class="val-panel-modes" role="group" aria-label="Place de Valorant sur l’écran du boîtier"><span>Valorant</span><button class="save-btn" data-val-panel="after_lyrics" aria-pressed="false" title="Paroles d’abord, puis Valorant quand le jeu est ouvert">Après paroles</button><button class="save-btn" data-val-panel="priority" aria-pressed="false" title="Valorant passe avant les paroles quand le jeu est ouvert">Prio</button><button class="save-btn" data-val-panel="off" aria-pressed="false" title="Jamais sur l’écran du boîtier">Off</button></div></div></div><div class="now"><div class="track"><span class="eyebrow">Lecture en cours · <span id="play">En attente</span></span><h2 id="trackname">En attente d’un morceau</h2></div><div class="stats"><div class="stat"><small>Position</small><b class="mono" id="ptime">0:00</b></div><div class="stat"><small>Tempo</small><b><span id="bpm">—</span> <span class="unit">BPM</span> <span id="beatdot">·</span></b></div><div class="stat"><small>Niveau</small><div class="levels" role="img" aria-label="Niveau audio gauche et droite"><span>G</span><div class="level"><div id="vuL"></div></div><span>D</span><div class="level"><div id="vuR"></div></div></div></div></div></div><div hidden=""><canvas id="mini"></canvas><b id="modename">Automatique</b><span id="peak"></span><span id="uptime"></span><span id="screen-mode">Automatique</span><span id="cascade-state">En attente</span><span id="cascade-track"></span></div></section><section class="pnl lyrics-panel" aria-labelledby="lyrics-section"><div class="section-head"><div><h2 id="lyrics-section"><i aria-hidden="true">01</i>Paroles</h2></div><span class="muted">Source : <span id="lyrics-source-name">Automatique</span><small id="lyrics-align-state"></small></span><button id="lyrics-choose-btn" aria-haspopup="dialog" title="Le meilleur choix s’affiche automatiquement. Ce menu montre les autres versions si tu veux en prendre une autre.">Choisir les paroles</button></div><div id="lyrics-current"><p id="lyrics-live-status" class="hint">Connexion aux paroles…</p><div id="lyrics-previous-line-3" class="lyrics-context far farther"></div><div id="lyrics-previous-line-2" class="lyrics-context far"></div><div id="lyrics-previous-line" class="lyrics-context"></div><div id="lyrics-current-line" role="status" aria-live="polite">En attente d’un morceau…</div><div id="lyrics-next-line" class="lyrics-context"></div><div id="lyrics-next-line-2" class="lyrics-context far"></div><div id="lyrics-next-line-3" class="lyrics-context far farther"></div></div><div id="lyrics-feedback" role="status" style="display:none"><span></span></div><div class="lyrics-search"><input id="lyrics-artist" aria-label="Artiste" placeholder="Artiste"><input id="lyrics-title" aria-label="Titre du morceau" placeholder="Titre du morceau"><button id="lyrics-search-btn" class="save-btn">Rechercher les paroles</button></div><div class="slider-row offset-row"><label for="lyrics-offset" title="Positif : retarder les paroles. Négatif : les avancer. Le réglage est mémorisé pour ce morceau.">Décalage</label><button type="button" class="save-btn" data-offset-step="-0.1" aria-label="Avancer les paroles de 0,1 seconde">− 0,1</button><input type="range" id="lyrics-offset" min="-60" max="60" step="0.1" value="0"><button type="button" class="save-btn" data-offset-step="0.1" aria-label="Retarder les paroles de 0,1 seconde">+ 0,1</button><span class="slider-val">0,0 s</span><button type="button" class="save-btn" id="lyrics-offset-reset">Remettre à 0</button></div><dialog id="lyrics-menu" aria-labelledby="lyrics-menu-title"><div class="lm-head"><div><span class="eyebrow">Choisir les paroles</span><h3 id="lyrics-menu-title">Morceau en cours</h3></div><button type="button" class="save-btn" id="lyrics-menu-close">Fermer</button></div><p id="lyrics-menu-status" class="hint" role="status"></p><ul id="lyrics-menu-list" class="lm-list"></ul><div class="lm-foot"><button type="button" class="save-btn" id="lyrics-menu-reset" hidden>Revenir au choix automatique</button><button type="button" class="save-btn" id="lyrics-menu-refresh">Relancer la recherche</button></div></dialog></section></div><div class="dashboard-column"><section class="pnl case-panel" aria-label="Boîtier 3D"><div class="case-heading"><h2><i aria-hidden="true">02</i>Boîtier</h2><div class="view-buttons"><button class="save-btn" data-view="tq">3/4</button><button class="save-btn" data-view="face">Vitre</button><button class="save-btn" data-view="rear">Arrière</button><button class="save-btn" data-view="side">Côté</button><button class="save-btn" data-view="top">Dessus</button></div></div><div class="case-stage"><div id="pc3dwrap" role="img" aria-label="Boîtier Thermalright en ASCII 3D"><div id="pc3d"></div></div><div class="stage-caption"><span>Thermalright · 8 ventilateurs RGB</span><span>Glisser pour tourner</span></div></div><div class="case-options"><button class="preview-switch" data-case-option="auto" role="switch" aria-checked="true" title="Le boîtier tourne doucement"><span><strong>Rotation auto</strong></span><i></i></button><button class="preview-switch" data-case-option="explode" role="switch" aria-checked="false" title="Écarter les panneaux"><span><strong>Vue éclatée</strong></span><i></i></button><button class="preview-switch" data-case-option="interior" role="switch" aria-checked="true" title="Carte mère, ventilateurs et GPU"><span><strong>Intérieur visible</strong></span><i></i></button></div><div class="case-sliders"><label class="preview-slider">Zoom<input type="range" id="case-zoom" min=".35" max="1.1" step=".01" value=".64"></label><label class="preview-slider">Animation<input type="range" id="case-speed" min="0" max="10" step="1" value="5"></label></div></section><section class="pnl pc-panel" id="pc-health" aria-labelledby="pc-section"><div class="pc-head"><h2 id="pc-section"><i aria-hidden="true">04</i>Santé du PC</h2><span class="pc-status" id="pc-status" role="status">Connexion…</span></div><div class="pc-gauges"><div class="pc-g" id="pc-g-cpu"><span>CPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-gpu"><span>GPU</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-ram"><span>RAM</span><b>—</b><i><em></em></i><small></small></div><div class="pc-g" id="pc-g-vram"><span>VRAM</span><b>—</b><i><em></em></i><small></small></div></div><div class="pc-mid"><div class="pc-chart"><span class="pc-leg"><i class="c"></i>CPU <i class="g"></i>GPU <i class="r"></i>RAM <span>· 90 s</span></span><svg id="pc-chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Charge CPU, GPU et RAM sur les 90 dernières secondes"></svg></div><div class="pc-cores-box"><span class="pc-leg" id="pc-cores-l">Cœurs</span><div class="pc-cores" id="pc-cores" role="img" aria-label="Charge de chaque cœur du processeur"></div></div></div><div class="pc-low"><div class="pc-disks" id="pc-disks" aria-label="Disques"></div><dl class="pc-kv" id="pc-kv"></dl><small id="ia-status" aria-live="polite"></small></div></section>
 </div><div class="dashboard-column"><section class="pnl lighting" id="lighting"><div class="lighting-head"><h2><i aria-hidden="true">03</i>Éclairage</h2><div class="slider-row"><label for="bright" title="S’applique à toutes les zones. Raccourci : ↑ ↓">Luminosité générale</label><input type="range" id="bright" min="0" max="100" value="80"><span class="slider-val">80</span></div></div>
 <div class="lighting-modes"><h3>Mode d’éclairage</h3><div class="music-modes" role="radiogroup" aria-label="Mode de synchronisation">
 <label class="music-mode"><input type="radio" name="music-mode" data-rhythm-key="rhythm_mode" value="impacts" checked="" onchange="changeRhythm(this)"><span title="Toutes les zones frappent au rythme des kicks."><strong>Ensemble</strong><small>Toutes les zones sur les kicks</small></span></label>
@@ -8324,6 +8324,7 @@ body.valo .lo-chip{color:#100103}
   // ── Touches (phase de capture : passe avant les autres raccourcis) ──
   window.addEventListener('keydown', e => {
     if (busyKeys(e) || typing(e)) return;
+    if (window.generique && window.generique.open) return;   // le générique défile par-dessus : il garde les touches
     const k = e.key.toLowerCase();
     if (k === 'w') { e.preventDefault(); e.stopImmediatePropagation(); wOpen ? wHide() : wShow(); return; }
     if (wOpen) {
@@ -10353,7 +10354,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
   const visitButton = document.getElementById('phospho-visit');
   const feedback = document.getElementById('phospho-feedback');
   let visiting = false, speechId = null, readingPet = false, switchingPet = false;
-  let likeId = null, likingReply = null;
+  let likeId = null, likingReply = null, shownId = null;
   function locationChanged(on) {
     visiting = !!on;
     root.classList.toggle('on-desktop', visiting);
@@ -10421,6 +10422,11 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
         react(listening ? 'micro' : 'reflechit', listening ? 'oreille' : 'menton', 1300, 5, true);
       }
       voicePhase = pet.voice_phase || '';
+      // « Phospho, bonne nuit » : il demande à la page de lancer le générique de fin (une seule fois par demande)
+      if (pet.show && pet.show.id !== shownId) {
+        shownId = pet.show.id;
+        if (pet.show.what === 'generique' && window.generique) window.generique.show();
+      }
       document.getElementById('phospho-bets').textContent = pet.bets ? 'Paris gagnés · ' + pet.wins + '/' + pet.bets : '';
       if (!visiting && pet.text && pet.voice_ms) {
         say(pet.text, pet.voice_ms, pet.label, pet.id);
@@ -10431,7 +10437,7 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
         speechId = pet.id;
         speechMood = pet.mood || null;
         if (!visiting) {
-          if (!pet.voice_ms) say(pet.text, 6000, pet.label);
+          if (!pet.voice_ms) say(pet.text, pet.ms || 6000, pet.label);   // briefing et propositions restent plus longtemps
           const face = {content: 'content', taquin: 'clin', encourage: 'supporter', fatigue: 'fatigue'}[pet.mood];
           if (face && !gameForMood()) {
             react(face, wanted().pose, 1800, 2, true, null);
@@ -10954,6 +10960,7 @@ setInterval(refreshIaStatus, 10000);
 <!-- ── La chambre de Phospho (touche R) : pièce en 3D vue de l'intérieur ──────────────────
      Disques (un par mois), trophée (clutchs gagnés), cadre (dernier échange gardé) : GET /api/phospho/chambre.
      Les paroles du morceau défilent sur le mur gauche. La vue est fixe.
+     Au-dessus de la cheminée, un tableau de gare affiche le morceau en cours (l'heure quand rien ne joue).
      Touche I : inventaire. Échap : fermer. Rien sur le boîtier, aucun appel à l'IA. Voir PLAN_PHOSPHO_CHAMBRE_DESIGN.md. -->
 <style>
 #chambre{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:43,255,136;--void:#010302;--panel:#06140d;--sunken:#020b06;--screen:#010503;--l1:#123021;--l2:#1d4a31;--l3:#2b6b47;--sig:#2bff88;--alt:#2bff88;--onsig:#011006;--ink:#eafff2;--txt:#d6f5e3;--dim:#8fb39f;--faint:#6f917e;--ghost:#4d6e5c;--ml:#4fc486;--mm:#1d7347;--md:#0a2e1c;--mg:#03140b;--gh:inset 0 0 18px #2bff8847,0 0 14px #2bff884d;--ga:0 0 22px #2bff888c,inset 0 0 12px #ffffff59;--gt:0 0 14px #2bff88b3;
@@ -11074,6 +11081,10 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
 #chambre .ch-row.ch-ghost b,#chambre .ch-row.ch-ghost span{color:var(--faint)}
 #chambre .ch-inv{align-self:stretch;box-sizing:border-box;padding:16px;background:var(--panel);border:1px solid var(--l2);display:flex;flex-direction:column;gap:12px;cursor:default}
 #chambre .ch-inv[hidden]{display:none}
+/* Tableau de gare : 4 rangées de 14 volets. Les 2 du haut pour le titre, les 2 du bas pour l'artiste. */
+#chambre .ch-flap{width:100%;height:100%;display:grid;grid-template-columns:repeat(14,1fr);grid-template-rows:repeat(4,1fr);gap:3px}
+#chambre .ch-flap span{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:2px;background:linear-gradient(var(--t3) 0 48%,var(--void) 48% 52%,var(--t2) 52%);color:var(--t8);font-family:'JetBrains Mono',Consolas,monospace;font-weight:800;font-size:31px;line-height:1;text-shadow:0 0 10px rgba(var(--sr),.55)}
+#chambre .ch-flap span.ch-flap-b{color:var(--t6);text-shadow:none}
 @media (prefers-reduced-motion:reduce){#chambre .ch-lava i,#chambre .ch-candle::before,#chambre .ch-face::before,#chambre .ch-face,#chambre .ch-fl,#chambre .ch-lines,#chambre .ch-feu,#chambre .ch-art,#chambre .ch-lyr,#chambre .ch-lyr::after,#chambre .ch-ly{animation:none!important}#chambre .ch-pl{transform:none!important}#chambre .ch-obj,#chambre .ch-row,#chambre .ch-btn{transition:none!important}}
 </style>
 <div id="chambre" hidden role="dialog" aria-modal="true" aria-labelledby="ch-title">
@@ -11166,11 +11177,11 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
       <div class="ch-lt" style="left:0;right:0;top:0;height:30%;background:linear-gradient(rgba(var(--sr),.2),transparent)"></div>
       <div class="ch-lt ch-feu" style="inset:0;background:radial-gradient(ellipse at 380px 78%,rgba(var(--sr),.34),transparent 520px)"></div>
       <div class="ch-led" style="left:0;right:0;top:12px"></div>
-      <!-- Dessus de cheminée : manteau de cheminée lambrissé, grand tableau en pixel art éclairé par une applique, objets sur le manteau -->
+      <!-- Dessus de cheminée : manteau de cheminée lambrissé, tableau de gare à volets (le morceau en cours, lettre par lettre) éclairé par une applique, objets sur le manteau -->
       <div aria-hidden="true" style="position:absolute;left:96px;width:568px;top:34px;bottom:50%;background:linear-gradient(90deg,rgba(0,0,0,.45),transparent 6%,transparent 94%,rgba(0,0,0,.45)),repeating-linear-gradient(90deg,var(--t2) 0 46px,var(--t1) 46px 48px)"></div>
       <div aria-hidden="true" style="position:absolute;left:96px;width:568px;top:34px;height:14px;background:var(--t3);border-bottom:2px solid var(--t4)"></div>
       <div aria-hidden="true" style="position:absolute;left:186px;width:388px;bottom:calc(50% + 70px);height:240px;box-sizing:border-box;padding:10px;background:var(--t4);box-shadow:0 0 0 2px var(--t5),0 18px 30px rgba(0,0,0,.45)">
-        <div style="width:100%;height:100%;box-sizing:border-box;padding:16px;background:var(--t1);box-shadow:inset 0 0 0 1px var(--t3)"><svg viewBox="0 0 48 30" width="100%" height="100%" preserveAspectRatio="none" shape-rendering="crispEdges"><rect x="0" y="0" width="48" height="1" style="fill:var(--t1)"/><rect x="0" y="1" width="48" height="1" style="fill:var(--t1)"/><rect x="0" y="2" width="48" height="1" style="fill:var(--t1)"/><rect x="0" y="3" width="31" height="1" style="fill:var(--t1)"/><rect x="31" y="3" width="1" height="1" style="fill:var(--t5)"/><rect x="32" y="3" width="1" height="1" style="fill:var(--t1)"/><rect x="33" y="3" width="1" height="1" style="fill:var(--t5)"/><rect x="34" y="3" width="1" height="1" style="fill:var(--t1)"/><rect x="35" y="3" width="1" height="1" style="fill:var(--t5)"/><rect x="36" y="3" width="1" height="1" style="fill:var(--t1)"/><rect x="37" y="3" width="1" height="1" style="fill:var(--t5)"/><rect x="38" y="3" width="10" height="1" style="fill:var(--t1)"/><rect x="0" y="4" width="30" height="1" style="fill:var(--t1)"/><rect x="30" y="4" width="1" height="1" style="fill:var(--t5)"/><rect x="31" y="4" width="1" height="1" style="fill:var(--t1)"/><rect x="32" y="4" width="5" height="1" style="fill:var(--t8)"/><rect x="37" y="4" width="1" height="1" style="fill:var(--t1)"/><rect x="38" y="4" width="1" height="1" style="fill:var(--t5)"/><rect x="39" y="4" width="9" height="1" style="fill:var(--t1)"/><rect x="0" y="5" width="29" height="1" style="fill:var(--t1)"/><rect x="29" y="5" width="1" height="1" style="fill:var(--t5)"/><rect x="30" y="5" width="1" height="1" style="fill:var(--t1)"/><rect x="31" y="5" width="7" height="1" style="fill:var(--t8)"/><rect x="38" y="5" width="1" height="1" style="fill:var(--t1)"/><rect x="39" y="5" width="1" height="1" style="fill:var(--t5)"/><rect x="40" y="5" width="8" height="1" style="fill:var(--t1)"/><rect x="0" y="6" width="30" height="1" style="fill:var(--t1)"/><rect x="30" y="6" width="9" height="1" style="fill:var(--t8)"/><rect x="39" y="6" width="9" height="1" style="fill:var(--t1)"/><rect x="0" y="7" width="24" height="1" style="fill:var(--t1)"/><rect x="24" y="7" width="3" height="1" style="fill:var(--t3)"/><rect x="27" y="7" width="2" height="1" style="fill:var(--t1)"/><rect x="29" y="7" width="1" height="1" style="fill:var(--t5)"/><rect x="30" y="7" width="9" height="1" style="fill:var(--t8)"/><rect x="39" y="7" width="1" height="1" style="fill:var(--t5)"/><rect x="40" y="7" width="8" height="1" style="fill:var(--t1)"/><rect x="0" y="8" width="23" height="1" style="fill:var(--t2)"/><rect x="23" y="8" width="4" height="1" style="fill:var(--t3)"/><rect x="27" y="8" width="3" height="1" style="fill:var(--t2)"/><rect x="30" y="8" width="9" height="1" style="fill:var(--t8)"/><rect x="39" y="8" width="9" height="1" style="fill:var(--t2)"/><rect x="0" y="9" width="22" height="1" style="fill:var(--t2)"/><rect x="22" y="9" width="6" height="1" style="fill:var(--t3)"/><rect x="28" y="9" width="1" height="1" style="fill:var(--t2)"/><rect x="29" y="9" width="1" height="1" style="fill:var(--t5)"/><rect x="30" y="9" width="9" height="1" style="fill:var(--t8)"/><rect x="39" y="9" width="1" height="1" style="fill:var(--t5)"/><rect x="40" y="9" width="8" height="1" style="fill:var(--t2)"/><rect x="0" y="10" width="22" height="1" style="fill:var(--t2)"/><rect x="22" y="10" width="6" height="1" style="fill:var(--t3)"/><rect x="28" y="10" width="2" height="1" style="fill:var(--t2)"/><rect x="30" y="10" width="9" height="1" style="fill:var(--t8)"/><rect x="39" y="10" width="9" height="1" style="fill:var(--t2)"/><rect x="0" y="11" width="21" height="1" style="fill:var(--t2)"/><rect x="21" y="11" width="8" height="1" style="fill:var(--t3)"/><rect x="29" y="11" width="1" height="1" style="fill:var(--t5)"/><rect x="30" y="11" width="1" height="1" style="fill:var(--t2)"/><rect x="31" y="11" width="7" height="1" style="fill:var(--t8)"/><rect x="38" y="11" width="1" height="1" style="fill:var(--t2)"/><rect x="39" y="11" width="1" height="1" style="fill:var(--t5)"/><rect x="40" y="11" width="8" height="1" style="fill:var(--t2)"/><rect x="0" y="12" width="21" height="1" style="fill:var(--t2)"/><rect x="21" y="12" width="8" height="1" style="fill:var(--t3)"/><rect x="29" y="12" width="1" height="1" style="fill:var(--t2)"/><rect x="30" y="12" width="1" height="1" style="fill:var(--t5)"/><rect x="31" y="12" width="1" height="1" style="fill:var(--t2)"/><rect x="32" y="12" width="5" height="1" style="fill:var(--t8)"/><rect x="37" y="12" width="1" height="1" style="fill:var(--t2)"/><rect x="38" y="12" width="1" height="1" style="fill:var(--t5)"/><rect x="39" y="12" width="9" height="1" style="fill:var(--t2)"/><rect x="0" y="13" width="20" height="1" style="fill:var(--t2)"/><rect x="20" y="13" width="10" height="1" style="fill:var(--t3)"/><rect x="30" y="13" width="1" height="1" style="fill:var(--t2)"/><rect x="31" y="13" width="1" height="1" style="fill:var(--t5)"/><rect x="32" y="13" width="1" height="1" style="fill:var(--t2)"/><rect x="33" y="13" width="1" height="1" style="fill:var(--t5)"/><rect x="34" y="13" width="1" height="1" style="fill:var(--t2)"/><rect x="35" y="13" width="1" height="1" style="fill:var(--t5)"/><rect x="36" y="13" width="1" height="1" style="fill:var(--t2)"/><rect x="37" y="13" width="1" height="1" style="fill:var(--t5)"/><rect x="38" y="13" width="10" height="1" style="fill:var(--t2)"/><rect x="0" y="14" width="20" height="1" style="fill:var(--t1)"/><rect x="20" y="14" width="10" height="1" style="fill:var(--t3)"/><rect x="30" y="14" width="18" height="1" style="fill:var(--t1)"/><rect x="0" y="15" width="19" height="1" style="fill:var(--t1)"/><rect x="19" y="15" width="12" height="1" style="fill:var(--t3)"/><rect x="31" y="15" width="17" height="1" style="fill:var(--t1)"/><rect x="0" y="16" width="1" height="1" style="fill:var(--t3)"/><rect x="1" y="16" width="8" height="1" style="fill:var(--t1)"/><rect x="9" y="16" width="6" height="1" style="fill:var(--t4)"/><rect x="15" y="16" width="3" height="1" style="fill:var(--t1)"/><rect x="18" y="16" width="11" height="1" style="fill:var(--t3)"/><rect x="29" y="16" width="5" height="1" style="fill:var(--t4)"/><rect x="34" y="16" width="14" height="1" style="fill:var(--t1)"/><rect x="0" y="17" width="1" height="1" style="fill:var(--t3)"/><rect x="1" y="17" width="7" height="1" style="fill:var(--t1)"/><rect x="8" y="17" width="8" height="1" style="fill:var(--t4)"/><rect x="16" y="17" width="12" height="1" style="fill:var(--t3)"/><rect x="28" y="17" width="7" height="1" style="fill:var(--t4)"/><rect x="35" y="17" width="12" height="1" style="fill:var(--t1)"/><rect x="47" y="17" width="1" height="1" style="fill:var(--t4)"/><rect x="0" y="18" width="2" height="1" style="fill:var(--t3)"/><rect x="2" y="18" width="5" height="1" style="fill:var(--t1)"/><rect x="7" y="18" width="10" height="1" style="fill:var(--t4)"/><rect x="17" y="18" width="10" height="1" style="fill:var(--t3)"/><rect x="27" y="18" width="9" height="1" style="fill:var(--t4)"/><rect x="36" y="18" width="4" height="1" style="fill:var(--t1)"/><rect x="40" y="18" width="1" height="1" style="fill:var(--t3)"/><rect x="41" y="18" width="5" height="1" style="fill:var(--t1)"/><rect x="46" y="18" width="2" height="1" style="fill:var(--t4)"/><rect x="0" y="19" width="2" height="1" style="fill:var(--t3)"/><rect x="2" y="19" width="4" height="1" style="fill:var(--t1)"/><rect x="6" y="19" width="12" height="1" style="fill:var(--t4)"/><rect x="18" y="19" width="8" height="1" style="fill:var(--t3)"/><rect x="26" y="19" width="11" height="1" style="fill:var(--t4)"/><rect x="37" y="19" width="1" height="1" style="fill:var(--t1)"/><rect x="38" y="19" width="6" height="1" style="fill:var(--t3)"/><rect x="44" y="19" width="1" height="1" style="fill:var(--t1)"/><rect x="45" y="19" width="3" height="1" style="fill:var(--t4)"/><rect x="0" y="20" width="3" height="1" style="fill:var(--t3)"/><rect x="3" y="20" width="2" height="1" style="fill:var(--t1)"/><rect x="5" y="20" width="14" height="1" style="fill:var(--t4)"/><rect x="19" y="20" width="5" height="1" style="fill:var(--t3)"/><rect x="24" y="20" width="15" height="1" style="fill:var(--t4)"/><rect x="39" y="20" width="5" height="1" style="fill:var(--t3)"/><rect x="44" y="20" width="4" height="1" style="fill:var(--t4)"/><rect x="0" y="21" width="3" height="1" style="fill:var(--t3)"/><rect x="3" y="21" width="6" height="1" style="fill:var(--t2)"/><rect x="9" y="21" width="3" height="1" style="fill:var(--t3)"/><rect x="12" y="21" width="6" height="1" style="fill:var(--t2)"/><rect x="18" y="21" width="3" height="1" style="fill:var(--t3)"/><rect x="21" y="21" width="6" height="1" style="fill:var(--t2)"/><rect x="27" y="21" width="3" height="1" style="fill:var(--t3)"/><rect x="30" y="21" width="1" height="1" style="fill:var(--t2)"/><rect x="31" y="21" width="1" height="1" style="fill:var(--t6)"/><rect x="32" y="21" width="1" height="1" style="fill:var(--t2)"/><rect x="33" y="21" width="1" height="1" style="fill:var(--t6)"/><rect x="34" y="21" width="1" height="1" style="fill:var(--t2)"/><rect x="35" y="21" width="1" height="1" style="fill:var(--t6)"/><rect x="36" y="21" width="1" height="1" style="fill:var(--t3)"/><rect x="37" y="21" width="1" height="1" style="fill:var(--t6)"/><rect x="38" y="21" width="1" height="1" style="fill:var(--t3)"/><rect x="39" y="21" width="6" height="1" style="fill:var(--t2)"/><rect x="45" y="21" width="3" height="1" style="fill:var(--t3)"/><rect x="0" y="22" width="6" height="1" style="fill:var(--t2)"/><rect x="6" y="22" width="3" height="1" style="fill:var(--t3)"/><rect x="9" y="22" width="6" height="1" style="fill:var(--t2)"/><rect x="15" y="22" width="3" height="1" style="fill:var(--t3)"/><rect x="18" y="22" width="6" height="1" style="fill:var(--t2)"/><rect x="24" y="22" width="3" height="1" style="fill:var(--t3)"/><rect x="27" y="22" width="5" height="1" style="fill:var(--t2)"/><rect x="32" y="22" width="1" height="1" style="fill:var(--t6)"/><rect x="33" y="22" width="1" height="1" style="fill:var(--t3)"/><rect x="34" y="22" width="1" height="1" style="fill:var(--t6)"/><rect x="35" y="22" width="1" height="1" style="fill:var(--t3)"/><rect x="36" y="22" width="1" height="1" style="fill:var(--t6)"/><rect x="37" y="22" width="5" height="1" style="fill:var(--t2)"/><rect x="42" y="22" width="3" height="1" style="fill:var(--t3)"/><rect x="45" y="22" width="3" height="1" style="fill:var(--t2)"/><rect x="0" y="23" width="3" height="1" style="fill:var(--t2)"/><rect x="3" y="23" width="3" height="1" style="fill:var(--t3)"/><rect x="6" y="23" width="6" height="1" style="fill:var(--t2)"/><rect x="12" y="23" width="3" height="1" style="fill:var(--t3)"/><rect x="15" y="23" width="6" height="1" style="fill:var(--t2)"/><rect x="21" y="23" width="3" height="1" style="fill:var(--t3)"/><rect x="24" y="23" width="6" height="1" style="fill:var(--t2)"/><rect x="30" y="23" width="1" height="1" style="fill:var(--t3)"/><rect x="31" y="23" width="1" height="1" style="fill:var(--t6)"/><rect x="32" y="23" width="1" height="1" style="fill:var(--t3)"/><rect x="33" y="23" width="1" height="1" style="fill:var(--t6)"/><rect x="34" y="23" width="1" height="1" style="fill:var(--t2)"/><rect x="35" y="23" width="1" height="1" style="fill:var(--t6)"/><rect x="36" y="23" width="1" height="1" style="fill:var(--t2)"/><rect x="37" y="23" width="1" height="1" style="fill:var(--t6)"/><rect x="38" y="23" width="1" height="1" style="fill:var(--t2)"/><rect x="39" y="23" width="3" height="1" style="fill:var(--t3)"/><rect x="42" y="23" width="6" height="1" style="fill:var(--t2)"/><rect x="0" y="24" width="3" height="1" style="fill:var(--t3)"/><rect x="3" y="24" width="6" height="1" style="fill:var(--t2)"/><rect x="9" y="24" width="3" height="1" style="fill:var(--t3)"/><rect x="12" y="24" width="6" height="1" style="fill:var(--t2)"/><rect x="18" y="24" width="3" height="1" style="fill:var(--t3)"/><rect x="21" y="24" width="6" height="1" style="fill:var(--t2)"/><rect x="27" y="24" width="3" height="1" style="fill:var(--t3)"/><rect x="30" y="24" width="2" height="1" style="fill:var(--t2)"/><rect x="32" y="24" width="1" height="1" style="fill:var(--t6)"/><rect x="33" y="24" width="1" height="1" style="fill:var(--t2)"/><rect x="34" y="24" width="1" height="1" style="fill:var(--t6)"/><rect x="35" y="24" width="1" height="1" style="fill:var(--t2)"/><rect x="36" y="24" width="1" height="1" style="fill:var(--t6)"/><rect x="37" y="24" width="2" height="1" style="fill:var(--t3)"/><rect x="39" y="24" width="6" height="1" style="fill:var(--t2)"/><rect x="45" y="24" width="3" height="1" style="fill:var(--t3)"/><rect x="0" y="25" width="6" height="1" style="fill:var(--t2)"/><rect x="6" y="25" width="3" height="1" style="fill:var(--t3)"/><rect x="9" y="25" width="6" height="1" style="fill:var(--t2)"/><rect x="15" y="25" width="3" height="1" style="fill:var(--t3)"/><rect x="18" y="25" width="6" height="1" style="fill:var(--t2)"/><rect x="24" y="25" width="3" height="1" style="fill:var(--t3)"/><rect x="27" y="25" width="6" height="1" style="fill:var(--t2)"/><rect x="33" y="25" width="1" height="1" style="fill:var(--t6)"/><rect x="34" y="25" width="1" height="1" style="fill:var(--t3)"/><rect x="35" y="25" width="1" height="1" style="fill:var(--t6)"/><rect x="36" y="25" width="6" height="1" style="fill:var(--t2)"/><rect x="42" y="25" width="3" height="1" style="fill:var(--t3)"/><rect x="45" y="25" width="3" height="1" style="fill:var(--t2)"/><rect x="0" y="26" width="3" height="1" style="fill:var(--t2)"/><rect x="3" y="26" width="3" height="1" style="fill:var(--t3)"/><rect x="6" y="26" width="6" height="1" style="fill:var(--t2)"/><rect x="12" y="26" width="3" height="1" style="fill:var(--t3)"/><rect x="15" y="26" width="6" height="1" style="fill:var(--t2)"/><rect x="21" y="26" width="3" height="1" style="fill:var(--t3)"/><rect x="24" y="26" width="6" height="1" style="fill:var(--t2)"/><rect x="30" y="26" width="2" height="1" style="fill:var(--t3)"/><rect x="32" y="26" width="1" height="1" style="fill:var(--t6)"/><rect x="33" y="26" width="1" height="1" style="fill:var(--t2)"/><rect x="34" y="26" width="1" height="1" style="fill:var(--t6)"/><rect x="35" y="26" width="1" height="1" style="fill:var(--t2)"/><rect x="36" y="26" width="1" height="1" style="fill:var(--t6)"/><rect x="37" y="26" width="2" height="1" style="fill:var(--t2)"/><rect x="39" y="26" width="3" height="1" style="fill:var(--t3)"/><rect x="42" y="26" width="6" height="1" style="fill:var(--t2)"/><rect x="0" y="27" width="3" height="1" style="fill:var(--t3)"/><rect x="3" y="27" width="6" height="1" style="fill:var(--t2)"/><rect x="9" y="27" width="3" height="1" style="fill:var(--t3)"/><rect x="12" y="27" width="6" height="1" style="fill:var(--t2)"/><rect x="18" y="27" width="3" height="1" style="fill:var(--t3)"/><rect x="21" y="27" width="6" height="1" style="fill:var(--t2)"/><rect x="27" y="27" width="3" height="1" style="fill:var(--t3)"/><rect x="30" y="27" width="3" height="1" style="fill:var(--t2)"/><rect x="33" y="27" width="1" height="1" style="fill:var(--t6)"/><rect x="34" y="27" width="1" height="1" style="fill:var(--t2)"/><rect x="35" y="27" width="1" height="1" style="fill:var(--t6)"/><rect x="36" y="27" width="3" height="1" style="fill:var(--t3)"/><rect x="39" y="27" width="6" height="1" style="fill:var(--t2)"/><rect x="45" y="27" width="3" height="1" style="fill:var(--t3)"/><rect x="0" y="28" width="6" height="1" style="fill:var(--t2)"/><rect x="6" y="28" width="3" height="1" style="fill:var(--t3)"/><rect x="9" y="28" width="6" height="1" style="fill:var(--t2)"/><rect x="15" y="28" width="3" height="1" style="fill:var(--t3)"/><rect x="18" y="28" width="6" height="1" style="fill:var(--t2)"/><rect x="24" y="28" width="3" height="1" style="fill:var(--t3)"/><rect x="27" y="28" width="6" height="1" style="fill:var(--t2)"/><rect x="33" y="28" width="1" height="1" style="fill:var(--t3)"/><rect x="34" y="28" width="1" height="1" style="fill:var(--t6)"/><rect x="35" y="28" width="1" height="1" style="fill:var(--t3)"/><rect x="36" y="28" width="6" height="1" style="fill:var(--t2)"/><rect x="42" y="28" width="3" height="1" style="fill:var(--t3)"/><rect x="45" y="28" width="3" height="1" style="fill:var(--t2)"/><rect x="0" y="29" width="3" height="1" style="fill:var(--t2)"/><rect x="3" y="29" width="3" height="1" style="fill:var(--t3)"/><rect x="6" y="29" width="6" height="1" style="fill:var(--t2)"/><rect x="12" y="29" width="3" height="1" style="fill:var(--t3)"/><rect x="15" y="29" width="6" height="1" style="fill:var(--t2)"/><rect x="21" y="29" width="3" height="1" style="fill:var(--t3)"/><rect x="24" y="29" width="6" height="1" style="fill:var(--t2)"/><rect x="30" y="29" width="3" height="1" style="fill:var(--t3)"/><rect x="33" y="29" width="1" height="1" style="fill:var(--t6)"/><rect x="34" y="29" width="1" height="1" style="fill:var(--t2)"/><rect x="35" y="29" width="1" height="1" style="fill:var(--t6)"/><rect x="36" y="29" width="3" height="1" style="fill:var(--t2)"/><rect x="39" y="29" width="3" height="1" style="fill:var(--t3)"/><rect x="42" y="29" width="6" height="1" style="fill:var(--t2)"/></svg></div>
+        <div style="width:100%;height:100%;box-sizing:border-box;padding:9px;background:var(--void);box-shadow:inset 0 0 0 1px var(--t3)"><div class="ch-flap" id="ch-flap" role="img" aria-label="Tableau de gare : le morceau en cours"></div></div>
       </div>
       <div aria-hidden="true" style="position:absolute;left:186px;width:388px;bottom:calc(50% + 70px);height:300px;background:radial-gradient(ellipse 60% 70% at 50% 0,rgba(var(--sr),.28),transparent 70%);pointer-events:none"></div>
       <div aria-hidden="true" style="position:absolute;left:310px;width:140px;bottom:calc(50% + 316px);height:8px;border-radius:4px;background:var(--t5);box-shadow:0 4px 14px rgba(var(--sr),.7)"></div>
@@ -11605,6 +11616,77 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
     if (step) { void linesEl.offsetWidth; linesEl.classList.add('ch-step'); }
   }
 
+  // ── Tableau de gare au-dessus de la cheminée ──
+  // Le titre (2 rangées) puis l'artiste (2 rangées) du morceau en cours ; l'heure quand rien ne joue.
+  // À chaque changement, chaque volet tourne lettre après lettre jusqu'à la bonne, de gauche à droite.
+  const FLAP = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&'!?.,:+-/", FCOLS = 14, FROWS = 4, FSTEP = 42;
+  const flapEl = $('ch-flap'), flapCells = [], flapNow = [];
+  let flapWant = null, flapKey = null, flapTimer = 0, flapTick = 0;
+  for (let i = 0; i < FCOLS * FROWS; i++) {
+    const c = document.createElement('span');
+    if (i >= FCOLS * 2) c.className = 'ch-flap-b';
+    flapEl.append(c); flapCells.push(c); flapNow.push(0);
+  }
+  const flapClean = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[’`´]/g, "'")
+    .split('').map(ch => FLAP.includes(ch) ? ch : ' ').join('').replace(/ +/g, ' ').trim();
+  // Coupe aux espaces sur `rows` rangées de 14 ; un mot trop long est coupé net, le reste qui dépasse est abandonné
+  function flapWrap(text, rows) {
+    const out = [];
+    let line = '';
+    for (let word of flapClean(text).split(' ')) {
+      while (word) {
+        const room = FCOLS - line.length - (line ? 1 : 0);
+        if (word.length <= room) { line += (line ? ' ' : '') + word; word = ''; }
+        else if (!line && word.length > FCOLS) { out.push(word.slice(0, FCOLS)); word = word.slice(FCOLS); }
+        else { out.push(line); line = ''; }
+        if (out.length >= rows) return out.slice(0, rows);
+      }
+    }
+    if (line) out.push(line);
+    while (out.length < rows) out.push('');
+    return out.slice(0, rows);
+  }
+  // Le titre sans les mentions de YouTube : « (Clip officiel) », « [Official Video] », « Visualizer » en fin de titre
+  function flapTitle(t) {
+    const short = String(t || '').replace(/[(\[][^)\]]*[)\]]/g, ' ')
+      .replace(/\s+[-|·]?\s*(clip officiel|official (music )?video|official audio|official visualizer|visualizer|lyrics? video|audio|video)\s*$/i, ' ')
+      .replace(/\s+/g, ' ').trim();
+    return short || String(t || '');
+  }
+  function flapBoard() {
+    let d = null;
+    try { d = liveLyrics; } catch (_) {}
+    if (d && d.active !== false && (d.artist || d.title)) return [...flapWrap(flapTitle(d.title), 2), ...flapWrap(d.artist, 2)];
+    const n = new Date(), hm = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+    return ['', '    ' + hm, '', ''];
+  }
+  function flapStep() {
+    let moving = false;
+    flapTick++;
+    for (let i = 0; i < flapCells.length; i++) {
+      if (flapNow[i] === flapWant[i]) continue;
+      moving = true;
+      if (flapTick <= i % FCOLS) continue;                    // la vague part de la gauche
+      flapNow[i] = (flapNow[i] + 1) % FLAP.length;
+      flapCells[i].textContent = FLAP[flapNow[i]];
+      flapCells[i].animate([{ transform: 'scaleY(.15)' }, { transform: 'scaleY(1)' }], { duration: FSTEP });
+    }
+    if (!moving) { clearInterval(flapTimer); flapTimer = 0; }
+  }
+  function drawFlap() {
+    const rows = flapBoard(), key = rows.join('|');
+    if (key === flapKey) return;
+    flapKey = key;
+    flapWant = rows.flatMap(r => r.padEnd(FCOLS).slice(0, FCOLS).split('').map(ch => FLAP.indexOf(ch)));
+    flapEl.setAttribute('aria-label', 'Tableau de gare : ' + (rows.filter(Boolean).map(r => r.trim()).join(' ') || 'vide'));
+    if (still.matches) {                                      // mouvement réduit : les lettres changent d'un coup
+      flapWant.forEach((v, i) => { flapNow[i] = v; flapCells[i].textContent = FLAP[v]; });
+      return;
+    }
+    flapTick = 0;
+    if (!flapTimer) flapTimer = setInterval(flapStep, FSTEP);
+  }
+
   // ── Objets : disques, trophée, cadre ──
   const monthLabel = m => { const [y, mo] = String(m).split('-'); return (MOIS[Number(mo) - 1] || mo) + ' ' + y; };
   // Pochette : miniature YouTube du morceau le plus écouté de l'artiste, réduite à 24 x 24 pixels
@@ -11731,8 +11813,8 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
   const play = (el, frames, opts) => { const a = el.animate(frames, opts); anims.push(a); return a; };
   function start() {
     open = true; root.hidden = false;
-    artTheme = null; lyrKey = null; drawArt(); drawLyrics(); load();
-    timer = setInterval(() => { drawArt(); drawLyrics(); }, 250);
+    artTheme = null; lyrKey = null; drawArt(); drawLyrics(); drawFlap(); load();
+    timer = setInterval(() => { drawArt(); drawLyrics(); drawFlap(); }, 250);
     if (!raf) raf = requestAnimationFrame(pulse);
     dataTimer = setInterval(load, 60000);
   }
@@ -11757,6 +11839,9 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
     open = false; root.hidden = true; document.body.classList.remove('chambre-open');
     cancelAnimationFrame(raf); raf = 0; lastT = 0;
     clearInterval(timer); clearInterval(dataTimer); stop();
+    clearInterval(flapTimer); flapTimer = 0;
+    flapKey = null;                                           // à la prochaine ouverture, les volets repartent du vide
+    flapCells.forEach((c, i) => { flapNow[i] = 0; c.textContent = ''; });
   }
   function hide() {
     if (busy) return;
@@ -11799,15 +11884,123 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
     }
     raf = open ? requestAnimationFrame(pulse) : 0;
   }
-  window.chambre = { show, hide, get open() { return open; } };
+  window.chambre = { show, hide, get open() { return open; }, flapWrap, flapTitle };
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
     if (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
+    if (window.generique && window.generique.open) return;   // le générique défile par-dessus : il garde les touches
     const k = e.key.toLowerCase();
     if (k === 'r') { e.preventDefault(); e.stopImmediatePropagation(); open && !busy ? hide() : show(); return; }
     if (!open) return;
     if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); hide(); }
     else if (k === 'i') { e.preventDefault(); e.stopImmediatePropagation(); setInv(inv.hidden); }
+  }, true);
+})();
+</script>
+
+<!-- ── Le générique de fin (touche G, ou « Phospho, bonne nuit ») ─────────────────────────────
+     La journée défile comme à la fin d'un film : les artistes écoutés, le morceau du jour, les parties,
+     quelques chiffres, l'humeur de Phospho. Données : GET /api/phospho/generique (phospho_journee.py).
+     Échap, G ou un clic pour fermer. Rien sur le boîtier, aucun appel à l'IA. -->
+<style>
+#generique{position:fixed;inset:0;z-index:9600;overflow:hidden;background:#010302;color:var(--ink);font-family:var(--font-terminal);cursor:pointer;user-select:none;-webkit-user-select:none}
+body.valo #generique{background:#08080e}
+#generique[hidden]{display:none}
+#generique .gq-roll{position:absolute;left:0;right:0;top:100%;display:flex;flex-direction:column;align-items:center;padding:0 24px;will-change:transform}
+#generique .gq-day{margin:0 0 14px;font-family:var(--font-display);font-weight:800;font-size:clamp(34px,5vw,76px);line-height:1.05;letter-spacing:.06em;text-transform:uppercase;text-align:center;color:var(--grn);text-shadow:0 0 26px color-mix(in srgb,var(--grn) 55%,transparent)}
+#generique .gq-sub{margin:0 0 110px;font-size:14px;letter-spacing:.32em;text-transform:uppercase;color:var(--dim);text-align:center}
+#generique .gq-sec{width:min(900px,100%);margin:0 0 84px}
+#generique .gq-h{margin:0 0 22px;font-size:13px;font-weight:500;letter-spacing:.34em;text-transform:uppercase;text-align:center;color:var(--dim)}
+#generique .gq-line{display:grid;grid-template-columns:1fr 1fr;column-gap:30px;align-items:baseline;margin:10px 0}
+#generique .gq-l{text-align:right;font-family:var(--font-display);font-weight:700;font-size:clamp(20px,2.2vw,32px);line-height:1.2;color:var(--ink)}
+#generique .gq-r{text-align:left;font-size:clamp(15px,1.5vw,21px);line-height:1.2;color:var(--grn)}
+#generique .gq-solo{grid-template-columns:1fr}
+#generique .gq-solo .gq-l{text-align:center}
+#generique .gq-end{margin:40px 0 16px;font-family:var(--font-display);font-weight:800;font-size:clamp(26px,3.4vw,50px);letter-spacing:.08em;text-transform:uppercase;text-align:center}
+#generique .gq-night{margin:0;font-size:14px;letter-spacing:.32em;text-transform:uppercase;color:var(--dim);text-align:center}
+#generique .gq-hint{position:absolute;right:24px;bottom:18px;font-size:12px;letter-spacing:.08em;color:var(--dim)}
+#generique.gq-still{overflow:auto}
+#generique.gq-still .gq-roll{position:static;padding:60px 24px}
+</style>
+<div id="generique" hidden role="dialog" aria-modal="true" aria-label="Générique de fin de la journée">
+  <div class="gq-roll" id="gq-roll"></div>
+  <span class="gq-hint">Échap pour fermer</span>
+</div>
+<script>
+(function () {
+  const root = document.getElementById('generique'), roll = document.getElementById('gq-roll');
+  if (!root) return;
+  const SPEED = 78;                                  // pixels par seconde, la vitesse d'un générique de cinéma
+  const HOLD = 4500;                                 // la dernière carte reste 4,5 s au milieu de l'écran
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let open = false, loading = false, anim = null, timer = 0;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text != null) e.textContent = text; return e; };
+  function build(d) {
+    roll.textContent = '';
+    roll.append(el('div', 'gq-day', d.jour || ''), el('div', 'gq-sub', d.calme ? 'Une journée calme' : 'Une journée avec Phospho'));
+    for (const sec of d.sections || []) {
+      const box = el('div', 'gq-sec');
+      box.append(el('div', 'gq-h', sec.titre || ''));
+      for (const [left, right] of sec.lignes || []) {
+        const line = el('div', 'gq-line' + (right ? '' : ' gq-solo'));
+        line.append(el('span', 'gq-l', left));
+        if (right) line.append(el('span', 'gq-r', right));
+        box.append(line);
+      }
+      roll.append(box);
+    }
+    const end = el('div', 'gq-fin');
+    end.append(el('div', 'gq-end', d.fin || ''), el('div', 'gq-night', 'Bonne nuit'));
+    roll.append(end);
+    return end;
+  }
+  function hide() {
+    if (!open) return;
+    open = false;
+    clearTimeout(timer);
+    if (anim) { anim.cancel(); anim = null; }
+    root.getAnimations().forEach(a => a.cancel());
+    root.hidden = true;
+  }
+  async function show() {
+    if (open || loading) return;
+    loading = true;
+    let d = null;
+    try {
+      const r = await fetch('/api/phospho/generique', { cache: 'no-store' });
+      if (r.ok) d = await r.json();
+    } catch (_) {}
+    loading = false;
+    if (!d || open) return;
+    open = true;
+    const end = build(d);
+    root.classList.toggle('gq-still', still.matches);
+    root.hidden = false;
+    root.scrollTop = 0;
+    if (still.matches) return;                        // mouvement réduit : la liste entière, à faire défiler soi-même
+    // Le rouleau part sous l'écran et monte jusqu'à ce que la dernière carte soit au milieu
+    const travel = root.clientHeight / 2 + end.offsetTop + end.offsetHeight / 2;
+    anim = roll.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-travel}px)` }],
+      { duration: travel / SPEED * 1000, easing: 'linear', fill: 'forwards' });
+    anim.finished.then(() => {
+      timer = setTimeout(() => {
+        if (!open) return;
+        root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, fill: 'forwards' }).finished.then(hide, () => {});
+      }, HOLD);
+    }, () => {});
+  }
+  root.addEventListener('click', hide);
+  window.generique = { show, hide, get open() { return open; } };
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
+    const k = e.key.toLowerCase();
+    if (open) {                                       // pendant le générique, les raccourcis de la page attendent
+      e.stopImmediatePropagation();
+      if (k === 'escape' || k === 'g') { e.preventDefault(); hide(); }
+      return;
+    }
+    if (k === 'g') { e.preventDefault(); e.stopImmediatePropagation(); show(); }
   }, true);
 })();
 </script>

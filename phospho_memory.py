@@ -22,6 +22,18 @@ FINAL_LYRIC_DURATION = 5
 MIRROR_HOURS = range(9, 24)
 MIRROR_DAILY_COUNT = 4
 MIRROR_IDLE_LIMIT = 120
+# Ce que Phospho dit de lui-même, au calme (Hedi devant le PC, hors partie, Phospho visible et au repos)
+BRIEFING_BUBBLE = 16              # secondes à l'écran pour le briefing du premier lancement du jour
+OFFER_BUBBLE = 15                 # secondes à l'écran pour une proposition
+OFFER_WINDOW = 60                 # une proposition se prend pendant 60 s : un clic sur Phospho, ou « Phospho, vas-y »
+OFFER_GAP = 30 * 60               # pas deux propositions à moins de 30 min d'écart
+PAUSE_MIN, PAUSE_MAX = 45, 10 * 60   # il propose pendant une pause de musique : de 45 s à 10 min après le dernier morceau
+FORGOTTEN_EVERY = 7 * DAY         # le son oublié : une fois par semaine au plus
+FORGOTTEN_DAYS = 21               # un morceau pas réécouté depuis 3 semaines…
+FORGOTTEN_PLAYS = 3               # … alors qu'il a été écouté au moins 3 fois
+REQUESTED_KEPT = 12               # les 12 derniers morceaux proposés ne sont pas reproposés
+SHOW_WINDOW = 15                  # secondes laissées à la page pour ouvrir ce que Phospho montre (le générique)
+VID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 FILE = Path(__file__).with_name("phospho_memory.json")
 _lock = threading.Lock()
 _mirror_random = SystemRandom()
@@ -67,6 +79,28 @@ def _mirror_slot(now):
     return local
 
 
+def _calm():
+    """Hedi est devant le PC, hors partie, et Phospho est visible et au repos."""
+    from karaoke_align import user_idle
+    import phospho_humeur
+    import phospho_voice
+
+    idle = user_idle()
+    if idle is None or idle >= MIRROR_IDLE_LIMIT or phospho_humeur.in_game():
+        return False
+    voice = phospho_voice.status()
+    return not voice["hidden"] and voice["phase"] == "repos"
+
+
+def _ago(days):
+    """« 25 jours » → « 3 semaines » : depuis quand un morceau n'a pas été écouté."""
+    if days < 14:
+        return f"{days} jours"
+    if days < 28:
+        return f"{days // 7} semaines"
+    return "un mois" if days < 60 else f"{days // 30} mois"
+
+
 class Companion:
     def __init__(self, path):
         self.path = path
@@ -89,20 +123,29 @@ class Companion:
         self.lyric_occurrence = None
         self.lyric_bubble = None
         self.visible_lyric = None
+        self.ms = None
+        self.offer = None
+        self.show = None
+        self.last_offer = self.calm_checked = 0
+        self.counts, self.last, self.names, self.artists, self.vids = Counter(), {}, {}, {}, {}
+        self.artist_last = {}
+        self.sequences = defaultdict(Counter)
 
     def save(self):
         tmp = self.path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.path)
 
-    def say(self, text, now, mood=None, *, label=None, voice_ticket=None):
+    def say(self, text, now, mood=None, *, label=None, voice_ticket=None, seconds=7):
         self.exchange = None
         self.mirror_offer = None
+        self.offer = None
         self.message = text
         self.mood = mood
         self.label = label
         self.serial = uuid4().hex
-        self.until = now + 7
+        self.until = now + seconds
+        self.ms = round(seconds * 1000) if seconds != 7 else None
         if voice_ticket is not None and text:
             self.voice_reply = {"id": self.serial, "text": text, "mood": mood, "label": label,
                                 "ticket": voice_ticket, "min_until": self.until,
@@ -148,7 +191,107 @@ class Companion:
         if self.exchange and self.exchange["ticket"] == ticket:
             self.exchange["until"] = now + LIKE_WINDOW
 
+    # ── Ce que Phospho propose de lui-même ──
+    def propose(self, text, now, track, event, key, thanks):
+        """Une bulle à laquelle Hedi peut dire oui : un clic sur Phospho, ou « Phospho, vas-y »."""
+        self.say(text, now, "content", seconds=OFFER_BUBBLE)
+        self.offer = {"track": track, "event": event, "key": key, "thanks": thanks, "until": now + OFFER_WINDOW}
+        self.last_offer = now
+
+    def accept(self, now, quiet=False):
+        """Hedi a dit oui : Phospho lance le morceau. Renvoie le morceau, ou None s'il n'y avait rien à accepter."""
+        offer, self.offer = self.offer, None
+        if not offer or now >= offer["until"]:
+            return None
+        track = offer["track"]
+        request = self.data.get("request", {})
+        if track.get("tk") and request.get("key") == track["tk"]:
+            request.pop("key")                     # sinon « Ah, tu l'as remis pour moi ? » quand il démarre
+            try:
+                self.save()
+            except OSError:
+                pass
+        import phospho_dj
+        import phospho_humeur
+        title = track["titre"]
+        how = phospho_dj.launch(track, on_fail=lambda: speak(f"Je ne retrouve pas « {title} » sur YouTube.", "fatigue"))
+        phospho_humeur.record(offer["event"], now, key=offer["key"])
+        if not quiet:
+            self.say(offer["thanks"] if how == "lancé" else f"Je te retrouve « {title} » sur YouTube.", now, "content")
+        return {**track, "recherche": how != "lancé"}
+
+    def autonomous(self, now):
+        """Au calme : le briefing du premier lancement du jour, puis une proposition pendant une pause de musique."""
+        import phospho_humeur
+        day = phospho_humeur.day_at(now)
+        briefing = self.data.get("briefing_day") != day
+        pause = PAUSE_MIN <= now - self.last_active <= PAUSE_MAX and now - self.last_offer >= OFFER_GAP
+        if (not (briefing or pause) or now < self.until or now - self.calm_checked < 3
+                or (self.voice_reply and now < self.voice_reply["until"]) or self.likeable(now)):
+            return
+        self.calm_checked = now
+        if not _calm():
+            return
+        if briefing:
+            import phospho_journee
+            self.data["briefing_day"] = day
+            try:
+                self.save()
+            except OSError as exc:
+                print(f"[PHOSPHO] briefing non noté ({type(exc).__name__})", flush=True)
+            text = phospho_journee.briefing(now)
+            if text:
+                self.say(text, now, "content", label="Hier", seconds=BRIEFING_BUBBLE)
+            return
+        if self.current in self.names:             # la pause suit un vrai morceau, pas une vidéo
+            self.offer_track(now, day)
+
+    def offer_track(self, now, day):
+        """Le son oublié (une fois par semaine au plus), sinon son artiste du mois (une fois par jour au plus)."""
+        request = self.data.get("request", {})
+        if now - request.get("at", 0) >= FORGOTTEN_EVERY:
+            asked = set(self.data.get("requested", []))
+            old = [k for k in self.counts if k != self.current and k not in asked
+                   and self.counts[k] >= FORGOTTEN_PLAYS and now - self.last[k] >= FORGOTTEN_DAYS * DAY]
+            if old:
+                key = max(old, key=lambda k: (self.counts[k], -self.last[k]))
+                self.data["request"] = {"key": key, "at": now}
+                self.data["requested"] = [*self.data.get("requested", []), key][-REQUESTED_KEPT:]
+                self.save()
+                title, artist = self.names[key], self.artists.get(key) or ""
+                track = {"tk": key, "titre": title, "artiste": artist, "vid": self.vids.get(key)}
+                since = _ago(int((now - self.last[key]) // DAY))
+                self.propose(f"Ça fait {since} qu'on n'a pas écouté « {title} »" + (f" de {artist}" if artist else "")
+                             + ". Je le remets ? Clique sur moi.", now, track, "retrouvailles", key,
+                             f"« {title} », ça faisait longtemps.")
+                return
+        if self.data.get("asked_day") == day:
+            return
+        self.data["asked_day"] = day                # une seule tentative par jour, qu'elle aboutisse ou non
+        self.save()
+        import phospho_dj
+        import phospho_gouts
+        import phospho_humeur
+        favorite = (phospho_gouts.snapshot(now) or {}).get("artiste_du_mois") or {}
+        ak = favorite.get("ak")
+        if not ak or (self.current or "").startswith(ak + "|"):
+            return
+        if ak in self.artist_last and phospho_humeur.day_at(self.artist_last[ak]) == day:
+            return                                  # déjà passé aujourd'hui : il n'a rien à réclamer
+        track = phospho_dj.find(favorite.get("artist") or "")
+        if not track or wrapped._key(track["artiste"]) != ak:
+            return
+        self.propose(f"Hedi, tu me mets du {track['artiste']} ? Clique sur moi pour dire oui.", now, track,
+                     "demande", day, f"Merci Hedi ! « {track['titre']} », c'est parti.")
+
+    def ask_show(self, what, now):
+        self.show = {"id": uuid4().hex, "what": what, "until": now + SHOW_WINDOW}
+
     def likeable(self, now):
+        if self.offer:
+            if now < self.offer["until"]:
+                return self.serial
+            self.offer = None
         if self.mirror_offer:
             if now < self.mirror_offer["until"]:
                 return self.serial
@@ -160,6 +303,8 @@ class Companion:
     def like(self, reply_id, now):
         if not isinstance(reply_id, str) or not reply_id or reply_id != self.likeable(now):
             return False
+        if self.offer:
+            return self.accept(now) is not None
         if self.mirror_offer:
             import phospho_humeur
             key = self.mirror_offer["key"]
@@ -238,13 +383,18 @@ class Companion:
         if self.history is history:
             return
         self.history = history
-        self.counts, self.last, self.names = Counter(), {}, {}
+        self.counts, self.last, self.names, self.artists, self.vids = Counter(), {}, {}, {}, {}
+        self.artist_last = {}
         self.sequences = defaultdict(Counter)
         before = previous = None
         rows = wrapped._prepare({**row, "order": i} for i, row in enumerate(history))
         for row in rows:
             key = row["tk"]
             self.names[key] = row["ti"]
+            self.artists[key] = row["a"]
+            self.artist_last[row["ak"]] = row["t"]
+            if VID_RE.match(str(row.get("vid") or "")):
+                self.vids[key] = row["vid"]
             self.counts[key] += 1
             self.last[key] = row["t"]
             if before and _follows(before, previous) and _follows(previous, row):
@@ -291,14 +441,8 @@ class Companion:
             joke = self.data.get("jokes", {}).get(key)
             if joke and not message:
                 message = joke
-            if not message and key in self.names and now - request.get("at", 0) >= 7 * DAY:
-                candidates = [k for k in self.counts if k != key and self.counts[k] >= 3
-                              and now - self.last[k] >= 14 * DAY]
-                if candidates:
-                    favorite = max(candidates, key=self.counts.get)
-                    self.data["request"] = {"key": favorite, "at": now}
-                    self.save()
-                    message = f'On remet « {self.names[favorite]} » un jour ?'
+            # Le morceau oublié n'est plus demandé ici, en plein changement de morceau : Phospho le propose
+            # pendant une pause et le lance lui-même si Hedi dit oui (offer_track).
             if message:
                 self.say(message, now)
         if (self.bet or self.previous is None or pos is None or pos < 0
@@ -344,6 +488,18 @@ def like(reply_id):
         return _companion is not None and _companion.like(reply_id, time.time())
 
 
+def accept():
+    """« Phospho, vas-y » : Hedi accepte à la voix ce que Phospho vient de proposer. Le morceau lancé, ou None."""
+    with _lock:
+        return _companion.accept(time.time(), quiet=True) if _companion is not None else None
+
+
+def show(what):
+    """Demande à la page d'ouvrir quelque chose (« generique ») à son prochain passage."""
+    with _lock:
+        _get_companion().ask_show(what, time.time())
+
+
 def related_exchange(question, music):
     with _lock:
         return _get_companion().related_exchange(question, music, time.time())
@@ -380,13 +536,19 @@ def state(read_music, lesson=None, *, allow_mirror=False):
                 pet.learn(d["artist"], d["title"], line, now)
         if mirror:
             pet.show_mirror(mirror, now)
+        if allow_mirror:
+            pet.autonomous(now)
         active = now < pet.until
         message = {"id": pet.serial, "text": pet.message if active else "",
                    "mood": pet.mood if active else None, "label": pet.label if active else None}
+        if active and pet.ms:
+            message["ms"] = pet.ms
         voice_reply = pet.voice_reply
         if voice_reply and now < voice_reply["until"]:
             message = {key: voice_reply[key] for key in ("id", "text", "mood", "label")}
             message["voice_ms"] = max(1, round((voice_reply["until"] - now) * 1000))
+        shown = pet.show if pet.show and now < pet.show["until"] else None
         return {**message, "like_id": pet.likeable(now),
+                "show": {"id": shown["id"], "what": shown["what"]} if shown else None,
                 "wins": pet.data.get("wins", 0), "bets": pet.data.get("bets", 0)}
 

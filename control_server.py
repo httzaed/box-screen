@@ -413,6 +413,10 @@ class _Handler(BaseHTTPRequestHandler):
             elif p == "/api/phospho/chambre":
                 import phospho_chambre
                 self._send(200, "application/json", json.dumps(phospho_chambre.snapshot(), ensure_ascii=False))
+            elif p == "/api/phospho/generique":
+                # Générique de fin : la journée en cours en rubriques (« Phospho, bonne nuit », ou touche G)
+                import phospho_journee
+                self._send(200, "application/json", json.dumps(phospho_journee.generique(), ensure_ascii=False))
             elif p == "/api/valorant/conseil":
                 # Sélection d'agent : une phrase tirée des dernières fiches de coaching sur cette map (ou rien)
                 import coach_fiches
@@ -843,6 +847,18 @@ class _Handler(BaseHTTPRequestHandler):
                 if k=="youtube-position":
                     _do_youtube_position(self)
                     # Phospho DJ : une vidéo en attente part dans la réponse, l'extension l'ouvre dans cet onglet
+                    reply = {"ok": True}
+                    try:
+                        import phospho_dj
+                        address = phospho_dj.seen()
+                        if address:
+                            reply["navigate"] = address
+                    except Exception as e:
+                        print(f"[DJ] {type(e).__name__}: {e}")
+                    self._send(200,"application/json",json.dumps(reply))
+                    return
+                if k=="youtube-alive":
+                    # Onglet YouTube ouvert mais en pause : il se signale, et peut recevoir la vidéo que Phospho DJ veut lancer
                     reply = {"ok": True}
                     try:
                         import phospho_dj

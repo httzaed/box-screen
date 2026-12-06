@@ -74,6 +74,7 @@ class MirrorHours(unittest.TestCase):
         self.game = self.enterContext(patch("phospho_humeur.in_game", return_value=False))
         self.voice = self.enterContext(patch("phospho_voice.status", return_value={"hidden": False, "phase": "repos"}))
         self.sample = self.enterContext(patch.object(memory._mirror_random, "sample", return_value=[10, 14, 17, 22]))
+        self.enterContext(patch("phospho_journee.briefing", return_value=None))
 
     def poll(self):
         return memory.state(dict, allow_mirror=True)
@@ -129,6 +130,216 @@ class MirrorHours(unittest.TestCase):
         self.clock.return_value = datetime(2026, 12, 5, 9, 9).timestamp()
         self.assertIn("9h09", self.poll()["text"])
         self.assertEqual(self.sample.call_count, 3)
+
+
+class Briefing(unittest.TestCase):
+    """Le briefing du premier lancement du jour : une bulle sur la journée d'hier, une seule fois par jour."""
+
+    def setUp(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.object(memory, "FILE", folder / "memory.json"))
+        self.enterContext(patch.object(memory, "_companion", None))
+        self.now = datetime(2026, 12, 6, 14, 3).timestamp()
+        self.clock = self.enterContext(patch.object(memory.time, "time", return_value=self.now))
+        self.calm = self.enterContext(patch.object(memory, "_calm", return_value=True))
+        self.text = self.enterContext(patch("phospho_journee.briefing", return_value="Salut Hedi. Hier : 2 parties."))
+
+    def poll(self, mirror=True):
+        return memory.state(dict, allow_mirror=mirror)
+
+    def test_une_bulle_longue_au_premier_passage_puis_plus_rien_de_la_journee(self):
+        bubble = self.poll()
+        self.assertEqual((bubble["text"], bubble["label"], bubble["ms"]),
+                         ("Salut Hedi. Hier : 2 parties.", "Hier", memory.BRIEFING_BUBBLE * 1000))
+        self.clock.return_value += 3600
+        self.assertEqual(self.poll()["text"], "")
+        with patch.object(memory, "_companion", None):          # relance du launcher le même jour
+            self.assertEqual(self.poll()["text"], "")
+        self.text.assert_called_once()
+
+    def test_la_journee_change_a_5_h(self):
+        self.poll()
+        self.clock.return_value = datetime(2026, 12, 7, 2, 0).timestamp()
+        self.assertEqual(self.poll()["text"], "")
+        self.clock.return_value = datetime(2026, 12, 7, 9, 0).timestamp()
+        self.assertEqual(self.poll()["label"], "Hier")
+
+    def test_il_attend_que_hedi_soit_la_et_hors_partie(self):
+        self.calm.return_value = False
+        self.assertEqual(self.poll()["text"], "")
+        self.clock.return_value += 10
+        self.calm.return_value = True
+        self.assertEqual(self.poll()["label"], "Hier")
+
+    def test_rien_a_dire_hier_pas_de_bulle_et_pas_de_nouvel_essai(self):
+        self.text.return_value = None
+        self.assertEqual(self.poll()["text"], "")
+        self.clock.return_value += 60
+        self.poll()
+        self.text.assert_called_once()
+
+    def test_le_bureau_et_le_boitier_ne_le_declenchent_pas(self):
+        self.assertEqual(self.poll(mirror=False)["text"], "")
+        self.text.assert_not_called()
+
+
+class Offers(unittest.TestCase):
+    """Pendant une pause de musique, Phospho propose un morceau. Un clic sur lui, ou « vas-y », et il le lance."""
+    now = 100 * memory.DAY + 40000
+
+    def setUp(self):
+        folder = self.enterContext(TemporaryDirectory())
+        self.pet = memory.Companion(Path(folder) / "memory.json")
+        self.pet.data["briefing_day"] = self.day(self.now)        # le briefing du jour est déjà passé
+        self.enterContext(patch.object(memory, "_companion", self.pet))
+        self.history = []
+        self.enterContext(patch.object(memory.wrapped, "load_history", return_value=self.history))
+        self.enterContext(patch.object(memory.wrapped, "load_exclude",
+                                       return_value={"include": [], "artists": [], "titles": []}))
+        self.enterContext(patch.object(memory.wrapped, "_songs_with_lyrics", return_value=set()))
+        self.enterContext(patch.object(memory, "_calm", return_value=True))
+        self.mood = self.enterContext(patch("phospho_humeur.record"))
+        self.enterContext(patch("phospho_humeur.day_at", side_effect=lambda t: f"jour-{int(t // memory.DAY)}"))
+        self.gouts = self.enterContext(patch("phospho_gouts.snapshot", return_value={
+            "artiste_du_mois": {"artist": "Peggy Gou", "ak": "peggygou", "ecoutes": 23}}))
+        self.launch = self.enterContext(patch("phospho_dj.launch", return_value="lancé"))
+        self.find = self.enterContext(patch("phospho_dj.find", return_value={
+            "vid": "AAAAAAAAAAA", "artiste": "Peggy Gou", "titre": "Lobster Telephone"}))
+
+    @staticmethod
+    def day(t):
+        return f"jour-{int(t // memory.DAY)}"
+
+    def heard(self, artist, title, days_ago, times=1, vid=None):
+        for i in range(times):
+            self.history.append({"artist": artist, "title": title, "t": self.now - days_ago * memory.DAY - i * 400,
+                                 "listened": 180, "duration": 180, "vid": vid})
+        self.history.sort(key=lambda row: row["t"])
+
+    def pause_after(self, artist="Little Simz", title="Woman", gap=60):
+        """Un morceau joue, puis la musique s'arrête depuis `gap` secondes."""
+        self.heard(artist, title, 0)
+        self.heard(artist, "Autre titre", 1)                      # deux morceaux courts : c'est bien un musicien
+        self.pet.update({"playing": True, "artist": artist, "title": title, "raw_position": 5, "duration": 180},
+                        self.now - gap)
+        self.pet.autonomous(self.now)
+
+    def test_il_reclame_son_artiste_du_mois_une_fois_par_jour(self):
+        self.pause_after()
+        self.assertEqual(self.pet.message, "Hedi, tu me mets du Peggy Gou ? Clique sur moi pour dire oui.")
+        self.assertEqual(self.pet.ms, memory.OFFER_BUBBLE * 1000)
+        self.assertEqual(self.pet.likeable(self.now + 30), self.pet.serial)
+        self.pet.until = 0
+        self.pet.offer = None
+        self.pet.last_offer = 0
+        self.pet.autonomous(self.now + 5)                         # même jour : il ne redemande pas
+        self.assertIsNone(self.pet.offer)
+
+    def test_un_clic_lance_le_morceau_et_lui_fait_plaisir(self):
+        self.pause_after()
+        self.assertTrue(self.pet.like(self.pet.serial, self.now + 20))
+        self.launch.assert_called_once()
+        self.assertEqual(self.launch.call_args.args[0]["vid"], "AAAAAAAAAAA")
+        self.mood.assert_called_once_with("demande", self.now + 20, key=self.day(self.now))
+        self.assertEqual(self.pet.message, "Merci Hedi ! « Lobster Telephone », c'est parti.")
+        self.assertIsNone(self.pet.offer)
+        self.assertFalse(self.pet.like(self.pet.serial, self.now + 21))       # un second clic ne relance rien
+        self.launch.assert_called_once()
+
+    def test_oui_a_la_voix_lance_sans_bulle_en_double(self):
+        self.pause_after()
+        asked = self.pet.message
+        with patch.object(memory.time, "time", return_value=self.now + 25):
+            track = memory.accept()
+        self.assertEqual((track["titre"], track["recherche"]), ("Lobster Telephone", False))
+        self.assertEqual(self.pet.message, asked)                 # la réponse parlée fera la bulle
+        self.launch.assert_called_once()
+        with patch.object(memory.time, "time", return_value=self.now + 26):
+            self.assertIsNone(memory.accept())                    # plus rien à accepter
+
+    def test_passe_la_minute_il_n_y_a_plus_rien_a_accepter(self):
+        self.pause_after()
+        self.assertIsNone(self.pet.accept(self.now + memory.OFFER_WINDOW + 1))
+        self.launch.assert_not_called()
+        self.mood.assert_not_called()
+
+    def test_pas_de_demande_si_son_artiste_est_deja_passe_aujourd_hui_ou_vient_de_jouer(self):
+        self.heard("Peggy Gou", "Lobster Telephone", 0.01)
+        self.heard("Peggy Gou", "Han Jan", 12)
+        self.pause_after()
+        self.assertIsNone(self.pet.offer)
+        self.setUp()
+        self.pause_after("Peggy Gou", "Lobster Telephone")
+        self.assertIsNone(self.pet.offer)
+
+    def test_seulement_pendant_une_pause_de_musique_et_au_calme(self):
+        for gap in (5, memory.PAUSE_MAX + 60):
+            self.setUp()
+            self.pause_after(gap=gap)
+            self.assertIsNone(self.pet.offer, gap)
+        self.setUp()
+        memory._calm.return_value = False
+        self.pause_after()
+        self.assertIsNone(self.pet.offer)
+        self.setUp()                                              # après une vidéo qui n'est pas de la musique
+        self.pet.update({"playing": True, "artist": "Mediapart", "title": "Un long débat", "raw_position": 5,
+                         "duration": 3000}, self.now - 60)
+        self.pet.autonomous(self.now)
+        self.assertIsNone(self.pet.offer)
+
+    def test_le_son_oublie_passe_avant_et_revient_au_plus_une_fois_par_semaine(self):
+        self.heard("Mahalia", "Sober", 25, times=4)
+        self.heard("Justin Timberlake", "SexyBack", 40, times=3)
+        self.heard("Justin Timberlake", "Mirrors", 60)
+        self.heard("Mahalia", "Récent", 3, times=5)               # écouté il y a 3 jours : pas oublié
+        self.pause_after()
+        self.assertEqual(self.pet.message, "Ça fait 3 semaines qu'on n'a pas écouté « Sober » de Mahalia. "
+                                           "Je le remets ? Clique sur moi.")
+        track = self.pet.offer["track"]
+        self.assertEqual((track["titre"], track["artiste"], track["vid"]), ("Sober", "Mahalia", None))
+        self.assertTrue(self.pet.like(self.pet.serial, self.now + 10))
+        self.mood.assert_called_once_with("retrouvailles", self.now + 10, key="mahalia|sober")
+        self.assertEqual(self.pet.message, "« Sober », ça faisait longtemps.")
+        self.assertNotIn("key", self.pet.data["request"])         # pas de « tu l'as remis pour moi ? » ensuite
+        # Dans la semaine : plus de son oublié, il réclame son artiste. La semaine suivante : un autre morceau.
+        self.pet.until = self.pet.last_offer = 0
+        self.pet.autonomous(self.now + 5)
+        self.assertEqual(self.pet.offer["event"], "demande")
+        self.pet.until = self.pet.last_offer = 0
+        self.pet.offer = None
+        later = self.now + 8 * memory.DAY
+        self.pet.update({"playing": True, "artist": "Little Simz", "title": "Woman", "raw_position": 5,
+                         "duration": 180}, later - 60)
+        self.pet.data["asked_day"] = self.pet.data["briefing_day"] = self.day(later)
+        self.pet.autonomous(later)
+        self.assertEqual(self.pet.offer["track"]["titre"], "SexyBack")
+
+    def test_son_oublie_sans_video_connue_il_la_cherche(self):
+        self.heard("Mahalia", "Sober", 30, times=3)
+        self.heard("Mahalia", "Autre", 50)
+        self.launch.return_value = "recherche"
+        self.pause_after()
+        self.pet.like(self.pet.serial, self.now + 10)
+        self.assertEqual(self.pet.message, "Je te retrouve « Sober » sur YouTube.")
+        fail = self.launch.call_args.kwargs["on_fail"]
+        with patch.object(memory, "speak") as speak:
+            fail()
+        speak.assert_called_once_with("Je ne retrouve pas « Sober » sur YouTube.", "fatigue")
+
+    def test_une_autre_bulle_annule_la_proposition(self):
+        self.pause_after()
+        self.pet.say("Autre chose.", self.now + 5)
+        self.assertIsNone(self.pet.offer)
+        self.assertIsNone(self.pet.likeable(self.now + 6))
+
+    def test_le_generique_est_signale_a_la_page_pendant_quelques_secondes(self):
+        with patch.object(memory.time, "time", return_value=self.now):
+            memory.show("generique")
+            shown = memory.state(dict)["show"]
+            self.assertEqual(shown["what"], "generique")
+            self.assertEqual(memory.state(dict)["show"], shown)
+        with patch.object(memory.time, "time", return_value=self.now + memory.SHOW_WINDOW + 1):
+            self.assertIsNone(memory.state(dict)["show"])
 
 
 class MusicBets(unittest.TestCase):

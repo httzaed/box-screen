@@ -476,6 +476,30 @@ class Actions(unittest.TestCase):
             ask("Monte le son")
             press.assert_called_with("plus", 5)
 
+    def test_oui_a_ce_que_phospho_propose(self):
+        track = {"titre": "Sober", "artiste": "Mahalia", "vid": None, "recherche": True}
+        with patch("phospho_memory.accept", return_value=track) as accept:
+            for text in ("Vas-y", "Oui.", "Ouais, vas-y !", "Vas-y, mets-le.", "D'accord", "Allez vas-y Phospho"):
+                with self.subTest(text=text):
+                    self.assertEqual(ask(text), "C'est parti : <titre>Sober</titre>.")
+            self.assertEqual(accept.call_count, 6)
+        with patch("phospho_memory.accept", return_value=None):
+            self.assertEqual(ask("Vas-y"), "Je ne t'ai rien proposé pour l'instant.")
+        # Une vraie question qui commence par « oui » ou une vraie demande de morceau ne sont pas un oui
+        self.assertEqual(rep.match("oui c'est quoi ce morceau")["nom"], "morceau")
+        self.assertEqual(rep.match("vas-y mets du Theodora")["nom"], "dj")
+        self.assertTrue(rep.match("vas-y")["hors_partie"])
+
+    def test_bonne_nuit_lance_le_generique(self):
+        with patch("phospho_memory.show") as show:
+            for text in ("Bonne nuit.", "Bonne nuit Phospho", "Allez, bonne nuit !", "Lance le générique", "À demain"):
+                with self.subTest(text=text):
+                    self.assertEqual(ask(text), "Bonne nuit, Hedi.")
+            self.assertEqual(show.call_count, 5)
+            show.assert_called_with("generique")
+        self.assertIsNone(rep.match("c'est quoi le générique de cette série"))
+        self.assertTrue(rep.match("bonne nuit")["hors_partie"])
+
     def test_touche_impossible(self):
         with patch.object(rep, "press", side_effect=OSError("pas Windows")):
             self.assertEqual(ask("Suivant"), "Ça n’a pas marché, désolé.")

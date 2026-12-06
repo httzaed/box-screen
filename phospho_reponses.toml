@@ -21,7 +21,8 @@
 #            valorant_dernier, valorant_dernier_comp, valorant_jour, valorant_meilleurs, pc, paris, minuteur
 #   action   (facultatif) ce que Phospho fait : paroles_on, paroles_off, traduction_on, traduction_off,
 #            cacher, revenir, media_suivant, media_precedent, media_pause, media_lecture,
-#            volume_plus, volume_moins, minuteur_lancer, minuteur_annuler, dj_lancer
+#            volume_plus, volume_moins, minuteur_lancer, minuteur_annuler, dj_lancer,
+#            accepter (dire oui à ce que Phospho vient de proposer), generique (le générique de fin)
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
 #
 # Si plusieurs questions correspondent, c'est la formulation la plus longue qui gagne
@@ -800,7 +801,9 @@ dit = ["mets du", "mets de la", "mets des", "mets moi du", "mets moi de la", "me
        "joue du", "joue moi du", "joue de la", "lance du", "lance moi du", "balance du", "envoie du",
        "je veux ecouter", "fais moi ecouter", "mets le dernier", "mets moi le dernier", "remets du",
 ]
-sans = ["musique", "son", "timer", "chrono", "minuteur", "paroles", "traduction", "volume", "pause"]
+# Whisper écrit souvent « Mais du Theodora » pour « Mets du Theodora » (journal du 5 décembre)
+motifs = ['^(mais|mes|met|metz|mait|mai) (moi |nous )?(du|de la|des|le dernier) \w']
+sans = ["musique", "son", "timer", "chrono", "minuteur", "paroles", "traduction", "volume", "pause", "coup"]
 reponse = [
     "Je lance <titre>{titre}</titre> de <titre>{artiste}</titre>.",
     "<titre>{artiste}</titre>, ça marche. Voilà <titre>{titre}</titre>.",
@@ -808,6 +811,42 @@ reponse = [
 ]
 sinon = "Je ne trouve pas ça dans ce que tu as déjà écouté."
 action = "dj_lancer"
+hors_partie = true
+
+# Phospho propose parfois un morceau pendant une pause de musique (son artiste du mois, un son oublié).
+# Pendant une minute, un clic sur lui ou une de ces phrases veut dire oui.
+[[question]]
+nom = "oui_vas_y"
+dit = ["=vas y", "=oui", "=ouais", "=oui vas y", "=ouais vas y", "=ok vas y", "=allez vas y", "=d accord", "=ok",
+       "=allez", "=envoie", "=mets le", "=mets la", "=remets le", "=remets la", "=oui mets le", "=oui remets le",
+       "=vas y mets le", "=vas y remets le", "=oui s il te plait", "=carrement", "=avec plaisir", "=je veux bien",
+]
+motifs = ['^(oui |ouais |ok |allez |bah )?(vas y|vasy|va z y|vazy)( phospho| hedi| mets l[ea]| remets l[ea]| envoie)?$']
+reponse = [
+    "C'est parti : <titre>{titre}</titre>.",
+    "Merci ! Je lance <titre>{titre}</titre>.",
+    "<titre>{titre}</titre>, tout de suite.",
+]
+sinon = "Je ne t'ai rien proposé pour l'instant."
+action = "accepter"
+hors_partie = true
+
+# Le générique de fin : la journée défile sur le dashboard (touche G pour le revoir).
+[[question]]
+nom = "bonne_nuit"
+dit = ["=bonne nuit", "bonne nuit phospho", "=je vais dormir", "=je vais me coucher", "=je vais au lit",
+       "=j eteins", "=a demain", "=allez a demain", "=le generique", "=lance le generique", "=mets le generique",
+       "=envoie le generique", "generique de fin",
+       "=Bonne nuit mon pote",
+]
+motifs = ['^(allez |bon |bah )?bon+e? nuit( hedi| phospho| a toi| tout le monde)?$']
+sans = ["paroles", "morceau", "chanson", "musique"]
+reponse = [
+    "Bonne nuit, Hedi.",
+    "À demain, Hedi. Voilà ta journée.",
+    "Dors bien, Hedi. Générique !",
+]
+action = "generique"
 hors_partie = true
 
 [[question]]

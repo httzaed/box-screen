@@ -30,6 +30,8 @@ EVENTS = {
     "chaleur": (-3, 1, "le PC a chauffé"),
     "jeu_long": (-4, 1, "deux heures de jeu sans pause"),
     "nuit": (-2, None, "le PC encore actif cette nuit"),
+    "demande": (4, 1, "tu as mis mon artiste quand je l'ai demandé"),
+    "retrouvailles": (3, None, "un vieux morceau retrouvé"),
 }
 FACES = {"rayonnant": "kiffe", "content": "content", "normal": "neutre",
          "maussade": "ennui", "ronchon": "boude"}
