@@ -30,6 +30,8 @@ def test_maps_and_queues():
     assert vs.map_name("/Game/Maps/HURM/HURM_Alley/HURM_Alley") == "District"
     assert vs.map_name("/Game/Maps/NewMap/NewMap") == "NewMap"
     assert vs.map_name("Ascent") == "Ascent"
+    assert vs.map_name("/Game/Maps/Plummet/Plummet") == "Summit"
+    assert vs.map_name("Plummet") == "Summit"
     assert vs.map_name("") == ""
     assert vs.queue_name("competitive") == "Compétition"
     assert vs.queue_name("", "Custom") == "Custom"
@@ -65,6 +67,28 @@ def test_presence_nested_format():
     assert info["mode"] == "Swiftplay"
     assert info["score_ally"] is None  # pas de score en sélection d'agent
     assert info["tier_id"] == 9
+
+
+def test_presence_custom_simule_une_compet():
+    private = _b64({"sessionLoopState": "INGAME", "matchMap": "/Game/Maps/Ascent/Ascent",
+                    "queueId": "", "provisioningFlow": "CustomGame",
+                    "partyOwnerMatchScoreAllyTeam": 3, "partyOwnerMatchScoreEnemyTeam": 1})
+    info = vs.parse_presence(vs.decode_presence_private(private))
+    assert info["mode"] == "Personnalisée"
+    assert info["queue_id"] == "competitive" and info["custom"] is True
+    normal = vs.parse_presence(vs.decode_presence_private(_b64({"sessionLoopState": "INGAME", "queueId": "unrated"})))
+    assert normal["custom"] is False and normal["queue_id"] == "unrated"
+
+
+def test_custom_ne_compte_nulle_part():
+    custom = {"metadata": {"match_id": "c1", "queue": {"id": "custom", "name": "Custom"}}, "players": [], "teams": []}
+    assert vs.is_custom(custom)
+    assert vs.is_custom({"id": "c1", "mode": "custom"}) and vs.is_custom({"mode": "Personnalisée"})
+    assert not vs.is_custom({"id": "x", "mode": "competitive"}) and not vs.is_custom(None)
+    assert vs.parse_matches({"data": [custom]}, "me") == []
+    assert vs._first_recap({"data": [custom]}, "me") is None
+    rows = vs.merge_rows([{"id": "c1", "mode": "custom", "at": "2026-12-06"}, {"id": "k", "mode": "competitive", "at": "2026-12-05"}])
+    assert [r["id"] for r in rows] == ["k"]
 
 
 def test_presence_menus_and_garbage():
@@ -1090,6 +1114,11 @@ def test_today_report():
     empty = vs.today_report(rows, elo, dt.date(2026, 11, 29))
     assert empty["all"]["games"] == 0 and empty["rr"] is None and empty["all"]["perf"] is None
     assert vs.tier_of_elo(2150) == (24, 50) and vs.tier_of_elo(0) == (3, 0)
+    last = vs.last_day_report(rows, elo, dt.date(2026, 11, 30))   # rien le 29 : on remonte au 28
+    assert last["date"] == "2026-11-28" and last["all"]["games"] == 4 and last["rr"]["delta"] == 45
+    assert vs.last_day_report(rows, elo, dt.date(2026, 11, 27)) is None
+    only_dm = [row(9, 14, 13, 2, mode="deathmatch")]                  # pas de match à manches : rien à montrer
+    assert vs.last_day_report(only_dm, [], dt.date(2026, 11, 30)) is None
 
 
 def test_rr_from_elo():

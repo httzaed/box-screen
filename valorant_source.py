@@ -132,6 +132,7 @@ _MAP_CODES = {
     "juliett": "Sunset",
     "infinity": "Abyss",
     "rook": "Corrode",
+    "plummet": "Summit",
     "range": "Stand de tir",
     "poveglia": "Stand de tir",
     "hurm_alley": "District",
@@ -221,8 +222,12 @@ def parse_presence(private: dict) -> dict:
     loop = _pget(private, "sessionLoopState") or None
     flow = _pget(private, "provisioningFlow") or ""
     qid = _pget(private, "queueId") or ""
-    if flow == "CustomGame":
+    custom = flow == "CustomGame"
+    if custom:
+        # Partie personnalisée : jouée comme une compétition à l'écran (13 manches, mi-temps, prolongation),
+        # mais elle ne compte nulle part (historique, stats, récaps, fiches, humeur, journaux). Voir is_custom.
         mode = "Personnalisée"
+        qid = "competitive"
     elif flow == "ShootingRange":
         mode = "Stand de tir"
     else:
@@ -240,6 +245,7 @@ def parse_presence(private: dict) -> dict:
         "map": map_name(_pget(private, "matchMap")) if in_match else "",
         "mode": mode,
         "queue_id": qid,
+        "custom": custom,
         "score_ally": _int(_pget(private, "partyOwnerMatchScoreAllyTeam")) if loop == "INGAME" else None,
         "score_enemy": _int(_pget(private, "partyOwnerMatchScoreEnemyTeam")) if loop == "INGAME" else None,
         "party_size": _int(_pget(private, "partySize")),
@@ -273,10 +279,21 @@ def parse_mmr(payload: dict) -> dict:
     }
 
 
+def is_custom(m) -> bool:
+    """Match en partie personnalisée (format v4, ligne d'historique ou match résumé) : il ne compte nulle part."""
+    if not isinstance(m, dict):
+        return False
+    q = (m.get("metadata") or {}).get("queue") or {}
+    vals = (q.get("id"), q.get("name"), q.get("mode_type"), m.get("mode"), m.get("queue_id"))
+    return any(str(v or "").strip().lower() in ("custom", "customgame", "personnalisée") for v in vals)
+
+
 def parse_matches(payload: dict, puuid: str) -> list[dict]:
     """Réponse HenrikDev /v4/by-puuid/matches → liste de matchs résumés (du point de vue du joueur)."""
     out = []
     for m in (payload or {}).get("data") or []:
+        if is_custom(m):
+            continue
         meta = m.get("metadata") or {}
         me = next((p for p in m.get("players") or [] if p.get("puuid") == puuid), None)
         if me is None:
@@ -740,7 +757,7 @@ _cfg_mtime: float | None = None
 
 _state: dict = {
     "account": {"name": "", "tag": "", "puuid": "", "level": None, "region": ""},
-    "live": {"running": False, "state": None, "map": "", "mode": "", "queue_id": "",
+    "live": {"running": False, "state": None, "map": "", "mode": "", "queue_id": "", "custom": False,
              "score_ally": None, "score_enemy": None, "party_size": None,
              "tier_id": None, "level": None, "updated": 0.0,
              "agent": "", "agent_slug": "", "agent_state": "",
@@ -908,7 +925,7 @@ def _reset_account_data() -> None:
 def _set_live_off() -> None:
     with _lock:
         live = _state["live"]
-        live.update({"running": False, "state": None, "map": "", "mode": "", "queue_id": "",
+        live.update({"running": False, "state": None, "map": "", "mode": "", "queue_id": "", "custom": False,
                      "score_ally": None, "score_enemy": None, "party_size": None,
                      "agent": "", "agent_slug": "", "agent_state": "", "party": []})
         live.update(_MATCH_EMPTY)
@@ -1522,7 +1539,7 @@ def merge_rows(*sources) -> list[dict]:
     out: dict = {}
     for rows in sources:
         for r in rows or []:
-            if not r or not r.get("id"):
+            if not r or not r.get("id") or is_custom(r):
                 continue
             old = out.get(r["id"])
             if (old is None or (not old.get("season_id") and r.get("season_id")) or (old.get("dmg") is None and r.get("dmg") is not None)
@@ -1577,6 +1594,9 @@ def _hist_load(puuid: str) -> None:
         if data.get("puuid") == puuid and isinstance(data.get("rows"), dict):
             _history.clear()
             _history.update(data)
+            for r in _history["rows"].values():           # anciens noms internes gardés tels quels (ex. Plummet → Summit)
+                if isinstance(r, dict) and r.get("map"):
+                    r["map"] = map_name(r["map"])
             if data.get("v") != HISTORY_VERSION:          # ancien format : on refait le rattrapage pour le détail
                 _history.update({"v": HISTORY_VERSION, "backfill_at": 0.0})
         else:
@@ -2331,6 +2351,16 @@ def today_report(rows: list[dict], elo: list[dict] | None = None, day=None) -> d
             "rr": rr}
 
 
+def last_day_report(rows: list[dict], elo: list[dict] | None = None, day=None) -> dict | None:
+    """La dernière journée jouée avant `day` (matchs à manches) : même forme que today_report, ou None.
+
+    Sert au panneau « Aujourd'hui » tant qu'aucun match n'a été joué dans la journée.
+    """
+    day = day or today_game_day()
+    past = [g for g in (game_day(r.get("at")) for r in rows if is_standard(r)) if g and g < day]
+    return today_report(rows, elo, max(past)) if past else None
+
+
 _today_cache: dict = {}
 
 
@@ -2343,7 +2373,9 @@ def _today() -> dict | None:
                sum(int(v.get("elo") or 0) + (v.get("earned") or 0) for v in elo.values()),
                id(_stored_rows), len(_stored_rows))
     if _today_cache.get("key") != key:
-        val = today_report(merge_rows(_stored_rows, _hist_rows()), _elo_rows(), day)
+        rows, elo_rows = merge_rows(_stored_rows, _hist_rows()), _elo_rows()
+        val = today_report(rows, elo_rows, day)
+        val["last"] = last_day_report(rows, elo_rows, day) if not val["all"]["games"] else None
         _today_cache.update(key=key, val=val)
     return copy.deepcopy(_today_cache["val"])
 
@@ -2754,6 +2786,8 @@ def pick_current_act(seasons: list[dict], now_iso: str) -> dict | None:
 
 def _first_recap(payload, puuid: str) -> dict | None:
     for m in (payload or {}).get("data") or []:
+        if is_custom(m):
+            continue
         try:
             r = parse_match_recap(m, puuid)
         except Exception as e:
@@ -3231,6 +3265,9 @@ def _riot_recap(mid: str, puuid: str) -> None:
             _load_agents()
             _load_items()
             conv = riot_to_v4(m, _agents, _items["weapons"], _items["gear"])
+            if conv and is_custom(conv):
+                print("[VALORANT] Partie personnalisée : rien d'enregistré")
+                return
             if conv and _apply_riot_match(conv, puuid, ended):
                 if str((conv["metadata"].get("queue") or {}).get("id")) == "competitive":
                     _riot_rr(mid, puuid)
@@ -3345,6 +3382,9 @@ def _recaps_load() -> None:
         data = json.loads(RECAPS_PATH.read_text(encoding="utf-8"))
         items = data.get("items") if isinstance(data, dict) else None
         _recaps.update({k: v for k, v in (items or {}).items() if isinstance(v, dict) and isinstance(v.get("recap"), dict)})
+        for it in _recaps.values():                     # anciens noms internes gardés tels quels (ex. Plummet → Summit)
+            if it["recap"].get("map"):
+                it["recap"]["map"] = map_name(it["recap"]["map"])
     except Exception:
         pass
     _recaps_loaded = True
@@ -3730,7 +3770,7 @@ def screen_round(score) -> int | None:
 
 def _screen_events_write(lines: list[dict]) -> None:
     """Ajoute des lignes au journal des événements."""
-    if not lines:
+    if not lines or _state["live"].get("custom"):
         return
     try:
         if SCREEN_EVENTS_PATH.exists() and SCREEN_EVENTS_PATH.stat().st_size > SCREEN_EVENTS_MAX:
@@ -3828,7 +3868,7 @@ def _screen_apply_locked(reading: dict, now: float, match_id, lines: list) -> No
 
 def _screen_log_note(match_id, rnd: int, summary: dict, now: float) -> None:
     """Garde le premier et le dernier tableau Tab lus à la manche rnd (appelé sous _lock)."""
-    if not match_id or rnd is None:
+    if not match_id or rnd is None or _state["live"].get("custom"):
         return
     if not _screen_log["loaded"]:
         try:
@@ -4124,7 +4164,8 @@ def alert_context() -> dict:
         in_game = live.get("state") == "INGAME"
         return {"match": scr.get("match") if in_game else None,
                 "round": scr.get("round") if in_game else None,
-                "map": live.get("map") or None, "agent": live.get("agent") or None}
+                "map": live.get("map") or None, "agent": live.get("agent") or None,
+                **({"custom": True} if in_game and live.get("custom") else {})}
 
 
 def clutch_is_current(context: dict, now: float) -> bool:
