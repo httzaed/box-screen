@@ -769,7 +769,7 @@ class Claude(Base):
                              "142 écoutes de Theodora ce mois-ci, t'es accro.")
         run.assert_called_once_with("musique", {"jours": 30, "artiste": "Theodora"})
         first, second = (r["body"] for r in FakeClaude.requests)
-        self.assertEqual([t["name"] for t in first["tools"]], ["musique", "matchs", "pc"])
+        self.assertEqual([t["name"] for t in first["tools"]], ["musique", "matchs", "jouer", "pc"])
         self.assertNotIn("tool_choice", first)
         self.assertIn("« musique »", first["system"])
         # la réponse de Claude repart telle quelle (réflexion comprise), suivie du résultat de l'outil
@@ -781,6 +781,17 @@ class Claude(Base):
         self.assertTrue(any(line.startswith("[Claude outil] musique ") for line in lines))
         self.assertEqual(llm.status()["claude"]["appels"], 2)                       # chaque aller-retour compte
         self.assertEqual(FakeOllama.bodies, [])
+
+    def test_claude_lance_un_morceau_quand_la_commande_est_ecorchee(self):
+        FakeClaude.turns = [self._tool_call("jouer", {"quoi": "Theodora"})]
+        self.say("C'est parti pour GO! de Theodora.")
+        with patch("phospho_dj.find", return_value={"vid": "DDDDDDDDDDD", "artiste": "THEODORA", "titre": "GO!"}), \
+                patch("phospho_dj.play") as play, patch("builtins.print"):
+            self.assertEqual(llm.reply("Mais du théodora ?", {}), "C'est parti pour GO! de Theodora.")
+        play.assert_called_once_with("DDDDDDDDDDD")
+        result = FakeClaude.requests[1]["body"]["messages"][2]["content"][0]["content"]
+        self.assertEqual(json.loads(result), {"lancé": "GO! de THEODORA"})
+        self.assertIn("« jouer »", FakeClaude.requests[0]["body"]["system"])
 
     def test_sans_appel_d_outil_un_seul_appel(self):
         self.say(self.BASQUIAT)

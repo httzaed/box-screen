@@ -1,10 +1,13 @@
 """Les outils de Phospho : quand Hedi lui pose une question, Claude peut chercher lui-même dans les données
 du PC au lieu de dire « je ne l'ai pas sous les yeux ».
 
-Trois outils, tous en lecture seule et sans réseau :
+Trois outils en lecture seule et sans réseau :
   - musique : l'historique d'écoute (listening_history.jsonl, les mêmes écoutes que le Wrapped) ;
   - matchs  : l'historique Valorant (valorant_history.json) ;
   - pc      : l'état du PC maintenant (pc_health).
+Et un outil qui agit :
+  - jouer   : lance sur YouTube un morceau que Hedi a déjà écouté (phospho_dj.py), quand la commande
+              « mets du… » n'a pas été reconnue telle quelle (« Mais du Theodora »).
 
 TOOLS est la liste envoyée à l'API de Claude, run(nom, entrée) exécute un outil et renvoie du JSON en texte.
 Un outil ne lève jamais : en cas de souci il renvoie {"erreur": ...}, et Claude répond sans ce chiffre.
@@ -46,6 +49,15 @@ TOOLS = [
          "agent": {"type": "string", "description": "Nom de l'agent joué (Hush, Miks…), facultatif."},
          "mode": {"type": "string", "enum": ["classé", "tous"],
                   "description": "« classé » (par défaut) ou « tous » les modes."}}}},
+    {"name": "jouer",
+     "description": "Lance sur YouTube un morceau que Hedi a déjà écouté. À utiliser quand il demande de mettre, "
+                    "jouer ou lancer un artiste ou un titre, même si la voix a écorché le début de sa phrase "
+                    "(« Mais du Theodora » veut dire « Mets du Theodora »). Renvoie le morceau lancé, ou une erreur "
+                    "si rien ne correspond dans ce qu'il a déjà écouté.",
+     "input_schema": {"type": "object", "properties": {
+         "quoi": {"type": "string", "description": "L'artiste, le titre, ou les deux, tels que tu les comprends "
+                                                   "(« Theodora », « le dernier Doja Cat », « Wo, man de Peggy Gou »)."}},
+         "required": ["quoi"]}},
     {"name": "pc",
      "description": "L'état du PC de Hedi maintenant : processeur, carte graphique, températures, mémoire, et les "
                     "programmes qui consomment le plus. À utiliser s'il demande si son PC chauffe ou rame.",
@@ -282,10 +294,22 @@ def pc(now=None):
     return {key: value for key, value in out.items() if value not in (None, [], "")}
 
 
+# ── Jouer ────────────────────────────────────────────────────────────────────
+
+def jouer(quoi=None):
+    import phospho_dj
+    track = phospho_dj.find(str(quoi or ""))
+    if not track:
+        return {"erreur": "rien de tel dans ce que Hedi a déjà écouté : aucun morceau lancé"}
+    phospho_dj.play(track["vid"])
+    return {"lancé": f"{track['titre']} de {track['artiste']}"}
+
+
 # ── Appel ────────────────────────────────────────────────────────────────────
 
 _RUN = {"musique": (musique, ("jours", "artiste", "titre")),
         "matchs": (matchs, ("jours", "map", "agent", "mode")),
+        "jouer": (jouer, ("quoi",)),
         "pc": (pc, ())}
 
 

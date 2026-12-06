@@ -142,6 +142,21 @@ class Pc(Base):
             self.assertEqual(outils.pc(), {"erreur": "état du PC indisponible"})
 
 
+class Jouer(Base):
+    def test_lance_le_morceau_trouve(self):
+        track = {"vid": "AAAAAAAAAAA", "artiste": "Peggy Gou", "titre": "Wo, man"}
+        with patch("phospho_dj.find", return_value=track) as find, patch("phospho_dj.play") as play:
+            self.assertEqual(json.loads(outils.run("jouer", {"quoi": "Peggy Gou"})), {"lancé": "Wo, man de Peggy Gou"})
+        find.assert_called_once_with("Peggy Gou")
+        play.assert_called_once_with("AAAAAAAAAAA")
+
+    def test_rien_trouve_rien_lance(self):
+        with patch("phospho_dj.find", return_value=None), patch("phospho_dj.play") as play:
+            self.assertIn("aucun morceau lancé", json.loads(outils.run("jouer", {"quoi": "Basquiat"}))["erreur"])
+            self.assertIn("erreur", json.loads(outils.run("jouer", {})))
+        play.assert_not_called()
+
+
 class Appel(Base):
     def test_outil_inconnu_ou_entree_bizarre(self):
         self.assertIn("outil inconnu", outils.run("meteo", {}))

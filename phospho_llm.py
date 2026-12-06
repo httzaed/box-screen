@@ -184,7 +184,11 @@ TOOLS_RULE = (
     " Tu as trois outils pour chercher dans les données de Hedi : « musique » (ce qu'il a écouté), « matchs » "
     "(ses parties de Valorant) et « pc » (l'état de son PC). Ce qu'ils renvoient compte comme des données de "
     "contexte. Quand sa question demande un chiffre, un classement ou un bilan que le contexte ne donne pas, "
-    "appelle l'outil au lieu de dire que tu ne l'as pas sous les yeux. Pour le reste, n'appelle aucun outil. "
+    "appelle l'outil au lieu de dire que tu ne l'as pas sous les yeux. "
+    "Tu as aussi l'outil « jouer », qui lance un morceau qu'il a déjà écouté : quand il te demande de mettre, "
+    "jouer ou lancer un artiste ou un titre, appelle-le tout de suite au lieu de lui demander ce qu'il veut, puis "
+    "dis en quelques mots ce que tu as lancé. La voix écorche souvent ce début : « Mais du Theodora » veut dire "
+    "« Mets du Theodora ». Pour le reste, n'appelle aucun outil. "
     "Passe à l'outil le nom que tu penses être le bon, même si la voix l'a écorché. "
     "Ta réponse reste courte : un ou deux chiffres, jamais la liste entière."
 )

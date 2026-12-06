@@ -87,19 +87,37 @@ function sendToBoxScreen(data) {
             console.log('[BoxScreen] Timecode connected to localhost:7420');
             syncConnected = true;
         }
-        // Phospho DJ : « mets du Peggy Gou » → Box Screen renvoie la vidéo à lancer, on change dans le même onglet.
-        // Seule une adresse de vidéo YouTube est acceptée.
-        if (response?.navigate && /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(response.navigate)
-                && response.navigate !== window.location.href) {
-            console.log('[BoxScreen] Phospho DJ:', response.navigate);
-            window.location.href = response.navigate;
-        }
+        openIfAsked(response);
     });
+}
+
+// Phospho DJ : « mets du Peggy Gou » → Box Screen renvoie la vidéo à lancer, on change dans le même onglet.
+// Seule une adresse de vidéo YouTube est acceptée.
+function openIfAsked(response) {
+    if (response?.navigate && /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(response.navigate)
+            && response.navigate !== window.location.href) {
+        console.log('[BoxScreen] Phospho DJ:', response.navigate);
+        window.location.href = response.navigate;
+    }
+}
+
+// Vidéo en pause, finie, ou page sans vidéo : aucune position ne part. On envoie alors un simple signe de vie
+// toutes les 1,5 s, pour que Phospho DJ sache que cet onglet existe et le réutilise au lieu d'en ouvrir un autre.
+let lastAlive = 0;
+function sayAlive() {
+    if (Date.now() - lastAlive < 1500) return;
+    lastAlive = Date.now();
+    try {
+        chrome.runtime.sendMessage({type: 'boxscreen-alive'}, response => {
+            if (chrome.runtime.lastError) return;
+            openIfAsked(response);
+        });
+    } catch (e) {}
 }
 
 setInterval(() => {
     const position = getPlaybackPosition();
-    if (position === null) return;
+    if (position === null) { sayAlive(); return; }
 
     const info = getVideoInfo();
     const videoId = info.videoId;
