@@ -2361,6 +2361,21 @@ def last_day_report(rows: list[dict], elo: list[dict] | None = None, day=None) -
     return today_report(rows, elo, max(past)) if past else None
 
 
+KD_TREND_N = 60
+
+
+def kd_trend(rows: list[dict], n: int = KD_TREND_N) -> dict:
+    """K/D match par match (parties à manches), du plus ancien au plus récent, pour la courbe du bas du dashboard.
+
+    rows doit déjà être trié par date (merge_rows le fait). « competitive » : seulement les classées (touche C).
+    """
+    std = [r for r in rows if is_standard(r) and r.get("at")]
+
+    def pts(rs):
+        return [{"at": r["at"], "k": r.get("k") or 0, "d": r.get("d") or 0, "res": _res(r)} for r in rs[-n:]]
+    return {"all": pts(std), "competitive": pts([r for r in std if r.get("mode") == "competitive"])}
+
+
 _today_cache: dict = {}
 
 
@@ -2376,7 +2391,7 @@ def _today() -> dict | None:
         rows, elo_rows = merge_rows(_stored_rows, _hist_rows()), _elo_rows()
         val = today_report(rows, elo_rows, day)
         val["last"] = last_day_report(rows, elo_rows, day) if not val["all"]["games"] else None
-        _today_cache.update(key=key, val=val)
+        _today_cache.update(key=key, val=val, kd=kd_trend(rows))
     return copy.deepcopy(_today_cache["val"])
 
 
@@ -4198,4 +4213,5 @@ def snapshot() -> dict:
     except Exception as e:
         snap["today"] = None
         _note(f"bilan du jour indisponible ({e})")
+    snap["kd_trend"] = copy.deepcopy(_today_cache.get("kd"))
     return snap

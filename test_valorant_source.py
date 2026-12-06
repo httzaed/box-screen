@@ -1119,6 +1119,9 @@ def test_today_report():
     assert vs.last_day_report(rows, elo, dt.date(2026, 11, 27)) is None
     only_dm = [row(9, 14, 13, 2, mode="deathmatch")]                  # pas de match à manches : rien à montrer
     assert vs.last_day_report(only_dm, [], dt.date(2026, 11, 30)) is None
+    kd = vs.kd_trend(vs.merge_rows(rows))                              # sans l'escarmouche, du plus ancien au plus récent
+    assert [p["res"] for p in kd["all"]] == ["win", "win", "win", "loss", "win", "win"] and len(kd["competitive"]) == 5
+    assert kd["all"][3]["k"] == 10 and kd["all"][3]["d"] == 20 and len(vs.kd_trend(vs.merge_rows(rows), 2)["all"]) == 2
 
 
 def test_rr_from_elo():
