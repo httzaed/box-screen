@@ -406,6 +406,12 @@ class _Handler(BaseHTTPRequestHandler):
                 result["in_game"] = phospho_humeur.in_game()
                 import phospho_gouts
                 result["gouts"] = phospho_gouts.snapshot() if result["in_game"] else phospho_gouts.update()
+                try:
+                    # Une nuit de Phospho pas encore vue dans la chambre (phospho_vie) : la page allume un repère
+                    import phospho_vie
+                    result["vie_nouveau"] = phospho_vie.is_new()
+                except Exception:
+                    result["vie_nouveau"] = False
                 self._send(200, "application/json", json.dumps(result))
             elif p == "/api/phospho/humeur":
                 import phospho_humeur
@@ -765,7 +771,7 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(200, "application/json", json.dumps({"ok": True, "changed": changed, "gouts": state}))
                     return
                 if parts in (["api", "phospho", "visit"], ["api", "phospho", "learn"],
-                             ["api", "phospho", "humeur"], ["api", "phospho", "like"]):
+                             ["api", "phospho", "humeur"], ["api", "phospho", "like"], ["api", "phospho", "vie"]):
                     origin = self.headers.get("Origin")
                     if (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host")
                             or self.headers.get_content_type() != "application/json"):
@@ -789,6 +795,12 @@ class _Handler(BaseHTTPRequestHandler):
                         elif parts[2] == "like":
                             import phospho_memory
                             result = {"ok": phospho_memory.like(body.get("id"))}
+                        elif parts[2] == "vie":
+                            # Hedi a ouvert la chambre : la dernière nuit de Phospho n'est plus « nouvelle »
+                            import phospho_vie
+                            if body.get("vu") is not True:
+                                raise ValueError("Demande inconnue.")
+                            result = {"ok": phospho_vie.seen()}
                         else:
                             import phospho_memory
                             result = phospho_memory.state(_lyrics_live_state, lesson=body)

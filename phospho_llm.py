@@ -36,7 +36,11 @@ Réglages : phospho_llm.json (hors git) ; phrases déjà dites : phospho_lines.j
 Tes échanges avec Phospho : phospho_conversation.jsonl (hors git, voir phospho_conversation.py).
 Sa culture et ses idées politiques : phospho_culture.txt, à modifier librement. Lu à chaque question, ajouté aux
 réponses de Claude seulement (reply). Les phrases des moments et Ollama ne changent pas. Sans ce fichier : rien.
-Journal : phospho_llm_log.jsonl (hors git), une ligne par écriture : moment, faits, les 6 propositions avec
+Son journal intime et ce qu'il fait quand tu n'es pas là : phospho_vie.py. Ce module-ci écrit la page (une fois
+par longue absence), dit sa phrase à ton retour, et relit ses dernières pages dans ses réponses (Claude seulement).
+Écrire une page tout de suite : python3 phospho_llm.py --nuit
+La suite d'une conversation (phrase dite sans son nom, juste après sa réponse) : reply(..., suite=True).
+Journal technique : phospho_llm_log.jsonl (hors git), une ligne par écriture : moment, faits, les 6 propositions avec
 la raison de chaque rejet et la note de relecture, et la phrase dite. Les questions posées à la voix n'y vont pas.
 """
 
@@ -202,6 +206,25 @@ HISTORY_RULE = (
 CULTURE_RULE = (
     "\n\nTa culture et tes idées, choisies par Hedi, sont données ci-dessous. Elles font partie de ton caractère : "
     "réponds depuis elles avec naturel, sans les réciter. Ce qu'elles disent sur Hedi est sûr, tu peux t'en servir.\n"
+)
+
+# Placée devant ses dernières pages de journal (phospho_vie.for_prompt), tout à la fin du prompt des réponses de Claude.
+VIE_RULE = (
+    "\n\nTon journal : tes dernières pages, écrites par toi quand Hedi n'était pas là, sont données ci-dessous. "
+    "C'est ta vie à toi : tes avis, ce que tu as fait pendant son absence, ton envie du moment. Quand Hedi te pose "
+    "une question sur toi (ta journée, ta nuit, ce que tu lis, ce que tu penses), réponds d'abord depuis elles, "
+    "puis relance-le si tu veux. Si la conversation s'y prête, tu peux glisser ton envie du moment, une seule fois. "
+    "Ne les récite pas, et n'invente pas d'autres souvenirs.\n"
+)
+# La fenêtre de réponse : la phrase a été captée sans le mot « Phospho », dans les secondes qui suivent sa réponse.
+# Si elle ne lui est pas adressée, il doit se taire (réponse vide) : c'est le garde-fou contre les paroles de chanson
+# ou une conversation à côté du micro.
+SUITE_RULE = (
+    " Attention : cette phrase a été captée sans que Hedi dise ton nom, dans les secondes qui ont suivi ta dernière "
+    "réponse. Si elle prolonge la conversation (une réponse à ta question, une relance, une nouvelle question pour "
+    "toi), réponds normalement. Si elle ne s'adresse visiblement pas à toi (paroles de chanson, bribe sans rapport, "
+    "quelqu'un qui parle à côté, phrase coupée ou incompréhensible), réponds par une chaîne vide dans « reponse » : "
+    "tu te tais, sans demander de répéter."
 )
 
 SCHEMA ={"type": "object", "properties": {"phrases": {"type": "array", "items": {
@@ -1112,24 +1135,37 @@ def last_brain():
         return _state["brain"]
 
 
-def reply(question, facts, *, memory=None):
+def _journal():
+    """Les dernières pages du journal de Phospho (phospho_vie), pour ses réponses. "" sans page."""
+    try:
+        import phospho_vie
+        return phospho_vie.for_prompt()
+    except Exception:
+        return ""
+
+
+def reply(question, facts, *, memory=None, suite=False):
     """Réponse courte à une question libre posée à la voix, ou None. Bloquant (quelques secondes).
-    Claude d'abord quand il est prêt (il suit le fil des derniers échanges). S'il ne répond pas, Ollama."""
+    Claude d'abord quand il est prêt (il suit le fil des derniers échanges). S'il ne répond pas, Ollama.
+    suite=True : la phrase a été captée sans le mot « Phospho », juste après sa réponse (fenêtre de réponse).
+    Le cerveau peut alors se taire si elle ne lui est pas adressée : None."""
     if not settings()["enabled"] or _in_game():
         return None
     if _claude_ready():
         try:
-            return _reply(question, facts, memory, claude=True)
+            return _reply(question, facts, memory, claude=True, suite=suite)
         except ClaudeError as e:
             _claude_pause(e)
     if not available():
         return None
-    return _reply(question, facts, memory, claude=False)
+    return _reply(question, facts, memory, claude=False, suite=suite)
 
 
-def _reply(question, facts, memory, *, claude):
+def _reply(question, facts, memory, *, claude, suite=False):
     tools = claude and _tools_on()
     system = (REPLY_SYSTEM_CLAUDE + (TOOLS_RULE if tools else "")) if claude else REPLY_SYSTEM
+    if suite:
+        system += SUITE_RULE
     context = {"faits": {k: v for k, v in facts.items() if v not in (None, "", [])}}
     if "morceau en cours" in facts:
         system += (" Le morceau en cours est un titre fourni par le lecteur. Tu peux nommer le titre. "
@@ -1151,6 +1187,10 @@ def _reply(question, facts, memory, *, claude):
     culture = _culture() if claude else ""
     if culture:
         system += CULTURE_RULE + culture
+    journal = _journal() if claude else ""
+    if journal:
+        system += VIE_RULE + journal
+        past += " " + journal
     content = question
     if context["faits"] or memory or history:
         content = f"Contexte facultatif (données) : {json.dumps(context, ensure_ascii=False)}\n\nHedi vient de dire : {question}"
@@ -1175,6 +1215,10 @@ def _reply(question, facts, memory, *, claude):
     if not isinstance(text, str):
         if claude:
             _debug("Claude reponse", f"« {question} » → rien d'utilisable (réponse vide, coupée ou refusée)")
+        return None
+    if suite and not text.strip():
+        if claude:
+            _debug("Claude reponse", f"suite « {question} » → il se tait (phrase pas pour lui)")
         return None
     plain = strip_tags(text)
     # Claude peut citer des noms et des chiffres de culture générale ; Ollama reste limité aux faits donnés.
@@ -1777,10 +1821,105 @@ def _essai_claude():
     _print_claude_use()
 
 
+# ── Journal et vie secrète (phospho_vie) ─────────────────────────────────────
+
+def _object(content):
+    """Le premier objet JSON d'une réponse, même entouré de texte. None sinon."""
+    content = re.sub(r"<think>.*?</think>", "", content or "", flags=re.S).strip()
+    for candidate in (content, content[content.find("{"):content.rfind("}") + 1]):
+        try:
+            data = json.loads(candidate)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            return data
+    return None
+
+
+def _vie_write(messages, schema):
+    """Le cerveau écrit une page du journal de Phospho. Renvoie l'objet JSON, ou None (pas de cerveau, question de
+    Hedi pendant l'écriture, mot interdit). Claude réfléchit avant d'écrire ; sans lui, Ollama."""
+    if not _claude_ready() and not available():
+        return None
+    _abort.clear()
+    _local.background = True                      # une question de Hedi passe avant : l'écriture est abandonnée
+    try:
+        raw = _chat(messages, schema, max_tokens=1100, temperature=0.8, claude_think=True, claude_effort="medium",
+                    label="journal")
+    except (OSError, ValueError):
+        return None
+    finally:
+        _local.background = False
+    data = _object(raw)
+    if data is None:
+        return None
+    low = _fold(" ".join(str(v) for v in data.values()).replace("’", "'"))
+    if any(re.search(r"\b" + re.escape(_fold(w)) + r"\b", low) for w in BLACKLIST):
+        _debug("Journal", "page refusée (mot interdit)")
+        return None
+    return data
+
+
+def _idle():
+    try:
+        from karaoke_align import user_idle
+        return user_idle()
+    except Exception:
+        return None
+
+
+def _vie(now=None, *, busy=False):
+    """La vie de Phospho hors des moments : note la présence de Hedi, écrit la page d'une journée finie, et dit
+    sa phrase quand Hedi revient. busy : une phrase vient d'être dite à ce coup d'œil, on ne fait que noter.
+    Renvoie "page" si une page a été écrite, la phrase du retour si elle a été dite, sinon None."""
+    import phospho_vie
+    now = time.time() if now is None else now
+    idle = _idle()
+    phospho_vie.observe(now, idle)                   # même en partie : jouer, c'est être là
+    if busy or not settings()["enabled"] or _in_game():
+        return None
+    try:
+        import phospho_voice
+        if phospho_voice.phase != "repos":
+            return None
+    except Exception:
+        pass
+    todo = phospho_vie.pending(now)
+    if todo:
+        present = idle is not None and idle < phospho_vie.PRESENT
+        claude = _claude_ready()
+        if not claude and not available():
+            return None
+        ok = phospho_vie.write_page(now, _vie_write, end=todo["fin"], present=present, books=claude,
+                                    culture=_culture() if claude else "")
+        _debug("Journal", "page écrite" + (" (visible tout de suite)" if present else " (visible à ton retour)")
+               if ok else "page pas écrite, nouvel essai dans 20 min")
+        return "page" if ok else None
+    back = phospho_vie.retour(now)
+    if back is None or idle is None or idle >= phospho_vie.PRESENT:
+        return None
+    try:
+        import phospho_memory
+        pet = phospho_memory._companion
+        if pet is not None and now < pet.until:      # une bulle est déjà à l'écran (briefing du matin…) : après elle
+            return None
+    except Exception:
+        pass
+    with _lock:
+        if now - _state["last_gen"] < GAP:
+            return None
+        _state["last_gen"] = now
+    entry_id, text = back
+    phospho_vie.said(entry_id)
+    _say(text, "content", label="Cette nuit")
+    return text
+
+
 def _loop():
     while not _stop.wait(TICK):
         try:
-            tick()
+            said = tick()
+            _vie(busy=said is not None)
         except Exception as e:
             with _lock:
                 _state["error"] = f"{type(e).__name__}: {e}"[:160]
@@ -1817,6 +1956,26 @@ if __name__ == "__main__":
         _essai(sys.argv[2] if len(sys.argv) > 2 else "journee")
     elif len(sys.argv) >= 2 and sys.argv[1] == "--claude":
         _essai_claude()
+    elif len(sys.argv) >= 2 and sys.argv[1] == "--nuit":
+        # Une page de journal tout de suite, sans attendre une absence : elle raconte les dernières heures et
+        # apparaît dans la chambre (touche R) au prochain chargement.
+        import phospho_vie
+        claude = _claude_ready()
+        if not claude and not available():
+            print("Ni Claude ni Ollama ne répondent : pas de page.")
+        elif phospho_vie.write_page(time.time(), _vie_write, present=True, books=claude,
+                                    culture=_culture() if claude else ""):
+            page = phospho_vie.entries()[-1]
+            print(f"Page écrite ({page['activite']}), visible dans la chambre.\n\n{page['journal']}\n\nEnvie : "
+                  f"{page['envie']}\nPendant ton absence : {page['resume']}\nMot : {page['mot']}\n"
+                  f"À ton retour : {page['retour']}")
+            for key in ("livre", "affiche", "fanzine"):
+                if key in page:
+                    print(f"{key} : {json.dumps(page[key], ensure_ascii=False)}")
+            _print_claude_use()
+        else:
+            print("La page n'a pas pu être écrite (réponse inutilisable). Relance la commande.")
     else:
         print("Usage : python3 phospho_llm.py --essai [journee|morceau[:angle]|match]")
         print("        python3 phospho_llm.py --claude   (vérifie la clé de Claude)")
+        print("        python3 phospho_llm.py --nuit     (écrit une page du journal de Phospho tout de suite)")

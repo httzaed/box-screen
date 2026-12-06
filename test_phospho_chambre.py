@@ -109,6 +109,7 @@ class SnapshotTest(unittest.TestCase):
             patches = [mock.patch.object(ch, name, path) for name, path in paths.items()]
             patches.append(mock.patch.object(ch, "_plays", return_value=[]))
             patches.append(mock.patch("coach_fiches.bete_noire", return_value=None))
+            patches.append(mock.patch.object(ch, "vie", return_value=None))        # la vie secrète a ses propres tests
             if broken_save:
                 patches.append(mock.patch.object(ch, "_save", side_effect=OSError("plein")))
             for p in patches:
@@ -135,7 +136,7 @@ class SnapshotTest(unittest.TestCase):
     def test_snapshot_piece_vide_et_fichiers_abimes(self):
         result, saved = self._run({"GOUTS": "{pas du json", "VALO": "[]"})
         self.assertEqual(result, {"disques": [], "trophee": None, "cadre": None,
-                                  "aquarium": [], "capsule": None, "avis": None})
+                                  "aquarium": [], "capsule": None, "avis": None, "vie": None})
         self.assertIsNone(saved)
 
     def test_snapshot_survit_a_une_sauvegarde_ratee(self):
@@ -187,6 +188,19 @@ class ExtrasTest(unittest.TestCase):
         with mock.patch.object(ch, "_plays", return_value=[]), \
                 mock.patch("coach_fiches.bete_noire", return_value={"agent": "Chamber", "kills": 56, "matchs": 14}):
             self.assertEqual(ch.extras(NOW)["avis"], {"agent": "Chamber", "kills": 56, "matchs": 14})
+
+
+
+class VieSecreteTest(unittest.TestCase):
+    def test_la_chambre_recoit_les_traces_de_sa_vie(self):
+        import phospho_vie
+        with mock.patch.object(phospho_vie, "view", return_value={"nouveau": True, "nuit": {"mot": "Coucou"}}):
+            self.assertEqual(ch.vie(), {"nouveau": True, "nuit": {"mot": "Coucou"}})
+
+    def test_une_panne_ne_vide_pas_la_chambre(self):
+        import phospho_vie
+        with mock.patch.object(phospho_vie, "view", side_effect=OSError("disque")), mock.patch("builtins.print"):
+            self.assertIsNone(ch.vie())
 
 
 if __name__ == "__main__":

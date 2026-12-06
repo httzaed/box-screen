@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 
 import phospho_conversation
 import phospho_llm as llm
+import phospho_vie
 
 
 class FakeOllama:
@@ -89,6 +90,8 @@ class Base(unittest.TestCase):
         self.enterContext(patch.multiple(llm, CONFIG=tmp / "llm.json", LINES=tmp / "lines.json", LOG=tmp / "log.jsonl",
                                          CULTURE=tmp / "culture.txt",
                                          API="http://127.0.0.1:11434", _state=dict(llm._state)))
+        # Le journal de Phospho des tests ne touche jamais le vrai (phospho_journal.jsonl, phospho_vie.json)
+        self.enterContext(patch.multiple(phospho_vie, JOURNAL=tmp / "journal.jsonl", STATE=tmp / "vie.json"))
         self.live = {"state": "MENUS"}
         self.valo = Mock(_lock=threading.Lock(), _state={"live": self.live, "matches": []})
         self.memory = Mock()
@@ -1065,6 +1068,116 @@ class Claude(Base):
         with patch.object(llm.threading, "Thread", side_effect=lambda target, **kw: Mock(start=target)):
             llm.warm()
         self.assertEqual(len(FakeOllama.bodies), 1)                                 # sans clé : Ollama est préchargé
+
+
+
+class Vie(Base):
+    """Le journal de Phospho et la fenêtre de réponse, côté cerveau (avec la fausse API de Claude)."""
+    PAGE = {"journal": "Hedi a écouté Peggy Gou toute la soirée. Moi je trouve le refrain un peu facile.",
+            "envie": "Lui demander un album en entier.", "resume": "J'ai collé une affiche près du cadre.",
+            "mot": "Regarde le mur.", "retour": "T'es là ? Va voir ma chambre.", "affiche": "MOINS DE PATRONS",
+            "livre_titre": "Les Damnés de la terre", "livre_auteur": "Frantz Fanon", "livre_avis": "Ça secoue.",
+            "fanzine_titre": "Contre Summit", "fanzine_texte": "Summit est une map de droite. " * 12}
+
+    def setUp(self):
+        super().setUp()
+        FakeClaude.content, FakeClaude.errors, FakeClaude.refuse, FakeClaude.requests = "", [], (), []
+        FakeClaude.turns = []
+        self.enterContext(patch.object(llm.urllib.request, "urlopen", FakeClaude.open))
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(phospho_conversation, "FILE", folder / "conversation.jsonl"))
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        self.addCleanup(llm._abort.clear)
+        self.idle = self.enterContext(patch("karaoke_align.user_idle", return_value=0))
+        self.away = phospho_vie.ABSENCE + 3600                                          # une absence qui finit sa journée
+        for name in ("music", "valorant"):
+            self.enterContext(patch(f"phospho_journee.{name}", side_effect=OSError("pas de données")))
+        self.enterContext(patch("builtins.print"))
+
+    def say(self, text):
+        FakeClaude.content = json.dumps({"reponse": text})
+
+    def test_journal_relu_dans_les_reponses_de_claude_seulement(self):
+        self.say("Ça va, et toi ?")
+        llm.reply("Ça va ?", {})
+        self.assertNotIn(llm.VIE_RULE, FakeClaude.requests[-1]["body"]["system"])      # pas de page : rien de plus
+        phospho_vie._append({"id": "a", "at": 100.0, "au": 100.0, "journal": "J'ai boudé à cause de Summit.",
+                             "envie": "Rejouer Summit.", "resume": "J'ai rangé mes disques.", "activite": "affiche",
+                             "affiche": "MOINS DE PATRONS"})
+        self.assertEqual(llm.reply("T'as fait quoi cette nuit ?", {}), "Ça va, et toi ?")
+        system = FakeClaude.requests[-1]["body"]["system"]
+        self.assertIn(llm.VIE_RULE, system)
+        self.assertTrue(system.endswith("Ton envie du moment : Rejouer Summit."))
+        self.assertIn("J'ai boudé à cause de Summit.", system)
+        self.assertIn("MOINS DE PATRONS", system)
+        llm._save(llm.CONFIG, {})                                                       # Ollama : pas de journal
+        FakeOllama.content = json.dumps({"reponse": "Ça va, et toi ?"})
+        llm.reply("Ça va ?", {})
+        self.assertNotIn("Summit", FakeOllama.bodies[-1]["messages"][0]["content"])
+
+    def test_il_peut_citer_son_journal_sans_etre_rejete(self):
+        phospho_vie._append({"id": "a", "at": 100.0, "au": 100.0, "journal": "J'ai lu Fanon.", "envie": "",
+                             "resume": "J'ai lu.", "activite": "livre",
+                             "livre": {"titre": "Les Damnés de la terre", "auteur": "Frantz Fanon", "avis": "Fort."}})
+        self.say("J'ai lu Les Damnés de la terre, de Frantz Fanon. Et toi ?")
+        self.assertEqual(llm.reply("T'as lu quoi ?", {}), "J'ai lu Les Damnés de la terre, de Frantz Fanon. Et toi ?")
+
+    def test_suite_il_se_tait_si_la_phrase_n_est_pas_pour_lui(self):
+        self.say("")
+        self.assertIsNone(llm.reply("et je danse danse danse", {}, suite=True))
+        self.assertIn(llm.SUITE_RULE, FakeClaude.requests[-1]["body"]["system"])
+        self.assertEqual(FakeOllama.bodies, [])                                         # pas de second avis chez Ollama
+        self.say("Bien sûr, vas-y.")
+        self.assertEqual(llm.reply("Et hier alors ?", {}, suite=True), "Bien sûr, vas-y.")
+        llm.reply("Et hier alors ?", {})
+        self.assertNotIn(llm.SUITE_RULE, FakeClaude.requests[-1]["body"]["system"])     # demande normale : rien de plus
+
+    def test_page_ecrite_pendant_l_absence_puis_phrase_au_retour(self):
+        t0 = 1_796_000_000.0
+        self.assertIsNone(llm._vie(t0))                                                 # il est là : rien
+        self.idle.return_value = self.away
+        FakeClaude.content = json.dumps(self.PAGE)
+        self.assertEqual(llm._vie(t0 + self.away), "page")
+        body = FakeClaude.requests[-1]["body"]
+        self.assertIn("Tu écris une page de ton journal", body["system"])
+        self.assertNotIn("thinking", body)                                              # Claude réfléchit avant d'écrire
+        self.assertEqual(len(phospho_vie.entries()), 1)
+        self.assertIsNone(llm._vie(t0 + self.away + 3600))                                      # toujours parti : rien de plus
+        self.memory.speak.assert_not_called()
+        self.idle.return_value = 2
+        self.assertEqual(llm._vie(t0 + self.away + 2 * 3600), "T'es là ? Va voir ma chambre.")
+        self.memory.speak.assert_called_once_with("T'es là ? Va voir ma chambre.", "content", label="Cette nuit")
+        self.assertIsNone(llm._vie(t0 + self.away + 2 * 3600 + 400))                                # une seule fois
+        self.assertTrue(phospho_vie.is_new())
+
+    def test_rien_en_partie_ni_quand_une_phrase_vient_d_etre_dite(self):
+        t0 = 1_796_000_000.0
+        llm._vie(t0)
+        self.idle.return_value = self.away
+        FakeClaude.content = json.dumps(self.PAGE)
+        self.live["state"] = "INGAME"
+        self.assertIsNone(llm._vie(t0 + self.away))
+        self.live["state"] = "MENUS"
+        self.assertIsNone(llm._vie(t0 + self.away, busy=True))
+        self.assertEqual(FakeClaude.requests, [])
+        self.assertIsNotNone(phospho_vie.pending(t0 + self.away))                        # la page attend toujours
+
+    def test_page_avec_un_mot_interdit_refusee(self):
+        t0 = 1_796_000_000.0
+        llm._vie(t0)
+        self.idle.return_value = self.away
+        FakeClaude.content = json.dumps({**self.PAGE, "mot": "T'es un idiot."})
+        self.assertIsNone(llm._vie(t0 + self.away))
+        self.assertEqual(phospho_vie.entries(), [])
+
+    def test_sans_cerveau_la_page_attend(self):
+        llm._save(llm.CONFIG, {})
+        FakeOllama.models = []
+        t0 = 1_796_000_000.0
+        llm._vie(t0)
+        self.idle.return_value = self.away
+        self.assertIsNone(llm._vie(t0 + self.away))
+        self.assertEqual(phospho_vie._state()["a_ecrire"]["essais"], 0)                 # pas un essai de perdu
 
 
 if __name__ == "__main__":

@@ -165,13 +165,14 @@ Phospho parle, commente ce qui se passe sur le PC et répond aux questions.
 |---|---|
 | `phospho_llm.py` | son cerveau : Claude, avec Ollama en secours |
 | `phospho_outils.py` | outils de Claude : chercher dans l'historique d'écoute, les matchs, la santé du PC, lancer un morceau |
-| `voice_worker.py`, `phospho_voice.py`, `phospho_wake.py` | micro, mot de réveil « Phospho », Whisper, voix Piper |
+| `voice_worker.py`, `phospho_voice.py`, `phospho_wake.py` | micro, mot de réveil « Phospho », Whisper, voix Piper. Après une réponse, il reste à l'écoute 6 s sans le mot « Phospho » (fenêtre de réponse) ; `"suite": false` dans `phospho_voice.json` la coupe, `"suite_s"` règle sa durée |
 | `phospho_conversation.py` | garde tous les échanges dans `phospho_conversation.jsonl` |
 | `phospho_reponses.py` + `.toml` | réponses aux demandes simples (minuteur, heure, etc.) |
 | `phospho_humeur.py`, `phospho_gouts.py`, `phospho_souvenirs.py`, `phospho_angles.py` | humeur du jour, goûts musicaux, souvenirs, variété des phrases |
 | `phospho_dj.py` | « mets du… » : relance un morceau déjà écouté ; retrouve sur YouTube un morceau proposé par Phospho |
 | `phospho_journee.py` | la journée de Phospho (de 5 h à 5 h) : briefing du premier lancement du jour, générique de fin |
 | `phospho_chambre.py` | la chambre de Phospho (disques, trophées, aquarium, avis de recherche, tableau de gare du morceau en cours) |
+| `phospho_vie.py` | sa vie quand tu n'es pas là : après 6 h d'absence il écrit son journal (une page toutes les 16 h au plus) et fait quelque chose de sa nuit (un livre, une affiche ou un fanzine, plus un post-it). À ton retour, les traces sont dans la chambre, il le dit en une phrase, et ses dernières pages sont relues dans ses réponses. Une page tout de suite : `python3 phospho_llm.py --nuit` |
 | `phospho_solo.py`, `phospho_mirror.py`, `phospho_desktop.py`, `phospho_bulle.py` | Phospho hors de la page : sur le boîtier et sur le bureau Windows |
 | `phospho_memory.py` | ce qu'il dit dans sa bulle, et ce qu'il propose pendant une pause de musique (son artiste du mois, un son oublié) : un clic sur lui ou « Phospho, vas-y » pour dire oui |
 
@@ -236,7 +237,7 @@ Ces fichiers grossissent avec le temps et restent sur le PC :
 - `listening_history.jsonl` : chaque écoute
 - `valorant_history.json`, `valorant_recaps.json`, `valorant_cache.json` : matchs
 - `coaching/` : fiches de coaching
-- `phospho_conversation.jsonl`, `phospho_memory.json`, `phospho_humeur.json`, `phospho_gouts.json` : Phospho
+- `phospho_conversation.jsonl`, `phospho_memory.json`, `phospho_humeur.json`, `phospho_gouts.json`, `phospho_journal.jsonl`, `phospho_vie.json` : Phospho
 - `pc_health_log.jsonl`, `alerts_log.jsonl`, `*.log` : journaux (avec rotation `.1`)
 
 ---

@@ -85,6 +85,8 @@ phospho_lines.json
 phospho_llm_log.jsonl*
 phospho_voice_log.jsonl*
 phospho_conversation.jsonl*
+phospho_journal.jsonl*
+phospho_vie.json
 pc_health_log.jsonl*
 *.before-*.html
 *.before-*.toml

@@ -10422,6 +10422,8 @@ body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
         react(listening ? 'micro' : 'reflechit', listening ? 'oreille' : 'menton', 1300, 5, true);
       }
       voicePhase = pet.voice_phase || '';
+      // Une nuit de Phospho pas encore vue : une petite touche R s'allume à côté de lui
+      document.body.classList.toggle('vie-nouveau', pet.vie_nouveau === true);
       // « Phospho, bonne nuit » : il demande à la page de lancer le générique de fin (une seule fois par demande)
       if (pet.show && pet.show.id !== shownId) {
         shownId = pet.show.id;
@@ -11081,11 +11083,48 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
 #chambre .ch-row.ch-ghost b,#chambre .ch-row.ch-ghost span{color:var(--faint)}
 #chambre .ch-inv{align-self:stretch;box-sizing:border-box;padding:16px;background:var(--panel);border:1px solid var(--l2);display:flex;flex-direction:column;gap:12px;cursor:default}
 #chambre .ch-inv[hidden]{display:none}
-/* Tableau de gare : 4 rangées de 14 volets. Les 2 du haut pour le titre, les 2 du bas pour l'artiste. */
+/* Tableau de gare : 4 rangées de 14 volets. Les 2 du haut pour le titre, les 2 du bas pour l'artiste.
+   Chaque volet a deux moitiés fixes (.ft-t la lettre qui arrive, .ft-b la lettre qui part) et deux palettes qui tournent :
+   .ft-u, le haut de l'ancienne lettre, se rabat sur la charnière ; .ft-d, le bas de la nouvelle, se déplie ensuite. */
 #chambre .ch-flap{width:100%;height:100%;display:grid;grid-template-columns:repeat(14,1fr);grid-template-rows:repeat(4,1fr);gap:3px}
-#chambre .ch-flap span{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:2px;background:linear-gradient(var(--t3) 0 48%,var(--void) 48% 52%,var(--t2) 52%);color:var(--t8);font-family:'JetBrains Mono',Consolas,monospace;font-weight:800;font-size:31px;line-height:1;text-shadow:0 0 10px rgba(var(--sr),.55)}
-#chambre .ch-flap span.ch-flap-b{color:var(--t6);text-shadow:none}
+#chambre .ch-flap .ft{position:relative;border-radius:2px;background:var(--void);color:var(--t8);font-family:'JetBrains Mono',Consolas,monospace;font-weight:800;font-size:31px;line-height:1;text-shadow:0 0 10px rgba(var(--sr),.55)}
+#chambre .ch-flap .ft.ft-low{color:var(--t6);text-shadow:none}
+#chambre .ch-flap .ft b{position:absolute;left:0;right:0;height:calc(50% - 1px);overflow:hidden;font-weight:inherit}
+#chambre .ch-flap .ft-t,#chambre .ch-flap .ft-u{top:0;border-radius:2px 2px 0 0;background:var(--t3);transform-origin:50% 100%}
+#chambre .ch-flap .ft-b,#chambre .ch-flap .ft-d{bottom:0;border-radius:0 0 2px 2px;background:var(--t2);transform-origin:50% 0}
+#chambre .ch-flap .ft-u,#chambre .ch-flap .ft-d{visibility:hidden;will-change:transform}
+#chambre .ch-flap .ft-u{background:var(--t4)}
+#chambre .ch-flap .ft i{position:absolute;left:0;right:0;height:calc(200% + 2px);display:flex;align-items:center;justify-content:center;font-style:normal}
+#chambre .ch-flap .ft-t i,#chambre .ch-flap .ft-u i{top:0}
+#chambre .ch-flap .ft-b i,#chambre .ch-flap .ft-d i{bottom:0}
 @media (prefers-reduced-motion:reduce){#chambre .ch-lava i,#chambre .ch-candle::before,#chambre .ch-face::before,#chambre .ch-face,#chambre .ch-fl,#chambre .ch-lines,#chambre .ch-feu,#chambre .ch-art,#chambre .ch-lyr,#chambre .ch-lyr::after,#chambre .ch-ly{animation:none!important}#chambre .ch-pl{transform:none!important}#chambre .ch-obj,#chambre .ch-row,#chambre .ch-btn{transition:none!important}}
+/* Vie secrète : ce que Phospho laisse dans la pièce quand Hedi n'est pas là (carnet, livre, affiches, fanzine, post-it).
+   Rien n'est visible avant sa première nuit. Les traces de la dernière nuit brillent jusqu'à ce qu'on clique dessus. */
+#chambre .ch-trace{pointer-events:auto;cursor:pointer}
+#chambre .ch-inv{max-height:calc(100vh - 110px);overflow-y:auto}
+#chambre .ch-trace.ch-ghost,#chambre .ch-row.ch-vie.ch-ghost{display:none}
+#chambre .ch-flat.ch-trace:hover,#chambre .ch-flat.ch-trace.ch-sel{filter:drop-shadow(0 0 7px var(--sig)) brightness(1.3)}
+#chambre .ch-trace.ch-new{animation:ch-new 1.8s ease-in-out infinite}
+@keyframes ch-new{0%,100%{filter:drop-shadow(0 0 2px rgba(var(--sr),.5))}50%{filter:drop-shadow(0 0 16px var(--sig)) brightness(1.5)}}
+#chambre .ch-poster{position:absolute;box-sizing:border-box;width:150px;height:200px;padding:18px 9px 10px;background:var(--t7);color:var(--t1);border:2px solid var(--t8);display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;box-shadow:0 10px 22px rgba(0,0,0,.55)}
+#chambre .ch-poster::before{content:'';position:absolute;left:0;right:0;top:0;height:9px;background:repeating-linear-gradient(90deg,var(--t1) 0 9px,transparent 9px 18px)}
+#chambre .ch-poster b{font-weight:800;font-size:23px;line-height:1.04;text-transform:uppercase;overflow-wrap:anywhere}
+#chambre .ch-poster.ch-long b{font-size:18px}
+#chambre .ch-read{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(600px,calc(100% - 48px));max-height:78%;overflow:auto;box-sizing:border-box;padding:24px 30px 20px;background:var(--panel);border:1px solid var(--l3);box-shadow:0 30px 80px rgba(0,0,0,.75),var(--gh);color:var(--txt);cursor:default}
+#chambre .ch-read[hidden]{display:none}
+#chambre .ch-read-top{display:flex;justify-content:space-between;gap:12px;margin:0 0 14px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#chambre .ch-read h3{margin:0 0 10px;font-size:24px;line-height:1.15;font-weight:800;text-transform:uppercase;color:var(--ink)}
+#chambre .ch-read h3:empty,#chambre .ch-read-foot:empty{display:none}
+#chambre .ch-read-body{font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:break-word;color:var(--txt)}
+#chambre .ch-read-foot{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--l2);font-size:13px;line-height:1.55;white-space:pre-wrap;color:var(--dim)}
+#chambre .ch-read-nav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px}
+#chambre .ch-read-nav .ch-btn{min-height:36px;min-width:44px;justify-content:center;font-size:16px}
+#chambre .ch-read-nav .ch-btn[disabled]{opacity:.3;cursor:default;pointer-events:none}
+#chambre .ch-read.ch-read-poster .ch-read-body{padding:40px 20px;background:var(--t7);color:var(--t1);border:2px solid var(--t8);font-size:42px;line-height:1.04;font-weight:800;text-transform:uppercase;text-align:center;white-space:normal}
+/* Hors de la chambre : une petite touche R à côté de Phospho quand il y a une nuit pas encore vue */
+body.vie-nouveau:not(.chambre-open) #bonhomme::after{content:'R';position:absolute;right:-2px;top:8px;width:22px;height:22px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;line-height:1;color:var(--bx-g);background:var(--bx-s);border-radius:3px;box-shadow:0 0 12px var(--bx-s);animation:vie-ping 1.8s ease-in-out infinite;pointer-events:none}
+@keyframes vie-ping{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.08)}}
+@media (prefers-reduced-motion:reduce){#chambre .ch-trace.ch-new,body.vie-nouveau #bonhomme::after{animation:none}}
 </style>
 <div id="chambre" hidden role="dialog" aria-modal="true" aria-labelledby="ch-title">
   <div class="ch-warp" id="ch-warp" aria-hidden="true"></div>
@@ -11105,12 +11144,16 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
       <div class="ch-lt" style="inset:0;background:radial-gradient(circle at 340px calc(100% - 120px),rgba(var(--sr),.38),transparent 300px)"></div>
       <div class="ch-lt" style="inset:0;background:radial-gradient(circle at calc(100% - 120px) calc(100% - 60px),rgba(var(--sr),.22),transparent 320px)"></div>
       <div class="ch-led" style="left:0;right:0;top:12px"></div>
+      <button class="ch-obj ch-trace ch-ghost" id="ch-affiches" data-k="affiche" title="Les affiches que Phospho colle pendant ton absence." style="left:196px;top:31%;width:250px;height:250px"></button>
       <div class="ch-stage">
         <div class="ch-shelf"></div>
         <div class="ch-led" style="left:44px;right:44px;top:308px;height:2px"></div>
         <div class="ch-lt ch-pulse" style="left:36px;right:36px;top:310px;height:70px;background:linear-gradient(rgba(var(--sr),.3),transparent)"></div>
         <div class="ch-eq" style="left:60px;clip-path:polygon(0 0,100% 0,0 100%)"></div>
         <div class="ch-eq" style="right:60px;clip-path:polygon(0 0,100% 0,100% 100%)"></div>
+        <button class="ch-obj ch-trace ch-ghost" id="ch-mot" data-k="mot" title="Un mot de Phospho." style="left:560px;top:52px;width:52px;height:52px">
+          <span class="ch-fill" style="inset:3px;padding:12px 7px 0;background:var(--t8);box-shadow:0 4px 8px rgba(0,0,0,.45);transform:rotate(4deg);display:flex;flex-direction:column;gap:5px"><i style="height:2px;background:var(--t3)"></i><i style="height:2px;width:80%;background:var(--t3)"></i><i style="height:2px;width:55%;background:var(--t3)"></i></span>
+        </button>
         <button class="ch-obj ch-ghost" id="ch-disque" data-k="disque" title="Un disque par mois, pour l'artiste du mois de Phospho." style="left:56px;top:196px;width:250px;height:104px">
           <span class="ch-spines" id="ch-spines"></span>
           <span class="ch-fill" id="ch-vinyl" style="right:12px;bottom:6px;width:76px;height:76px;border-radius:50%;background:var(--mg);border:1px solid var(--mm);box-shadow:inset 0 0 0 26px var(--mg),inset 0 0 0 30px var(--ml)"></span>
@@ -11227,6 +11270,17 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
       <div class="ch-lt ch-feu" style="inset:0;background:radial-gradient(ellipse at 100% 380px,rgba(var(--sr),.5),transparent 460px)"></div>
     </div>
   </div>
+  <div class="ch-read" id="ch-read" hidden>
+    <div class="ch-read-top"><span id="ch-read-kind"></span><span id="ch-read-date"></span></div>
+    <h3 id="ch-read-title"></h3>
+    <div class="ch-read-body" id="ch-read-body"></div>
+    <div class="ch-read-foot" id="ch-read-foot"></div>
+    <div class="ch-read-nav">
+      <button class="ch-btn" id="ch-read-prev" title="Plus ancien · flèche gauche" aria-label="Plus ancien">‹</button>
+      <span id="ch-read-pos" style="font-size:12px;color:var(--dim)"></span>
+      <span style="display:flex;gap:8px"><button class="ch-btn" id="ch-read-next" title="Plus récent · flèche droite" aria-label="Plus récent">›</button><button class="ch-btn" id="ch-read-close" title="Fermer · Échap" aria-label="Fermer">×</button></span>
+    </div>
+  </div>
   <h2 id="ch-title" hidden>Chambre de Phospho</h2>
   <span class="ch-ck" aria-hidden="true" style="left:10px;top:10px;border-left-width:2px;border-top-width:2px"></span>
   <span class="ch-ck" aria-hidden="true" style="right:10px;top:10px;border-right-width:2px;border-top-width:2px"></span>
@@ -11243,6 +11297,11 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
       <button class="ch-row ch-ghost" data-k="aquarium"><b>Aquarium</b><span id="ch-row-aquarium">Vide pour l'instant</span></button>
       <button class="ch-row ch-ghost" data-k="avis"><b>Avis de recherche</b><span id="ch-row-avis">Personne pour l'instant</span></button>
       <button class="ch-row ch-ghost" data-k="capsule"><b>Capsule</b><span id="ch-row-capsule">Rien il y a un mois</span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="carnet"><b>Carnet</b><span id="ch-row-carnet"></span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="livre"><b>Livre</b><span id="ch-row-livre"></span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="affiche"><b>Affiches</b><span id="ch-row-affiche"></span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="fanzine"><b>Fanzines</b><span id="ch-row-fanzine"></span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="mot"><b>Post-it</b><span id="ch-row-mot"></span></button>
     </aside>
   </div>
 </div>
@@ -11417,6 +11476,18 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
   plant('calc(100% - 230px)', 0, 160, 240, -640, svgPlant('fiddle'));
   plant('calc(50% + 290px)', 0, 170, 210, -600, svgPlant('monstera'));
   flat('200px', 0, 230, 0, -330, svgPlant('hanging'), { bottom: 'auto', top: '0', height: '54%' });
+
+  // ── Vie secrète : ce que Phospho laisse dans la pièce quand Hedi n'est pas là (phospho_vie.py) ──
+  // Son carnet appuyé contre les oreillers, le livre de la nuit sur un lutrin au bout du buffet, ses fanzines posés
+  // contre les livres de la table basse. Les affiches et le post-it sont sur le mur du fond (dans le HTML).
+  // Rien n'est visible avant sa première nuit ; un clic ouvre la lecture.
+  const trace = (k, title, css, html) => { const e = mk(css, 'ch-flat ch-trace ch-ghost'); e.dataset.k = k; e.title = title; e.removeAttribute('aria-hidden'); e.innerHTML = html; return e; };
+  trace('carnet', 'Le carnet de Phospho.', { left: '136px', bottom: '60px', width: '56px', height: '71px', transformOrigin: 'center bottom', transform: 'translateZ(-588px) rotateX(16deg)' },
+    `<svg viewBox="0 0 44 56" width="100%" height="100%"><rect x="2" y="1" width="40" height="54" rx="2" style="fill:var(--t2);stroke:var(--t7);stroke-width:1.5"/><rect x="2" y="1" width="7" height="54" style="fill:var(--t5)"/><rect x="15" y="10" width="20" height="10" style="fill:var(--t7)"/><path d="M31 1 V24 L34 21 L37 24 V1 Z" style="fill:var(--t8)"/><path d="M15 32 H35 M15 38 H30" style="stroke:var(--t5);stroke-width:1.5"/></svg>`);
+  trace('livre', 'Le livre que Phospho a lu.', { left: 'calc(50% + 198px)', bottom: '84px', width: '70px', height: '56px', transform: 'translateZ(-648px)' },
+    `<svg viewBox="0 0 60 48" width="100%" height="100%"><path d="M22 48 L30 30 L38 48 Z" style="fill:var(--t3)"/><rect x="14" y="44" width="32" height="4" style="fill:var(--t4)"/><path d="M30 8 C22 3 10 3 3 6 V34 C10 31 22 31 30 36 Z" style="fill:var(--t8)"/><path d="M30 8 C38 3 50 3 57 6 V34 C50 31 38 31 30 36 Z" style="fill:var(--t7)"/><path d="M30 8 V36" style="stroke:var(--t3);stroke-width:1.5"/><path d="M8 12 C14 10 20 10 25 12 M8 18 C14 16 20 16 25 18 M8 24 C14 22 20 22 25 24 M35 12 C40 10 46 10 52 12 M35 18 C40 16 46 16 52 18 M35 24 C40 22 46 22 52 24" style="fill:none;stroke:var(--t3);stroke-width:1.2"/></svg>`);
+  trace('fanzine', 'Les fanzines de Phospho.', { left: 'calc(50% - 108px)', bottom: '44px', width: '42px', height: '56px', transformOrigin: 'center bottom', transform: 'translateZ(-322px) rotateX(14deg)' },
+    `<svg viewBox="0 0 36 48" width="100%" height="100%"><rect x="5" y="3" width="29" height="43" style="fill:var(--t4)"/><rect x="3" y="2" width="29" height="43" style="fill:var(--t5)"/><rect x="1" y="1" width="29" height="43" style="fill:var(--t8);stroke:var(--t3);stroke-width:1"/><rect x="4" y="5" width="23" height="9" style="fill:var(--t2)"/><path d="M4 19 H27 M4 24 H27 M4 29 H20" style="stroke:var(--t3);stroke-width:2"/><path d="M6 40 L10 33 L14 40 L18 33 L22 40" style="fill:none;stroke:var(--t2);stroke-width:1.6"/><circle cx="1.5" cy="12" r="1" style="fill:var(--t3)"/><circle cx="1.5" cy="32" r="1" style="fill:var(--t3)"/></svg>`);
 
   // ── Pixel art du mur du fond, en 4 plans : ciel fixe, nuages ou smog, ville lointaine, ville proche ──
   // Chaque plan fait 192 x 108 pixels et se répète : il défile en boucle sans couture.
@@ -11618,14 +11689,55 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
 
   // ── Tableau de gare au-dessus de la cheminée ──
   // Le titre (2 rangées) puis l'artiste (2 rangées) du morceau en cours ; l'heure quand rien ne joue.
-  // À chaque changement, chaque volet tourne lettre après lettre jusqu'à la bonne, de gauche à droite.
-  const FLAP = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&'!?.,:+-/", FCOLS = 14, FROWS = 4, FSTEP = 42;
-  const flapEl = $('ch-flap'), flapCells = [], flapNow = [];
-  let flapWant = null, flapKey = null, flapTimer = 0, flapTick = 0;
+  // À chaque changement, seuls les volets dont la lettre change tournent : 7 à 11 lettres défilent dans l'ordre
+  // de l'alphabet du tableau avant de tomber sur la bonne, et la vague part de la gauche.
+  // Un tour de volet : le haut de l'ancienne lettre se rabat, puis le bas de la nouvelle se déplie.
+  const FLAP = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&'!?.,:+-/", FCOLS = 14, FROWS = 4;
+  const FTURN = 92;                                    // millisecondes pour un tour de volet
+  const FWAVE = 38;                                    // retard entre deux colonnes voisines
+  const flapEl = $('ch-flap'), flaps = [];
+  let flapKey = null, flapRaf = 0;
   for (let i = 0; i < FCOLS * FROWS; i++) {
-    const c = document.createElement('span');
-    if (i >= FCOLS * 2) c.className = 'ch-flap-b';
-    flapEl.append(c); flapCells.push(c); flapNow.push(0);
+    const cell = document.createElement('span'), part = {};
+    cell.className = 'ft' + (i >= FCOLS * 2 ? ' ft-low' : '');
+    for (const k of ['t', 'b', 'u', 'd']) {
+      const half = document.createElement('b'), glyph = document.createElement('i');
+      half.className = 'ft-' + k; half.append(glyph); cell.append(half);
+      part[k] = half; part[k + 'g'] = glyph;
+    }
+    flapEl.append(cell);
+    flaps.push({ ...part, now: 0, queue: [], at: 0, turning: false });
+  }
+  const flapShow = (f, v) => { f.now = v; f.tg.textContent = f.bg.textContent = FLAP[v]; };
+  // Un tour : `from` → `to`. Les moitiés fixes montrent déjà la suite, les deux palettes font le mouvement.
+  function flapTurn(f, to) {
+    const from = f.now;
+    f.now = to;
+    f.ug.textContent = FLAP[from]; f.dg.textContent = FLAP[to];
+    f.tg.textContent = FLAP[to];                        // sous la palette du haut : la lettre qui arrive
+    if (f.ua) { f.ua.cancel(); f.da.cancel(); }         // les palettes du tour précédent sont libérées
+    f.u.style.visibility = f.d.style.visibility = 'visible';
+    f.ua = f.u.animate([{ transform: 'scaleY(1)', opacity: 1 }, { transform: 'scaleY(0)', opacity: .55 }],
+      { duration: FTURN * .5, easing: 'ease-in', fill: 'forwards' });
+    const down = f.da = f.d.animate([{ transform: 'scaleY(0)', opacity: .7 }, { transform: 'scaleY(1)', opacity: 1 }],
+      { duration: FTURN * .5, delay: FTURN * .5, easing: 'ease-out', fill: 'both' });
+    down.finished.then(() => {
+      if (f.now !== to) return;                         // un autre tour a déjà pris la suite
+      f.bg.textContent = FLAP[to];
+      f.u.style.visibility = f.d.style.visibility = 'hidden';
+    }, () => {});
+  }
+  function flapLoop(t) {
+    let busy = false;
+    for (const f of flaps) {
+      if (!f.queue.length) continue;
+      busy = true;
+      if (t < f.at) continue;
+      f.bg.textContent = FLAP[f.now];                   // la palette précédente est posée : le bas montre sa lettre
+      flapTurn(f, f.queue.shift());
+      f.at = t + FTURN;
+    }
+    flapRaf = busy && open ? requestAnimationFrame(flapLoop) : 0;
   }
   const flapClean = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[’`´]/g, "'")
     .split('').map(ch => FLAP.includes(ch) ? ch : ' ').join('').replace(/ +/g, ' ').trim();
@@ -11660,31 +11772,36 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
     const n = new Date(), hm = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
     return ['', '    ' + hm, '', ''];
   }
-  function flapStep() {
-    let moving = false;
-    flapTick++;
-    for (let i = 0; i < flapCells.length; i++) {
-      if (flapNow[i] === flapWant[i]) continue;
-      moving = true;
-      if (flapTick <= i % FCOLS) continue;                    // la vague part de la gauche
-      flapNow[i] = (flapNow[i] + 1) % FLAP.length;
-      flapCells[i].textContent = FLAP[flapNow[i]];
-      flapCells[i].animate([{ transform: 'scaleY(.15)' }, { transform: 'scaleY(1)' }], { duration: FSTEP });
-    }
-    if (!moving) { clearInterval(flapTimer); flapTimer = 0; }
-  }
   function drawFlap() {
     const rows = flapBoard(), key = rows.join('|');
     if (key === flapKey) return;
     flapKey = key;
-    flapWant = rows.flatMap(r => r.padEnd(FCOLS).slice(0, FCOLS).split('').map(ch => FLAP.indexOf(ch)));
+    const want = rows.flatMap(r => r.padEnd(FCOLS).slice(0, FCOLS).split('').map(ch => FLAP.indexOf(ch)));
     flapEl.setAttribute('aria-label', 'Tableau de gare : ' + (rows.filter(Boolean).map(r => r.trim()).join(' ') || 'vide'));
-    if (still.matches) {                                      // mouvement réduit : les lettres changent d'un coup
-      flapWant.forEach((v, i) => { flapNow[i] = v; flapCells[i].textContent = FLAP[v]; });
+    if (still.matches) {                                // mouvement réduit : les lettres changent d'un coup
+      flaps.forEach((f, i) => { f.queue = []; flapShow(f, want[i]); });
       return;
     }
-    flapTick = 0;
-    if (!flapTimer) flapTimer = setInterval(flapStep, FSTEP);
+    const t0 = performance.now(), N = FLAP.length;
+    flaps.forEach((f, i) => {
+      const last = f.queue.length ? f.queue[f.queue.length - 1] : f.now;
+      if (last === want[i]) return;                     // ce volet a déjà (ou aura) la bonne lettre : il ne bouge pas
+      const col = i % FCOLS, row = Math.floor(i / FCOLS), turns = 7 + (col * 3 + row * 5) % 5;
+      f.queue = [];
+      for (let k = turns - 1; k >= 0; k--) f.queue.push((want[i] - k + N * 2) % N);
+      if (f.queue[0] === f.now) f.queue.shift();        // pas de tour à vide sur la même lettre
+      f.at = Math.max(f.at, t0 + col * FWAVE);
+    });
+    if (!flapRaf) flapRaf = requestAnimationFrame(flapLoop);
+  }
+  function flapReset() {                                // à la fermeture : tout s'arrête, les volets repartiront du vide
+    cancelAnimationFrame(flapRaf); flapRaf = 0; flapKey = null;
+    for (const f of flaps) {
+      f.queue = []; f.at = 0;
+      if (f.ua) { f.ua.cancel(); f.da.cancel(); f.ua = f.da = null; }
+      f.u.style.visibility = f.d.style.visibility = 'hidden';
+      flapShow(f, 0);
+    }
   }
 
   // ── Objets : disques, trophée, cadre ──
@@ -11759,6 +11876,86 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
     tell('Il y a un mois, tu écoutais ' + what + '. Je le relance.');
     fetch('/api/phospho-dj', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid: capsule.vid }) }).catch(() => {});
   }
+  // ── Vie secrète : rendu des traces, et lecture au clic ──
+  const VIE = ['carnet', 'livre', 'affiche', 'fanzine', 'mot'];
+  const KIND = { carnet: 'Carnet', livre: 'Livre', affiche: 'Affiche', fanzine: 'Fanzine', mot: 'Post-it' };
+  const POSTER_AT = [[50, 46, -2], [0, 12, -6], [100, 0, 5]];       // [gauche, haut, angle] : la plus récente devant, au milieu
+  const reader = $('ch-read');
+  let vie = null, fresh = new Set(), freshNight = null, reading = null;
+  function renderVie(data) {
+    vie = (data && data.vie) || null;
+    const v = vie || {}, pages = v.journal || [], books = v.livres || [], posters = v.affiches || [], zines = v.fanzines || [];
+    const night = v.nuit || null, book = books[books.length - 1], zine = zines[zines.length - 1], poster = posters[posters.length - 1];
+    setObj('carnet', pages.length > 0, plural(v.pages || pages.length, 'page'), ' ');
+    setObj('livre', !!book, book ? book.titre + ' · ' + book.auteur + (v.livres_lus > 1 ? ' · ' + v.livres_lus + ' livres lus' : '') : '', ' ');
+    setObj('affiche', !!poster, poster ? '« ' + poster.texte + ' »' : '', ' ');
+    setObj('fanzine', !!zine, zine ? 'N° ' + zine.numero + ' · ' + zine.titre : '', ' ');
+    setObj('mot', !!(night && night.mot), night && night.mot ? night.mot : '', ' ');
+    const wall = $('ch-affiches'), key = posters.map(p => p.id).join('|');
+    if (wall.dataset.key !== key) {                                  // jusqu'à 3 affiches, la plus récente par-dessus
+      wall.dataset.key = key;
+      wall.textContent = '';
+      posters.forEach((p, i) => {
+        const at = POSTER_AT[posters.length - 1 - i] || POSTER_AT[2];
+        const el = document.createElement('span'), b = document.createElement('b');
+        el.className = 'ch-poster' + ([...p.texte].length > 24 ? ' ch-long' : '');
+        el.style.cssText = `left:${at[0]}px;top:${at[1]}px;transform:rotate(${at[2]}deg)`;
+        b.textContent = p.texte;
+        el.append(b); wall.append(el);
+      });
+    }
+    // Une nuit pas encore vue : ses traces brillent, et le serveur apprend que la chambre a été ouverte
+    if (v.nouveau && night && night.id !== freshNight) {
+      freshNight = night.id;
+      fresh = new Set(['carnet', 'mot', night.activite]);
+      fetch('/api/phospho/vie', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vu: true }) }).catch(() => {});
+    }
+    markFresh();
+    if (reading) drawReader();
+  }
+  function markFresh() { for (const el of root.querySelectorAll('.ch-trace')) el.classList.toggle('ch-new', fresh.has(el.dataset.k) && !el.classList.contains('ch-ghost')); }
+  function readable(k) {
+    const v = vie || {};
+    if (k === 'carnet') return v.journal || [];
+    if (k === 'livre') return v.livres || [];
+    if (k === 'affiche') return v.affiches || [];
+    if (k === 'fanzine') return v.fanzines || [];
+    return v.nuit && v.nuit.mot ? [v.nuit] : [];
+  }
+  function drawReader() {
+    const list = readable(reading.k), k = reading.k;
+    if (!list.length) { closeReader(); return; }
+    reading.i = Math.min(Math.max(reading.i, 0), list.length - 1);
+    const it = list[reading.i];
+    let title = '', body = '', foot = '';
+    if (k === 'carnet') { body = it.texte; foot = [it.resume && 'Pendant ton absence : ' + it.resume, it.envie && 'Envie : ' + it.envie].filter(Boolean).join('\n'); }
+    else if (k === 'livre') { title = it.titre; body = it.auteur; foot = it.avis ? 'Mon avis : ' + it.avis : ''; }
+    else if (k === 'fanzine') { title = it.titre; body = it.texte; }
+    else body = k === 'affiche' ? it.texte : it.mot;
+    $('ch-read-kind').textContent = KIND[k] + (k === 'fanzine' ? ' n° ' + it.numero : '');
+    $('ch-read-date').textContent = it.jour || '';
+    $('ch-read-title').textContent = title;
+    $('ch-read-body').textContent = body;
+    $('ch-read-foot').textContent = foot;
+    reader.classList.toggle('ch-read-poster', k === 'affiche');
+    $('ch-read-prev').disabled = reading.i <= 0;
+    $('ch-read-next').disabled = reading.i >= list.length - 1;
+    $('ch-read-pos').textContent = list.length > 1 ? (reading.i + 1) + ' / ' + list.length : '';
+    reader.hidden = false;
+    reader.scrollTop = 0;
+  }
+  function openReader(k) {
+    const list = readable(k);
+    if (!list.length) return;
+    reading = { k, i: list.length - 1 };                              // le plus récent d'abord
+    fresh.delete(k); markFresh();
+    drawReader();
+  }
+  function closeReader() { reading = null; reader.hidden = true; }
+  function stepReader(d) { if (reading) { reading.i += d; drawReader(); } }
+  $('ch-read-prev').addEventListener('click', () => stepReader(-1));
+  $('ch-read-next').addEventListener('click', () => stepReader(1));
+  $('ch-read-close').addEventListener('click', closeReader);
   function render(data) {
     const discs = (data && data.disques) || [], last = discs[discs.length - 1];
     const spines = $('ch-spines'); spines.textContent = '';
@@ -11781,13 +11978,23 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
     const when = c && c.at ? new Date(c.at * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
     setObj('cadre', !!c, c ? '« ' + (c.text.length > 60 ? c.text.slice(0, 59) + '…' : c.text) + ' »' + (when ? ' · ' + when : '') : '');
     renderLife(data);
+    renderVie(data);
     pick(sel, true);
   }
   function pick(k, keep) {
     sel = keep ? k : (sel === k ? null : k);
     for (const el of root.querySelectorAll('[data-k]')) el.classList.toggle('ch-sel', el.dataset.k === sel && !el.classList.contains('ch-ghost'));
   }
-  root.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-k]'); if (b) { pick(b.dataset.k); if (b.dataset.k === 'capsule') openCapsule(); } });
+  root.addEventListener('click', e => {
+    if (!e.target.closest || e.target.closest('#ch-read')) return;    // la lecture garde ses clics
+    const b = e.target.closest('[data-k]');
+    if (!b) { if (reading) closeReader(); return; }                   // un clic à côté referme la lecture
+    const k = b.dataset.k;
+    if (VIE.includes(k)) { pick(k, true); openReader(k); return; }
+    if (reading) closeReader();
+    pick(k);
+    if (k === 'capsule') openCapsule();
+  });
   async function load() {
     try {
       const r = await fetch('/api/phospho/chambre', { cache: 'no-store' });
@@ -11836,12 +12043,11 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
   }
   function finish() {
     stopAnims(); busy = false;
+    closeReader();
     open = false; root.hidden = true; document.body.classList.remove('chambre-open');
     cancelAnimationFrame(raf); raf = 0; lastT = 0;
     clearInterval(timer); clearInterval(dataTimer); stop();
-    clearInterval(flapTimer); flapTimer = 0;
-    flapKey = null;                                           // à la prochaine ouverture, les volets repartent du vide
-    flapCells.forEach((c, i) => { flapNow[i] = 0; c.textContent = ''; });
+    flapReset();
   }
   function hide() {
     if (busy) return;
@@ -11892,7 +12098,8 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
     const k = e.key.toLowerCase();
     if (k === 'r') { e.preventDefault(); e.stopImmediatePropagation(); open && !busy ? hide() : show(); return; }
     if (!open) return;
-    if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); hide(); }
+    if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); reading ? closeReader() : hide(); }
+    else if (reading && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); e.stopImmediatePropagation(); stepReader(k === 'arrowleft' ? -1 : 1); }
     else if (k === 'i') { e.preventDefault(); e.stopImmediatePropagation(); setInv(inv.hidden); }
   }, true);
 })();

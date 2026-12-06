@@ -1,5 +1,7 @@
 """Chambre de Phospho : les objets qu'il a gagnés (disques, trophée, cadre), et ce qui vit dans la pièce
 (aquarium des artistes du mois, capsule d'il y a un mois, avis de recherche de la bête noire).
+Et les traces de sa vie quand Hedi n'est pas là (clé "vie") : son carnet, le livre de la nuit, ses affiches,
+ses fanzines, le mot laissé sur un post-it. Tout ça vient de phospho_vie.py.
 
 Tout vient de fichiers déjà écrits par le reste du projet :
 - phospho_gouts.json   : l'artiste du mois (un disque par mois, ils s'accumulent ici)
@@ -186,6 +188,16 @@ def extras(now=None):
     return out
 
 
+def vie():
+    """Les traces de la vie de Phospho quand Hedi n'est pas là (phospho_vie.view), ou None si c'est illisible."""
+    try:
+        import phospho_vie
+        return phospho_vie.view()
+    except Exception as exc:
+        print(f"[PHOSPHO] Vie secrète indisponible ({type(exc).__name__}).", flush=True)
+        return None
+
+
 def snapshot():
     with _lock:
         data = _load(FILE)
@@ -195,4 +207,4 @@ def snapshot():
                 _save(FILE, data)
             except OSError as exc:
                 print(f"[PHOSPHO] Chambre non sauvegardée ({type(exc).__name__}).", flush=True)
-        return {**view(data, clutches(_load(VALO)), last_liked(_load(MEMORY))), **extras()}
+        return {**view(data, clutches(_load(VALO)), last_liked(_load(MEMORY))), **extras(), "vie": vie()}
