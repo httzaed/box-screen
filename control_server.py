@@ -118,6 +118,7 @@ def _sse_get_audio_data():
             'band_history': {k: [float(v) for v in vals] for k, vals in band_history.items()} if band_history else {},
             'bpm': bpm_source.get_bpm() or 0,
             'level': float(bpm_source.get_level()) if bpm_source.get_level() is not None else 0.0,
+            'level_peak': float(bpm_source.take_level_peak()),
             'level_l': bpm_source.get_stereo_levels()[0],
             'level_r': bpm_source.get_stereo_levels()[1],
             'beat_ts': beat_ts,
@@ -391,6 +392,22 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(200, ct, f.read_bytes())
                 else:
                     self._send(404, "text/plain", "Not found")
+            elif p in ("/jeu","/jeu/"):
+                # Le jeu de Phospho : une page à part du dashboard (phospho_jeu.html, voir phospho_jeu.py)
+                import phospho_jeu
+                html = phospho_jeu.page()
+                if html is None:
+                    self._send(404,"text/plain","Not found")
+                else:
+                    self._send(200,"text/html; charset=utf-8",html)
+            elif p.startswith("/jeu/kit/") and p.endswith(".png"):
+                # Images de Phospho pour le jeu, lues dans phospho_kit/ (tenue normale ou rouge, un visage par image)
+                import phospho_jeu
+                img = phospho_jeu.kit_image(p[len("/jeu/kit/"):-len(".png")])
+                if img is None:
+                    self._send(404,"text/plain","Not found")
+                else:
+                    self._send(200,"image/png",img)
             elif p=="/api/phospho/companion":
                 import phospho_desktop
                 import phospho_memory
@@ -419,6 +436,10 @@ class _Handler(BaseHTTPRequestHandler):
             elif p == "/api/phospho/chambre":
                 import phospho_chambre
                 self._send(200, "application/json", json.dumps(phospho_chambre.snapshot(), ensure_ascii=False))
+            elif p == "/api/phospho/theremine":
+                # Le thérémine de Phospho : la leçon de la nuit à jouer (notes, niveau) et son cahier de leçons
+                import phospho_theremine
+                self._send(200, "application/json", json.dumps(phospho_theremine.view(), ensure_ascii=False))
             elif p == "/api/phospho/generique":
                 # Générique de fin : la journée en cours en rubriques (« Phospho, bonne nuit », ou touche G)
                 import phospho_journee
@@ -479,6 +500,13 @@ class _Handler(BaseHTTPRequestHandler):
                     state["lyrics_only"] = render.get_lyrics_only()
                 except Exception:
                     state["cascade"] = None
+                # Une musique joue-t-elle ? True / False, None si on ne sait pas.
+                # Sert à la veille du panneau Paroles (phosphor_ui.html, « Veille en caractères »).
+                try:
+                    import music_playback
+                    state["music_on"] = music_playback.music_on()
+                except Exception:
+                    state["music_on"] = None
                 # Add audio data for Phosphor UI
                 try:
                     import bpm_source
@@ -604,6 +632,23 @@ class _Handler(BaseHTTPRequestHandler):
                 except Exception as e:
                     print(f"[API] Error getting Valorant recap: {e}")
                     self._send(500,"application/json",json.dumps({"ok":False,"error":str(e)[:200]}))
+            elif p=="/api/valorant/deathmap":
+                # Deathmap (touche D) : chaque mort placée sur le plan de sa map (valorant_maps.py)
+                try:
+                    import valorant_source
+                    self._send(200,"application/json",json.dumps(valorant_source.deathmap(), ensure_ascii=False, separators=(",",":")))
+                except Exception as e:
+                    print(f"[API] Error building Valorant deathmap: {e}")
+                    self._send(500,"application/json",json.dumps({"ok":False,"error":str(e)[:200]}))
+            elif p.startswith("/maps/") and p.endswith(".png"):
+                # Plan d'une map vu de dessus, téléchargé une fois dans maps_icons/<map>.png
+                import valorant_maps
+                slug = p[len("/maps/"):-len(".png")]
+                f = valorant_maps.icon_path(slug) if re.fullmatch(r"[a-z0-9]{1,40}", slug) else None
+                if f:
+                    self._send(200,"image/png",f.read_bytes())
+                else:
+                    self._send(404,"text/plain","Not found")
             elif p=="/api/phospho/kit":
                 try:
                     import phospho_solo
@@ -771,7 +816,8 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(200, "application/json", json.dumps({"ok": True, "changed": changed, "gouts": state}))
                     return
                 if parts in (["api", "phospho", "visit"], ["api", "phospho", "learn"],
-                             ["api", "phospho", "humeur"], ["api", "phospho", "like"], ["api", "phospho", "vie"]):
+                             ["api", "phospho", "humeur"], ["api", "phospho", "like"], ["api", "phospho", "vie"],
+                             ["api", "phospho", "theremine"]):
                     origin = self.headers.get("Origin")
                     if (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host")
                             or self.headers.get_content_type() != "application/json"):
@@ -801,6 +847,12 @@ class _Handler(BaseHTTPRequestHandler):
                             if body.get("vu") is not True:
                                 raise ValueError("Demande inconnue.")
                             result = {"ok": phospho_vie.seen()}
+                        elif parts[2] == "theremine":
+                            # La page a joué le spectacle de la leçon n : il n'attend plus d'être montré
+                            import phospho_theremine
+                            if not phospho_theremine.joue(body.get("joue")):
+                                raise ValueError("Leçon inconnue.")
+                            result = {"ok": True}
                         else:
                             import phospho_memory
                             result = phospho_memory.state(_lyrics_live_state, lesson=body)
