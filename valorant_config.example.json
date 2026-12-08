@@ -9,5 +9,6 @@
   "live_agent": true,
   "riot_recap": true,
   "screen_read": true,
-  "screen_log": true
+  "screen_log": true,
+  "map_pool": []
 }
