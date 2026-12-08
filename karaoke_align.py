@@ -152,6 +152,31 @@ def validate(job, result):
             "recalage": {"a": round(a, 5), "b": round(b, 3)}}
 
 
+SLOW = 1.0              # s : au-delà, /align/job et /align/heartbeat disent dans le journal où le temps est passé
+
+
+class _Chrono:
+    """Temps passé à chaque étape d'un appel ; une ligne dans le journal seulement si l'appel est lent."""
+    def __init__(self, name):
+        self.name = name
+        self.start = self.last = time.monotonic()
+        self.steps = []
+
+    def step(self, label):
+        now = time.monotonic()
+        self.steps.append((label, now - self.last))
+        self.last = now
+
+    def report(self):
+        total = time.monotonic() - self.start
+        if total < SLOW:
+            return None
+        detail = ", ".join(f"{label} {d:.1f} s" for label, d in self.steps if d >= 0.05) or "aucune étape lente"
+        line = f"[Karaoké] {self.name} lent : {total:.1f} s ({detail})"
+        print(line, flush=True)
+        return line
+
+
 def in_game():
     import valorant_source
     with valorant_source._lock:
@@ -185,11 +210,22 @@ def eligible(entry):
 
 
 def job():
+    chrono = _Chrono("/align/job")
+    try:
+        return _job(chrono)
+    finally:
+        chrono.report()
+
+
+def _job(chrono):
     global _active, _startup_deadline
     import lyrics_source as ls
     import wrapped
     with _lock:
-        if in_game():
+        chrono.step("attente du verrou karaoké")
+        playing_game = in_game()
+        chrono.step("état Valorant")
+        if playing_game:
             _active = None
             _status.pop("titre", None)
             _status.update(etat="pause en partie")
@@ -198,6 +234,7 @@ def job():
             return None
         _active = None
         current = ls.get_state() or {}
+        chrono.step("état des paroles")
         if _startup_deadline is None:
             _startup_deadline = time.monotonic() + 15
         if not current.get("title") and time.monotonic() < _startup_deadline:
@@ -214,10 +251,12 @@ def job():
                 ranks[key] += 1
                 if re.fullmatch(r"[a-zA-Z0-9_-]{11}", str(play.get("vid") or "")):
                     videos[key] = play["vid"]              # la version que tu as vraiment écoutée
+        chrono.step("historique d'écoute")
         duration = ls.get_duration()
         if duration and current.get("title"):
             durations[current_key] = duration
         cache = ls._get_disk_cache()
+        chrono.step("cache des paroles")
         candidates = []
         # Les morceaux déjà calés (décalage trouvé par le calibreur ou réglé à la main) passent d'abord :
         # sans décalage connu, les fenêtres tombent à côté et le morceau est rejeté pour une semaine.
@@ -229,6 +268,7 @@ def job():
             sig = eligible(entry)
             if sig:
                 candidates.append((key, sig))
+        chrono.step("tri des morceaux")
         _status["en_file"] = len(candidates)
         if not candidates:
             _status.pop("titre", None)
@@ -239,6 +279,7 @@ def job():
                 _status.update(etat="aligné" if entry.get("karaoke_aligned") else "estimé")
             return None
         idle = user_idle()
+        chrono.step("activité clavier / souris")
         if idle is not None and idle < IDLE_BACKLOG:
             mine = [c for c in candidates if c[0] == current_key]
             if not mine:                                       # rien pour le morceau en cours : on attend
@@ -259,6 +300,7 @@ def job():
             _active["video_id"] = videos[key]
         if key == current_key:
             yt = ls.youtube_now()
+            chrono.step("vidéo YouTube")
             if isinstance(yt, dict) and ls._cache_key(yt.get("artist", ""), yt.get("title", "")) == key:
                 _active["video_id"] = yt.get("video_id")
         result = dict(_active)
@@ -268,17 +310,29 @@ def job():
 
 
 def heartbeat(token):
+    chrono = _Chrono("/align/heartbeat")
+    try:
+        return _heartbeat(token, chrono)
+    finally:
+        chrono.report()
+
+
+def _heartbeat(token, chrono):
     global _active
     import lyrics_source as ls
     with _lock:
+        chrono.step("attente du verrou karaoké")
         if not _active or _active["id"] != token:
             return False
-        if in_game():
+        playing_game = in_game()
+        chrono.step("état Valorant")
+        if playing_game:
             _active = None
             _status.pop("titre", None)
             _status.update(etat="pause en partie")
             return False
         current = ls.get_state() or {}
+        chrono.step("état des paroles")
         if not _active["prioritaire"] and current.get("title"):
             key = ls._cache_key(current.get("artist", ""), current["title"])
             if key == _active["key"]:

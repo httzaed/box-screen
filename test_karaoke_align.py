@@ -222,3 +222,23 @@ class Alignement(unittest.TestCase):
     def test_morceau_cale_avant_morceau_neuf(self):
         self.cache["favori"].update(offset=1.2, offset_source="auto")
         self.assertEqual(align.job()["title"], "favori")     # « actuel » n'a pas encore de décalage
+
+
+    def test_appel_lent_dit_ou_passe_le_temps(self):
+        now = [100.0]
+        def slow_game():
+            now[0] += 4.2                                     # Valorant tient son verrou 4,2 s
+            return False
+        self.game.side_effect = slow_game
+        with patch.object(align.time, "monotonic", side_effect=lambda: now[0]), \
+             patch("builtins.print") as out:
+            align.job()
+        line = out.call_args_list[-1].args[0]
+        self.assertIn("/align/job lent : 4.2 s", line)
+        self.assertIn("état Valorant 4.2 s", line)
+        self.assertNotIn("état des paroles", line)
+
+    def test_appel_rapide_ne_dit_rien(self):
+        with patch("builtins.print") as out:
+            align.job()
+        self.assertFalse([c for c in out.call_args_list if "lent" in str(c)])
