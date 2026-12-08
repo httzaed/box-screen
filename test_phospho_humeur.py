@@ -83,7 +83,7 @@ class Humeur(unittest.TestCase):
 
     def test_match_rang_ace_et_clutch_sont_comptes_une_fois(self):
         now = at(17)
-        match = {"match_id": "un", "map": "Ascent", "result": "win",
+        match = {"match_id": "un", "map": "Ascent", "mode": "Compétition", "result": "win",
                  "started_at": datetime.fromtimestamp(at(16)).isoformat()}
         recap = {"match_id": "un", "duration_s": 3600, "me": {"multis": {"ACE": 1}, "clutches": [{"round": 8}]}}
         self.mood.observe(now - 3600, [], {"tier_id": 11}, None, False, False, True)
@@ -96,6 +96,20 @@ class Humeur(unittest.TestCase):
         restarted.observe(now + 10, [match], {"tier_id": 12}, recap, False, False, True)
         self.assertEqual(restarted.snapshot(now + 10)["score"], 88)
         self.assertEqual(len(restarted.data["events"]), 4)
+
+    def test_victoire_et_defaite_comptent_seulement_en_competition(self):
+        now = at(17)
+        start = datetime.fromtimestamp(at(16)).isoformat()
+        matches = [{"match_id": "a", "mode": "Non classé", "result": "win", "started_at": start},
+                   {"match_id": "b", "mode": "Escarmouche", "result": "loss", "started_at": start},
+                   {"match_id": "c", "mode": "Swiftplay", "result": "loss", "started_at": start}]
+        self.mood.observe(now, matches, {}, None, False, False, True)
+        events = [row["event"] for row in self.mood.data["events"]]
+        self.assertNotIn("victoire", events)
+        self.assertNotIn("defaite", events)
+        self.mood.observe(now, [{"match_id": "d", "mode": "Compétition", "result": "loss", "started_at": start}],
+                          {}, None, False, False, True)
+        self.assertIn("defaite", [row["event"] for row in self.mood.data["events"]])
 
     def test_pc_et_jeu_sont_limites(self):
         now = at(1)
