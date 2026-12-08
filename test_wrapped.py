@@ -83,10 +83,75 @@ class StatsTests(unittest.TestCase):
         self.assertEqual(s["comeback"]["date"], "2026-11-25")
         self.assertIsNone(wrapped.stats("all", now=datetime(2026, 11, 27))["comeback"])
 
+    def test_vs_previous_compares_same_elapsed_time(self):
+        # Semaine d'avant : une écoute le mardi 17, une le samedi 21
+        for d in (17, 21):
+            wrapped.append_play({"t": datetime(2026, 11, d, 20).timestamp(), "artist": "Little Simz",
+                                 "title": "Gorilla (Official Video)", "listened": 600})
+        s = wrapped.stats("week", 0, now=datetime(2026, 11, 26, 12))     # jeudi midi
+        vp = s["vs_previous"]
+        self.assertTrue(vp["partial"])
+        self.assertEqual(vp["minutes"], 10)                     # seulement le mardi
+        self.assertEqual(vp["top_artist"], "Little Simz")
+        full = wrapped.stats("week", -1, now=datetime(2026, 11, 26, 12))
+        self.assertFalse(full["vs_previous"]["partial"])
+
+    def test_year_timeline_has_every_month(self):
+        s = wrapped.stats("year", 0, now=datetime(2026, 11, 27))
+        self.assertEqual([b["date"] for b in s["timeline"]][:2], ["2026-01", "2026-02"])
+        self.assertEqual(len(s["timeline"]), 11)                 # janvier à novembre
+        self.assertEqual(s["timeline"][-1]["label"], "nov. 2026")
+
+    def test_peak_hour_is_the_hour_of_the_record_day(self):
+        wrapped.append_play({"t": datetime(2026, 11, 26, 9).timestamp(), "artist": "Little Simz",
+                             "title": "Gorilla (Official Video)", "listened": 60})
+        for h in range(3):                                      # beaucoup plus tôt dans la semaine, à 14 h
+            wrapped.append_play({"t": datetime(2026, 11, 24, 14, h * 10).timestamp(), "artist": "Little Simz",
+                                 "title": "Gorilla (Official Video)", "listened": 300})
+        s = wrapped.stats("week", 0, now=datetime(2026, 11, 27))
+        self.assertEqual(s["peak"]["date"], "2026-11-24")
+        self.assertEqual(s["peak"]["hour"], 14)
+
     def test_bad_line_is_skipped(self):
         with open(wrapped.HISTORY_FILE, "a", encoding="utf-8") as f:
             f.write('{"t": 1, "tit\n')
         self.assertEqual(len(wrapped.load_history()), 5)
+
+
+class TrackerTests(unittest.TestCase):
+    """Un morceau qui repart à 0 compte comme une nouvelle écoute."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = patch.object(wrapped, "HISTORY_FILE", Path(self.tmp.name) / "h.jsonl")
+        self.p.start()
+        self.clock = 1000.0
+        self.c = patch.object(wrapped.time, "monotonic", lambda: self.clock)
+        self.c.start()
+        self.tr = wrapped.Tracker()
+        self.tr._sample_extras = lambda: None
+
+    def tearDown(self):
+        self.c.stop(); self.p.stop(); self.tmp.cleanup()
+
+    def run_ticks(self, positions, src="youtube", dur=200.0):
+        for pos in positions:
+            self.clock += 2.0
+            song = {"src": src, "app": src, "artist": "Little Simz", "title": "Gorilla",
+                    "position": pos, "duration": dur, "vid": None}
+            with patch.object(wrapped.Tracker, "_now_playing", staticmethod(lambda s=song: s)):
+                self.tr.tick()
+
+    def plays(self):
+        self.tr._finish()
+        return wrapped.load_history()
+
+    def test_restart_from_zero(self):
+        self.run_ticks([2 + 2 * i for i in range(30)] + [2, 4] + [6 + 2 * i for i in range(20)])
+        self.assertEqual(len(self.plays()), 2)
+
+    def test_windows_position_stuck_on_repeat(self):
+        self.run_ticks([0.0] * 200, src="smtc", dur=200.0)     # 398 s écoutés, position jamais mise à jour
+        self.assertEqual(len(self.plays()), 2)
 
 
 if __name__ == "__main__":

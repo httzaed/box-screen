@@ -35,6 +35,7 @@ LOG_FILE = ROOT / "launcher-watchdog.log"
 TICK = 2.0            # secondes entre deux relevés
 MIN_LISTEN = 30.0     # une écoute compte à partir de 30 s
 PAUSE_KEEP = 300.0    # pause plus courte : même écoute
+LOOP_MARGIN = 10.0    # Windows : écouté plus que la durée + 10 s = le morceau a recommencé
 MAX_TRACK_S = 12 * 60  # au-delà, ce n'est pas un morceau (sauf mix / live, voir MIX_RE)
 SHORT_TRACK_S = 8 * 60
 SESSION_GAP = 15 * 60  # plus de 15 min sans musique : nouvelle session
@@ -45,6 +46,8 @@ MUSIC_LYRICS = ("LRCLIB", "Genius", "lyrics.ovh", "Choisies")
 
 MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
           "août", "septembre", "octobre", "novembre", "décembre"]
+MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.",
+                "nov.", "déc."]
 WEEKDAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
 # Chaînes d'info, de débat ou de jeu : jamais comptées comme musique.
@@ -348,8 +351,13 @@ def _period_bounds(kind, offset, now=None):
     return start, end, label
 
 
-def _timeline(kind, start, end, plays):
-    """Minutes par jour (semaine, mois) ou par mois (année, tout)."""
+def _timeline(kind, start, end, plays, now=None):
+    """Minutes par jour (semaine, mois) ou par mois (année, tout).
+
+    Par mois : tous les mois sont là, même vides (sinon le graphique saute les
+    mois sans musique). Année en cours : jusqu'au mois actuel. Tout : du premier
+    mois écouté au dernier.
+    """
     buckets = []
     if kind in ("week", "month"):
         d = start
@@ -366,9 +374,19 @@ def _timeline(kind, start, end, plays):
         for p in plays:
             dt = datetime.fromtimestamp(p["t"])
             months[(dt.year, dt.month)] += p["listened"] / 60
-        for (y, m) in sorted(months):
-            buckets.append({"label": f"{MONTHS[m - 1][:4]}. {y}", "date": f"{y}-{m:02d}",
-                            "minutes": months[(y, m)]})
+        if kind == "year":
+            last = min(end - timedelta(days=1), now or datetime.now())
+            first = (start.year, 1)
+            stop = (last.year, last.month) if last >= start else first
+        elif months:
+            first, stop = min(months), max(months)
+        else:
+            first = stop = None
+        y, m = first if first else (0, 0)
+        while first and (y, m) <= stop:
+            buckets.append({"label": f"{MONTHS_SHORT[m - 1]} {y}", "date": f"{y}-{m:02d}",
+                            "minutes": months.get((y, m), 0.0)})
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     for b in buckets:
         b["minutes"] = round(b["minutes"], 1)
     return buckets
@@ -423,10 +441,10 @@ def stats(period="week", offset=0, now=None):
     if not plays:
         res.update(totals={"minutes": 0, "plays": 0, "tracks": 0, "artists": 0, "days_active": 0},
                    top_tracks=[], top_artists=[], discoveries=[], discovery_count=0, comeback=None,
-                   timeline=_timeline(period, start, end, []),
+                   timeline=_timeline(period, start, end, [], now),
                    by_hour=[0] * 24, on_repeat=None, peak=None, longest_session=None, tempo=None,
                    night_share=0, streak_days=0, profile=None,
-                   vs_previous=_vs_previous(period, offset, 0, 0, now, all_music))
+                   vs_previous=_vs_previous(period, offset, 0, 0, now, all_music, a_names))
         return res
 
     minutes = sum(p["listened"] for p in plays) / 60
@@ -503,10 +521,18 @@ def stats(period="week", offset=0, now=None):
         by_hour[h] += p["listened"] / 60
         if h < 5:
             night += p["listened"] / 60
-    timeline = _timeline(period, start, end, plays)
+    timeline = _timeline(period, start, end, plays, now)
     best = max(timeline, key=lambda b: b["minutes"])
+    # L'heure de pointe du jour (ou du mois) record, pas de toute la période :
+    # l'affichage dit « Jour record … surtout vers 22 h ».
+    fmt = "%Y-%m-%d" if len(best["date"]) == 10 else "%Y-%m"
+    best_hours = [0.0] * 24
+    for p in plays:
+        dt = datetime.fromtimestamp(p["t"])
+        if dt.strftime(fmt) == best["date"]:
+            best_hours[dt.hour] += p["listened"]
     peak = {"bucket": best["label"], "date": best["date"], "minutes": best["minutes"],
-            "hour": max(range(24), key=lambda h: by_hour[h])}
+            "hour": max(range(24), key=lambda h: best_hours[h])}
 
     # Plus longue session (moins de 15 min entre deux morceaux)
     sessions, cur = [], None
@@ -560,7 +586,7 @@ def stats(period="week", offset=0, now=None):
         peak=peak, longest_session=longest_session, tempo=tempo, night_share=night_share,
         streak_days=best_streak,
         profile=_profile(plays, ranked, night_share, len(tr)),
-        vs_previous=_vs_previous(period, offset, minutes, len(plays), now, all_music),
+        vs_previous=_vs_previous(period, offset, minutes, len(plays), now, all_music, a_names),
     )
     return res
 
@@ -582,19 +608,34 @@ def _profile(plays, ranked, night_share, n_tracks):
             "detail": f"{n_tracks} morceaux, réécoutés en moyenne " + f"{n / max(1, n_tracks):.1f}".replace(".", ",") + " fois"}
 
 
-def _vs_previous(period, offset, minutes, n_plays, now, all_music=None):
+def _vs_previous(period, offset, minutes, n_plays, now, all_music=None, a_names=None):
+    """Comparaison avec la période d'avant.
+
+    Période en cours : on compare au même temps écoulé de la période d'avant
+    (mercredi midi contre mercredi midi), sinon la semaine en cours paraît
+    toujours en baisse. Période passée : périodes entières.
+    """
     if period == "all":
         return None
+    now = now or datetime.now()
+    cur_start, cur_end, _ = _period_bounds(period, offset, now)
     start, end, label = _period_bounds(period, offset - 1, now)
+    partial = offset == 0 and now < cur_end
+    cut = min(end, start + (now - cur_start)) if partial else end
     prev = [p for p in (all_music if all_music is not None else _prepare(load_history()))
-            if start.timestamp() <= p["t"] < end.timestamp()]
+            if start.timestamp() <= p["t"] < cut.timestamp()]
     pm = sum(p["listened"] for p in prev) / 60
     top = Counter()
     for p in prev:
-        top[p["a"]] += p["listened"]
+        top[p["ak"]] += p["listened"]
+    top_artist = None
+    if top:
+        k = top.most_common(1)[0][0]
+        top_artist = _display(a_names[k]) if a_names and k in a_names else next(p["a"] for p in prev if p["ak"] == k)
     return {"label": label, "minutes": round(pm), "plays": len(prev),
+            "partial": partial, "until": (cut - timedelta(seconds=1)).isoformat(timespec="minutes"),
             "minutes_delta_pct": round((minutes - pm) / pm * 100) if pm else None,
-            "top_artist": top.most_common(1)[0][0] if top else None}
+            "top_artist": top_artist}
 
 
 # ── Suivi en direct ──────────────────────────────────────────────────────────
@@ -630,8 +671,14 @@ class Tracker:
         artist, title = snap.get("artist") or "", snap["title"]
         if " - " in title and (not artist or _key(artist) in _key(title.split(" - ")[0])):
             artist, title = [x.strip() for x in title.split(" - ", 1)]
+        # Position estimée (valeur de Windows + temps écoulé) : la valeur brute reste
+        # souvent figée, et on ne voyait jamais le morceau repartir à 0.
+        try:
+            pos = smtc.live_position(snap)
+        except Exception:
+            pos = snap.get("position")
         return {"src": "smtc", "app": app, "artist": artist, "title": title,
-                "position": snap.get("position"), "duration": snap.get("duration"), "vid": None}
+                "position": pos, "duration": snap.get("duration"), "vid": None}
 
     @staticmethod
     def _same(a, b):
@@ -703,6 +750,17 @@ class Tracker:
             p["max_pos"] = max(p["max_pos"], pos or 0)
             if cur.get("duration"):
                 p["cur"]["duration"] = cur["duration"]
+            # Windows ne signale pas toujours le retour à 0 (morceau en boucle) :
+            # écouté plus longtemps que le morceau = nouvelle écoute.
+            dur = p["cur"].get("duration")
+            if cur["src"] == "smtc" and dur and dur >= 60 and p["listened"] >= dur + LOOP_MARGIN:
+                extra = p["listened"] - dur
+                p["listened"] = dur
+                self._finish()
+                self._start(cur)
+                self.play["listened"] = extra
+                self.play["t"] = time.time() - extra
+                return
             self._sample_extras()
             return
         self._finish()
