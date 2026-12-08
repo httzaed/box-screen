@@ -60,6 +60,8 @@ passent par un compteur commun limité à 25 par minute : au-delà, elles attend
 - `GET /api/valorant/matches` : toutes les games connues (pour choisir un récap)
 - `GET /api/valorant/recap/<match_id>` : récap complet d'une game au choix
 - `GET /api/valorant/screen` : lecture de l'écran en partie (léger, à interroger souvent)
+- `GET /api/valorant/deathmap` : chaque mort placée sur le plan de sa map (écran Deathmap, touche D)
+- `GET /maps/<map>.png` : plan d'une map vu de dessus (`maps_icons/`, téléchargé une fois)
 
 ## Limites connues
 
@@ -91,6 +93,19 @@ Valorant qui tient sur l'écran (1920 × 1080 et 1920 × 950) :
 - Tester sans le jeu : `http://127.0.0.1:7420/?valo=demo`. Ne jamais l'activer : `?valo=off`.
 - Le thème rouge est généré à partir des couleurs vertes du CSS : si de nouvelles couleurs vertes
   sont ajoutées à la page, il faudra les ajouter au bloc « Mode Valorant » en fin de `<style>`.
+
+## Fausse partie compétitive (Ctrl+Alt+G)
+
+Pour voir tout ce qui réagit à une classée sans lancer le jeu. Second appui : retour à la normale.
+
+- Image figée, sans chrono : rien ne bouge tant que tu ne rappuies pas.
+- Données du dernier match classé terminé (le récap) : map, les 10 agents, score final, K/D/A, ton arme, côté de départ, durée.
+- Tout au maximum : 5 contre 5 en vie, vie 100, bouclier 50, chargeur plein, 9 000 crédits, ultimes prêts pour les 10, compétences Q, E, C, X prêtes.
+- Comme une vraie classée : écran du boîtier en tête, dashboard En partie, micro de Phospho coupé.
+- Rien n'est enregistré : pas de récap, alertes non journalisées, pas d'effet sur l'humeur.
+- Le client Riot et la lecture d'écran sont mis de côté pendant la fausse partie.
+- Sans récap en mémoire, rien ne se lance (message dans la console).
+- Code : `valorant_fake.py`, `valorant_source.toggle_fake()`. Test : `python3 -m unittest test_valorant_fake`.
 
 ## Artworks des agents
 
@@ -301,6 +316,8 @@ beaucoup de côté. Pour compléter :
   `d` = un allié meurt, `p` = spike posée, `f` = spike désamorcée, par exemple `k123d200p350`) et les crédits
   restants après achat des deux équipes (`rem_us`, `rem_them`, en centaines). Ça sert à régler la chance de
   gagner la manche en cours (voir « Réglage des chances »). Le rattrapage se relance une fois.
+- Format 7 : chaque match garde la position de chacune de tes morts et celle du tueur (`deaths`, voir
+  « Deathmap »). Le rattrapage se relance une fois pour l'ajouter aux anciens matchs.
 
 ## Écran Stats : d'où viennent les données
 
@@ -309,6 +326,72 @@ beaucoup de côté. Pour compléter :
 - Le DDΔ et les combos utilisent tout l'historique.
 - Après la mise à jour, l'historique local passe au format 2 et le rattrapage se relance une fois
   pour récupérer ce détail.
+
+## Deathmap (touche D)
+
+Où tu meurs, map par map. Pour toi, et pour le coaching.
+
+1. **L'écran**
+   - Touche D, depuis le dashboard classique ou le dashboard Valorant. D ou Échap pour fermer.
+   - Les 7 maps du pool compétitif côte à côte, chacune avec sa carte de chaleur. Plus c'est clair, plus tu y meurs.
+   - La 8e case fait le bilan du pool : nombre de morts, zone la plus mortelle, attaque ou défense,
+     premières morts, morts avant 20 secondes. Les maps hors pool déjà jouées sont en dessous.
+   - Clic sur une map, ou touches 1 à 7 : la map en grand. ← et → passent à la map voisine.
+   - En grand : un point par mort, le nom des zones écrit sur le plan, la liste des zones où tu meurs
+     (clic sur une zone pour ne voir qu'elle) et la liste des zones où étaient les tueurs.
+   - Souris sur un point : la manche, l'heure dans la manche, le côté, la zone, l'arme, le match.
+     Un trait part de l'endroit où était le tueur.
+2. **Les filtres** (en haut à droite, gardés d'une fois sur l'autre)
+   - Tout, Attaque ou Défense.
+   - Compétition : seulement les matchs classés (allumé au départ).
+   - Acte en cours : seulement l'acte en cours.
+   - Premières morts : seulement les manches où tu meurs en premier.
+3. **D'où viennent les positions**
+   - Riot donne, pour chaque kill, la position de la victime et celle de tous les joueurs vivants.
+     HenrikDev les transmet (`location`, `player_locations`), et le récap lu chez Riot aussi
+     (`victimLocation`, `playerLocations`).
+   - `detail_from_v4` garde tes morts dans l'historique local, champ `deaths` : une ligne par mort,
+     `[manche, dixièmes de seconde, côté, x, y, x du tueur, y du tueur, première mort, arme]`.
+     Pas de tueur pour une mort à la spike ou une chute.
+   - Les matchs gardés avant le format 7 n'ont pas de position. Le rattrapage les redemande une fois.
+     Ceux que HenrikDev ne peut plus donner restent sans position : le bas de l'écran dit combien.
+   - Parties à manches seulement (pas de deathmatch ni d'escarmouche).
+4. **Les plans des maps** (`valorant_maps.py`)
+   - Téléchargés tout seuls sur valorant-api.com, une fois, en arrière-plan, à la première ouverture :
+     `valorant_maps.json` (repères et zones) et `maps_icons/<map>.png` (images). Vérifiés une fois par semaine.
+   - Position du jeu vers position sur le plan : `u = y × xMultiplier + xScalarToAdd`,
+     `v = x × yMultiplier + yScalarToAdd` (x et y sont croisés, c'est voulu).
+   - Même sens pour toutes les maps : attaquants en bas, défenseurs en haut. Les images du jeu n'ont pas
+     toutes le même sens (attaquants à droite sur Abyss, Corrode et Haven). `turns()` lit les deux spawns
+     et tourne la map d'un, deux ou trois quarts de tour. Sur Fracture, rien ne tourne (attaquants des deux côtés).
+   - Zone d'une mort : le repère de la map le plus proche (« A Main », « B Site », « Spawn attaquants »).
+     Les noms sont ceux du jeu, en anglais. C'est une approximation : un point entre deux zones tombe dans l'une des deux.
+   - À la main : `python3 valorant_maps.py` télécharge les plans du pool et dit ce qui est prêt.
+5. **Le pool**
+   - Par défaut : Abyss, Bind, Corrode, Haven, Lotus, Summit, Sunset (acte 6 de 2026, jusqu'au 6 janvier 2027).
+   - Quand le pool change : écrire les 7 maps dans `valorant_config.json`,
+     par exemple `"map_pool": ["Abyss", "Ascent", "Bind", "Haven", "Lotus", "Split", "Sunset"]`.
+     La liste est relue à chaud.
+6. **Le coaching**
+   - Chaque fiche de match (`coaching/<session>/<match>.md`) donne la zone de chaque mort et celle du tueur,
+     dans la colonne « Ma mort », plus deux lignes « Où je meurs » et « Où sont les tueurs ».
+   - `coaching/_deathmap.md` : le bilan de tout l'historique, map par map. Zones les plus mortelles,
+     en attaque, en défense, premières morts, zones des tueurs, duels perdus les plus fréquents.
+     Réécrit tout seul quand l'historique change. À la main : `python3 valorant_maps.py --bilan`.
+   - Sans IA.
+7. **Pendant un match**
+   - Au chargement (la sélection d'agent laisse place à la partie) : la Deathmap de la map qui arrive s'ouvre
+     toute seule, en grand. Elle se ferme 10 secondes après le début de la partie (le HUD du jeu est lu à
+     l'écran), ou au bout de 75 secondes. Un clic dedans : elle reste ouverte. D ou Échap : elle se ferme.
+   - Le bouton « Au chargement », en haut de l'écran Deathmap, coupe cette ouverture automatique.
+   - Pendant la partie : le panneau 07 « Où je meurs » de l'écran En partie montre la map en cours,
+     seulement pour le côté que tu joues (attaque ou défense). Il bascule tout seul à la mi-temps et en prolongation.
+     Dessous, les trois zones où tu meurs le plus de ce côté. Un clic ouvre la map en grand.
+   - Le panneau prend la gauche des deux dernières lignes. Les tableaux des équipes et le fil du match se serrent
+     à sa droite, et l'étiquette « TOI » s'efface (ta ligne reste dorée).
+   - Pas de panneau s'il n'y a aucune mort localisée sur cette map et ce côté, ou si la fenêtre fait moins
+     de 1 500 pixels de large : l'écran En partie reste alors comme avant.
+   - Le panneau ne suit pas les filtres de l'écran D : il compte toutes tes parties à manches sur la map.
 
 ## Touche V : dashboard Valorant ou dashboard classique
 

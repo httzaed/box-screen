@@ -83,6 +83,11 @@ CURRENCY_ALWAYS = {z for z in SB_ZONES if z.endswith("_cr")}
 ULT_C, ULT_Y = 1128, 1033            # centre de la rangée des losanges sous le X
 ABILITY_Y = 1045
 ABILITY_X = {"Q": 790, "E": 903, "C": 1016, "X": 1129}
+# Les cases sont toujours dans l'ordre du jeu (sort 1, sort 2, signature, ulti), quelles que soient les
+# touches de Hedi : « Q E C X » ci-dessus sont des noms de cases, pas les lettres affichées sous les sorts.
+CHARGE_Y = ABILITY_Y - 3              # barre sous chaque sort : un segment par charge, vert si prête
+CHARGE_HALF = 56                      # demi-largeur d'une case
+CHARGE_MIN = 10                       # un segment fait au moins 10 px (2 charges : ~34 px, 1 charge : ~72 px)
 SHOP_PANEL = (40, 120, 380, 210)     # fond sombre du panneau joueur dans le menu d'achat
 # Portraits du bandeau du haut, du plus proche du score au plus éloigné. Les morts
 # disparaissent et les vivants se serrent vers le centre.
@@ -567,6 +572,22 @@ def read_abilities(rgb):
     return out
 
 
+def read_charges(rgb):
+    """Charges prêtes de chaque sort : nombre de segments verts dans la barre sous la case."""
+    out = {}
+    for k, x in ABILITY_X.items():
+        teal = _teal_row(rgb[CHARGE_Y, x - CHARGE_HALF:x + CHARGE_HALF + 1, :3])
+        n, run = 0, 0
+        for v in list(teal) + [False]:
+            if v:
+                run += 1
+            else:
+                n += run >= CHARGE_MIN
+                run = 0
+        out[k] = n
+    return out
+
+
 def _pattern_iou(rgb, name):
     pat = glyphs().patterns.get(name)
     if not pat:
@@ -618,6 +639,7 @@ def read_frame(rgb, agents=None):
         out["reserve"] = read_number(rgb, "reserve")
         out["ult"] = read_ult(rgb)
         out["abilities"] = read_abilities(rgb)
+        out["charges"] = read_charges(rgb)
     return out
 
 

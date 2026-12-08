@@ -470,7 +470,7 @@ def test_detail_from_v4():
     d = vs.detail_from_v4(_detail_match(), "me")
     assert d["rounds"] == 13 and d["fb"] == 1 and d["fd"] == 1
     assert d["clutch"] == {"1": 1}                                  # seul contre e2 en manche 1, manche gagnée
-    assert d["clutch_try"] == {"1": 1} and d["v"] == vs.DETAIL_VERSION == 6
+    assert d["clutch_try"] == {"1": 1} and d["v"] == vs.DETAIL_VERSION == 7
     assert d["weapons"] == {"Ghost": 2} and d["plants"] == 1 and d["defuses"] == 1
     assert d["pistol"] == [2, 2]                                     # manches 1 et 13 gagnées
     assert d["sides"]["atk"] == [2, 12] and d["sides"]["def"] == [1, 1]   # rouge attaque 12 manches puis défend
@@ -485,6 +485,48 @@ def test_detail_from_v4():
     assert d["tl"][0] == "k10d20p25d30k40" and d["tl"][1] == "d10k30" and d["tl"][2] == ""
     assert len(d["tl"]) == 13 and len(d["rem_us"]) == 13 and d["rem_them"][0] == 0
     assert vs.detail_from_v4(_detail_match(), "personne") is None
+    assert d["deaths"] == []                                         # ce match d'essai n'a aucune position
+
+
+def test_kill_positions():
+    # Forme HenrikDev v4 (les deux écritures de player_locations), ancienne forme, et positions absentes
+    k = {"killer": {"puuid": "e1"}, "victim": {"puuid": "me"}, "location": {"x": 1200.4, "y": -3400.6},
+         "player_locations": [{"puuid": "me", "location": {"x": 1, "y": 2}},
+                              {"player": {"puuid": "e1"}, "location": {"x": 5000, "y": -100}}]}
+    assert vs.kill_positions(k) == ([1200, -3401], [5000, -100])
+    flat = dict(k, player_locations=[{"puuid": "e1", "location": {"x": 7, "y": 8}}])
+    assert vs.kill_positions(flat) == ([1200, -3401], [7, 8])
+    old = {"killer": {"puuid": "e1"}, "victim": {"puuid": "me"}, "victim_death_location": {"x": 10, "y": 20},
+           "player_locations_on_kill": [{"player_puuid": "e1", "location": {"x": 30, "y": 40}}]}
+    assert vs.kill_positions(old) == ([10, 20], [30, 40])
+    assert vs.kill_positions({"killer": {"puuid": "me"}, "victim": {"puuid": "me"}, "location": {"x": 5, "y": 6},
+                              "player_locations": [{"puuid": "me", "location": {"x": 5, "y": 6}}]}) == ([5, 6], None)   # spike
+    assert vs.kill_positions({"killer": {"puuid": "e1"}, "victim": {"puuid": "me"}}) == (None, None)
+    assert vs.kill_positions({"location": {"x": 0, "y": 0}}) == (None, None)       # 0, 0 = position absente
+    assert vs.kill_positions({"location": {"x": "abc"}, "player_locations": ["x", None]}) == (None, None)
+
+
+def test_detail_deaths():
+    m = _detail_match()
+    loc = lambda x, y: {"x": x, "y": y}
+    for k in m["kills"]:
+        if k["victim"]["puuid"] == "me":                            # manche 2 (id 1), tué par e1 à 1 s
+            k["location"] = loc(1500, -2500)
+            k["player_locations"] = [{"puuid": "e1", "location": loc(3000, -2000)}, {"puuid": "me", "location": loc(1500, -2500)}]
+    m["kills"].append({"round": 12, "time_in_round_in_ms": 45000, "killer": {"puuid": "me"}, "victim": {"puuid": "me"},
+                       "weapon": {"name": None}, "assistants": [], "location": loc(-800, 400)})   # mort à la spike, en défense
+    m["kills"].append({"round": 3, "time_in_round_in_ms": 9000, "killer": {"puuid": "e2"}, "victim": {"puuid": "me"},
+                       "weapon": {"name": "Operator"}, "assistants": []})                          # sans position : ignorée
+    d = vs.detail_from_v4(m, "me")
+    assert d["deaths"] == [[2, 10, "atk", 1500, -2500, 3000, -2000, 1, "Vandal"],
+                           [13, 450, "def", -800, 400, None, None, 0, "Spike"]]
+    assert d["fd"] == 2 and d["v"] == 7
+    row = vs.row_from_v4(dict(m, teams=[{"team_id": "Red", "rounds": {"won": 4, "lost": 9}}]), "me")
+    assert row["detail"]["deaths"] == d["deaths"]
+    # Un match déjà gardé en version 6 est remplacé par sa version 7 (rattrapage)
+    old_row = dict(row, detail=dict(d, v=6, deaths=None))
+    merged = vs.merge_rows([old_row], [row])
+    assert merged[0]["detail"]["v"] == 7 and len(merged[0]["detail"]["deaths"]) == 2
 
 
 def test_extra_stats():
@@ -731,6 +773,86 @@ def test_riot_to_v4_and_recap():
     # La ligne d'historique se construit aussi
     row = vs.row_from_v4(conv, "me")
     assert row["id"] == "riot1" and row["k"] == 2 and row["dmg"] == 290 and row["detail"]["plants"] == 1
+    assert row["detail"]["deaths"] == [] and "at" not in r1["kf"][0]      # Riot n'a pas donné de position ici
+
+
+def test_riot_positions():
+    # Riot donne victimLocation et playerLocations : gardés dans le récap (at, from) et dans l'historique (deaths)
+    m = _riot_match()
+    for k in m["kills"]:
+        if k["victim"] == "me":                                           # manche 2, tué par e1 à 8 s
+            k["victimLocation"] = {"x": 2100, "y": -4300}
+            k["playerLocations"] = [{"subject": "e1", "viewRadians": 1.5, "location": {"x": 2600, "y": -5200}},
+                                    {"subject": "me", "viewRadians": 0.1, "location": {"x": 2100, "y": -4300}}]
+        if k["victim"] == "e1" and k["killer"] == "me":
+            k["victimLocation"] = {"x": 900, "y": 100}
+    conv = vs.riot_to_v4(m, _AGENTS, _WEAPONS)
+    mine = next(k for k in conv["kills"] if k["victim"]["puuid"] == "me")
+    assert mine["location"] == {"x": 2100, "y": -4300} and mine["player_locations"][0]["player"]["puuid"] == "e1"
+    assert vs.kill_positions(mine) == ([2100, -4300], [2600, -5200])
+    r = vs.parse_match_recap(conv, "me")
+    idx = {p["agent"]: i for i, p in enumerate(r["players"])}
+    death = next(f for f in r["rounds"][1]["kf"] if f["v"] == idx["Reyna"])
+    assert death["at"] == [2100, -4300] and death["from"] == [2600, -5200]
+    kill = next(f for f in r["rounds"][0]["kf"] if f["v"] == idx["Jett"])
+    assert kill["at"] == [900, 100] and "from" not in kill                 # position du tueur inconnue
+    row = vs.row_from_v4(conv, "me")
+    assert row["detail"]["deaths"] == [[2, 80, "atk", 2100, -4300, 2600, -5200, 1, "Vandal"]]   # rouge attaque d'abord
+
+
+def test_deathmap_api():
+    import pathlib, tempfile
+    import valorant_maps as vm
+    d = pathlib.Path(tempfile.mkdtemp())
+    saved = (vs.HISTORY_PATH, dict(vs._history), vs._hist_loaded, vs._hist_file, list(vs._stored_rows), dict(vs._state["account"]),
+             vs._state.get("stats"), dict(vs._cfg), vs._load_config, vm.ensure_async, dict(vm._maps), dict(vm._state), vm.ICONS_DIR)
+    try:
+        vs.HISTORY_PATH = d / "h.json"
+        vs._load_config = lambda: None
+        vm.ensure_async = lambda pool=(), then=None: None                  # pas de réseau dans les tests
+        vm.ICONS_DIR = d / "maps_icons"
+        vm._maps.clear()
+        vm._maps["Ascent"] = {"uuid": "u", "xm": 7e-05, "ym": -7e-05, "xa": 0.813895, "ya": 0.573242, "icon": "",
+                              "zones": [["A Tree", 3981, -5939], ["B Site", 4000, -1000]]}
+        vm._state.update({"loaded": True, "at": 1e12, "running": False, "error": ""})
+        row = {"id": "m1", "at": "2026-12-01T20:00:00Z", "mode": "competitive", "map": "Ascent", "agent": "Hush",
+               "season": "e11a6", "season_id": "sid", "rw": 13, "rl": 5, "k": 1, "d": 1, "a": 0, "score": 1, "dmg": 1,
+               "detail": {"v": 7, "deaths": [[1, 120, "atk", 3980, -5938, 4000, -1000, 1, "Vandal"]]}}
+        dm = dict(row, id="m2", mode="deathmatch")                         # pas une partie à manches : ignorée
+        (d / "h.json").write_text(vs.json.dumps({"puuid": "me", "rows": {"m1": row, "m2": dm}, "v": 7}), encoding="utf-8")
+        # 1. Sans compte chargé : l'historique est lu sur le disque
+        vs._state["account"]["puuid"] = ""
+        vs._state["stats"] = {"season": "e11a6", "season_label": "V26 · Acte 6"}
+        vs._cfg["map_pool"] = []
+        out = vs.deathmap()
+        assert out["pool"] == list(vm.POOL_DEFAULT) and out["season_label"] == "V26 · Acte 6" and out["backfill"] is False
+        asc = next(m for m in out["maps"] if m["name"] == "Ascent")
+        assert not asc["pool"] and len(asc["deaths"]) == 1 and asc["zones"] == ["A Tree"] and asc["games"] == 1
+        assert out["total"] == 1 and len(out["maps"]) == 8                 # les 7 du pool + Ascent, jouée hors pool
+        # 2. Pool choisi dans valorant_config.json (les noms internes passent aussi)
+        vs._cfg["map_pool"] = ["Ascent", "/Game/Maps/Jam/Jam", "", 3]
+        assert vs.map_pool() == ["Ascent", "Lotus"]
+        out = vs.deathmap()
+        assert [m["name"] for m in out["maps"]] == ["Ascent", "Lotus"] and out["maps"][0]["pool"]
+        # 3. Avec le compte chargé : même résultat, par l'historique en mémoire
+        vs._state["account"]["puuid"] = "me"
+        vs._hist_loaded, vs._hist_file = False, None
+        vs._stored_rows = []
+        assert vs.deathmap()["total"] == 1
+        # 4. Le bilan de coaching est écrit à côté de l'historique, et pas réécrit s'il n'a pas changé
+        path = vs.write_deathmap_report()
+        text = pathlib.Path(path).read_text(encoding="utf-8")
+        assert path.endswith("_deathmap.md") and "## Ascent · 1 mort sur 1 match" in text and "A Tree 1 (100 %)" in text
+        before = pathlib.Path(path).stat().st_mtime_ns
+        assert vs.write_deathmap_report() == path and pathlib.Path(path).stat().st_mtime_ns == before
+    finally:
+        (vs.HISTORY_PATH, hist, vs._hist_loaded, vs._hist_file, vs._stored_rows, acc, vs._state["stats"], cfg,
+         vs._load_config, vm.ensure_async, maps, state, vm.ICONS_DIR) = saved
+        vs._history.clear(); vs._history.update(hist)
+        vs._state["account"].clear(); vs._state["account"].update(acc)
+        vs._cfg.clear(); vs._cfg.update(cfg)
+        vm._maps.clear(); vm._maps.update(maps)
+        vm._state.clear(); vm._state.update(state)
 
 
 def test_riot_kills_only_in_rounds():
@@ -1416,6 +1538,15 @@ def test_screen_events_log():
         assert lines[9]["round"] == 5
         r = vs._screen_log["data"]["matches"]["m1"]["rounds"]
         assert r["4"]["last"]["enemies"]["credits"] == 4000 and r["5"]["first"]["enemies"]["credits"] == 15000
+        # Un sort lancé, sans autre changement : une ligne tout de suite, avec les charges
+        ch = {"Q": 2, "E": 1, "C": 2, "X": 0}
+        h6 = dict(h5, timer=80, abilities={"Q": True, "E": True, "C": True, "X": False}, charges=ch)
+        ap(h6, 25)
+        ap(dict(h6, timer=79), 25.5)                                     # chrono seul : rien
+        ap(dict(h6, charges=dict(ch, C=1)), 26)                          # une smoke : une ligne
+        more = [json.loads(x) for x in vs.SCREEN_EVENTS_PATH.read_text(encoding="utf-8").splitlines()][len(lines):]
+        assert [x.get("charges", {}).get("C") for x in more] == [2, 1], more
+        lines += more
         vs._cfg["screen_log"] = False                                    # réglage coupé
         ap(dict(h5, alive=[4, 4]), 30)
         ap(dict(h5, alive=[4, 4]), 30.5)

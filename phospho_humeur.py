@@ -180,7 +180,8 @@ class Mood:
                     if not key:
                         continue
                     map_name = match.get("map")
-                    event = {"win": "victoire", "loss": "defaite"}.get(match.get("result"))
+                    # victoire / défaite : seulement en compétition
+                    event = {"win": "victoire", "loss": "defaite"}.get(match.get("result")) if _is_comp(match) else None
                     if event:
                         reason = EVENTS[event][2] + (" sur " + map_name if map_name else "")
                         changed |= self._apply(event, ended, reason, key)
@@ -204,6 +205,10 @@ class Mood:
             if changed:
                 self._save()
             self._report(_toward_base(self.data["score"], now - self.data["at"]))
+
+
+def _is_comp(match):
+    return str(match.get("mode") or match.get("queue_id") or "").strip().lower() in ("compétition", "competitive")
 
 
 def _match_end(match, recap):
@@ -262,7 +267,8 @@ def observe(now, matches):
     with valorant_source._lock:
         rank = dict(valorant_source._state.get("rank") or {})
         recap = valorant_source._state.get("recap")
-        playing = valorant_source._state["live"].get("state") == "INGAME"
+        # Fausse partie (Ctrl+Alt+G) : ne compte pas comme du jeu pour l'humeur
+        playing = valorant_source._state["live"].get("state") == "INGAME" and not valorant_source.fake_game()
     active = playing
     if 1 <= time.localtime(now).tm_hour < 5 and not active:
         from karaoke_align import user_idle

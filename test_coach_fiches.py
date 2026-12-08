@@ -123,6 +123,33 @@ class Fiche(unittest.TestCase):
                        "## Manche par manche", "| 1 |", "2v3 1v3 1v2+ 0v2x", "dégâts 47", "1. Manche 1 (0-0"):
             self.assertIn(wanted, text)
         self.assertEqual(len(a["missed"]), 1)
+        self.assertNotIn("Où je meurs", text)                       # récap sans position : aucune zone inventée
+
+    def test_zone_de_chaque_mort(self):
+        import valorant_maps as vm
+        plan = {"uuid": "h", "xm": 7.5e-05, "ym": -7.5e-05, "xa": 1.09345, "ya": 0.642728, "icon": "",
+                "zones": [["C Long", 1000, -9000], ["A Site", 6000, -4000], ["Garage", 3000, -6500]]}
+        d1 = {**kill(40, 4, 0), "at": [1100, -8900], "from": [5900, -4100]}
+        d2 = {**kill(15, 5, 0, "Operator"), "at": [900, -9100], "from": [3100, -6400]}
+        spike = {"t": 60000, "k": None, "v": 0, "w": "Spike", "a": [], "tk": False, "at": [6100, -3900]}
+        rounds = [rnd(1, False, [kill(10, 3, 1), d1]), rnd(2, False, [d2]), rnd(3, True, [spike]),
+                  rnd(4, True, [kill(5, 0, 3)])]
+        with patch.dict(vm._maps, {"Haven": plan}), patch.dict(vm._state, {"loaded": True}):
+            text, a = coach.sheet(recap(rounds))
+            session = coach._session_text(dt.date(2026, 12, 5), 1, [(recap(rounds), a, "fiche.md", None)])
+        self.assertEqual(a["rounds"][0]["death"]["at"], [1100, -8900])
+        self.assertIn("- Où je meurs : C Long (2), A Site (1)", text)
+        self.assertIn("- Où sont les tueurs : A Site (1), Garage (1)", text)
+        self.assertIn("0:40 par Clove · C Long, tué depuis A Site |", text)
+        self.assertIn("0:15 par Jett · C Long, tué depuis Garage |", text)
+        self.assertIn("1:00 par la spike · A Site |", text)
+        self.assertIn("la zone est le repère de la map le plus proche", text)
+        self.assertIn("`_deathmap.md`", session)
+        # Plan de la map absent du disque : la fiche s'écrit quand même, sans zone
+        with patch.dict(vm._maps, {}, clear=True), patch.dict(vm._state, {"loaded": True}):
+            text, _ = coach.sheet(recap(rounds))
+        self.assertNotIn("Où je meurs", text)
+        self.assertIn("0:40 par Clove |", text)
 
 
 class Sessions(unittest.TestCase):
@@ -144,7 +171,8 @@ class Fichiers(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.multiple(coach, FOLDER=self.tmp / "coaching", INDEX=self.tmp / "coaching" / "index.json",
-                                         RECAPS=self.tmp / "recaps.json", HISTORY=self.tmp / "history.json"))
+                                         RECAPS=self.tmp / "recaps.json", HISTORY=self.tmp / "history.json",
+                                         SCREEN_LOG=self.tmp / "screen.jsonl"))
         self.round = rnd(1, False, [kill(10, 3, 1), kill(20, 4, 2), kill(30, 0, 3), kill(40, 4, 0)])
 
     def at(self, hour, minute=0):
@@ -262,6 +290,7 @@ class Crochet(unittest.TestCase):
         self.enterContext(patch.object(vs, "_recaps", {}))
         self.enterContext(patch.object(vs, "_recaps_loaded", True))
         self.enterContext(patch.object(coach, "HISTORY", self.tmp / "history.json"))
+        self.enterContext(patch.object(coach, "SCREEN_LOG", self.tmp / "screen.jsonl"))
         local = dt.datetime(2026, 12, 5, 14, 18).astimezone()
         r = rnd(1, False, [kill(10, 3, 1), kill(20, 4, 2), kill(30, 0, 3), kill(40, 4, 0)])
         self.recap = recap([r], "m1", local.astimezone(dt.timezone.utc).isoformat(),
@@ -279,6 +308,109 @@ class Crochet(unittest.TestCase):
         self.assertIn("[COACH] fiche non écrite", printed.call_args.args[0])
         self.assertTrue(self.vs.RECAPS_PATH.exists())
 
+
+# ── Sorts lus sur l'écran ──
+
+T0 = dt.datetime(2026, 12, 7, 21, 10, 0)
+
+
+def hud(sec, rnd_n=1, timer=None, ab="QEC", spike=False, health=100, mid="m1", shop=False, charges=None):
+    """Une ligne « hud » du journal de l'écran, sec secondes après T0. ab : cases allumées (noms de valo_hud).
+    Sur Miks : Q = M-pulse (1re case), E = Harmonize (2e), C = smokes (3e), X = ulti."""
+    row = {"t": (T0 + dt.timedelta(seconds=sec)).isoformat(timespec="milliseconds"), "match": mid,
+           "round": rnd_n, "type": "hud", "timer": timer, "spike": spike, "health": health,
+           "spectating": False, "shop": shop, "abilities": {k: k in ab for k in "QECX"}}
+    if charges is not None:
+        row["charges"] = {k: charges.get(k, 0) for k in "QECX"}
+    return row
+
+
+class Sorts(unittest.TestCase):
+    def setUp(self):
+        # Manche perdue : on pose à 0:40, je meurs à 0:50 (l'action commence à T0 + 30 s).
+        self.round = rnd(1, False, [kill(20, 3, 1), kill(50, 4, 0), kill(55, 4, 2)],
+                         kind="defuse", plant={"p": 0, "t": 40000, "site": "A"})
+        self.rows = [hud(20, timer=10, ab="QEC"),                 # fin de l'achat
+                     hud(32, timer=98, ab="QEC"),                 # l'action a commencé il y a 2 s
+                     hud(40, timer=90, ab="EC"),                  # M-pulse lancé à 0:10
+                     hud(45, timer=85, ab="E"),                   # lecture ratée : les smokes reviennent tout de suite
+                     hud(45.4, timer=85, ab="EC"),
+                     hud(50, timer=80, ab=""),                    # HUD caché (Tab) : trois sorts d'un coup
+                     hud(50.5, timer=80, ab="EC"),
+                     hud(55, timer=75, ab="C"),                   # Harmonize lancé à 0:25
+                     hud(71, spike=True, ab="C"),                 # pose à 0:40, smokes encore prêtes
+                     hud(80, spike=True, ab="", health=None)]     # mort
+        self.recap = recap([self.round], agent="Miks")
+
+    def test_sorts_lances_et_prets_a_la_pose_et_a_ma_mort(self):
+        a = coach.analyse(self.recap)
+        by = coach.sorts(self.rows, a["rounds"])
+        self.assertEqual(by[1]["start"], {"Q": 1, "E": 1, "C": 1, "X": 0})
+        self.assertEqual(by[1]["uses"], [("Q", 10000, 1), ("E", 25000, 1)])
+        self.assertEqual(by[1]["plant"]["C"], 1)
+        self.assertEqual(by[1]["death"], {"Q": 0, "E": 0, "C": 1, "X": 0})
+
+    def test_charges_lues(self):
+        rows = [hud(20, timer=10, charges={"Q": 2, "E": 1, "C": 2}),
+                hud(32, timer=98, charges={"Q": 2, "E": 1, "C": 2}),
+                hud(36, timer=94, charges={"Q": 2, "E": 1, "C": 1}),      # une smoke à 0:06
+                hud(40, timer=90, charges={"Q": 0, "E": 1, "C": 1}),      # les deux M-pulse d'un coup à 0:10
+                hud(71, spike=True, charges={"Q": 0, "E": 1, "C": 1})]
+        a = coach.analyse(self.recap)
+        by = coach.sorts(rows, a["rounds"])
+        self.assertEqual(by[1]["uses"], [("C", 6000, 1), ("Q", 10000, 2)])
+        text, _ = coach.sheet(self.recap, screen=rows)
+        self.assertIn("prêts au début : M-pulse ×2, Harmonize, smokes ×2 · lancés : smokes 0:06, M-pulse ×2 0:10 "
+                      "· à la pose : Harmonize, smokes", text)
+        self.assertNotIn("Match lu avant", text)
+
+    def test_section_de_la_fiche(self):
+        text, _ = coach.sheet(self.recap, screen=self.rows)
+        for wanted in ("## Mes sorts", "Match lu avant le 7 décembre au soir",
+                       "Smokes encore prêtes quand on pose (moi vivant) : 1 poses sur 1",
+                       "Mort avec des smokes encore prêtes : 1 fois (manches 1)",
+                       "- Manche 1 (perdue) · prêts au début : M-pulse, Harmonize, smokes · lancés : M-pulse 0:10, "
+                       "Harmonize 0:25 · à la pose : smokes · à ma mort : smokes"):
+            self.assertIn(wanted, text)
+        self.assertLess(text.index("## Mes sorts"), text.index("## Manche par manche"))
+
+    def test_pose_sans_smoke_perdue(self):
+        rows = self.rows[:8] + [hud(65, timer=65, ab=""),          # smokes lancées à 0:35, avant la pose
+                                hud(71, spike=True, ab=""), hud(80, spike=True, ab="", health=None)]
+        text, _ = coach.sheet(self.recap, screen=rows)
+        self.assertIn("0 poses sur 1 · manches perdues sans smoke à la pose : 1", text)
+
+    def test_sans_journal_pas_de_section(self):
+        text, _ = coach.sheet(self.recap)
+        self.assertNotIn("## Mes sorts", text)
+        text, _ = coach.sheet(self.recap, screen=[{"t": "pas une date", "round": 1, "abilities": None}])
+        self.assertNotIn("## Mes sorts", text)
+
+    def test_agent_sans_smokes_connues(self):
+        text, _ = coach.sheet(recap([self.round]), screen=self.rows)      # Hush
+        self.assertIn("## Mes sorts", text)
+        self.assertIn("prêts au début : sort 1, sort 2, signature", text)
+        self.assertNotIn("Smokes", text)
+
+    def test_journal_lu_avec_son_ancien(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "screen.jsonl"
+            old = log.with_suffix(".jsonl.1")
+            old.write_text(json.dumps(hud(1)) + "\n" + "pas du json m1 hud\n", encoding="utf-8")
+            log.write_text("\n".join(json.dumps(x) for x in (hud(2), hud(3, mid="m2"), {**hud(4), "type": "tab"}))
+                           + "\n", encoding="utf-8")
+            got = coach.screen_rows(["m1"], log)
+        self.assertEqual([r["t"][-6:] for r in got["m1"]], ["01.000", "02.000"])
+        self.assertNotIn("m2", got)
+
+    def test_fiche_ecrite_avec_les_sorts(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            with patch.multiple(coach, FOLDER=tmp / "coaching", INDEX=tmp / "coaching" / "index.json",
+                                HISTORY=tmp / "history.json", SCREEN_LOG=tmp / "screen.jsonl"):
+                coach.SCREEN_LOG.write_text("\n".join(json.dumps(x) for x in self.rows) + "\n", encoding="utf-8")
+                files = coach.write_all([self.recap])
+                self.assertIn("## Mes sorts", files[0].read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
     unittest.main()

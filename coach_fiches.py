@@ -6,10 +6,15 @@
         14h18_Haven_Hush_defaite_10-13.md    un match : résumé, instants manqués, bons moments, manche par manche
 
 Les fiches sont écrites à partir du récap de fin de match (valorant_recaps.json), sans IA et sans réseau.
+La zone de chaque mort (« A Main ») vient des plans gardés sur le disque par valorant_maps.py : s'ils manquent,
+la fiche est écrite sans zone. Le bilan par map et par zone de tout l'historique est dans coaching/_deathmap.md.
 Elles servent de matière à un coaching fait plus tard, à froid : rien n'est affiché ni dit pendant une partie.
 
 Une session = des matchs qui s'enchaînent avec moins de 2 h entre la fin de l'un et le début du suivant.
 La journée de jeu va de 8 h à 8 h, comme dans le reste de Box Screen : un match à 2 h du matin compte pour la veille.
+
+Les sorts viennent du journal de l'écran (valorant_screen_log.jsonl) : sorts prêts et charges, case par case\n(ordre du jeu : sort 1, sort 2, signature, ulti ; les lettres des touches de Hedi ne comptent pas).
+Riot ne dit pas quand un sort est lancé, l'écran si. Sans journal pour ce match, la fiche est écrite sans sorts.
 
 À la main :  python3 coach_fiches.py            (ré)écrit les fiches de tous les récaps gardés
 """
@@ -26,6 +31,7 @@ FOLDER = ROOT / "coaching"
 INDEX = FOLDER / "index.json"               # identifiant de match → fichier, pour ne jamais écrire deux fois le même
 RECAPS = ROOT / "valorant_recaps.json"
 HISTORY = ROOT / "valorant_history.json"
+SCREEN_LOG = ROOT / "valorant_screen_log.jsonl"   # ce que valo_hud lit sur l'écran pendant la partie (et son .1)
 
 DAY_START_HOUR = 8                           # comme valorant_source.DAY_START_HOUR
 SESSION_GAP_S = 2 * 3600                     # comme valorant_source.SESSION_GAP_S
@@ -85,6 +91,17 @@ def _rank(n):
 
 def _n(n, word, plural=None):
     return f"{n} {word if n <= 1 else plural or word + 's'}"
+
+
+def _zone(map_name, pos):
+    """Le repère de la map le plus proche d'une position [x, y] : « A Main ». Vide si la position ou le plan manque."""
+    if not pos:
+        return ""
+    try:
+        import valorant_maps
+        return valorant_maps.zone_at(map_name, pos)
+    except Exception:
+        return ""
 
 
 def _eco(value, size=5):
@@ -176,7 +193,7 @@ def _round(r, players, me, side, score_before):
                 and 0 <= (x.get("t") or 0) - t <= TRADE_MS for x in kf)
             out["death"] = {"t": t, "by": players[killer].get("agent") if killer is not None else "",
                             "weapon": k.get("w") or "", "traded": traded, "after_plant": plant_done,
-                            "state": (alive["ally"], alive["enemy"])}
+                            "state": (alive["ally"], alive["enemy"]), "at": k.get("at"), "from": k.get("from")}
             mark = "x"
         elif k.get("k") == me and not k.get("tk") and team[victim] == "enemy":
             out["my_kills"].append({"t": t, "victim": players[victim].get("agent") or "", "weapon": k.get("w") or ""})
@@ -198,6 +215,11 @@ def _round(r, players, me, side, score_before):
     if plant_t is not None and not plant_done:
         out["plant_state"] = (alive["ally"], alive["enemy"])
         out["plant_me_alive"] = out["death"] is None
+    # Fin de la manche (pour les sorts lus sur l'écran) : désamorçage, explosion, ou dernier mort.
+    ends = [k.get("t") or 0 for k in kf] + ([defuse["t"]] if defuse.get("t") is not None else [])
+    if out["kind"] == "spike" and plant_t is not None:
+        ends.append(plant_t + 45000)
+    out["end_t"] = max(ends) if ends else None
     return out
 
 
@@ -322,9 +344,201 @@ def _rr(recap, earned=None):
     return f"{int(earned):+d} RR" if isinstance(earned, (int, float)) else ""
 
 
-def sheet(recap, start=None, earned=None, session=None):
-    """Le texte de la fiche d'un match (Markdown)."""
+# ── Mes sorts, lus sur l'écran ───────────────────────────────────────────────
+
+SLOTS = ("Q", "E", "C", "X")                # cases du HUD dans l'ordre du jeu (noms de valo_hud, pas les touches)
+SLOT_NAMES = ("sort 1", "sort 2", "signature", "ulti")
+KITS = {"Miks": ("M-pulse", "Harmonize", "smokes", "ulti"),
+        "Omen": ("Shrouded Step", "Paranoia", "smokes", "ulti"),
+        "Brimstone": ("Stim Beacon", "Incendiary", "smokes", "ulti"),
+        "Clove": ("Pick-me-up", "Meddle", "smokes", "ulti")}
+SMOKE = "C"                                  # chez ces contrôleurs, les smokes sont la signature (3e case)
+USE_MIN_S = 1.0                              # un sort éteint moins d'1 s : lecture ratée, pas un sort lancé
+EARLY_MS = 15000                             # smokes « tout de suite » : dans les 15 premières secondes
+
+
+def screen_rows(match_ids, path=None):
+    """{match: [lignes « hud » du journal de l'écran]} pour ces matchs (journal courant et son .1)."""
+    path = Path(path) if path else SCREEN_LOG
+    wanted = {m for m in match_ids if m}
+    out = {}
+    for f in (path.with_suffix(".jsonl.1"), path):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                for line in fh:
+                    if '"hud"' not in line or not any(m in line for m in wanted):
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    if row.get("type") == "hud" and row.get("match") in wanted:
+                        out.setdefault(row["match"], []).append(row)
+        except OSError:
+            continue
+    return out
+
+
+def _ts(iso):
+    try:
+        return _dt.datetime.fromisoformat(str(iso)).timestamp()
+    except ValueError:
+        return None
+
+
+def _counts(r):
+    """Charges prêtes par case : lues si le journal les a, sinon 1 ou 0 (sort allumé ou pas)."""
+    ch, ab = r.get("charges"), r.get("abilities")
+    if isinstance(ch, dict):
+        return {k: int(ch.get(k) or 0) for k in SLOTS}
+    if isinstance(ab, dict):
+        return {k: int(bool(ab.get(k))) for k in SLOTS}
+    return None
+
+
+def _names(agent):
+    return dict(zip(SLOTS, KITS.get(agent, SLOT_NAMES)))
+
+
+def _say(state, names):
+    """« smokes ×2, Harmonize » : les sorts prêts, dans l'ordre des cases."""
+    if not state:
+        return ""
+    return ", ".join(names[k] + (f" ×{state[k]}" if state[k] > 1 else "") for k in SLOTS if state[k])
+
+
+def sorts(rows, rounds):
+    """Mes sorts manche par manche : {n: {"start", "uses", "plant", "death"}}.
+    rows : lignes « hud » du match. rounds : les manches de analyse() (pose, fin, ma mort).
+    start = charges prêtes au début de l'action ({case: nombre}), uses = [(case, ms, charges lancées)],
+    plant / death = charges encore prêtes à la pose / juste avant ma mort (None si ça ne s'applique pas)."""
+    by = {}
+    for r in rows or []:
+        t = _ts(r.get("t"))
+        if t is not None and isinstance(r.get("round"), int):
+            by.setdefault(r["round"], []).append((t, r))
+    out = {}
+    for info in rounds:
+        rs = sorted(by.get(info["n"]) or [], key=lambda x: x[0])
+        if not rs:
+            continue
+        # Début de l'action : le minuteur de la manche (100 s) est lu, ou à défaut la pose de spike.
+        start = next((t - (100 - r["timer"]) for t, r in rs if isinstance(r.get("timer"), (int, float))
+                      and 45 < r["timer"] <= 100 and not r.get("spike") and not r.get("shop")), None)
+        if start is None and info.get("plant_t") is not None:
+            start = next((t - info["plant_t"] / 1000 for t, r in rs if r.get("spike")), None)
+        if start is None:
+            continue
+        stop = info["death"]["t"] if info.get("death") else info.get("end_t")
+        end = start + stop / 1000 - (1.0 if info.get("death") else 0) if stop is not None else None
+        state, first, moves, timeline = None, None, {k: [] for k in SLOTS}, []
+        for t, r in rs:
+            if end is not None and t >= end:
+                break
+            cur = _counts(r)
+            if cur is None or r.get("health") is None or r.get("spectating") or r.get("shop"):
+                continue
+            if t <= start:
+                state = cur                          # fin de la phase d'achat : ce qui est acheté
+                continue
+            if first is None:
+                first = dict(state or cur)
+                state = dict(first)
+            if sum(cur[k] < state[k] for k in SLOTS) >= 3:
+                continue                             # trois sorts qui baissent d'un coup : HUD caché (carte, Tab)
+            for k in SLOTS:
+                if state[k] != cur[k]:
+                    moves[k].append((t, state[k], cur[k]))
+            state = cur
+            timeline.append((t, cur))
+        if first is None:
+            continue
+        uses = []
+        for k, ch in moves.items():
+            for i, (t, before, after) in enumerate(ch):
+                if after >= before:
+                    continue
+                back = next((t2 for t2, _, a2 in ch[i + 1:] if a2 >= before), None)
+                if back is None or back - t >= USE_MIN_S:
+                    uses.append((k, int((t - start) * 1000), before - after))
+        uses.sort(key=lambda u: u[1])
+
+        def at(ms):
+            """Charges prêtes à ce moment (dernière lecture avant)."""
+            s_ = first
+            for t, cur in timeline:
+                if t - start > ms / 1000:
+                    break
+                s_ = cur
+            return dict(s_)
+
+        plant = None
+        if info.get("plant_t") is not None and info.get("plant_me_alive"):
+            plant = at(info["plant_t"])
+        death = at(info["death"]["t"]) if info.get("death") else None
+        out[info["n"]] = {"start": first, "uses": uses, "plant": plant, "death": death}
+    return out
+
+
+def _sorts_lines(recap, a, by):
+    """La section « Mes sorts » de la fiche (vide s'il n'y a rien de lu)."""
+    if not by:
+        return []
+    agent = recap.get("agent")
+    names = _names(agent)
+    smokes = agent in KITS
+    rounds = {r["n"]: r for r in a["rounds"]}
+    lines = ["", "## Mes sorts", "",
+             "Lus sur l'écran pendant la partie : sorts prêts et nombre de charges (×2). "
+             "La lecture peut se tromper sur une manche. Temps comptés comme chez Riot."
+             + (" Match lu avant le 7 décembre au soir : sans les charges, et un sort lancé n'était noté "
+                "qu'au changement suivant (un mort, l'ulti...), donc ses temps sont en retard."
+                if a.get("sorts_old") else ""), ""]
+    n = len(by)
+    if smokes:
+        early = [k for k, v in by.items() if any(u == SMOKE and ms < EARLY_MS for u, ms, _ in v["uses"])]
+        lines.append(f"- Smokes lancées dans les 15 premières secondes : {len(early)} manches sur {n}"
+                     + (f" ({', '.join(map(str, sorted(early)))})" if early else ""))
+        ours = [k for k, v in by.items() if v["plant"] is not None and rounds[k]["planted_by_us"]]
+        kept = [k for k in ours if by[k]["plant"][SMOKE]]
+        if ours:
+            lost = [k for k in ours if k not in kept and not rounds[k]["win"]]
+            lines.append(f"- Smokes encore prêtes quand on pose (moi vivant) : {len(kept)} poses sur {len(ours)}"
+                         + (f" · manches perdues sans smoke à la pose : {', '.join(map(str, sorted(lost)))}"
+                            if lost else ""))
+        wasted = [k for k, v in by.items() if v["death"] and v["death"][SMOKE]]
+        lines.append(f"- Mort avec des smokes encore prêtes : {_n(len(wasted), 'fois', 'fois')}"
+                     + (f" (manches {', '.join(map(str, sorted(wasted)))})" if wasted else ""))
+    else:
+        full = [k for k, v in by.items() if v["death"] and sum(v["death"][s] for s in SLOTS[:3]) >= 2]
+        lines.append(f"- Mort avec au moins deux charges encore prêtes : {_n(len(full), 'fois', 'fois')}"
+                     + (f" (manches {', '.join(map(str, sorted(full)))})" if full else ""))
+    ults = sorted(k for k, v in by.items() if any(u == "X" for u, _, _ in v["uses"]))
+    lines.append(f"- Ulti lancé : {_n(len(ults), 'fois', 'fois')}" + (f" (manches {', '.join(map(str, ults))})" if ults else ""))
+    lines.append("")
+    for k in sorted(by):
+        v, r = by[k], rounds[k]
+        parts = [f"Manche {k} ({'gagnée' if r['win'] else 'perdue'})", f"prêts au début : {_say(v['start'], names) or 'rien'}"]
+        if v["uses"]:
+            parts.append("lancés : " + ", ".join(f"{names[u]}{f' ×{c}' if c > 1 else ''} {_clock(ms)}"
+                                                 for u, ms, c in v["uses"]))
+        if v["plant"] is not None:
+            parts.append(f"à la pose : {_say(v['plant'], names) or 'plus rien'}")
+        if v["death"] is not None:
+            parts.append(f"à ma mort : {_say(v['death'], names) or 'plus rien'}")
+        lines.append("- " + " · ".join(parts))
+    return lines
+
+
+def sheet(recap, start=None, earned=None, session=None, screen=None):
+    """Le texte de la fiche d'un match (Markdown). screen : les lignes « hud » du journal de l'écran pour ce match."""
     a = analyse(recap, start)
+    try:
+        a["sorts"] = sorts(screen, a["rounds"]) if screen else {}
+        a["sorts_old"] = not any(isinstance(r.get("charges"), dict) for r in screen or [])
+    except Exception as exc:                   # une lecture d'écran bizarre ne doit pas empêcher la fiche
+        print(f"[COACH] sorts non lus ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        a["sorts"] = {}
     me = recap.get("me") or {}
     when = _local(recap.get("started_at"))
     result = RESULTS.get(recap.get("result"), "Résultat inconnu")
@@ -392,6 +606,13 @@ def sheet(recap, start=None, earned=None, session=None):
         top = sorted(by.items(), key=lambda x: -x[1])[:3]
         lines.append(f"- Mes morts : {len(deaths)}, dont {traded} vengées dans les 5 s et {early} dans les 30 premières "
                      f"secondes" + (" · tué surtout par " + ", ".join(f"{k} ({n})" for k, n in top) if top else ""))
+    zones = [(_zone(recap.get("map"), d.get("at")), _zone(recap.get("map"), d.get("from"))) for d in deaths]
+    if any(z for z, _ in zones):
+        top = lambda names: ", ".join(f"{k} ({n})" for k, n in sorted(
+            {x: names.count(x) for x in set(names)}.items(), key=lambda kv: (-kv[1], kv[0]))[:5])
+        lines.append("- Où je meurs : " + top([z for z, _ in zones if z]))
+        if any(src for _, src in zones):
+            lines.append("- Où sont les tueurs : " + top([src for _, src in zones if src]))
     alive_end = sum(1 for r in a["rounds"] if not r["death"])
     if a["rounds"]:
         lines.append(f"- Manches finies vivant : {alive_end} sur {len(a['rounds'])}")
@@ -424,18 +645,24 @@ def sheet(recap, start=None, earned=None, session=None):
             side = f", {SIDES[r['side']]}" if r["side"] in SIDES else ""
             lines.append(f"{i}. Manche {item['n']} ({r['score_before'][0]}-{r['score_before'][1]}{side}) · {item['text']}")
 
+    lines += _sorts_lines(recap, a, a["sorts"])
+
     # Manche par manche
     half = HALF.get(recap.get("mode"))
     lines += ["", "## Manche par manche", "",
               "Les temps sont comptés depuis le début de la manche, tels que Riot les donne.",
               "Déroulé : nombre de vivants (nous contre eux) après chaque mort. `+` = un kill à moi, `x` = ma mort, "
-              "`r` = un joueur réanimé meurt une 2e fois (dans cette manche, les comptes sont approximatifs).", "",
+              "`r` = un joueur réanimé meurt une 2e fois (dans cette manche, les comptes sont approximatifs).",
+              "Ma mort : la zone est le repère de la map le plus proche (nom du jeu), puis la zone du tueur.", "",
               "| # | Côté | Score | Fin | Achat nous / eux | Mon achat | K | Dégâts | Ma mort | Déroulé |",
               "|---|---|---|---|---|---|---|---|---|---|"]
     for r in a["rounds"]:
         d = r["death"]
         death = "vivant" if not d else (f"{_clock(d['t'])} par {d['by'] or 'la spike'}"
                                         + (" (vengée)" if d["traded"] else ""))
+        if d:
+            z, src = _zone(recap.get("map"), d.get("at")), _zone(recap.get("map"), d.get("from"))
+            death += (f" · {z}" if z else "") + (f", tué depuis {src}" if z and src else "")
         us, them = _eco(r["eco_us"], r["size"]), _eco(r["eco_them"], r["size"])
         buys = f"{us} {r['eco_us']} / {them} {r['eco_them']}" if r["eco_us"] or r["eco_them"] else ""
         if buys and half and r["n"] in (1, half + 1):
@@ -521,6 +748,9 @@ def _session_text(day, number, entries):
     good = [m for _, a, *_ in entries for m in a["good"]]
     lines.append(f"- Instants manqués : {len(missed)}" + (f" ({_count(missed)})" if missed else ""))
     lines.append(f"- Bons moments : {len(good)}" + (f" ({_count(good)})" if good else ""))
+    if any((x.get("death") or {}).get("at") for _, a, *_ in entries for x in a["rounds"]):
+        lines.append("- Où je meurs, map par map et zone par zone : `_deathmap.md`, à la racine du dossier coaching "
+                     "(la carte est sur le dashboard, touche D)")
     lines += ["", "## Matchs", ""]
     for i, (r, a, name, earned) in enumerate(entries, 1):
         when, me = _local(r.get("started_at")), r.get("me") or {}
@@ -544,6 +774,7 @@ def _write_all(recaps, only_day, root):
     recaps = [r for r in recaps if isinstance(r, dict) and r.get("match_id") and r.get("rounds")]
     where = sessions(recaps)
     starts, earned = _history()
+    screen = screen_rows([r["match_id"] for r in recaps])
     index_path = root / INDEX.name
     index = _load(index_path, {})
     index = index if isinstance(index, dict) else {}
@@ -560,7 +791,7 @@ def _write_all(recaps, only_day, root):
             if isinstance(r.get("rr"), dict) and r["rr"].get("earned") is not None:
                 rr = r["rr"]["earned"]
             label = f"Session {number} du {_date(day)}, match {rank} sur {len(items)}"
-            text, a = sheet(r, starts.get(r["match_id"]), rr, label)
+            text, a = sheet(r, starts.get(r["match_id"]), rr, label, screen.get(r["match_id"]))
             path = folder / _name(r)
             old = index.get(r["match_id"])
             if old and old != path.relative_to(root).as_posix():

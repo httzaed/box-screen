@@ -22,6 +22,7 @@ API du module :
     panel_priority()   "after_lyrics" | "priority"
     set_panel(mode)    "after_lyrics" | "priority" | "off" (persisté)
     refresh_now()      force un rafraîchissement HenrikDev
+    deathmap()         où tu meurs, map par map (écran Deathmap, touche D ; plans dans valorant_maps.py)
 
 Récap immédiat (option riot_recap, activée par défaut, demande aussi live_agent) :
     À la fin d'un match, lit le détail complet du match et ton gain de RR sur les serveurs
@@ -73,6 +74,7 @@ _DEFAULT_CONFIG = {
     "riot_recap": True,
     "screen_read": True,     # lecture de l'écran en partie (valo_hud.py), voir VALORANT_ECRAN_DESIGN.md
     "screen_log": True,      # journal des événements lus à l'écran (valorant_screen_log.jsonl)
+    "map_pool": [],          # les 7 maps de l'écran Deathmap (touche D) ; vide = valorant_maps.POOL_DEFAULT
 }
 
 # ── Tables de traduction ────────────────────────────────────────────────────
@@ -469,6 +471,30 @@ def _pu(x) -> str | None:
     return (x or {}).get("puuid")
 
 
+def _xy(loc) -> list | None:
+    """{"x": …, "y": …} → [x, y] en unités du jeu, arrondis. None si la position manque (ou vaut 0, 0)."""
+    try:
+        x, y = int(round(float(loc["x"]))), int(round(float(loc["y"])))
+    except (TypeError, KeyError, ValueError):
+        return None
+    return [x, y] if (x or y) else None
+
+
+def kill_positions(k: dict) -> tuple[list | None, list | None]:
+    """Où était la victime, et où était le tueur, au moment d'un kill : ([x, y], [x, y]).
+
+    Lit la forme HenrikDev v4 (location, player_locations) et l'ancienne (victim_death_location,
+    player_locations_on_kill). Pas de tueur pour une mort à la spike ou une chute."""
+    vic = _xy(k.get("location") or k.get("victim_death_location"))
+    kp, killer = _pu(k.get("killer")), None
+    if kp and kp != _pu(k.get("victim")):
+        for pl in k.get("player_locations") or k.get("player_locations_on_kill") or []:
+            if isinstance(pl, dict) and (pl.get("puuid") or _pu(pl.get("player")) or pl.get("player_puuid")) == kp:
+                killer = _xy(pl.get("location"))
+                break
+    return vic, killer
+
+
 def is_real_kill(k: dict, team_of: dict) -> bool:
     """Vrai kill : un tueur, qui n'est pas la victime, et dans l'autre équipe.
 
@@ -704,6 +730,11 @@ def parse_match_recap(m: dict, puuid: str) -> dict | None:
                        "w": (k.get("weapon") or {}).get("name") or ("Spike" if kp == vp else "Capacité"),
                        "a": [idx_of[_pu(x)] for x in k.get("assistants") or [] if _pu(x) in idx_of],
                        "tk": bool(kp and kp != vp and not real)})
+            at, src = kill_positions(k)              # où la victime est morte, d'où le tueur a tiré (Deathmap, coaching)
+            if at:
+                kf[-1]["at"] = at
+            if src:
+                kf[-1]["from"] = src
         for pu, j in idx_of.items():
             if pl[j] is None:
                 pl[j] = {"w": "", "ar": "", "val": None, "rem": None, "dmg": None}
@@ -1416,6 +1447,7 @@ def detail_from_v4(m: dict, puuid: str) -> dict | None:
         weapons: dict = {}
         seq, ends, eco_us, eco_them = [], [], [], []      # manche par manche (pour régler les chances de victoire)
         tl, rem_us, rem_them = [], [], []                 # chronologie de chaque manche, crédits restants après achat
+        deaths = []                                       # mes morts : [manche, dixièmes de s, côté, x, y, x tueur, y tueur, 1re mort, arme]
         for i, r in enumerate(rounds):
             rid = r.get("id", i)
             win = str(r.get("winning_team") or "") == my_team
@@ -1469,6 +1501,15 @@ def detail_from_v4(m: dict, puuid: str) -> dict | None:
                     and 0 <= (k.get("time_in_round_in_ms") or 0) - t0 <= 5000 for k in real)
             if n or assist or not death or traded:
                 kast += 1
+            for k in ks:                                # une mort par ligne (deux si tu es réanimé puis retué)
+                if pu(k.get("victim")) != puuid:
+                    continue
+                at, src = kill_positions(k)
+                if at:
+                    deaths.append([i + 1, int(k.get("time_in_round_in_ms") or 0) // 100,
+                                   _side(my_team, i, half) if half else "", at[0], at[1],
+                                   src[0] if src else None, src[1] if src else None, int(k is ks[0]),
+                                   (k.get("weapon") or {}).get("name") or ("Spike" if pu(k.get("killer")) == puuid else "Capacité")])
             # Clutch : dernier vivant de ton équipe, manche gagnée
             alive = {p for p, t in team_of.items() if t == my_team}
             enemies = {p for p, t in team_of.items() if t != my_team}
@@ -1510,7 +1551,8 @@ def detail_from_v4(m: dict, puuid: str) -> dict | None:
                 "sides": sides if half else None, "pistol": pistol if half else None, "eco": eco,
                 "weapons": weapons, "plants": plants, "defuses": defuses, "mates": mates,
                 "seq": "".join(seq), "ends": "".join(ends), "start": _side(my_team, 0, half) if half else None,
-                "eco_us": eco_us, "eco_them": eco_them, "tl": tl, "rem_us": rem_us, "rem_them": rem_them}
+                "eco_us": eco_us, "eco_them": eco_them, "tl": tl, "rem_us": rem_us, "rem_them": rem_them,
+                "deaths": deaths}
     except Exception:
         return None
 
@@ -1552,11 +1594,12 @@ def merge_rows(*sources) -> list[dict]:
 # ── Historique local (valorant_history.json) ────────────────────────────────
 
 _hist_lock = threading.Lock()
-HISTORY_VERSION = 6              # 2 : détail complet par match ; 3 : morts à la spike / chute plus comptées en kills
+HISTORY_VERSION = 7              # 2 : détail complet par match ; 3 : morts à la spike / chute plus comptées en kills
                                  # 4 : suite des manches (gagnée / perdue, fin, économie des deux équipes)
                                  # 5 : clutchs tentés (pas seulement gagnés)
                                  # 6 : chronologie de chaque manche (morts, spike) et crédits restants des deux équipes
-DETAIL_VERSION = 6
+                                 # 7 : position de chacune de tes morts, et du tueur (écran Deathmap, touche D)
+DETAIL_VERSION = 7
 _history: dict = {"puuid": None, "rows": {}, "backfill_at": 0.0, "v": HISTORY_VERSION, "elo": {}, "elo_at": 0.0}
 _hist_file: tuple | None = None   # (HISTORY_PATH, puuid, fichier du compte), voir _hist_target
 _hist_loaded = False
@@ -1724,6 +1767,7 @@ def _hist_save() -> None:
             _atomic_write_json(_hist_target(_history["puuid"]), _history)
         except Exception as e:
             print(f"[VALORANT] Historique local non enregistré : {e}")
+    write_deathmap_report()                     # coaching/_deathmap.md suit l'historique (hors verrou, ne lève jamais)
 
 
 def _hist_rows() -> list[dict]:
@@ -3074,7 +3118,11 @@ def riot_to_v4(m: dict, agents: dict | None = None, weapons: dict | None = None,
     kills = [{"round": k.get("round"), "time_in_round_in_ms": k.get("roundTime"), "time_in_match_in_ms": k.get("gameTime"),
               "killer": who(k.get("killer")), "victim": who(k.get("victim")),
               "assistants": [who(a) for a in k.get("assistants") or [] if a],
-              "weapon": weapon(k.get("finishingDamage") or {})}
+              "weapon": weapon(k.get("finishingDamage") or {}),
+              "location": k.get("victimLocation"),
+              "player_locations": [{"player": who(pl.get("subject")), "view_radians": pl.get("viewRadians"),
+                                    "location": pl.get("location")}
+                                   for pl in k.get("playerLocations") or [] if isinstance(pl, dict)]}
              for k in raw_kills if isinstance(k, dict)]
     if not dealt:                # secours : dégâts par manche au niveau du joueur
         for p in m.get("players") or []:
@@ -3540,6 +3588,78 @@ def recap_for(match_id: str) -> dict:
         job.set()
 
 
+# ── Deathmap (touche D) : où tu meurs, map par map ──────────────────────────
+
+def _deathmap_rows() -> list[dict]:
+    """Toutes les parties à manches connues. Sans compte chargé (jeu jamais lancé depuis le démarrage),
+    lit quand même l'historique local sur le disque."""
+    with _lock:
+        puuid = _state["account"].get("puuid") or ""
+        stored = list(_stored_rows)
+    if puuid:
+        with _hist_lock:
+            _hist_load(puuid)
+        rows = merge_rows(stored, _hist_rows())
+    else:
+        try:
+            data = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+            rows = merge_rows(list((data.get("rows") or {}).values()))
+        except Exception:
+            rows = []
+    return [r for r in rows if is_standard(r)]
+
+
+def map_pool() -> list[str]:
+    """Les maps de l'écran Deathmap : map_pool de valorant_config.json, sinon le pool compétitif connu."""
+    import valorant_maps
+    pool = [map_name(m) for m in _cfg.get("map_pool") or [] if isinstance(m, str) and m.strip()]
+    return pool or list(valorant_maps.POOL_DEFAULT)
+
+
+def deathmap() -> dict:
+    """Données de l'écran Deathmap (GET /api/valorant/deathmap). Calcul local ; les plans des maps
+    sont téléchargés une fois en arrière-plan (valorant_maps.py)."""
+    import valorant_maps
+    _load_config()
+    with _lock:
+        season = (_state.get("stats") or {}).get("season") or ""
+        label = (_state.get("stats") or {}).get("season_label") or ""
+    pool = map_pool()
+    valorant_maps.ensure_async(pool)
+    out = valorant_maps.build(_deathmap_rows(), pool, season)
+    out["season_label"] = label
+    out["backfill"] = bool(_backfill_running)
+    return out
+
+
+def write_deathmap_report() -> str | None:
+    """Écrit coaching/_deathmap.md : le bilan de tes morts par map et par zone, pour le coaching à froid."""
+    import valorant_maps
+    try:
+        rows = [r for r in _deathmap_rows() if (r.get("detail") or {}).get("deaths")]
+        if not rows:
+            return None                             # aucune mort localisée pour l'instant : pas de fichier, pas de réseau
+        pool = map_pool()
+        valorant_maps.ensure_async(pool, then=write_deathmap_report)   # plans manquants : le bilan sera réécrit avec les zones
+        text = valorant_maps.report_md(rows, pool)
+        path = HISTORY_PATH.parent / "coaching" / "_deathmap.md"
+        if not text:
+            return None
+        try:
+            if path.read_text(encoding="utf-8") == text:
+                return str(path)                    # rien de nouveau
+        except OSError:
+            pass
+        path.parent.mkdir(exist_ok=True)
+        tmp = path.with_suffix(".md.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+        return str(path)
+    except Exception as e:
+        print(f"[VALORANT] Bilan Deathmap non écrit : {e}")
+        return None
+
+
 # ── Boucle ──────────────────────────────────────────────────────────────────
 
 _pending_refresh: list[float] = []
@@ -3548,13 +3668,19 @@ _pending_refresh: list[float] = []
 def _loop() -> None:
     prev_loop: str | None = None
     prev_running = False
+    prev_fake = False
     while not _stop.is_set():
         _load_config()
         enabled = bool(_cfg.get("enabled", True))
         loop_state = None
+        fake = _fake["on"]
         if enabled:
             try:
-                loop_state = _poll_local()
+                if fake:
+                    with _lock:                    # fausse partie (Ctrl+Alt+G) : le client Riot n'est pas lu
+                        loop_state = _state["live"].get("state") or "INGAME"
+                else:
+                    loop_state = _poll_local()
             except Exception as e:
                 print(f"[VALORANT] Client local : {e}")
             running = loop_state is not None
@@ -3562,7 +3688,7 @@ def _loop() -> None:
             with _lock:
                 if running and not prev_running:
                     _henrik_reschedule(5)          # jeu lancé : rang frais
-                if prev_loop == "INGAME" and loop_state != "INGAME":
+                if prev_loop == "INGAME" and loop_state != "INGAME" and not (fake or prev_fake):
                     # Fin de partie : HenrikDev met un peu de temps à avoir le match
                     _henrik_reschedule(45)
                     _pending_refresh.append(now + 150)
@@ -3571,7 +3697,7 @@ def _loop() -> None:
                     _pending_refresh.pop(0)
                     _henrik_reschedule(0)
             _maybe_henrik_async(running)
-            prev_loop, prev_running = loop_state, running
+            prev_loop, prev_running, prev_fake = loop_state, running, fake
         else:
             _set_live_off()
             _local_miss["n"] = 0
@@ -3598,7 +3724,8 @@ _screen_log = {"loaded": False, "data": {"v": 1, "matches": {}}, "dirty": False,
 SCREEN_EVENTS_PATH = _HERE / "valorant_screen_log.jsonl"
 SCREEN_EVENTS_MAX = 20_000_000   # au-delà, le journal passe en .1 (un seul ancien gardé)
 # Une ligne « hud » est écrite quand l'un de ces champs change (le chrono seul ne suffit pas).
-_SCREEN_EVENT_KEYS = ("score", "alive", "spike", "shop", "spectating", "credits", "min_next", "ult")
+_SCREEN_EVENT_KEYS = ("score", "alive", "spike", "shop", "spectating", "credits", "min_next", "ult",
+                      "abilities", "charges")   # sorts : une ligne dès qu'un sort s'allume ou s'éteint
 _screen_ev = {"last": None, "tab": None, "err": None}
 # Stabilisation des lectures (journal du 29/11) : une valeur isolée ne passe pas.
 # - vivants : une baisse doit être vue 2 fois de suite ; une hausse de 1 (réanimation) 3 fois ;
@@ -3815,7 +3942,7 @@ def _screen_event_lines(now: float, match_id, rnd, hud: dict | None, board: dict
             ev["last"] = key
             out.append({**base, "type": "hud", **{k: hud[k] for k in (
                 "score", "score_riot", "timer", "spike", "alive", "shop", "spectating", "credits",
-                "min_next", "health", "shield", "ammo", "reserve", "ult", "abilities", "ecarte") if k in hud}})
+                "min_next", "health", "shield", "ammo", "reserve", "ult", "abilities", "charges", "ecarte") if k in hud}})
     if board is not None:
         key = json.dumps([match_id, rnd, board.get("allies"), board.get("enemies")], default=str)
         if key != ev["tab"]:
@@ -3959,6 +4086,8 @@ def _screen_release() -> None:
 def _screen_step(now: float | None = None) -> float:
     """Une itération du fil de lecture. Retourne le temps d'attente avant la suivante."""
     now = time.time() if now is None else now
+    if _fake["on"]:
+        return 1.0                       # fausse partie : l'écran simulé est écrit par _fake_loop
     if not (_screen_wanted() and _screen_foreground()):
         with _lock:
             _state["screen"]["active"] = False
@@ -4073,7 +4202,8 @@ _forced = {"on": False}
 
 
 def forced() -> bool:
-    return _forced["on"]
+    """Valorant simulé : menus (Ctrl+Alt+V) ou fausse partie (Ctrl+Alt+G). Son écran passe devant tout."""
+    return _forced["on"] or _fake["on"]
 
 
 def toggle_forced() -> bool:
@@ -4087,6 +4217,68 @@ def toggle_forced() -> bool:
         refresh_now()          # rang et matchs frais si le dernier passage date un peu
     print(f"[VALORANT] Simulation menus : {'oui' if on else 'non'}")
     return on
+
+
+# Fausse partie compétitive (Ctrl+Alt+G dans launcher.py) : image figée du dernier match classé
+# terminé, tout au maximum (valorant_fake.py). Pas de chrono, rien ne bouge. Le client Riot et la
+# lecture d'écran sont mis de côté. Rien n'est enregistré : pas de récap, pas d'alerte au journal,
+# pas d'humeur. Second appui : retour à la normale.
+_fake = {"on": False, "scenario": None, "t0": 0.0, "gen": 0}
+FAKE_TICK = 0.5
+
+
+def fake_game() -> bool:
+    return _fake["on"]
+
+
+def _fake_stop() -> None:
+    with _lock:
+        _state["screen"].update({"active": False, "hud": None, "scoreboard": None, "match": None,
+                                 "round": None, "post_round": False})
+    _set_live_off()                      # le vrai client reprend au tour suivant
+    _wake.set()
+
+
+def _fake_loop(gen: int) -> None:
+    while not _stop.is_set() and _fake["on"] and _fake["gen"] == gen:
+        frame = _fake["scenario"].at(time.time())   # même image, « updated » à jour
+        with _lock:
+            if not _fake["on"] or _fake["gen"] != gen:
+                return
+            _state["live"].update(frame["live"])
+            _state["screen"].update(frame["screen"])
+        _stop.wait(FAKE_TICK)
+
+
+def toggle_fake() -> bool:
+    """Lance ou arrête la fausse partie compétitive. Retourne le nouvel état."""
+    import valorant_fake
+    with _lock:
+        _fake["on"] = not _fake["on"]
+        _fake["gen"] += 1
+        on, gen = _fake["on"], _fake["gen"]
+    if not on:
+        print("[VALORANT] Fausse partie : arrêtée")
+        _fake_stop()
+        return False
+    if _thread is None:
+        start()
+    with _lock:
+        recap = copy.deepcopy(_state.get("recap_comp") or _state.get("recap"))
+        rank = _state.get("rank") or {}
+    try:
+        sc = valorant_fake.Scenario(recap, tier_id=rank.get("tier_id"))
+    except ValueError:
+        with _lock:
+            _fake["on"] = False
+        print("[VALORANT] Fausse partie : pas de dernier match en mémoire (récap vide)")
+        return False
+    _fake.update(scenario=sc, t0=time.time())
+    a, e = sc.score
+    print(f"[VALORANT] Fausse partie : {sc.map}, {sc.agent}, {a}-{e} (dernier match, tout au max)")
+    threading.Thread(target=_fake_loop, args=(gen,), name="valorant-fake", daemon=True).start()
+    _wake.set()
+    return True
 
 
 def _live_is_fresh(live: dict) -> bool:
@@ -4133,6 +4325,7 @@ def _snap(keys=None) -> dict:
         snap["configured"] = bool(_api_key())
     snap["live"]["running"] = _live_is_fresh(snap["live"])
     snap["live"]["simulated"] = False
+    snap["live"]["fake_game"] = _fake["on"]
     if not snap["live"]["running"]:
         snap["live"]["state"] = None
         if _forced["on"]:
@@ -4180,7 +4373,7 @@ def alert_context() -> dict:
         return {"match": scr.get("match") if in_game else None,
                 "round": scr.get("round") if in_game else None,
                 "map": live.get("map") or None, "agent": live.get("agent") or None,
-                **({"custom": True} if in_game and live.get("custom") else {})}
+                **({"custom": True} if in_game and (live.get("custom") or _fake["on"]) else {})}
 
 
 def clutch_is_current(context: dict, now: float) -> bool:
