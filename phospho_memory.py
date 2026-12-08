@@ -33,6 +33,9 @@ FORGOTTEN_DAYS = 21               # un morceau pas réécouté depuis 3 semaines
 FORGOTTEN_PLAYS = 3               # … alors qu'il a été écouté au moins 3 fois
 REQUESTED_KEPT = 12               # les 12 derniers morceaux proposés ne sont pas reproposés
 SHOW_WINDOW = 15                  # secondes laissées à la page pour ouvrir ce que Phospho montre (le générique)
+CONCERT_SILENCE = 45              # s sans musique pour qu'il joue son thérémine de lui-même ; sinon il propose d'abord
+CONCERT_OFFER = "J'ai appris un truc cette nuit, Hedi. Clique sur moi et je te montre ?"
+CONCERT_AFTER = 3 * 60            # s laissées à la phrase du retour (« va voir ma chambre ») pour passer avant lui
 VID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 FILE = Path(__file__).with_name("phospho_memory.json")
 _lock = threading.Lock()
@@ -90,6 +93,24 @@ def _calm():
         return False
     voice = phospho_voice.status()
     return not voice["hidden"] and voice["phase"] == "repos"
+
+
+def _concert_waiting(now):
+    """Vrai si Phospho a une leçon de thérémine de la nuit à montrer (phospho_theremine.py)."""
+    try:
+        import phospho_theremine
+        return phospho_theremine.attend(now)
+    except Exception:
+        return False
+
+
+def _retour_waiting(now):
+    """Vrai si la phrase du retour de Hedi (phospho_vie) n'a pas encore été dite."""
+    try:
+        import phospho_vie
+        return phospho_vie.retour(now) is not None
+    except Exception:
+        return False
 
 
 def _ago(days):
@@ -203,6 +224,9 @@ class Companion:
         offer, self.offer = self.offer, None
         if not offer or now >= offer["until"]:
             return None
+        if offer.get("show"):                      # il proposait de montrer quelque chose (son thérémine) : la page l'ouvre
+            self.ask_show(offer["show"], now)
+            return {"show": offer["show"], "titre": offer.get("titre") or "", "artiste": ""}
         track = offer["track"]
         request = self.data.get("request", {})
         if track.get("tk") and request.get("key") == track["tk"]:
@@ -221,12 +245,14 @@ class Companion:
         return {**track, "recherche": how != "lancé"}
 
     def autonomous(self, now):
-        """Au calme : le briefing du premier lancement du jour, puis une proposition pendant une pause de musique."""
+        """Au calme : le briefing du premier lancement du jour, puis le spectacle de thérémine de la nuit, puis une
+        proposition pendant une pause de musique."""
         import phospho_humeur
         day = phospho_humeur.day_at(now)
         briefing = self.data.get("briefing_day") != day
         pause = PAUSE_MIN <= now - self.last_active <= PAUSE_MAX and now - self.last_offer >= OFFER_GAP
-        if (not (briefing or pause) or now < self.until or now - self.calm_checked < 3
+        concert = not briefing and _concert_waiting(now)
+        if (not (briefing or pause or concert) or now < self.until or now - self.calm_checked < 3
                 or (self.voice_reply and now < self.voice_reply["until"]) or self.likeable(now)):
             return
         self.calm_checked = now
@@ -243,8 +269,29 @@ class Companion:
             if text:
                 self.say(text, now, "content", label="Hier", seconds=BRIEFING_BUBBLE)
             return
-        if self.current in self.names:             # la pause suit un vrai morceau, pas une vidéo
+        if concert and self.concert(now):
+            return
+        if pause and self.current in self.names:   # la pause suit un vrai morceau, pas une vidéo
             self.offer_track(now, day)
+
+    def concert(self, now):
+        """Le spectacle du matin : ce que Phospho a appris cette nuit au thérémine (phospho_theremine.py).
+        Pas de musique depuis 45 s : il joue tout de suite. Sinon il propose, et joue si Hedi clique sur lui ou dit
+        « Phospho, vas-y ». Renvoie True s'il a fait quelque chose."""
+        import phospho_theremine
+        show = phospho_theremine.spectacle()
+        if not show or (now - show["at"] < CONCERT_AFTER and _retour_waiting(now)):
+            return False                           # rien à montrer, ou sa phrase du retour passe d'abord
+        if now - self.last_active >= CONCERT_SILENCE:
+            self.ask_show("theremine", now)
+        elif now - self.last_offer >= OFFER_GAP:
+            self.say(CONCERT_OFFER, now, "content", seconds=OFFER_BUBBLE)
+            self.offer = {"show": "theremine", "titre": show["titre"], "until": now + OFFER_WINDOW}
+            self.last_offer = now
+        else:
+            return False
+        phospho_theremine.demande(now)
+        return True
 
     def offer_track(self, now, day):
         """Le son oublié (une fois par semaine au plus), sinon son artiste du mois (une fois par jour au plus)."""
@@ -495,7 +542,7 @@ def accept():
 
 
 def show(what):
-    """Demande à la page d'ouvrir quelque chose (« generique ») à son prochain passage."""
+    """Demande à la page d'ouvrir quelque chose (« generique », « theremine ») à son prochain passage."""
     with _lock:
         _get_companion().ask_show(what, time.time())
 

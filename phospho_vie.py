@@ -11,6 +11,8 @@ Son cerveau (Claude, sinon Ollama, voir phospho_llm.py) écrit alors une page :
 Au retour de Hedi, la page est « révélée » : les traces apparaissent dans la chambre (touche R), Phospho le dit
 en une phrase, et ses dernières pages sont relues dans ses réponses (il a une histoire à lui).
 Une page toutes les 16 h au plus : une pause de l'après-midi ne compte pas comme une nuit.
+Chaque nuit, il prend aussi une leçon de thérémine en secret (phospho_theremine.py) : elle est notée au retour de
+Hedi, et il lui montre ce qu'il a appris.
 
 Fichiers, hors git :
   phospho_journal.jsonl   une ligne par page, jamais effacée
@@ -239,6 +241,13 @@ def facts(start, end, rows=None):
     zines = [e["fanzine"]["titre"] for e in rows if isinstance(e.get("fanzine"), dict)]
     if zines:
         out["anciens fanzines"] = zines[-12:]
+    try:
+        import phospho_theremine
+        out["ta leçon de thérémine de cette nuit, avec ta prof (c'est un secret : tu peux en dire un mot dans le "
+            "journal, jamais dans le mot ni dans la phrase du retour, tu lui montreras au matin)"] = (
+            phospho_theremine.prochain_titre())
+    except Exception:
+        pass
     return out
 
 
@@ -328,7 +337,28 @@ def observe(now, idle):
                 _save(state)
             except OSError as exc:
                 print(f"[PHOSPHO] vie non notée ({type(exc).__name__})", flush=True)
-        return returned
+    if returned:
+        _lecon(now)
+    return returned
+
+
+def _lecon(now):
+    """Hedi revient d'une longue absence : Phospho a pris sa leçon de thérémine de la nuit (une toutes les 16 h au
+    plus). Il la montrera au calme : c'est phospho_memory qui demande le spectacle à la page."""
+    try:
+        import phospho_theremine
+        phospho_theremine.nuit(now)
+    except Exception as exc:
+        print(f"[PHOSPHO] leçon de thérémine impossible ({type(exc).__name__})", flush=True)
+
+
+def _theremine(prompt=False):
+    """Son thérémine (phospho_theremine) : ce que la chambre montre, ou la ligne pour ses réponses."""
+    try:
+        import phospho_theremine
+        return phospho_theremine.for_prompt() if prompt else phospho_theremine.view()
+    except Exception:
+        return "" if prompt else None
 
 
 def pending(now):
@@ -439,6 +469,7 @@ def view():
         "livres": books[-SHOWN["livres"]:], "livres_lus": len(books),
         "affiches": posters[-SHOWN["affiches"]:],
         "fanzines": zines[-SHOWN["fanzines"]:],
+        "theremine": _theremine(),
     }
 
 
@@ -480,8 +511,10 @@ def for_prompt(limit=900):
     """Ses dernières pages, pour ses réponses à Hedi : il a une histoire, des avis et une envie en cours. "" sans page."""
     with _lock:
         rows = entries()
+    music = _theremine(prompt=True)
     if not rows:
-        return ""
+        return music[:limit]
+    limit = max(0, limit - len(music) - 1) if music else limit       # la ligne du thérémine garde sa place
     lines = []
     for e in rows[-3:]:
         lines.append(f"- {date_label(_num(e.get('au')) or e['at'])} : {e['journal']}")
@@ -501,7 +534,7 @@ def for_prompt(limit=900):
     while len(text) > limit and len(lines) > 2:              # trop long : la page la plus ancienne saute
         lines.pop(0)
         text = "\n".join(lines)
-    return text[:limit]
+    return text[:limit] + ("\n" + music if music else "")
 
 
 if __name__ == "__main__":

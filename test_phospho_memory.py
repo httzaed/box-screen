@@ -75,6 +75,7 @@ class MirrorHours(unittest.TestCase):
         self.voice = self.enterContext(patch("phospho_voice.status", return_value={"hidden": False, "phase": "repos"}))
         self.sample = self.enterContext(patch.object(memory._mirror_random, "sample", return_value=[10, 14, 17, 22]))
         self.enterContext(patch("phospho_journee.briefing", return_value=None))
+        self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))   # le thérémine a ses tests
 
     def poll(self):
         return memory.state(dict, allow_mirror=True)
@@ -143,6 +144,7 @@ class Briefing(unittest.TestCase):
         self.clock = self.enterContext(patch.object(memory.time, "time", return_value=self.now))
         self.calm = self.enterContext(patch.object(memory, "_calm", return_value=True))
         self.text = self.enterContext(patch("phospho_journee.briefing", return_value="Salut Hedi. Hier : 2 parties."))
+        self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))   # le thérémine a ses tests
 
     def poll(self, mirror=True):
         return memory.state(dict, allow_mirror=mirror)
@@ -198,6 +200,7 @@ class Offers(unittest.TestCase):
                                        return_value={"include": [], "artists": [], "titles": []}))
         self.enterContext(patch.object(memory.wrapped, "_songs_with_lyrics", return_value=set()))
         self.enterContext(patch.object(memory, "_calm", return_value=True))
+        self.concert = self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))
         self.mood = self.enterContext(patch("phospho_humeur.record"))
         self.enterContext(patch("phospho_humeur.day_at", side_effect=lambda t: f"jour-{int(t // memory.DAY)}"))
         self.gouts = self.enterContext(patch("phospho_gouts.snapshot", return_value={
@@ -340,6 +343,107 @@ class Offers(unittest.TestCase):
             self.assertEqual(memory.state(dict)["show"], shown)
         with patch.object(memory.time, "time", return_value=self.now + memory.SHOW_WINDOW + 1):
             self.assertIsNone(memory.state(dict)["show"])
+
+
+class Concert(unittest.TestCase):
+    """Le spectacle du matin : au calme, Phospho montre la leçon de thérémine prise pendant la nuit."""
+    now = 100 * memory.DAY + 40000
+
+    def setUp(self):
+        import phospho_theremine
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        self.th = phospho_theremine
+        self.enterContext(patch.object(phospho_theremine, "FILE", folder / "theremine.json"))
+        self.pet = memory.Companion(folder / "memory.json")
+        self.enterContext(patch.object(memory, "_companion", self.pet))
+        self.enterContext(patch("phospho_humeur.day_at", return_value="jour"))
+        self.pet.data["briefing_day"] = "jour"                    # le briefing du jour est déjà passé
+        self.calm = self.enterContext(patch.object(memory, "_calm", return_value=True))
+        self.retour = self.enterContext(patch.object(memory, "_retour_waiting", return_value=False))
+        self.enterContext(patch.object(memory.wrapped, "load_history", return_value=[]))
+
+    def shown(self, at):
+        with patch.object(memory.time, "time", return_value=at):
+            return memory.state(dict)["show"]
+
+    def music(self, at):
+        self.pet.update({"playing": True, "artist": "Little Simz", "title": "Woman", "raw_position": 5,
+                         "duration": 180}, at)
+
+    def test_sans_lecon_il_ne_se_passe_rien(self):
+        self.pet.autonomous(self.now)
+        self.assertIsNone(self.shown(self.now))
+        self.assertEqual(self.pet.message, "")
+
+    def test_au_calme_et_sans_musique_il_joue_tout_seul_une_seule_fois(self):
+        self.th.nuit(self.now - 600)
+        self.pet.autonomous(self.now)
+        self.assertEqual(self.shown(self.now)["what"], "theremine")
+        self.assertEqual(self.pet.message, "")                    # pas de bulle : la page fait l'annonce
+        self.pet.show = None
+        self.pet.autonomous(self.now + 30)                        # déjà demandé : pas de relance tout de suite
+        self.assertIsNone(self.shown(self.now + 30))
+        self.th.joue(1)                                           # la page l'a joué : plus jamais pour cette leçon
+        self.pet.autonomous(self.now + self.th.RELANCE + 60)
+        self.assertIsNone(self.shown(self.now + self.th.RELANCE + 60))
+
+    def test_pas_joue_par_la_page_il_redemande_plus_tard(self):
+        self.th.nuit(self.now - 600)
+        self.pet.autonomous(self.now)
+        self.pet.show = None
+        later = self.now + self.th.RELANCE + 5
+        self.pet.autonomous(later)
+        self.assertEqual(self.shown(later)["what"], "theremine")
+
+    def test_il_attend_le_calme_le_briefing_et_sa_phrase_du_retour(self):
+        self.th.nuit(self.now - 60)
+        self.calm.return_value = False                            # en partie, caché, ou Hedi pas là
+        self.pet.autonomous(self.now)
+        self.assertIsNone(self.shown(self.now))
+        self.calm.return_value = True
+        self.retour.return_value = True                           # « va voir ma chambre » n'est pas encore dite
+        self.pet.autonomous(self.now + 5)
+        self.assertIsNone(self.shown(self.now + 5))
+        self.pet.say("T'es là ? Va voir ma chambre.", self.now + 10)
+        self.retour.return_value = False
+        self.pet.autonomous(self.now + 12)                        # sa bulle est encore à l'écran
+        self.assertIsNone(self.shown(self.now + 12))
+        self.pet.autonomous(self.now + 20)
+        self.assertEqual(self.shown(self.now + 20)["what"], "theremine")
+
+    def test_la_phrase_du_retour_ne_le_bloque_pas_plus_de_trois_minutes(self):
+        self.th.nuit(self.now - memory.CONCERT_AFTER - 1)
+        self.retour.return_value = True                           # elle ne sera jamais dite (pas de cerveau)
+        self.pet.autonomous(self.now)
+        self.assertEqual(self.shown(self.now)["what"], "theremine")
+
+    def test_avec_de_la_musique_il_propose_et_un_clic_lance_le_spectacle(self):
+        self.th.nuit(self.now - 600)
+        self.music(self.now - 5)
+        self.pet.autonomous(self.now)
+        self.assertEqual(self.pet.message, memory.CONCERT_OFFER)
+        self.assertIsNone(self.shown(self.now))                   # rien ne joue par-dessus la musique sans son accord
+        self.assertTrue(self.pet.like(self.pet.serial, self.now + 10))
+        self.assertEqual(self.shown(self.now + 10)["what"], "theremine")
+        self.assertIsNone(self.pet.offer)
+
+    def test_oui_a_la_voix_annonce_le_titre_de_la_lecon(self):
+        self.th.nuit(self.now - 600)
+        self.music(self.now - 5)
+        self.pet.autonomous(self.now)
+        with patch.object(memory.time, "time", return_value=self.now + 10):
+            said = memory.accept()
+        self.assertEqual((said["show"], said["titre"], said["artiste"]), ("theremine", "Trouver une note", ""))
+        self.assertEqual(self.shown(self.now + 10)["what"], "theremine")
+
+    def test_la_musique_s_arrete_il_joue_sans_attendre_la_prochaine_proposition(self):
+        self.th.nuit(self.now - 600)
+        self.music(self.now - 5)
+        self.pet.autonomous(self.now)                             # il propose, Hedi ne clique pas
+        self.pet.offer = None
+        later = self.now + self.th.RELANCE + memory.CONCERT_SILENCE
+        self.pet.autonomous(later)
+        self.assertEqual(self.shown(later)["what"], "theremine")
 
 
 class MusicBets(unittest.TestCase):
