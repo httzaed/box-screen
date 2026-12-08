@@ -88,7 +88,7 @@ Usage réel : plus de choix de mode à la main, seulement la cascade + « Visu f
 | `lyrics_calibrator.py` | corrige le décalage en écoutant la voix (`lyrics_calibration.json`) |
 | `lyrics_translate.py` | traduction hors ligne vers l'anglais (Argos, ctranslate2) |
 | `bpm_source.py`, `rhythm_dsp.py`, `audio_viz_source.py` | capture loopback (PyAudioWPatch), coups kick / snare / hi-hat, spectre. `bpm_memory.json` |
-| `music_ambience.py`, `music_playback.py` | ambiance du dashboard, état lecture |
+| `music_ambience.py`, `music_playback.py` | ambiance du dashboard, état lecture. `music_playback.music_on()` : une musique joue-t-elle (True / False, None si on ne sait pas), envoyé au dashboard dans `/api/status` (`music_on`) |
 | `wrapped.py`, `wrapped_panel.py` | historique d'écoute (`listening_history.jsonl`, une écoute = 30 s du même morceau) et Wrapped |
 
 ### 5.3 LED
@@ -103,10 +103,12 @@ Usage réel : plus de choix de mode à la main, seulement la cascade + « Visu f
 | Fichier | Rôle |
 |---|---|
 | `valorant_source.py` | état live (lockfile du client Riot, API locale) + HenrikDev (rang, RR, matchs). Historique local, récaps, note de perf sur 1000. |
-| `valo_hud.py`, `valo_capture.py` | lecture du HUD par capture d'écran, 2 fois par seconde (dxcam / mss). Valeur illisible = `null`. |
+| `valo_hud.py`, `valo_capture.py` | lecture du HUD par capture d'écran, 2 fois par seconde (dxcam / mss). Valeur illisible = `null`. Sorts : cases dans l'ordre du jeu (sort 1, sort 2, signature, ulti), nommées Q E C X dans le code quelles que soient les touches de Hedi ; `charges` = segments verts sous chaque case. |
 | `valorant_calibrate.py` | calibrage des zones du HUD |
+| `valorant_fake.py` | fausse partie compétitive (Ctrl+Alt+G) : image figée du dernier match classé terminé (récap), tout au maximum (vie, crédits, ultimes, sorts et charges), sans chrono. `valorant_source.toggle_fake()` l'écrit dans `live` et `screen` ; rien n'est enregistré (récap, alertes, humeur). |
 | `verify_alerts.py` | vérifie les alertes de manche (`alerts_log.jsonl`) |
-| `coach_fiches.py` | fiches de coaching dans `coaching/<date>_session-N/` : `_session.md` + un `.md` par match. Sans IA ni réseau. Hedi vient ensuite sur Claude desktop pour un coaching à froid à partir de ces fiches. |
+| `coach_fiches.py` | fiches de coaching dans `coaching/<date>_session-N/` : `_session.md` + un `.md` par match. Sans IA ni réseau. Section « Mes sorts » : sorts prêts (avec charges), lancés, à la pose et à ma mort, lus dans `valorant_screen_log.jsonl` (lecture de l'écran, Riot ne donne pas ces moments). Noms des sorts par agent : `KITS`. Hedi vient ensuite sur Claude desktop pour un coaching à froid à partir de ces fiches. |
+| `valorant_maps.py` | Deathmap (touche D) : plans des maps lus une fois sur valorant-api.com (`valorant_maps.json`, `maps_icons/`), position du jeu → position sur le plan, zone la plus proche (« A Main »), données de l'écran (`build`), bilan `coaching/_deathmap.md` (`report_md`). Les positions des morts sont dans l'historique (`detail.deaths`, écrit par `valorant_source.detail_from_v4`). Pool : `map_pool` dans `valorant_config.json`, sinon `POOL_DEFAULT`. |
 | `agents_ascii/`, `agents_icons/`, `valorant_agents.json`, `valorant_items.json` | visuels et données des agents |
 
 ### 5.5 Phospho
@@ -123,6 +125,8 @@ Usage réel : plus de choix de mode à la main, seulement la cascade + « Visu f
 | `phospho_angles.py`, `phospho_humeur.py`, `phospho_gouts.py`, `phospho_souvenirs.py` | variété des phrases, humeur du jour, goûts musicaux (artiste du mois), « ce jour-là » |
 | `phospho_memory.py` | texte de sa bulle (`state(read_music)`) |
 | `phospho_chambre.py` | données de la chambre : disques, trophée, cadre, aquarium, capsule d'il y a un mois, avis de recherche |
+| `phospho_vie.py` | sa vie quand Hedi n'est pas là (6 h d'absence) : journal, puis un livre, une affiche ou un fanzine, et un post-it. Écrit par son cerveau, révélé au retour de Hedi. |
+| `phospho_theremine.py` | son thérémine : une leçon par nuit en secret (notée au retour de Hedi), le spectacle du matin, le cahier de leçons. Sans IA. Le programme des leçons et les notes sont dans le fichier (`PROGRAMME`). Essai : `python3 phospho_theremine.py --lecon`. |
 | `phospho_solo.py`, `phospho_mirror.py`, `phospho_kit/` | Phospho sur le boîtier (copie de la page, ou animé en Python quand la page dort) |
 | `phospho_desktop.py`, `phospho_bulle.py` | Phospho sur le bureau Windows |
 | `phospho_text.py`, `phospho_culture.txt` | nettoyage du texte, culture de Phospho |
@@ -135,7 +139,7 @@ Personnalité, choix de Hedi :
 
 ### 5.6 Serveur et dashboard
 - `control_server.py` : routes dans `do_GET` / `do_POST` (chaîne de `elif p == "/api/..."`). SSE : `_sse_broadcast(type, data)` sur `/api/events`.
-  Routes principales : `/api/status`, `/api/events`, `/api/lyrics/state`, `/api/cascade/...`, `/api/led/color`, `/api/ambience`, `/api/pc`, `/api/valorant`, `/api/valorant/screen`, `/api/valorant/recap/`, `/api/valorant/conseil`, `/api/wrapped`, `/api/translation`, `/api/voice/...`, `/api/phospho/llm|humeur|chambre|kit|companion`, `/api/ia/status`, `/api/align/...`.
+  Routes principales : `/api/status`, `/api/events`, `/api/lyrics/state`, `/api/cascade/...`, `/api/led/color`, `/api/ambience`, `/api/pc`, `/api/valorant`, `/api/valorant/screen`, `/api/valorant/recap/`, `/api/valorant/conseil`, `/api/valorant/deathmap`, `/maps/<map>.png`, `/api/wrapped`, `/api/translation`, `/api/voice/...`, `/api/phospho/llm|humeur|chambre|kit|companion|theremine`, `/api/ia/status`, `/api/align/...`.
 - `pc_health.py` : CPU, RAM, GPU (nvidia-smi), disques, réseau. Journal `pc_health_log.jsonl`.
 - `windows_hotkeys.py`, `windows_input.py` : raccourcis globaux, activité clavier / souris.
 
@@ -149,12 +153,17 @@ Ne jamais lire en entier. Chercher ces repères (les commentaires `── ... �
 | `// ── API Communication` | appels au serveur, SSE |
 | `// ── Keyboard Shortcuts` | touches F et ↑/↓ |
 | `// ── Valorant (client local + HenrikDev)` | début du JS Valorant (récap, Stats, sélection, en partie, alertes) |
+| `Deathmap (touche D)` | écran Deathmap : un bloc à part (style, HTML, script), placé juste avant Wrapped pour que ses touches passent en premier. Il gère aussi l'ouverture automatique au chargement d'un match et le panneau 07 « Où je meurs » de l'écran En partie (`#vi-p-dm`, classe `dm` sur `.vi-board`) |
 | `Wrapped (touche W) et Paroles seules (touche P)` | Wrapped, paroles seules, touche T |
 | `Phospho, le bonhomme écran` | Phospho : dessin SVG (`<div id="bonhomme"`), poses, humeurs, danse, glisser-déposer |
+| `// ── Thérémine ──` | le son du thérémine (Web Audio) et le déroulé du spectacle : annonce, morceau, salut |
 | `Karaoké (paroles seules P` | karaoké plein écran |
-| `La chambre de Phospho (touche R)` | chambre 3D (déco, pixel art du mur du fond, aquarium, inventaire I) |
+| `Le labo (Ctrl+Alt+L)` | le labo : une deuxième pièce, copie de la coquille de la chambre (murs, sol, plafond, quadrillage, plinthes, rubans de LED qui battent avec les basses). 3 fois plus long que la chambre (`--len` : 3600 px), avec un voile qui assombrit le fond (`.lb-fog`). Éclairage, touche E ou bouton E : le thème du dashboard, ou le labo blanc à lumière bleue (classe `lb-blanc` sur `#labo`, choix gardé dans localStorage `labo-blanc`, `window.labo.setBlanc(true)`). Le bleu `#2b8cff` et les blancs sont réservés au labo. Cabines de création : 8 le long de chaque mur de côté (`rangees()` : `PAR_MUR`, `PREMIERE`, `ECART`), chacune à une étape différente. Une cabine est un tube sur son socle avec un Phospho en cours de création dedans (construit des pieds vers la tête en 48 s, fini 12 s, puis ça recommence). Celles du fond sont estompées comme les murs (`brume(z)`, `voiler()`). Deux styles pour toute la pièce, touche X ou bouton X (classe `lb-pixels` sur `#labo`, choix gardé dans localStorage `labo-pixels`, `window.labo.setPixels(true)`). Style normal : la pièce en 3D et des cabines lisses (`cabineLisse(n)` : deux SVG fixes et une toile, sur un plan debout `.lb-cab`), avec une photo du vrai dessin de Phospho (`photoPhospho()`). La photo fige la page environ un dixième de seconde : elle est prise au calme, labo fermé (`photoAuCalme()` : après le chargement, puis à chaque changement de thème), jamais pendant l'ouverture, sinon Phospho se fige et saute. Le labo blanc ne reprend pas de photo : `developper()` tourne la teinte de celle qu'on a. Style pixels : tout le labo sur une seule image de 306 lignes (`#lb-px`), agrandie sans lissage ; le quadrillage y est **fixe** (demande de Hedi) : la pièce est calculée une fois par taille de fenêtre (`fondPixels()`), peinte par niveau de lumière (`peindrePixels()`, palette de `couleursPixels()`), puis les cabines en pixels sont posées dessus (repère `// ── Cabine de création : fonctions de calcul`, 64 x 275 cases, 13 teintes : `cabine(p, t)`, `teintes()`, réduites par `reduire()`). Le dessin tourne 8 fois par seconde, seulement labo ouvert (`drawCabines()`). Fonctions de calcul : `window.labo.cabine`. Mobilier (repère `// ── Mobilier (7 décembre)`, choisi par Hedi) : console et porte de sas au fond, tuyaux, chemins de câbles, bouches d'aération et rail au plafond avec un bras qui va de cabine en cabine (`bras(t)`), table de montage (centrée, assez loin), tableau transparent (à mi-chemin, à droite), chariot, bandes de sécurité et câbles au sol, un pupitre par cabine, bouteilles de gaz et arrêts d'urgence entre les cabines, établi au premier plan (à 70 % de son dessin, réglage `echelle` dans `mobilier()`). Non retenus : tapis roulant, portant de sweats, étagère de têtes. **Un meuble se dessine une seule fois**, en formes simples avec des teintes nommées (`MEUBLES`, outil `formes()`) : le style normal en fait un SVG (`meubleSVG()`, classes `lt-` et `ls-`), le style pixels le trame à sa taille (`tramer()`). Les places sont dans `mobilier()`. Ce qui est à plat au plafond et au sol est décrit par `plafond()` et `sol()` (style pixels) et par les classes `.lb-dc` (style normal) : garder les deux d'accord. Fonctions de calcul : `window.labo.mobilier`. **Clignotement, style normal** (invisible dans un navigateur de test sans carte graphique) : sur la carte graphique de Hedi, chaque modification du dessin d'une cabine la faisait disparaître un instant. Règle : une fois posé, le dessin d'une cabine ou d'un meuble ne change plus jamais (ni attribut, ni texte, ni classe). Tout ce qui bouge dans une cabine (Phospho, ligne de balayage, cadran, voyants) est tracé sur une petite toile `.lb-cv` par `majLisse()`, glissée entre deux SVG fixes. Ce qui se déplace (bras, bulles, lumières) ne passe que par `transform` et `opacity`. Pas de filtre CSS non plus (`filter: brightness`, `drop-shadow`, `hue-rotate`). Phospho (le vrai, en bas à droite) passe au-dessus du labo dès l'ouverture, avec la classe `labo-ici` posée tout de suite sur `body` ; `labo-open`, qui cache le dashboard, n'arrive qu'après l'allumage de l'écran (sinon Phospho disparaissait un instant au début). Le voile du fond passe par les couleurs : couleurs de base `--b-*` sur `#labo`, couleurs voilées `--c-*` recalculées sur chaque `.lb-cab` et `.lb-mb` avec `--kp` (posé par `voiles()`). Mémoire graphique (réglé le 8 décembre) : chaque mur, chaque cabine, chaque meuble est une image gardée par la carte graphique, et Chrome s'arrête à 512 Mo. Le style normal en demandait 461 Mo en 1080p et plus de 512 en 1440p : tout était redessiné sans arrêt et Phospho ne s'affichait presque plus. Les faces de la pièce sont donc dessinées à moitié taille puis regrossies (`zoom:var(--zf)` + `scale`, mur du fond encore 2 fois plus petit ; `--zf` passe à .25 sur un écran 4K, `tailleFaces()`), les cabines et les meubles du fond à leur taille à l'écran (`echelleDessin(z)`). Résultat : 183 Mo en 1080p, 254 Mo en 1440p (la chambre : 230 et 286). Avec `zoom`, les longueurs écrites dans l'élément sont réduites d'elles-mêmes ; seuls les % et le recul (`translateZ`) de l'élément réduit sont à écrire divisés. Avant d'ajouter de grands éléments au style normal : rester sous la mémoire de la chambre. Ne pas retirer ces `zoom`. Un bloc à part (style, HTML, script), classes `lb-`, rien de partagé avec la chambre. Placé juste avant la chambre pour que ses touches passent en premier. Une seule pièce à la fois : ouvrir le labo ferme la chambre, R dans le labo passe dans la chambre. Le raccourci global vient de `launcher.py` (`_toggle_labo`, évènement SSE `labo_toggle`) ; sans le launcher, la page écoute Ctrl+Alt+L elle-même. Test : `node --test test_phosphor_labo.cjs` |
+| `La chambre de Phospho (touche R)` | chambre 3D (déco, pixel art du mur du fond, aquarium, inventaire I). La ville du mur est dessinée par `drawArt()` : 4 plans de 384 x 216 pixels (le double d'avant), 3 moments (jour, couchant, nuit), utopie en vert et dystopie en rouge. Les petits objets ajoutés le 7 décembre sont sous le repère `// ── Détails (7 décembre)` (enceintes, bac à disques, banc, pouf, bûches, guirlande, peluche...). `drawDetails()` pose la classe `ch-music` sur la chambre quand un morceau joue : le disque tourne, les haut-parleurs s'allument. Tableau de gare au-dessus de la cheminée : 4 rangées de 20 cases (`FCOLS`, `FROWS`, et la grille de `.ch-flap` dans le style, à changer ensemble), 2 rangées pour le titre et 2 pour l'artiste. Test : `node --test test_phosphor_gare.cjs` |
+| `Thérémine de Phospho, sur le tapis` | le thérémine et le pupitre dans la chambre (clic : rejouer, lire le cahier) |
+| `Veille en caractères` | dernier bloc de la page (style + script, il crée ses éléments lui-même). Panneau 01 Paroles et mur gauche de la chambre (`.ch-lyr`) : un champ de caractères animé remplace les paroles quand il n'y en a pas à montrer, ou après 15 s de pause (`music_on`). Cheminée de la chambre : flamme en caractères aux couleurs du thème, les neuf barres `.ch-fl` restent en secours. Le bruit est dessiné dans un `<canvas>` (une planche de caractères, chacun à sa luminosité) ; la taille des caractères se règle dans le style (`font` de `#lyrics-idle` : 8 px, de `.ch-idle` : 11 px). Flamme : cases de 4 x 6 (`CW`, `CH`, `FINE`), étincelles en caractères. Fonctions de calcul : `window.veille`. Test : `node --test test_phosphor_veille.cjs` |
 
-API JS de Phospho : `window.phospho.react(face, pose, ms)`, `window.phospho.dire(texte, ms)`. Chambre : `window.chambre.show() / hide()`.
+API JS de Phospho : `window.phospho.react(face, pose, ms)`, `window.phospho.dire(texte, ms)`. Chambre : `window.chambre.show() / hide()`. Labo : `window.labo.show() / hide() / toggle()`. Thérémine : `window.theremine.show()` (rejoue la dernière leçon). Deathmap : `window.deathmap.show() / hide()`.
 
 Style : système Phosphor (néon, polices Oxanium + JetBrains Mono). Vert en mode classique, rouge en mode Valorant. Ne pas inventer de nouvelles couleurs ou polices.
 
@@ -162,9 +171,10 @@ Style : système Phosphor (néon, polices Oxanium + JetBrains Mono). Vert en mod
 
 ## 6. Touches
 
-- Globales : Ctrl+Maj+←/→ (mode), Ctrl+Maj+↑/↓ (style), Ctrl+Alt+V (simule Valorant), Ctrl+Alt+F1 à F6 (ambiances).
-- Dashboard : W Wrapped, P paroles seules, T traduction, R chambre (I inventaire), F visu forcée, ↑/↓ luminosité, B cacher Phospho (Maj+B son), V Valorant / classique, S Stats, A saison, C compétition, L paroles en Valorant, M petites phrases, Échap fermer.
-- Lettres déjà prises : A B C F I L M P R S T V W. Vérifier avant d'en attribuer une nouvelle.
+- Globales : Ctrl+Maj+←/→ (mode), Ctrl+Maj+↑/↓ (style), Ctrl+Alt+V (simule Valorant), Ctrl+Alt+G (fausse partie compétitive), Ctrl+Alt+L (le labo, pièce vide copiée de la chambre), Ctrl+Alt+F1 à F6 (ambiances).
+- Labo (ouvert) : E éclairage (thème, ou blanc à lumière bleue), X style (normal, ou tout en pixels), R passer dans la chambre, Échap fermer.
+- Dashboard : W Wrapped, P paroles seules, T traduction, R chambre (I inventaire), G générique, F visu forcée, ↑/↓ luminosité, B cacher Phospho (Maj+B son), V Valorant / classique, S Stats, D Deathmap (1 à 7 une map, ←/→ map voisine), A saison, C compétition, L paroles en Valorant, M petites phrases, Échap fermer.
+- Lettres déjà prises : A B C D E F G I L M P R S T V W X (E et X seulement dans le labo). Vérifier avant d'en attribuer une nouvelle.
 
 ---
 
@@ -185,7 +195,7 @@ Style : système Phosphor (néon, polices Oxanium + JetBrains Mono). Vert en mod
 
 ## 8. Données (hors git, ne pas supprimer)
 
-`listening_history.jsonl`, `valorant_history.json`, `valorant_recaps.json`, `valorant_cache.json`, `valorant_screen_rounds.json`, `coaching/`, `phospho_*.json`, `phospho_*_log.jsonl`, `phospho_conversation.jsonl`, `pc_health_log.jsonl`, `alerts_log.jsonl`, `lyrics_cache.db`, `bpm_memory.json`, `models/`, `.phospho-ia/`.
+`listening_history.jsonl`, `valorant_history.json`, `valorant_recaps.json`, `valorant_cache.json`, `valorant_screen_rounds.json`, `valorant_maps.json`, `maps_icons/`, `coaching/`, `phospho_*.json`, `phospho_*_log.jsonl`, `phospho_conversation.jsonl`, `pc_health_log.jsonl`, `alerts_log.jsonl`, `lyrics_cache.db`, `bpm_memory.json`, `models/`, `.phospho-ia/`.
 Les journaux tournent en `.1` : garder ce principe (Hedi veut tout garder, il a de la place).
 
 ---
@@ -195,7 +205,7 @@ Les journaux tournent en `.1` : garder ce principe (Hedi veut tout garder, il a 
 | Doc | Sujet |
 |---|---|
 | `README.md` | installation, lancement, vue d'ensemble |
-| `VALORANT.md` | tout Valorant (sources, écrans, récap, Stats, santé du PC) |
+| `VALORANT.md` | tout Valorant (sources, écrans, récap, Stats, Deathmap, santé du PC) |
 | `VALORANT_ECRAN_DESIGN.md` | ce que la lecture du HUD peut afficher |
 | `WRAPPED.md` | Wrapped, paroles seules, karaoké, calibreur |
 | `MUSIC_SYNC.md` | synchro LED / musique |
@@ -212,3 +222,4 @@ Les journaux tournent en `.1` : garder ce principe (Hedi veut tout garder, il a 
 - Des choses qui donnent envie au quotidien. Les petites idées décoratives, les corrections « évidentes » et ce qui tourne autour de son média ST ne l'intéressent pas.
 - Gardé pour plus tard : la « fenêtre de réponse » (Phospho écoute quelques secondes après sa réponse, sans mot de réveil), le blind test, la carte du monde des artistes.
 - Choisi pour être construit (6 décembre) : le briefing du matin, Phospho qui demande l'artiste du mois, le générique de fin de journée sur le dashboard, un tableau à palettes de gare pour le morceau en cours dans la chambre (à la place du tableau), et la « chanson oubliée » qu'il ressort.
+- Construit à la demande de Hedi (6 décembre) : un thérémine dans la chambre. Phospho prend des leçons la nuit en secret et montre chaque matin ce qu'il a appris. Il doit jouer faux au début et progresser : ne pas le rendre bon tout de suite.

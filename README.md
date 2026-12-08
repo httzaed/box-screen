@@ -153,6 +153,7 @@ Modes possibles : fixe, vague, pulsation au rythme (simple ou double), rotation 
 | `valo_hud.py`, `valo_capture.py` | lecture du HUD par capture d'écran : vie, crédits, ultime, joueurs en vie |
 | `render_valorant.py` | écran Valorant sur le boîtier |
 | `coach_fiches.py` | fiches de coaching : un dossier par session dans `coaching/`, un fichier par match |
+| `valorant_maps.py` | Deathmap : plans des maps, zone de chaque mort, bilan `coaching/_deathmap.md` |
 | `verify_alerts.py` | vérifie les alertes de manche |
 
 Détails : `VALORANT.md`, `VALORANT_ECRAN_DESIGN.md`.
@@ -173,6 +174,7 @@ Phospho parle, commente ce qui se passe sur le PC et répond aux questions.
 | `phospho_journee.py` | la journée de Phospho (de 5 h à 5 h) : briefing du premier lancement du jour, générique de fin |
 | `phospho_chambre.py` | la chambre de Phospho (disques, trophées, aquarium, avis de recherche, tableau de gare du morceau en cours) |
 | `phospho_vie.py` | sa vie quand tu n'es pas là : après 6 h d'absence il écrit son journal (une page toutes les 16 h au plus) et fait quelque chose de sa nuit (un livre, une affiche ou un fanzine, plus un post-it). À ton retour, les traces sont dans la chambre, il le dit en une phrase, et ses dernières pages sont relues dans ses réponses. Une page tout de suite : `python3 phospho_llm.py --nuit` |
+| `phospho_theremine.py` | son thérémine : chaque nuit (même absence de 6 h) il prend une leçon en secret avec sa prof, Mme Ondine. À ton retour, au calme, il te montre ce qu'il a appris (s'il y a de la musique, il propose d'abord : un clic sur lui pour dire oui). 21 leçons au programme, puis une révision par nuit. Il joue faux au début et de mieux en mieux ensuite. Sans IA ni réseau, le son est fabriqué par la page. Dans la chambre : clic sur le thérémine pour réentendre la dernière leçon, clic sur le pupitre pour lire le cahier. Une leçon tout de suite : `python3 phospho_theremine.py --lecon` |
 | `phospho_solo.py`, `phospho_mirror.py`, `phospho_desktop.py`, `phospho_bulle.py` | Phospho hors de la page : sur le boîtier et sur le bureau Windows |
 | `phospho_memory.py` | ce qu'il dit dans sa bulle, et ce qu'il propose pendant une pause de musique (son artiste du mois, un son oublié) : un clic sur lui ou « Phospho, vas-y » pour dire oui |
 
@@ -195,6 +197,8 @@ Détails : `PLAN_PHOSPHO_IA.md`, `PLAN_PHOSPHO_VIVANT.md`, `PLAN_PHOSPHO_CHAMBRE
 | Ctrl + Maj + ← / → | mode précédent / suivant |
 | Ctrl + Maj + ↑ / ↓ | style d'affichage précédent / suivant |
 | Ctrl + Alt + V | simule Valorant ouvert (re-appuyer pour revenir) |
+| Ctrl + Alt + G | fausse partie compétitive figée : dernier match terminé, tout au max (re-appuyer pour arrêter) |
+| Ctrl + Alt + L | le labo : une deuxième pièce, longue, bordée de cabines où des Phospho sont en cours de création, avec son mobilier (console, bras au plafond, établi...) (re-appuyer ou Échap pour fermer, R pour passer dans la chambre). Dans le labo, E : murs blancs et lumière bleue, ou retour au thème. X : tout le labo en pixels, ou retour au style normal |
 | Ctrl + Alt + F1 à F6 | ambiances : Défaut, Tournage, Montage, ST, Soirée, Autre |
 
 ### 4.2 Dans le dashboard
@@ -211,6 +215,7 @@ Détails : `PLAN_PHOSPHO_IA.md`, `PLAN_PHOSPHO_VIVANT.md`, `PLAN_PHOSPHO_CHAMBRE
 | B | cacher ou montrer Phospho (Maj + B : couper ses sons) |
 | V | dashboard Valorant ou classique |
 | S | écran Stats Valorant |
+| D | Deathmap : où je meurs, map par map (1 à 7 : une map en grand, ← / → : map voisine) |
 | A | saison en cours ou tout l'historique |
 | C | compétition uniquement |
 | L | paroles sur l'écran Valorant : auto, toujours, jamais |
@@ -237,7 +242,7 @@ Ces fichiers grossissent avec le temps et restent sur le PC :
 - `listening_history.jsonl` : chaque écoute
 - `valorant_history.json`, `valorant_recaps.json`, `valorant_cache.json` : matchs
 - `coaching/` : fiches de coaching
-- `phospho_conversation.jsonl`, `phospho_memory.json`, `phospho_humeur.json`, `phospho_gouts.json`, `phospho_journal.jsonl`, `phospho_vie.json` : Phospho
+- `phospho_conversation.jsonl`, `phospho_memory.json`, `phospho_humeur.json`, `phospho_gouts.json`, `phospho_journal.jsonl`, `phospho_vie.json`, `phospho_theremine.json` : Phospho
 - `pc_health_log.jsonl`, `alerts_log.jsonl`, `*.log` : journaux (avec rotation `.1`)
 
 ---

@@ -5,6 +5,7 @@ Panel launcher — switche entre les modes avec Ctrl+Shift+Fleche
   Ctrl+Shift+Haut   : HUD style suivant   (full -> terminal -> clock -> split -> tiles -> matrix)
   Ctrl+Shift+Bas    : HUD style précédent
   Ctrl+Alt+V        : simule Valorant ouvert dans les menus (écran + dashboard), re-appuyer pour revenir
+  Ctrl+Alt+L        : ouvre ou ferme le labo sur le dashboard (pièce vide, copie de la chambre)
 
 Modes    (contenu/fond) : ascii_vhs, video, image
 HUD styles (rendu HUD)  : full, terminal, clock, split, tiles, matrix
@@ -16,6 +17,25 @@ import sys
 # Supervise before loading hardware libraries, so startup failures are retried too.
 if __name__ == "__main__" and "--launcher-child" not in sys.argv:
     from launcher_watchdog import main
+
+    # Ouvre la fenêtre Phosphor une seule fois (ici, dans le superviseur),
+    # pour ne pas en rouvrir une à chaque redémarrage du processus enfant.
+    def _open_phosphor_window():
+        import socket, time
+        for _ in range(120):  # attend jusqu'à ~60 s que le serveur réponde
+            try:
+                with socket.create_connection(("127.0.0.1", 7420), timeout=0.5):
+                    break
+            except OSError:
+                time.sleep(0.5)
+        else:
+            return
+        from phosphor import open_ui
+        open_ui("http://127.0.0.1:7420")
+
+    if "--no-browser" not in sys.argv:
+        import threading
+        threading.Thread(target=_open_phosphor_window, daemon=True).start()
     raise SystemExit(main(sys.argv[1:]))
 
 import time, math, random, importlib, threading, io, struct
@@ -627,6 +647,25 @@ def _toggle_valorant():
     except Exception as e:
         print(f"[VALORANT] Erreur bascule simulation: {e}")
 
+def _toggle_fake_game():
+    """Ctrl+Alt+G : fausse partie compétitive (sélection d'agent puis le match), ou arrêt."""
+    try:
+        import valorant_source
+        on = valorant_source.toggle_fake()
+        print(f"  >  fausse partie compétitive -> {'oui' if on else 'non'}")
+        control_server._sse_broadcast("valorant_changed", {"simulated": on})
+    except Exception as e:
+        print(f"[VALORANT] Erreur fausse partie: {e}")
+
+def _toggle_labo():
+    """Ctrl+Alt+L : ouvre ou ferme le labo sur le dashboard (pièce vide, copie de la chambre).
+    La page fait la bascule elle-même (window.labo.toggle) : ici on la prévient seulement."""
+    try:
+        control_server._sse_broadcast("labo_toggle", {})
+        print("  >  labo -> bascule")
+    except Exception as e:
+        print(f"[LABO] Erreur bascule: {e}")
+
 def _resync_youtube():
     """Force resync via YouTube timecode via Ctrl+Shift+R"""
     try:
@@ -775,6 +814,8 @@ def _setup_hotkeys():
         (ctrl_shift, ord("L"), _resync_lyrics),
         (ctrl_shift, ord("R"), _resync_youtube),
         (ctrl_alt, ord("V"), _toggle_valorant),
+        (ctrl_alt, ord("G"), _toggle_fake_game),
+        (ctrl_alt, ord("L"), _toggle_labo),
         (ctrl_shift, 0x20, listen),
     ])
 
@@ -883,7 +924,7 @@ if __name__ == "__main__":
     with _mode_lock:
         mode, hud = MODES[_mode_idx], HUD_STYLES[_hud_idx]
     print(f"[LAUNCHER] Mode {mode} ({auto_label}) · HUD {hud} · http://localhost:7420")
-    print("[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant")
+    print("[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant · Ctrl+Alt+G fausse partie · Ctrl+Alt+L labo")
 
     # App native Dear PyGui (--gui pour l'activer)
     try:
