@@ -108,6 +108,8 @@ def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6
 
 def _log(a: dict) -> None:
     """Ajoute l'alerte à alerts_log.jsonl, avec le match et la manche Valorant en cours s'il y en a un."""
+    if a["context"].get("custom"):
+        return                                   # partie personnalisée : elle ne compte nulle part
     line = {"t": _dt.datetime.fromtimestamp(a["start"]).isoformat(timespec="milliseconds"),
             "label": a["label"], "kind": a["kind"], "text": a["text"], "life_s": a["life"]}
     line.update(a["context"])

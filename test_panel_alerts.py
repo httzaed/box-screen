@@ -39,6 +39,12 @@ class PanelAlertTests(unittest.TestCase):
         self.assertIsNone(alerts._tick(16))
         self.assertEqual([item["text"] for item in self.entries()], ["Carte en cours", "Carte suivante"])
 
+    def test_partie_personnalisee_affichee_mais_pas_journalisee(self):
+        self.context.return_value = {"match": "c1", "round": 2, "custom": True}
+        alerts.push("Alerte en custom", life_ms=3000)
+        self.assertEqual(alerts._tick(10)["text"], "Alerte en custom")
+        self.assertFalse(self.log.exists() and self.log.read_text(encoding="utf-8").strip())
+
     def test_queue_drops_the_oldest_waiting_alert_even_if_urgent(self):
         alerts.push("Carte en cours", life_ms=3000)
         alerts._tick(10)
@@ -176,6 +182,8 @@ class AlertContextTests(unittest.TestCase):
                     match, round_number = ("m1", 3) if mode == "INGAME" else (None, None)
                     self.assertEqual(valorant_source.alert_context(),
                                      {"match": match, "round": round_number, "map": "Ascent", "agent": "Jett"})
+            state["live"]["custom"] = True
+            self.assertTrue(valorant_source.alert_context()["custom"])
 
 
 if __name__ == "__main__":
