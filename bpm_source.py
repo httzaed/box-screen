@@ -83,6 +83,7 @@ _lock        = threading.Lock()
 _current_bpm = None
 _last_bpm_t  = 0.0
 _level       = 0.0       # énergie basse normalisée 0-1
+_level_peak  = 0.0       # plus haut niveau depuis la dernière lecture par take_level_peak()
 _beat_seq    = 0
 _last_beat_ts = 0.0
 _running     = False
@@ -186,6 +187,20 @@ def get_level() -> float:
     """Énergie basse normalisée 0-1. Spike sur kick/beat, bas entre."""
     with _lock:
         return _level
+
+
+def take_level_peak() -> float:
+    """Plus haut niveau depuis le dernier appel, puis repart du niveau actuel.
+
+    Le dashboard reçoit le niveau 30 fois par seconde. Un coup de grosse caisse
+    monte et retombe en quelques blocs de 12 ms : une simple lecture tombait
+    souvent à côté du pic, et la chambre ratait des coups que les ventilos voyaient.
+    """
+    global _level_peak
+    with _lock:
+        peak = max(_level_peak, _level)
+        _level_peak = _level
+        return peak
 
 
 _stereo_rms = (0.0, 0.0, 0.0)   # (rms gauche, rms droite, horodatage monotonic)
@@ -797,7 +812,7 @@ def _detector_loop():
     # Boucle DSP — consomme la queue audio
     def _process_block(mono):
         nonlocal env_bass, prev_mag, last_onset
-        global _level, _beat_seq, _last_beat_ts, _viz_fft_mag
+        global _level, _level_peak, _beat_seq, _last_beat_ts, _viz_fft_mag
 
         with ring_lock:
             ring.extend(mono)
@@ -835,6 +850,7 @@ def _detector_loop():
         # Update visualization data
         with _lock:
             _level = min(1.0, norm)
+            _level_peak = max(_level_peak, _level)
 
             # Update spectrum (128 bands, log scale)
             if len(mag) >= 64:
