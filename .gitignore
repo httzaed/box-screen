@@ -29,6 +29,8 @@ valorant_items.json
 valorant_recaps.json
 valorant_screen_rounds.json
 valorant_model.json
+valorant_maps.json
+maps_icons/
 *.json.tmp
 *.json.*.tmp
 
@@ -87,8 +89,10 @@ phospho_voice_log.jsonl*
 phospho_conversation.jsonl*
 phospho_journal.jsonl*
 phospho_vie.json
+phospho_theremine.json
 pc_health_log.jsonl*
 *.before-*.html
+*.before-*.cjs
 *.before-*.toml
 *.log.*
 *.zip
