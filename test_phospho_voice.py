@@ -128,6 +128,26 @@ class Dialogue(unittest.TestCase):
             self.reply.assert_not_called()
             self.memory.speak_exchange.assert_not_called()
 
+    def test_blind_test_micro_ouvert_par_le_jeu_jamais_chez_claude(self):
+        """La manche finit pendant que le micro écoute : la phrase (souvent inventée par Whisper sur la musique)
+        ne part ni chez Claude ni vers « J'ai rien entendu »."""
+        import blindtest
+        with patch.object(blindtest, "ecoute", return_value=False), patch.object(blindtest, "entendu", return_value=None) as heard:
+            for text in ("C'est parti.", "", "Sous-titrage ST' 501"):
+                with self.subTest(text=text):
+                    self.assertTrue(voice.listen(blindtest=True))
+                    token = self.command("cmd")["id"]
+                    self.command("thinking", id=token)
+                    self.assertTrue(self.command("heard", id=token, text=text)["silence"])
+                    self.command("done", id=token)
+            self.reply.assert_not_called()
+            self.assertEqual(voice.status()["phase"], "repos", "manche finie : il ne réécoute pas")
+            voice.listen()                                                   # le bouton du micro, lui, répond normalement
+            token = self.command("cmd")["id"]
+            self.command("thinking", id=token)
+            self.assertEqual(self.command("heard", id=token, text="C’est quoi ce son ?")["text"], "Cards de Doja Cat")
+            self.assertEqual(heard.call_count, 1, "seule la phrase vide va au jeu, les phrases inventées s'arrêtent avant")
+
     def test_coupure_en_competition_et_masque(self):
         voice.listen()
         token = self.command("cmd")["id"]

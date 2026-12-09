@@ -117,10 +117,16 @@ def nettoyer_titre(titre):
     return " ".join(titre.split())
 
 
+def _serre(mot):
+    """Lettres répétées réduites à une : « AAAHH MEN » et « amen » se rapprochent (aahmen, amen)."""
+    return re.sub(r"(.)\1+", r"\1", mot)
+
+
 def correspond(reponse, nom, seuil=0.8):
-    """La réponse contient-elle ce nom ? Tolère les fautes (la voix écorche les noms) et les espaces
-    (« pink pantheress » = « PinkPantheress »). Un nom court (moins de 4 lettres) doit être dit tel quel."""
-    rep, cible = _mots(reponse), _mots(nom)
+    """La réponse contient-elle ce nom ? Tolère les fautes (la voix écorche les noms), les espaces
+    (« pink pantheress » = « PinkPantheress ») et les lettres répétées (« AAAHH MEN » = « amen »).
+    Un nom court (moins de 4 lettres) doit être dit tel quel."""
+    rep, cible = [_serre(m) for m in _mots(reponse)], [_serre(m) for m in _mots(nom)]
     if not rep or not cible:
         return False
     n = len(cible)
@@ -254,7 +260,7 @@ def _ecouter():
     """Le micro écoute la réponse sans le mot « Phospho » (même chose que le bouton du micro)."""
     try:
         import phospho_voice
-        phospho_voice.listen()
+        phospho_voice.listen(blindtest=True)
     except Exception as exc:
         print(f"[Blind test] micro indisponible ({type(exc).__name__})", flush=True)
 

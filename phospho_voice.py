@@ -61,6 +61,10 @@ announcements = []               # phrases à dire sans question (fin de minuteu
 # Mot de réveil : état vu par le worker, et compteurs du jour (jamais le texte entendu)
 wake = {"seen": -10.0, "listening": False, "model": False, "error": "", "day": "", "ok": 0, "faux": 0}
 follow = {"ticket": None}        # la demande en cours vient de la fenêtre de réponse (sans le mot « Phospho »)
+# Micro ouvert par le blind test : ce qu'il entend ne part jamais ailleurs (ni Claude, ni « J'ai rien entendu »),
+# même si la manche s'est finie pendant qu'il écoutait (9 décembre : des « C'est parti » inventés par Whisper
+# sur la musique partaient chez Claude entre deux manches).
+quiz = {"ticket": None}
 
 
 # Une seule lecture à la fois. L'identifiant protège la lecture courante d'un ancien arrêt.
@@ -227,7 +231,8 @@ def status():
                 "wake_seen_s": round(time.monotonic() - wake["seen"], 1)}
 
 
-def listen():
+def listen(blindtest=False):
+    """Ouvre le micro comme le bouton. blindtest=True : la phrase entendue est une réponse au blind test."""
     global ticket, deadline, phase, note
     from ia_workers import workers
     with lock:
@@ -237,9 +242,11 @@ def listen():
         if valid():
             return False
         ticket = secrets.token_hex(16)
+        quiz["ticket"] = ticket if blindtest else None
         phase, note, deadline = "demandé", "", time.monotonic() + 5
         lock.notify_all()
-        _warm_llm()
+        if not blindtest:
+            _warm_llm()
         return True
 
 
@@ -304,9 +311,9 @@ def command(action, body, read_music):
             asked = ticket
             text = str(body.get("text", ""))[:400]
             import blindtest
-            if blindtest.ecoute():
+            if asked == quiz["ticket"] or blindtest.ecoute():
                 # Blind test : la phrase est une réponse (artiste, titre). Juste : il réagit. Sinon : il se tait.
-                found = blindtest.entendu(text)
+                found = blindtest.entendu(text) if not SUITE_GHOSTS.search(_words(text)) else None
                 route.update(last="blind test", question=None)
                 if not found:
                     return {"silence": True, "voie": route["last"], "journal": journal_on()}
@@ -388,8 +395,14 @@ def command(action, body, read_music):
                 configure({"hidden": True})
             import blindtest
             if blindtest.ecoute():
-                listen()                                   # blind test : le micro réécoute jusqu'à la fin de la manche
+                listen(blindtest=True)                     # blind test : le micro réécoute jusqu'à la fin de la manche
         return {}
+
+
+# Phrases que Whisper écrit tout seul sur de la musique ou du silence (même liste que voice_worker.SUITE_GHOSTS,
+# plus celles vues pendant le blind test du 9 décembre)
+SUITE_GHOSTS = re.compile(r"sous ?titr|amara org|merci d avoir regarde|abonnez vous|a bientot pour une nouvelle video"
+                          r"|^merci( a tous)?$|^c est parti$")
 
 
 def _words(text):

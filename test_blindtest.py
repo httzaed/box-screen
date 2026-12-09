@@ -27,6 +27,11 @@ class Reconnaitre(unittest.TestCase):
         self.assertTrue(bt.correspond("lil nas", "Lil Nas X"))                     # le X oublié passe
         self.assertTrue(bt.correspond("c'est slayter", "Slayyyter"))
 
+    def test_lettres_repetees(self):
+        """9 décembre : « Amen de Doja Cat » pour « AAAHH MEN! » n'avait donné que l'artiste."""
+        self.assertTrue(bt.correspond("Amen de Doja Cat.", "AAAHH MEN!"))
+        self.assertTrue(bt.correspond("fashion designer", "FASHION DESIGNA"))
+
     def test_mauvaise_reponse_refusee(self):
         self.assertFalse(bt.correspond("Beyoncé", "Rosalía"))
         self.assertFalse(bt.correspond("", "Rosalía"))
