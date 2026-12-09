@@ -29,6 +29,7 @@ def clean(raw):
 
 VALIDATION = 6          # version des règles : un rejet plus ancien est retenté une fois
 MIN_FIT_LINES = 4       # en dessous, impossible de mesurer un décalage d'ensemble fiable
+MAX_DURATION = 600      # s : au-delà, ce n'est pas un morceau (vidéo, émission) : jamais aligné, la carte graphique y passerait une heure
 IDLE_BACKLOG = 300      # s sans clavier ni souris avant de rattraper l'historique (le morceau en cours, lui, passe toujours)
 
 
@@ -264,6 +265,8 @@ def _job(chrono):
             calibrated = cache.get(k, {}).get("offset_source") in ("auto", "manual")
             return (calibrated, k == current_key, ranks[k])
         for key in sorted(durations, key=order, reverse=True):
+            if durations[key] > MAX_DURATION:
+                continue
             entry = cache.get(key, {})
             sig = eligible(entry)
             if sig:
@@ -372,4 +375,6 @@ def finish(body):
             _status.update(etat="échec : " + str(exc))
         ls._mark_cache_dirty()
     ls._flush_cache_if_dirty()
+    if entry.get("karaoke_aligned", {}).get("sig") == job["sig"] and "align_failure" not in entry:
+        ls._apply_aligned_now(job["artist"], job["title"])   # le morceau en cours se recale tout de suite
     return True

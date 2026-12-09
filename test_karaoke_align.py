@@ -179,6 +179,19 @@ class Alignement(unittest.TestCase):
         self.assertEqual(len(data["lines"]), 12)
         self.assertAlmostEqual(data["lines"]["11"][0][2], job["lines"][11][0], delta=0.05)
 
+    def test_alignement_reussi_recale_le_morceau_tout_de_suite(self):
+        import lyrics_source
+        job = align.job()
+        self.result["id"] = job["id"]
+        self.assertTrue(align.finish(self.result))
+        lyrics_source._apply_aligned_now.assert_called_once_with("A", "actuel")
+
+    def test_alignement_rejete_ne_recale_rien(self):
+        import lyrics_source
+        job = align.job()
+        self.assertTrue(align.finish({"id": job["id"], "error": "pas de voix"}))
+        lyrics_source._apply_aligned_now.assert_not_called()
+
     def test_job_transmet_le_reglage(self):
         self.cache["actuel"].update(offset=3.5, offset_source="manual", speed=1.02)
         job = align.job()
@@ -223,6 +236,12 @@ class Alignement(unittest.TestCase):
         self.cache["favori"].update(offset=1.2, offset_source="auto")
         self.assertEqual(align.job()["title"], "favori")     # « actuel » n'a pas encore de décalage
 
+
+    def test_video_longue_jamais_alignee(self):
+        sys.modules["lyrics_source"].get_duration.return_value = 3600      # vidéo d'une heure en cours
+        sys.modules["wrapped"].load_history.return_value = [{"artist": "A", "title": "favori", "duration": 601}]
+        self.assertIsNone(align.job())
+        self.assertEqual(align.status()["en_file"], 0)
 
     def test_appel_lent_dit_ou_passe_le_temps(self):
         now = [100.0]

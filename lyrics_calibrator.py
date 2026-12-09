@@ -357,11 +357,17 @@ class Calibrator:
         entry = ls._get_disk_cache().get(key, {})
         source = entry.get("offset_source")
         manual = source == "manual"
+        aligned = ls.aligned_setting(st.get("artist", ""), st.get("title", ""))
         lines = [(t, txt) for t, txt in (st.get("lines") or []) if t is not None]
         ref = entry.get("offset") if manual else entry.get("auto_offset_raw") if source == "auto" else 0.0
-        self.song = _Song(key, st.get("artist", ""), st.get("title", ""), lines, manual,
-                          entry.get("offset") if manual else None, ref)
-        if source == "auto" and entry.get("offset") is not None:
+        if aligned:
+            # Karaoké aligné : le décalage exact est connu, le calibreur mesure seulement (il apprend l'écart).
+            ref = aligned[0]
+            self.song = _Song(key, st.get("artist", ""), st.get("title", ""), lines, True, aligned[0], ref)
+        else:
+            self.song = _Song(key, st.get("artist", ""), st.get("title", ""), lines, manual,
+                              entry.get("offset") if manual else None, ref)
+        if source == "auto" and entry.get("offset") is not None and not aligned:
             # Déjà calé à une écoute précédente : on repart de là, pas de zéro.
             self.song.applied = float(entry["offset"])
             self.song.applied_score = float(entry.get("auto_score") or 0.0)
@@ -549,6 +555,10 @@ class Calibrator:
             s.learned_logged = len(s.learned)
             print(f"[CALIB] karaoké : {len(s.learned)} lignes calées sur la voix"
                   + (f", {rate:.3f} s/caractère" if rate else ""))
+
+    def note_aligned(self, artist, title, offset):
+        """Un alignement vient de fixer le décalage : même chose qu'un réglage à la main, en exact."""
+        self.note_manual(artist, title, offset)
 
     def note_manual(self, artist, title, offset):
         """Appelé quand tu changes le décalage à la main : ta correction devient un exemple."""

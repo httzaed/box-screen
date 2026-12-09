@@ -346,5 +346,69 @@ class CalibratorStaysClose(unittest.TestCase):
             self.assertIsNone(lc.record_bias("Casque", 1.0, 0.0))
 
 
+class AlignedKaraokeSetsTheOffset(Base):
+    """Karaoké aligné : les mots sont rangés en heure LRC avec lrc = a * audio + b.
+    Ils ne tombent sur la voix qu'avec vitesse 1 / a et décalage -b / a, quoi que dise le calibreur."""
+
+    def aligned(self, **more):
+        from karaoke_align import signature
+        return self.entry("A", "B", synced=LINES, karaoke_aligned={
+            "sig": signature(LINES), "at": 1000.0, "lines": {}, "recalage": {"a": 1.0, "b": -2.4}}, **more)
+
+    def test_alignment_gives_offset_and_speed(self):
+        self.aligned(offset=0.5)
+        self.assertEqual(ls.aligned_setting("A", "B"), (2.4, 1.0))
+        self.assertEqual(ls._load_offset("A", "B"), (2.4, True))
+        self.assertEqual(ls._load_speed("A", "B"), 1.0)
+        self.assertEqual(ls._offset_source("A", "B"), "aligned")
+
+    def test_alignment_beats_old_manual_and_auto(self):
+        self.aligned(offset=3.4, offset_source="manual")              # réglé à l'oreille avant l'alignement
+        self.assertEqual(ls._load_offset("A", "B"), (2.4, True))
+        entry = self.aligned(offset=1.5, offset_source="auto", speed=1.03)
+        self.assertEqual(ls._load_offset("A", "B"), (2.4, True))
+        self.assertEqual(ls._load_speed("A", "B"), 1.0)
+        self.assertFalse(ls.set_auto_offset("A", "B", 0.9, 0.9, 0.8))   # le calibreur ne déplace plus rien
+        self.assertEqual((entry["offset"], entry["auto_offset_raw"]), (1.5, 0.9))
+        self.assertEqual(ls._load_offset("A", "B"), (2.4, True))
+
+    def test_manual_after_alignment_wins_and_auto_comes_back(self):
+        self.aligned()
+        with patch.object(ls.time, "time", return_value=2000.0):
+            ls.set_song_offset("A", "B", 3.0)
+        self.assertIsNone(ls.aligned_setting("A", "B"))
+        self.assertEqual(ls._load_offset("A", "B"), (3.0, True))
+        self.assertEqual(ls.reset_offset_to_auto("A", "B"), 2.4)        # bouton Auto
+        self.assertEqual(ls._load_offset("A", "B"), (2.4, True))
+
+    def test_speed_from_the_fit(self):
+        from karaoke_align import signature
+        self.entry("A", "B", synced=LINES, karaoke_aligned={
+            "sig": signature(LINES), "at": 1.0, "lines": {}, "recalage": {"a": 0.98, "b": -1.0}})
+        offset, speed = ls.aligned_setting("A", "B")
+        # mot aligné à 30 s dans l'audio -> heure LRC 0,98 * 30 - 1 -> affiché pile à 30 s
+        self.assertAlmostEqual((0.98 * 30 - 1.0) * speed + offset, 30.0, places=1)
+
+    def test_changed_lyrics_drop_the_alignment(self):
+        entry = self.aligned(offset=1.0, offset_source="auto")
+        entry["synced"] = OTHER
+        self.assertIsNone(ls.aligned_setting("A", "B"))
+        self.assertEqual(ls._load_offset("A", "B"), (1.0, True))
+
+    def test_alignment_arriving_moves_the_playing_song(self):
+        self.aligned(offset=0.0, offset_source="auto")
+        with patch.object(ls, "_state", {"artist": "A", "title": "B"}), \
+                patch.object(ls, "_calibrated_offset", 0.0), patch.object(ls, "_calibrated_speed", 1.03):
+            self.assertEqual(ls._apply_aligned_now("A", "B"), (2.4, 1.0))
+            self.assertEqual((ls._calibrated_offset, ls._calibrated_speed), (2.4, 1.0))
+
+    def test_calibrator_only_measures_aligned_songs(self):
+        self.aligned(offset=0.5)
+        cal = lc.Calibrator()
+        cal._new_song({"artist": "A", "title": "B", "lines": LINES})
+        self.assertTrue(cal.song.manual)
+        self.assertEqual(cal.song.manual_offset, 2.4)
+
+
 if __name__ == "__main__":
     unittest.main()

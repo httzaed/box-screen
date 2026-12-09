@@ -973,6 +973,9 @@ def set_auto_offset(artist: str, title: str, offset: float, raw: float, score: f
     else:
         entry.pop("speed", None)
         speed = 1.0
+    if aligned_setting(artist, title):
+        _mark_cache_dirty()                      # mesure gardée, mais l'alignement fixe décalage et vitesse
+        return False
     current = bool(_state and _cache_key(_state.get("artist", ""), _state.get("title", "")) == key)
     if current:
         _calibrated_speed = speed
@@ -990,16 +993,74 @@ def set_auto_offset(artist: str, title: str, offset: float, raw: float, score: f
     return True
 
 
+def aligned_setting(artist: str, title: str, ignore_manual: bool = False):
+    """(décalage, vitesse) qui posent le karaoké aligné pile sur la voix, ou None.
+
+    Les mots alignés sont rangés en heure LRC : lrc = a * audio + b (« recalage » de karaoke_align).
+    Ils ne tombent sur la voix qu'avec vitesse = 1 / a et décalage = -b / a. Tout autre décalage
+    (celui du calibreur, ou un ancien réglage à la main) les décale d'autant.
+    Un réglage à la main fait après l'alignement passe devant, sauf avec ignore_manual (bouton Auto).
+    """
+    entry = _get_disk_cache().get(_cache_key(artist, title), {})
+    data = entry.get("karaoke_aligned") or {}
+    rec = data.get("recalage")
+    if not rec or not entry.get("synced"):
+        return None
+    if (not ignore_manual and entry.get("offset_source") == "manual"
+            and float(entry.get("offset_at") or 0) > float(data.get("at") or 0)):
+        return None
+    try:
+        from karaoke_align import signature
+        if data.get("sig") != signature(entry["synced"]):
+            return None                          # paroles changées depuis : l'alignement ne vaut plus
+        a, b = float(rec["a"]), float(rec["b"])
+    except Exception:
+        return None
+    if not 0.9 < a < 1.1:
+        return None                              # vitesse trop différente : alignement douteux, on n'y touche pas
+    offset = round(-b / a, 2)
+    return (offset, round(1.0 / a, 4)) if abs(offset) <= 60 else None
+
+
+def _apply_aligned_now(artist: str, title: str):
+    """Un alignement vient d'arriver pour ce morceau : son réglage s'applique tout de suite."""
+    global _calibrated_offset, _calibration_done, _calibrated_speed
+    setting = aligned_setting(artist, title)
+    if not setting:
+        return None
+    with _lock:
+        if _state and _cache_key(_state.get("artist", ""), _state.get("title", "")) == _cache_key(artist, title):
+            _calibrated_offset, _calibrated_speed = setting
+            _calibration_done = True
+    try:
+        import lyrics_calibrator
+        lyrics_calibrator.calibrator.note_aligned(artist, title, setting[0])
+    except Exception:
+        pass
+    return setting
+
+
 def _offset_source(artist: str, title: str):
-    """« manual », « auto » ou None (aucun réglage) pour le morceau."""
+    """« aligned », « manual », « auto » ou None (aucun réglage) pour le morceau."""
+    if aligned_setting(artist, title):
+        return "aligned"
     return _get_disk_cache().get(_cache_key(artist, title), {}).get("offset_source")
 
 
 def reset_offset_to_auto(artist: str, title: str):
     """Oublie le réglage manuel : reprend la dernière mesure du calibreur (corrigée de l'écart appris), sinon aucun décalage."""
-    global _calibrated_offset, _calibration_done
+    global _calibrated_offset, _calibration_done, _calibrated_speed
     key = _cache_key(artist, title)
     entry = _get_disk_cache().setdefault(key, {"artist": artist, "title": title})
+    setting = aligned_setting(artist, title, ignore_manual=True)
+    if setting:
+        # Karaoké aligné : le bon réglage est connu exactement, pas besoin du calibreur.
+        entry["offset"], entry["offset_source"] = setting[0], "auto"
+        entry.pop("offset_at", None)
+        _mark_cache_dirty()
+        _flush_cache_if_dirty(force=True)
+        _apply_aligned_now(artist, title)
+        return setting[0]
     raw = entry.get("auto_offset_raw")
     if raw is not None and abs(raw) > _AUTO_OFFSET_LIMIT:
         raw = None                     # mesure loin de zéro : pas fiable, on repart sans décalage
@@ -1054,6 +1115,7 @@ def set_song_offset(artist: str, title: str, offset: float):
     entry = cache.setdefault(key, {"artist": artist, "title": title})
     entry["offset"] = offset
     entry["offset_source"] = "manual"
+    entry["offset_at"] = round(time.time(), 1)   # plus récent que l'alignement : il passe devant
     _mark_cache_dirty()
     _flush_cache_if_dirty(force=True)
     try:
@@ -2334,6 +2396,10 @@ def _load_offset(artist: str, title: str) -> tuple[float | None, bool]:
     on l'applique immédiatement et on considère la calibration terminée.
     Sinon (None, False) -> l'auto-calibration démarrera.
     """
+    setting = aligned_setting(artist, title)
+    if setting:
+        print(f"[LYRICS] [TARGET] karaoké aligné : décalage {setting[0]:+.2f}s")
+        return setting[0], True
     cached = get_song_offset(artist, title)
     # 0.5 est la valeur par défaut posée à la création de l'entrée cache :
     # on ne la traite pas comme une vraie calibration.
@@ -2351,6 +2417,9 @@ def _load_offset(artist: str, title: str) -> tuple[float | None, bool]:
 
 def _load_speed(artist: str, title: str) -> float:
     """Vitesse mémorisée pour le morceau (1.0 = normale)."""
+    setting = aligned_setting(artist, title)
+    if setting:
+        return setting[1]
     try:
         sp = float(_get_disk_cache().get(_cache_key(artist, title), {}).get("speed", 1.0))
         return sp if 0.5 < sp < 2.0 else 1.0
