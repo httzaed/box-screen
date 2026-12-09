@@ -231,6 +231,7 @@ Les journaux tournent en `.1` : garder ce principe (Hedi veut tout garder, il a 
 | `WRAPPED.md` | Wrapped, paroles seules, karaoké, calibreur |
 | `MUSIC_SYNC.md` | synchro LED / musique |
 | `PLAN_REFACTOR.md` | découpe de la page en `ui/` (fait), découpe des gros fichiers Python (partie B, pas commencée) |
+| `PLAN_SANS_TOKENS.md` | cinq idées sans tokens, choisies le 9 décembre, pas commencées : extraits, blind test (Q), classement du dimanche, jeu de rythme (J), radio pas chère, thérémine avec les morceaux de Hedi (après les 21 leçons) |
 | `PLAN_PHOSPHO_IA.md` | karaoké aligné, phrases écrites, voix |
 | `PLAN_PHOSPHO_VIVANT.md` | bouche, angles, humeur, souvenirs, goûts |
 | `PLAN_PHOSPHO_CHAMBRE_DESIGN.md` | design de la chambre |
@@ -245,3 +246,4 @@ Les journaux tournent en `.1` : garder ce principe (Hedi veut tout garder, il a 
 - Gardé pour plus tard : la « fenêtre de réponse » (Phospho écoute quelques secondes après sa réponse, sans mot de réveil), le blind test, la carte du monde des artistes.
 - Choisi pour être construit (6 décembre) : le briefing du matin, Phospho qui demande l'artiste du mois, le générique de fin de journée sur le dashboard, un tableau à palettes de gare pour le morceau en cours dans la chambre (à la place du tableau), et la « chanson oubliée » qu'il ressort.
 - Construit à la demande de Hedi (6 décembre) : un thérémine dans la chambre. Phospho prend des leçons la nuit en secret et montre chaque matin ce qu'il a appris. Il doit jouer faux au début et progresser : ne pas le rendre bon tout de suite.
+- Choisi le 9 décembre, plan écrit dans `PLAN_SANS_TOKENS.md`, pas encore construit : le blind test, le classement du dimanche soir, le jeu de rythme sur le clavier, la radio pas chère, et Phospho qui joue les morceaux de Hedi au thérémine (seulement après ses 21 leçons de base). Hedi surveille le coût en tokens : préférer le local (Whisper, Piper, Ollama, phrases écrites à l'avance).
