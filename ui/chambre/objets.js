@@ -72,7 +72,7 @@
   }
   // ── Vie secrète : rendu des traces, et lecture au clic ──
   const VIE = ['carnet', 'livre', 'affiche', 'fanzine', 'mot', 'lecon'];
-  const KIND = { carnet: 'Carnet', livre: 'Livre', affiche: 'Affiche', fanzine: 'Fanzine', mot: 'Post-it', lecon: 'Thérémine' };
+  const KIND = { carnet: 'Carnet', livre: 'Livre', affiche: 'Affiche', fanzine: 'Fanzine', mot: 'Post-it', lecon: 'Thérémine', buzzer: 'Blind test' };
   const POSTER_AT = [[50, 46, -2], [0, 12, -6], [100, 0, 5]];       // [gauche, haut, angle] : la plus récente devant, au milieu
   const reader = $('ch-read');
   let vie = null, fresh = new Set(), freshNight = null, reading = null;
@@ -120,6 +120,7 @@
     if (k === 'affiche') return v.affiches || [];
     if (k === 'fanzine') return v.fanzines || [];
     if (k === 'lecon') return (v.theremine && v.theremine.cahier) || [];
+    if (k === 'buzzer') return carnet ? carnet.parties.slice().reverse() : [];   // le plus ancien d'abord, comme les autres
     return v.nuit && v.nuit.mot ? [v.nuit] : [];
   }
   function drawReader() {
@@ -132,9 +133,14 @@
     else if (k === 'livre') { title = it.titre; body = it.auteur; foot = it.avis ? 'Mon avis : ' + it.avis : ''; }
     else if (k === 'fanzine') { title = it.titre; body = it.texte; }
     else if (k === 'lecon') { title = it.titre; body = it.prof; foot = reading.i === list.length - 1 ? 'Clique sur le thérémine : il te la rejoue.' : ''; }
+    else if (k === 'buzzer') {
+      title = it.score + ' / ' + it.max + ' points' + (it.score === carnet.record ? ' · record' : '');
+      body = plural(it.trouves, 'titre') + ' trouvé' + (it.trouves > 1 ? 's' : '') + ' sur ' + it.manches;
+      foot = it.rates && it.rates.length ? 'À retrouver :\n' + it.rates.map(r => r.title + ' · ' + r.artist).join('\n') : 'Rien de raté.';
+    }
     else body = k === 'affiche' ? it.texte : it.mot;
-    $('ch-read-kind').textContent = KIND[k] + (k === 'fanzine' ? ' n° ' + it.numero : k === 'lecon' ? ' · leçon ' + it.n + ' · le mot de ' + ((vie.theremine && vie.theremine.prof) || 'sa prof') : '');
-    $('ch-read-date').textContent = it.jour || '';
+    $('ch-read-kind').textContent = KIND[k] + (k === 'buzzer' ? ' · partie ' + (reading.i + 1) : '') + (k === 'fanzine' ? ' n° ' + it.numero : k === 'lecon' ? ' · leçon ' + it.n + ' · le mot de ' + ((vie.theremine && vie.theremine.prof) || 'sa prof') : '');
+    $('ch-read-date').textContent = it.jour || (it.date ? new Date(it.date * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '');
     $('ch-read-title').textContent = title;
     $('ch-read-body').textContent = body;
     $('ch-read-foot').textContent = foot;
@@ -157,6 +163,30 @@
   $('ch-read-prev').addEventListener('click', () => stepReader(-1));
   $('ch-read-next').addEventListener('click', () => stepReader(1));
   $('ch-read-close').addEventListener('click', closeReader);
+  // ── Buzzer du blind test (le carnet des 10 dernières parties) et mur de disques d'or (classement du dimanche) ──
+  let carnet = null, orKey = null;
+  function renderJeux(data) {
+    carnet = (data && data.blindtest) || null;
+    const nb = carnet ? carnet.parties.length : 0;
+    $('ch-buzzer-n').textContent = carnet ? String(carnet.record) : '';
+    setObj('buzzer', nb > 0, carnet ? 'Record ' + carnet.record + ' · ' + plural(nb, 'partie') + ' dans le carnet' : '', 'Pas encore joué');
+    const golds = (data && data.disques_or) || [], key = golds.map(d => d.semaine).join('|');
+    if (key !== orKey) {
+      orKey = key;
+      const row = $('ch-or-row');
+      row.textContent = '';
+      for (const d of golds) {
+        const el = document.createElement('span'), disc = document.createElement('i'), b = document.createElement('b'), s = document.createElement('small');
+        el.className = 'ch-gold ch-in';
+        el.title = d.title + ' · ' + d.artist + ' · semaine du ' + String(d.semaine).slice(8) + '/' + String(d.semaine).slice(5, 7);
+        b.textContent = d.title;
+        s.textContent = String(d.semaine).slice(8) + '/' + String(d.semaine).slice(5, 7);
+        el.append(disc, b, s);
+        row.append(el);
+      }
+    }
+    setObj('or', golds.length > 0, golds.length ? plural(golds.length, 'disque') + ' · dernier : ' + golds[0].title + ' de ' + golds[0].artist : '', 'Pas encore de numéro 1');
+  }
   function render(data) {
     const discs = (data && data.disques) || [], last = discs[discs.length - 1];
     const spines = $('ch-spines'); spines.textContent = '';
@@ -179,6 +209,7 @@
     const when = c && c.at ? new Date(c.at * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
     setObj('cadre', !!c, c ? '« ' + (c.text.length > 60 ? c.text.slice(0, 59) + '…' : c.text) + ' »' + (when ? ' · ' + when : '') : '');
     renderLife(data);
+    renderJeux(data);
     renderVie(data);
     pick(sel, true);
   }
@@ -196,7 +227,7 @@
       if (window.theremine && !window.theremine.on) window.theremine.show();
       return;
     }
-    if (VIE.includes(k)) { pick(k, true); openReader(k); return; }
+    if (VIE.includes(k) || k === 'buzzer') { pick(k, true); openReader(k); return; }
     if (reading) closeReader();
     pick(k);
     if (k === 'capsule') openCapsule();

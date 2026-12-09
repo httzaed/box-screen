@@ -104,6 +104,16 @@ def _concert_waiting(now):
         return False
 
 
+def _classement_waiting():
+    """Vrai le dimanche soir si le classement de la semaine n'a été ni proposé ni vu, et que rien ne joue."""
+    try:
+        import music_playback
+        import phospho_classement
+        return phospho_classement.a_proposer(music_on=music_playback.music_on())
+    except Exception:
+        return False
+
+
 def _retour_waiting(now):
     """Vrai si la phrase du retour de Hedi (phospho_vie) n'a pas encore été dite."""
     try:
@@ -252,7 +262,8 @@ class Companion:
         briefing = self.data.get("briefing_day") != day
         pause = PAUSE_MIN <= now - self.last_active <= PAUSE_MAX and now - self.last_offer >= OFFER_GAP
         concert = not briefing and _concert_waiting(now)
-        if (not (briefing or pause or concert) or now < self.until or now - self.calm_checked < 3
+        classement = not briefing and _classement_waiting()
+        if (not (briefing or pause or concert or classement) or now < self.until or now - self.calm_checked < 3
                 or (self.voice_reply and now < self.voice_reply["until"]) or self.likeable(now)):
             return
         self.calm_checked = now
@@ -270,6 +281,13 @@ class Companion:
                 self.say(text, now, "content", label="Hier", seconds=BRIEFING_BUBBLE)
             return
         if concert and self.concert(now):
+            return
+        if classement and now - self.last_offer >= OFFER_GAP:
+            # Dimanche soir, rien ne joue : Phospho propose le classement de la semaine (phospho_classement)
+            import phospho_classement
+            self.say(phospho_classement.propose(), now, "content", seconds=OFFER_BUBBLE)
+            self.offer = {"show": "classement", "titre": "le classement", "until": now + OFFER_WINDOW}
+            self.last_offer = now
             return
         if pause and self.current in self.names:   # la pause suit un vrai morceau, pas une vidéo
             self.offer_track(now, day)

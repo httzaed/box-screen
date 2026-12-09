@@ -1,0 +1,36 @@
+#classement{--ink:#eafff2;position:fixed;inset:0;z-index:9100;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;padding:16px clamp(14px,1.6vw,30px) 10px;overflow:hidden;background:color-mix(in srgb,var(--grn) 3%,#010302);color:var(--ink);font-family:var(--font-terminal);font-size:14px;line-height:1.4}
+body.valo #classement{--ink:#fbf4f5;background:#08080e}
+#classement[hidden],#classement [hidden]{display:none!important}
+#classement button{font:inherit;color:inherit}
+body.cl-ici #bonhomme{z-index:9102!important}
+body.cl-ici #phospho-bulle{z-index:9103!important}
+#classement .cl-head{display:flex;align-items:center;gap:10px 28px;flex-wrap:wrap}
+#classement .cl-title{display:flex;flex-direction:column;gap:2px;margin-right:auto}
+#classement .cl-k{margin:0;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim)}
+#classement h2{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(24px,2.3vw,38px);line-height:1;letter-spacing:.08em;text-transform:uppercase;color:var(--grn);text-shadow:0 0 22px color-mix(in srgb,var(--grn) 50%,transparent)}
+#classement .cl-b{min-height:34px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--pan);color:var(--ink);font-size:13px;white-space:nowrap}
+#classement .cl-b:hover{border-color:var(--grn)}
+#classement .cl-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(260px,24vw,380px);gap:22px;min-height:0}
+#classement .cl-stage{display:flex;align-items:center;justify-content:center;min-height:0}
+#classement .cl-wait{color:var(--dim);font-size:16px;text-align:center}
+#classement .cl-card{display:flex;align-items:center;gap:clamp(18px,3vw,44px);width:min(1000px,100%)}
+#classement .cl-rank{flex:none;font-family:var(--font-display);font-weight:800;font-size:clamp(110px,22vh,260px);line-height:.85;font-variant-numeric:tabular-nums;color:var(--ink);text-shadow:3px 0 0 color-mix(in srgb,var(--m) 60%,transparent),0 0 40px color-mix(in srgb,var(--grn) 70%,transparent)}
+#classement .cl-rank small{font-size:.32em;color:var(--grn)}
+#classement .cl-cov{flex:none;width:clamp(160px,20vw,280px);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--pan)}
+#classement .cl-cov img{width:100%;height:100%;object-fit:cover;display:block}
+#classement .cl-info{min-width:0;display:flex;flex-direction:column;gap:8px}
+#classement .cl-mv{align-self:flex-start;padding:5px 12px;border:1px solid var(--grn);border-radius:99px;font-weight:700;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--grn)}
+#classement .cl-mv.bas{border-color:var(--line);color:var(--dim)}
+#classement .cl-info h3{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(28px,3.4vw,56px);line-height:1.02;color:var(--ink);overflow-wrap:anywhere}
+#classement .cl-artist{margin:0;font-size:clamp(18px,1.6vw,26px);color:var(--grn)}
+#classement .cl-num{margin:0;color:var(--dim)}
+#classement .cl-card.un .cl-rank{color:var(--grn)}
+#classement .cl-card.entre{animation:cl-entre .5s ease-out}
+@keyframes cl-entre{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+#classement .cl-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;min-height:0;overflow:hidden}
+#classement .cl-list li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--pan)}
+#classement .cl-list li b{font-family:var(--font-display);font-weight:800;color:var(--grn);font-variant-numeric:tabular-nums}
+#classement .cl-list li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#classement .cl-list li em{font-style:normal;font-size:12px;color:var(--dim)}
+#classement .cl-list li.now{border-color:var(--grn)}
+#classement .cl-note{margin:0;text-align:center;font-size:12px;color:var(--dim)}

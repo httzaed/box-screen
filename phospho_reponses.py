@@ -408,6 +408,12 @@ def _blindtest(ctx):
     phospho_memory.show("blindtest")
 
 
+def _classement(ctx):
+    """« Phospho, le classement » : la page lance l'émission du top 10 de la semaine."""
+    import phospho_memory
+    phospho_memory.show("classement")
+
+
 def _media(key, times=1):
     def action(ctx):
         press(key, times)
@@ -515,6 +521,7 @@ ACTIONS = {
     "accepter": (_accepter, {"titre", "artiste"}),
     "generique": (_generique, set()),
     "blindtest": (_blindtest, set()),
+    "classement": (_classement, set()),
 }
 
 ECHEC = "_echec"                 # une source ou une action renvoie {ECHEC: True} → la réponse « sinon »

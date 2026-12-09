@@ -202,3 +202,10 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
 body.vie-nouveau:not(.chambre-open) #bonhomme::after{content:'R';position:absolute;right:-2px;top:8px;width:22px;height:22px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;line-height:1;color:var(--bx-g);background:var(--bx-s);border-radius:3px;box-shadow:0 0 12px var(--bx-s);animation:vie-ping 1.8s ease-in-out infinite;pointer-events:none}
 @keyframes vie-ping{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.08)}}
 @media (prefers-reduced-motion:reduce){#chambre .ch-trace.ch-new,body.vie-nouveau #bonhomme::after{animation:none}}
+/* Buzzer du blind test (étagère) et mur de disques d'or (classement du dimanche), 9 décembre */
+#chambre .ch-or-row{position:absolute;inset:0;display:flex;gap:6px;align-items:flex-start}
+#chambre .ch-gold{position:relative;flex:none;width:50px;height:98px;box-sizing:border-box;padding:4px 3px;background:var(--md);border:1px solid var(--ml);outline:2px solid var(--mm);display:flex;flex-direction:column;align-items:center;gap:3px}
+#chambre .ch-gold i{flex:none;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle,var(--t1) 0 3px,var(--t8) 3px 7px,var(--t6) 7px 9px,var(--t8) 9px 12px,var(--t7) 12px 14px,var(--t8) 14px 20px);box-shadow:0 0 10px rgba(var(--sr),.45)}
+#chambre .ch-gold b{font-size:7px;line-height:1.1;font-weight:700;text-align:center;color:var(--ink);overflow:hidden;max-height:32px;overflow-wrap:anywhere}
+#chambre .ch-gold small{font-size:6px;line-height:1;color:var(--dim)}
+#chambre .ch-obj.ch-ghost .ch-or-row{border:1px dashed var(--ghost)}

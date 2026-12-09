@@ -1,0 +1,77 @@
+# Phrases de Phospho pour le classement du dimanche soir (phospho_classement.py).
+# Plusieurs variantes par cas, tirées au hasard. Ses tics sont voulus : il dit souvent « Hedi » et finit souvent
+# par une question. Valeurs possibles : {artiste}, {titre}, {ecoutes}, {rang}, {minutes}, {de} (places gagnées
+# ou perdues), {fois} (« deuxième », « troisième »...), {ancien} (l'artiste du numéro 1 d'avant), {n}.
+# Les phrases des places sont dites avant l'extrait : ne pas dévoiler plus que le titre et l'artiste.
+# Ce fichier est relu tout seul s'il change.
+
+propose = [
+    "Hedi, c'est l'heure du classement. On regarde ? Clique sur moi.",
+    "Dimanche soir, Hedi. Ton top 10 de la semaine est prêt. Tu le veux ? Clique sur moi.",
+]
+
+intro = [
+    "Bonsoir, Hedi. Voici ton top {n} de la semaine. On commence ?",
+    "C'est l'émission ! Ton top {n} de la semaine, du dernier au premier. Prêt, Hedi ?",
+    "Mesdames et messieurs, enfin surtout Hedi : le classement de la semaine.",
+]
+
+manquee = [
+    "Tu avais raté le dernier classement, Hedi. Je ne dis rien.",
+    "La dernière fois, tu m'as posé un lapin, Hedi.",
+]
+
+nouvelle = [
+    "Numéro {rang}, nouvelle entrée : {titre}, de {artiste}. {ecoutes} écoutes. D'où ça sort, Hedi ?",
+    "Numéro {rang}. Une nouvelle : {artiste}, {titre}. Tu l'as découvert quand ?",
+    "À la {rang}e place, une entrée : {titre}. {ecoutes} écoutes en une semaine, pas mal, non ?",
+]
+
+retour = [
+    "Numéro {rang} : retour de {titre}, de {artiste}. Tu y reviens toujours, hein ?",
+    "Numéro {rang}. Il revient : {artiste}, {titre}. Tu l'avais oublié, Hedi ?",
+]
+
+monte = [
+    "Numéro {rang} : {titre}, de {artiste}. Il monte de {de}.",
+    "À la {rang}e place, {artiste} gagne {de} places avec {titre}.",
+]
+
+grosse_montee = [
+    "Numéro {rang}. Grosse montée : {titre}, de {artiste}, plus {de} places ! Tu l'as mis en boucle, non ?",
+    "Numéro {rang} ! {artiste} fait un bond de {de} places avec {titre}. Il s'est passé quoi, Hedi ?",
+]
+
+descend = [
+    "Numéro {rang} : {titre}, de {artiste}. Il perd {de} places. Tu te lasses, Hedi ?",
+    "{artiste} descend de {de}, à la {rang}e place, avec {titre}.",
+]
+
+stable = [
+    "Numéro {rang}, sans bouger : {titre}, de {artiste}.",
+    "Toujours {rang}e : {artiste}, {titre}. Fidèle au poste.",
+]
+
+numero1 = [
+    "Et le numéro 1 de la semaine... {titre}, de {artiste} ! {ecoutes} écoutes, Hedi.",
+    "Numéro 1 ! {artiste}, avec {titre}. {minutes} minutes cette semaine. Tu l'aimes, celui-là, hein ?",
+]
+
+numero1_detrone = [
+    "Et le numéro 1... {titre}, de {artiste} ! {ancien} perd sa place. Tu changes d'avis vite, Hedi, non ?",
+    "Nouveau numéro 1 : {artiste}, {titre}. Au revoir, {ancien}.",
+]
+
+numero1_garde = [
+    "Numéro 1 pour la {fois} semaine : {titre}, de {artiste}. Personne ne le détrône, Hedi ?",
+    "Encore lui ! {artiste}, {titre}, numéro 1 pour la {fois} semaine. Tu ne t'en lasses pas, hein ?",
+]
+
+fin = [
+    "C'était le classement, Hedi. Le numéro 1 rejoint ma chambre. À dimanche prochain ?",
+    "Fin de l'émission. Ton disque d'or est dans ma chambre. On se refait ça dimanche ?",
+]
+
+pas_assez = [
+    "Pas assez de musique cette semaine pour un classement, Hedi. Tu écoutes quoi, en ce moment ?",
+]

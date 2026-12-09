@@ -23,7 +23,7 @@
 #            cacher, revenir, media_suivant, media_precedent, media_pause, media_lecture,
 #            volume_plus, volume_moins, minuteur_lancer, minuteur_annuler, dj_lancer,
 #            accepter (dire oui à ce que Phospho vient de proposer), generique (le générique de fin),
-#            blindtest (ouvre le blind test sur le dashboard)
+#            blindtest (ouvre le blind test sur le dashboard), classement (l'émission du top 10 de la semaine)
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
 #
 # Si plusieurs questions correspondent, c'est la formulation la plus longue qui gagne
@@ -911,4 +911,16 @@ reponse = [
     "Blind test. Prépare tes oreilles, Hedi.",
 ]
 action = "blindtest"
+hors_partie = true
+
+[[question]]
+nom = "classement"
+dit = ["=le classement", "=classement", "lance le classement", "mets le classement", "le classement de la semaine",
+       "mon top 10", "top 10 de la semaine", "=l emission", "lance l emission", "classement du dimanche",
+]
+reponse = [
+    "Le classement ! J'allume les projecteurs, Hedi.",
+    "C'est parti pour le top 10, Hedi.",
+]
+action = "classement"
 hors_partie = true

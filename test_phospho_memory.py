@@ -76,6 +76,7 @@ class MirrorHours(unittest.TestCase):
         self.sample = self.enterContext(patch.object(memory._mirror_random, "sample", return_value=[10, 14, 17, 22]))
         self.enterContext(patch("phospho_journee.briefing", return_value=None))
         self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))   # le thérémine a ses tests
+        self.enterContext(patch.object(memory, "_classement_waiting", return_value=False))
 
     def poll(self):
         return memory.state(dict, allow_mirror=True)
@@ -145,6 +146,7 @@ class Briefing(unittest.TestCase):
         self.calm = self.enterContext(patch.object(memory, "_calm", return_value=True))
         self.text = self.enterContext(patch("phospho_journee.briefing", return_value="Salut Hedi. Hier : 2 parties."))
         self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))   # le thérémine a ses tests
+        self.enterContext(patch.object(memory, "_classement_waiting", return_value=False))
 
     def poll(self, mirror=True):
         return memory.state(dict, allow_mirror=mirror)
@@ -201,6 +203,7 @@ class Offers(unittest.TestCase):
         self.enterContext(patch.object(memory.wrapped, "_songs_with_lyrics", return_value=set()))
         self.enterContext(patch.object(memory, "_calm", return_value=True))
         self.concert = self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))
+        self.classement = self.enterContext(patch.object(memory, "_classement_waiting", return_value=False))
         self.mood = self.enterContext(patch("phospho_humeur.record"))
         self.enterContext(patch("phospho_humeur.day_at", side_effect=lambda t: f"jour-{int(t // memory.DAY)}"))
         self.gouts = self.enterContext(patch("phospho_gouts.snapshot", return_value={
@@ -237,6 +240,17 @@ class Offers(unittest.TestCase):
         self.pet.last_offer = 0
         self.pet.autonomous(self.now + 5)                         # même jour : il ne redemande pas
         self.assertIsNone(self.pet.offer)
+
+    def test_dimanche_soir_il_propose_le_classement(self):
+        self.classement.return_value = True
+        with patch("phospho_classement.propose", return_value="Hedi, c'est l'heure du classement. On regarde ? Clique sur moi.") as prop:
+            self.pet.autonomous(self.now)
+        prop.assert_called_once()
+        self.assertEqual(self.pet.message, "Hedi, c'est l'heure du classement. On regarde ? Clique sur moi.")
+        self.assertEqual(self.pet.offer["show"], "classement")
+        self.assertTrue(self.pet.like(self.pet.serial, self.now + 10))
+        self.assertEqual(self.pet.show["what"], "classement")
+        self.launch.assert_not_called()
 
     def test_un_clic_lance_le_morceau_et_lui_fait_plaisir(self):
         self.pause_after()

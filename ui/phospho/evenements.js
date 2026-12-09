@@ -418,6 +418,7 @@
         shownId = pet.show.id;
         if (pet.show.what === 'generique' && window.generique) window.generique.show();
         if (pet.show.what === 'blindtest' && window.blindtest) window.blindtest.show();   // « Phospho, blind test »
+        if (pet.show.what === 'classement' && window.classement) window.classement.show(); // « Phospho, le classement », ou oui à sa proposition
         if (pet.show.what === 'theremine') thShow(false);        // sa leçon de la nuit : le spectacle du matin
       }
       document.getElementById('phospho-bets').textContent = pet.bets ? 'Paris gagnés · ' + pet.wins + '/' + pet.bets : '';

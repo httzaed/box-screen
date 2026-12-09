@@ -69,6 +69,18 @@
 <script>
 /*@inclure ui/blindtest/blindtest.js*/
 </script>
+<!-- ── Le classement du dimanche soir (« Phospho, le classement », ou oui à sa proposition du dimanche après 19 h) ──
+     Une émission : ton top 10 de la semaine, du 10e au 1er. Pour chaque place : le mouvement, une phrase de Phospho
+     (voix Piper), 12 s de l'extrait, un flash des LED (or pour le numéro 1). Le numéro 1 rejoint la chambre (disque d'or).
+     Le serveur prépare tout (phospho_classement.py, phrases dans phospho_classement.toml). Échap : fermer.
+     window.classement.show() / hide(). Test : node --test test_phosphor_classement.cjs -->
+<style>
+/*@inclure ui/classement/classement.css*/
+</style>
+<!--@inclure ui/classement/classement.html-->
+<script>
+/*@inclure ui/classement/classement.js*/
+</script>
 <!-- ── Deathmap (touche D) : où je meurs, map par map ─────────────────────────────────────────
      Une carte de chaleur par map du pool compétitif, puis une map en grand au clic (zones, tueurs).
      Données : GET /api/valorant/deathmap (valorant_source.deathmap, valorant_maps.py). Plans : /maps/<map>.png.

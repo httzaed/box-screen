@@ -110,6 +110,8 @@ class SnapshotTest(unittest.TestCase):
             patches.append(mock.patch.object(ch, "_plays", return_value=[]))
             patches.append(mock.patch("coach_fiches.bete_noire", return_value=None))
             patches.append(mock.patch.object(ch, "vie", return_value=None))        # la vie secrète a ses propres tests
+            patches.append(mock.patch("blindtest.FILE", tmp / "blindtest.json"))     # jamais les vrais fichiers de Hedi
+            patches.append(mock.patch("phospho_classement.FILE", tmp / "classement.json"))
             if broken_save:
                 patches.append(mock.patch.object(ch, "_save", side_effect=OSError("plein")))
             for p in patches:
@@ -136,8 +138,22 @@ class SnapshotTest(unittest.TestCase):
     def test_snapshot_piece_vide_et_fichiers_abimes(self):
         result, saved = self._run({"GOUTS": "{pas du json", "VALO": "[]"})
         self.assertEqual(result, {"disques": [], "trophee": None, "cadre": None,
-                                  "aquarium": [], "capsule": None, "avis": None, "vie": None})
+                                  "aquarium": [], "capsule": None, "avis": None, "vie": None,
+                                  "blindtest": None, "disques_or": []})
         self.assertIsNone(saved)
+
+    def test_snapshot_carnet_du_blind_test_et_disques_d_or(self):
+        import blindtest
+        import phospho_classement
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(blindtest, "FILE", Path(tmp) / "b.json"), \
+                mock.patch.object(phospho_classement, "FILE", Path(tmp) / "c.json"):
+            blindtest.ecrire({"parties": [{"date": 1, "score": 20, "max": 40, "manches": 10, "trouves": 6, "rates": []}],
+                              "rates": {}, "record": 20})
+            phospho_classement.ecrire({"semaines": {}, "or": [{"semaine": "2026-12-07", "artist": "Rosalía",
+                                                               "title": "Malamente", "vid": "tJkPh2vluFQ"}]})
+            self.assertEqual(ch._carnet()["record"], 20)
+            self.assertEqual(ch._disques_or()[0]["thumbnail"], "https://i.ytimg.com/vi/tJkPh2vluFQ/hqdefault.jpg")
 
     def test_snapshot_survit_a_une_sauvegarde_ratee(self):
         result, _ = self._run({"GOUTS": json.dumps({"month": "2026-12", "artiste_du_mois": {"artist": "Peggy Gou"}})},

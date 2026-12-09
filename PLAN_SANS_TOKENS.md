@@ -1,7 +1,7 @@
 # PLAN_SANS_TOKENS.md : cinq idées qui ne coûtent (presque) rien en tokens
 
-Écrit le 9 décembre. Choisies par Hedi le même jour, toutes les cinq. **Idées 0 (les extraits) et 1 (le blind test) faites le 9 décembre**, sauf le carnet
-du blind test dans la chambre (3.2, point 3). Le reste n'est pas commencé.
+Écrit le 9 décembre. Choisies par Hedi le même jour, toutes les cinq. **Idées 0 (les extraits), 1 (le blind test) et 2 (le classement du dimanche) faites le 9
+décembre.** Le reste n'est pas commencé.
 
 Le point commun : tout tourne en local, avec ce que le PC fait déjà (demucs, Whisper, Piper, la détection des
 coups, l'historique d'écoute). Une seule idée appelle Claude, une fois par nuit (la radio), et elle a une
@@ -15,8 +15,9 @@ version sans Claude.
 | 3 | Le jeu de rythme sur le clavier | 0 | quand Hedi veut, ne dépend de rien |
 | 4 | La radio pas chère | 1 par nuit, ou 0 avec Ollama | après 0 |
 | 5 | Phospho joue tes morceaux au thérémine | 0 | **seulement quand les 21 leçons de base sont finies** |
+| 6 | Le zapping (clips Valorant) | 0 | quand Hedi veut, ne dépend de rien |
 
-Ordre conseillé : 0, 1, 2, 3, 4, puis 5 le moment venu. Chaque idée est un chantier à part : on la finit, Hedi
+Ordre conseillé : 0, 1, 2, 3, 4, puis 5 le moment venu. Le 6 peut se faire à tout moment. Chaque idée est un chantier à part : on la finit, Hedi
 l'essaie quelques jours, puis on passe à la suivante.
 
 ---
@@ -122,8 +123,8 @@ pause et reprise pour YouTube. Dans `test_align_worker.py` : silence du départ 
 2. **Il pioche aussi dans le passé.** 3 extraits sur 10 viennent de morceaux très écoutés il y a des mois et plus
    du tout depuis (la même idée que « le son oublié »).
 3. **Le carnet de scores** est dans la chambre (un objet de plus : un buzzer sur une étagère). Clic : les
-   10 dernières parties. **Pas encore fait** : les données sont prêtes (`blindtest.carnet()`, GET
-   `/api/blindtest/carnet`), il reste l'objet dans la chambre.
+   10 dernières parties. Fait : le buzzer est à droite du trophée, le carnet s'ouvre dans le lecteur de la
+   chambre (une partie par page : score, titres trouvés, morceaux à retrouver).
 
 ### 3.3 Comment c'est fait
 
@@ -179,6 +180,11 @@ mauvaise réponse refusée) et `test_phosphor_blindtest.cjs` (la page : touches,
    déjà un trophée (les clutchs de Valorant). Ne pas le réutiliser, faire un objet à part.
 6. Si Hedi rate le dimanche, l'émission reste disponible jusqu'au mercredi, puis elle est notée comme manquée
    (et Phospho le fait remarquer la fois suivante).
+   Fait un peu autrement : « Phospho, le classement » donne la dernière semaine finie à n'importe quel moment.
+   Une émission proposée le dimanche et jamais regardée est remarquée une fois, au début de la suivante.
+7. Fait aussi : les LED passent par `led_fans.effet()` (flash blanc à chaque place, or 7 s pour le numéro 1) ;
+   le mur de disques d'or est au-dessus du lit, sur le mur de gauche de la chambre, un disque par semaine
+   (le plan disait « du mois » : un par semaine montre mieux les numéros 1 qui tiennent).
 
 ### 4.3 Tests
 
@@ -335,6 +341,55 @@ Dans `test_phospho_theremine.py` : rien ne change tant que le `PROGRAMME` n'est 
 niveau propre au morceau qui monte ; morceau sans mélodie sauté. Nouveau `test_melodie.py` : YIN sur un son
 synthétique de hauteur connue, une note par mot, arrondi au demi-ton, mise dans la zone du thérémine, format
 `PROGRAMME` relu par `parse()`.
+
+---
+
+## 7 bis. Idée 6 : le zapping
+
+Ajoutée le 9 décembre au soir. Pas de numéro de section neuf pour ne pas décaler les autres.
+
+### 7b.1 Ce que vit Hedi
+
+1. En partie, il fait un clutch ou un ace. Il ne fait rien : Box Screen garde le clip tout seul.
+2. Le soir, ses actions du jour passent à la suite, dans le générique de fin de journée (ou sur un écran à
+   part si le générique n'est pas prêt), avec la map, l'agent, le round.
+3. Phospho peut le dire au retour : « Hedi, j'ai gardé ton ace sur Ascent, tu veux le revoir ? »
+
+### 7b.2 Ce qui est déjà vérifié chez Hedi (9 décembre)
+
+1. Instant Replay de l'application NVIDIA marche. Touche de sauvegarde : **Alt+F10** (par défaut).
+2. Les clips arrivent dans `C:\Users\tour\Videos\NVIDIA\<nom de l'appli>\`. L'essai est allé dans
+   `Desktop\` : il a été fait hors du jeu. Dans Valorant, NVIDIA devrait créer un autre sous-dossier
+   (`VALORANT\` ou proche). **Surveiller tout `Videos\NVIDIA\`**, pas un seul sous-dossier.
+
+### 7b.3 Comment c'est fait
+
+1. **Le déclencheur** : la détection des clutchs et des aces existe déjà dans `valorant_source.py` (alertes,
+   trophée des clutchs). La retrouver par grep et s'y brancher, ne rien refaire.
+2. **Le moment** : appuyer sur Alt+F10 quelques secondes après la fin du round (le clip garde ce qui précède).
+   Régler la durée d'Instant Replay à 1 ou 2 minutes côté NVIDIA suffit.
+3. **Appuyer sur la touche** : nouveau module `zapping.py`, `SendInput` par ctypes (Alt+F10), sans nouvelle
+   dépendance. Une seule frappe par action, et au plus une toutes les 20 s.
+   - **À essayer avec Hedi avant tout le reste** : qu'une frappe envoyée par un programme pendant Valorant est
+     bien prise par NVIDIA, et que Vanguard (l'anti-triche) ne réagit pas. Essai hors compétitive d'abord
+     (partie non classée ou Ctrl+Alt+G).
+   - Vérifier aussi qu'Instant Replay est allumé : s'il s'est coupé tout seul, aucun fichier n'arrive. Après
+     chaque frappe, attendre le nouveau fichier ; rien au bout de 15 s = noter « Instant Replay éteint ? » et le
+     dire à Hedi une fois par jour au plus.
+4. **Relier le clip à l'action** : le nouveau fichier `.mp4` apparu dans `Videos\NVIDIA\` juste après la frappe.
+   Index `zapping.json` (hors git) : fichier, date, map, agent, round, type (clutch 1v2, ace...), match.
+   **Ne jamais déplacer ni effacer les clips** : ils restent où NVIDIA les met.
+5. **Les montrer** : route `/zapping/<numéro>.mp4` dans `control_server.py`, qui lit le fichier à sa place.
+   - Même piège que les extraits (idée 0) : une balise `<video>` qui fait du son crée une session média
+     Windows, et `smtc.py` la prendrait pour un morceau. Essayer avec `smtc.py`. Si besoin : vidéo muette, et
+     le son par Web Audio.
+6. **Réglage** : `zapping` dans `valorant_config.json` (allumé ou non, touche, dossier), pour le cas où Hedi
+   change le raccourci NVIDIA.
+
+### 7b.4 Tests
+
+`test_zapping.py` : une frappe par action, pas deux en 20 s, fichier relié à la bonne action, rien d'effacé,
+alerte « Instant Replay éteint » au plus une fois par jour, rien en dehors d'une partie.
 
 ---
 

@@ -497,6 +497,10 @@ class _Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     apres = 0
                 self._send(200, "application/json", json.dumps(blindtest.etat((q.get("id") or [""])[0][:40], apres), ensure_ascii=False))
+            elif p == "/api/classement/emission":
+                # Classement du dimanche : le top 10 de la semaine, du 10 au 1, avec les phrases de Phospho
+                import phospho_classement
+                self._send(200, "application/json", json.dumps(phospho_classement.emission(), ensure_ascii=False))
             elif p == "/api/blindtest/carnet":
                 import blindtest
                 self._send(200, "application/json", json.dumps(blindtest.carnet(), ensure_ascii=False))
@@ -846,6 +850,28 @@ class _Handler(BaseHTTPRequestHandler):
                     ok = (extraits.finish(body) if parts[2] == "result"
                           else extraits.heartbeat(body.get("id")))
                     self._send(200, "application/json", json.dumps(ok))
+                    return
+                if len(parts) == 3 and parts[:2] == ["api", "classement"]:
+                    # Classement du dimanche : Phospho dit une phrase, les LED flashent, l'émission est vue
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import phospho_classement
+                    body = _read_json_body(self) or {}
+                    if parts[2] == "dire":
+                        result = phospho_classement.parler(body.get("i"))
+                    elif parts[2] == "vu":
+                        result = phospho_classement.vu()
+                    elif parts[2] == "led":
+                        try:
+                            import led_fans
+                            result = {"ok": led_fans.effet(str(body.get("kind") or ""))}
+                        except Exception as e:
+                            result = {"ok": False, "error": type(e).__name__}
+                    else:
+                        self._send(404, "application/json", "{}")
+                        return
+                    self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
                 if len(parts) == 3 and parts[:2] == ["api", "blindtest"]:
                     # Blind test (touche Q) : la page mène la partie, le serveur juge (blindtest.py)

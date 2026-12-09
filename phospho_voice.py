@@ -30,7 +30,7 @@ SUITE_SECONDS = (2, 15)          # durée permise pour la fenêtre de réponse
 # Après ces commandes, pas de fenêtre de réponse : elles n'appellent pas de suite
 SUITE_SANS = {"cache_toi", "bonne_nuit", "suivant", "precedent", "pause", "lecture", "volume_plus", "volume_moins",
               "paroles_on", "paroles_off", "traduction_on", "traduction_off", "minuteur_annuler", "oui_vas_y",
-              "blind_test"}
+              "blind_test", "classement"}
 try:
     settings = {**defaults, **json.loads(FILE.read_text(encoding="utf-8"))}
 except (OSError, ValueError):

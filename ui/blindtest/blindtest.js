@@ -220,7 +220,7 @@
 
   // ── Touches ── Q ouvre si aucun autre grand écran n'est ouvert. Ouvert : les autres raccourcis attendent,
   // la saisie de la réponse marche normalement.
-  const busy = () => ['deathmap', 'generique', 'chambre', 'labo', 'dressing'].some(n => window[n] && window[n].open)
+  const busy = () => ['classement', 'deathmap', 'generique', 'chambre', 'labo', 'dressing'].some(n => window[n] && window[n].open)
     || ['wrapped', 'lyrics-only'].some(id => { const e = document.getElementById(id); return e && !e.hidden; })
     || !!document.querySelector('dialog[open]');
   window.addEventListener('keydown', e => {

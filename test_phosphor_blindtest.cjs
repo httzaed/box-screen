@@ -67,7 +67,7 @@ function monde(reponses) {
                 setTimeout: f => { Promise.resolve().then(f); return 0; },
                 setInterval: f => { intervals.push(f); return intervals.length; }, clearInterval: k => { if (k) intervals[k - 1] = null; } };
   window.document = document;
-  for (const id of ['deathmap', 'generique', 'chambre', 'labo', 'dressing']) window[id] = null;
+  for (const id of ['classement', 'deathmap', 'generique', 'chambre', 'labo', 'dressing']) window[id] = null;
   vm.runInNewContext(script, ctx);
   const touche = (key, cible = { closest: () => null }) => {
     let stop = false;

@@ -528,6 +528,43 @@ def _flame_fans(all_colors, fan_idxs, now, mk):
             all_colors[ZONE_OFFSET + idx] = mk(255, 30 + 140 * heat * heat, 0, 0.3 + 0.7 * heat)
 
 
+# ── Effets courts demandés par le dashboard (classement du dimanche : flash à chaque place, or pour le numéro 1) ──
+EFFETS = {"place": 0.9, "or": 7.0}      # durée en secondes
+_effet = {"kind": None, "start": 0.0}
+
+
+def effet(kind, now=None):
+    """Lance un effet court sur les ventilateurs et le boîtier. kind : "place" ou "or". False si inconnu."""
+    if kind not in EFFETS:
+        return False
+    _effet.update(kind=kind, start=time.monotonic() if now is None else now)
+    return True
+
+
+def effet_couleur(kind, t, i):
+    """(r, g, b, intensité) de la LED n° i, t secondes après le début de l'effet, ou None : l'effet est fini."""
+    if kind not in EFFETS or not 0 <= t < EFFETS[kind]:
+        return None
+    if kind == "place":                  # flash blanc qui s'éteint
+        return 255, 255, 255, 0.25 + 0.75 * (1 - t / EFFETS["place"])
+    wave = 0.5 + 0.5 * math.sin(t * 6.0 + i * 0.55)          # or qui scintille, puis s'éteint la dernière seconde
+    fade = min(1.0, (EFFETS["or"] - t) / 1.0)
+    return 255, int(150 + 60 * wave), 20, (0.45 + 0.55 * wave) * fade
+
+
+def _effet_leds(all_colors, idxs, now, mk):
+    kind = _effet["kind"]
+    if kind is None:
+        return
+    t = now - _effet["start"]
+    if effet_couleur(kind, t, 0) is None:
+        _effet["kind"] = None
+        return
+    for i, idx in enumerate(idxs):
+        r, g, b, level = effet_couleur(kind, t, i)
+        all_colors[ZONE_OFFSET + idx] = mk(r, g, b, level)
+
+
 def _keyboard_hud_colors(state, mk):
     colors = {}
     if state is None:
@@ -1054,6 +1091,9 @@ def _run_inner(stop_event):
         spike_left = keyboard_hud[2] if (valorant_active and keyboard_hud) else None
         if spike_left is not None and fan_idxs:
             _spike_fans(all_colors, fan_idxs, spike_left - (now - hud_read_at), now, mk)
+
+        # Classement du dimanche : flash à chaque place, or pour le numéro 1 (quelques secondes, puis tout reprend)
+        _effet_leds(all_colors, list(fan_idxs) + list(case_idxs), time.monotonic(), mk)
 
         if keyboard and cfg.get("keyboard_enabled", True):
             overlay = _keyboard_hud_colors(keyboard_hud, mk) if cfg["keyboard_mode"] != "off" else {}

@@ -207,4 +207,28 @@ def snapshot():
                 _save(FILE, data)
             except OSError as exc:
                 print(f"[PHOSPHO] Chambre non sauvegardée ({type(exc).__name__}).", flush=True)
-        return {**view(data, clutches(_load(VALO)), last_liked(_load(MEMORY))), **extras(), "vie": vie()}
+        return {**view(data, clutches(_load(VALO)), last_liked(_load(MEMORY))), **extras(), "vie": vie(),
+                "blindtest": _carnet(), "disques_or": _disques_or()}
+
+
+def _carnet():
+    """Le carnet du blind test (le buzzer sur l'étagère) : les 10 dernières parties, ou None."""
+    try:
+        import blindtest
+        c = blindtest.carnet()
+        return c if c["parties"] else None
+    except Exception as exc:
+        print(f"[PHOSPHO] carnet du blind test illisible ({type(exc).__name__})", flush=True)
+        return None
+
+
+def _disques_or():
+    """Les numéros 1 du classement du dimanche, du plus récent au plus vieux (le mur de disques d'or)."""
+    try:
+        import phospho_classement
+        return [{**d, "thumbnail": f"https://i.ytimg.com/vi/{d['vid']}/hqdefault.jpg"
+                 if isinstance(d.get("vid"), str) and VID_RE.match(d["vid"]) else None}
+                for d in phospho_classement.disques_or()]
+    except Exception as exc:
+        print(f"[PHOSPHO] disques d'or illisibles ({type(exc).__name__})", flush=True)
+        return []
