@@ -785,7 +785,7 @@ def check(text, facts, extra="", max_len=MAX_LEN, used=None, concrete=False, ang
     if not isinstance(text, str):
         return "", "pas du texte"
     text = _clean_line(strip_tags(text))
-    if not 6 <= len(text) <= max_len:
+    if len(text) < 6 or (max_len is not None and len(text) > max_len):
         return text, "longueur"
     if EMOJI.search(text) or "#" in text:
         return text, "emoji ou hashtag"
@@ -1222,7 +1222,9 @@ def _reply(question, facts, memory, *, claude, suite=False):
         return None
     plain = strip_tags(text)
     # Claude peut citer des noms et des chiffres de culture générale ; Ollama reste limité aux faits donnés.
-    clean, why = check(plain, facts, extra=question + past, max_len=REPLY_LEN, facts_only=not claude)
+    # Une réponse de Claude n'est jamais rejetée parce qu'elle est longue (demande de Hedi, 8 décembre).
+    clean, why = check(plain, facts, extra=question + past, max_len=None if claude else REPLY_LEN,
+                       facts_only=not claude)
     if claude:
         _debug("Claude reponse", f"« {question} » → " + (f"rejetée ({why}) : « {clean} »" if why else f"« {clean} »"))
     clean = None if why else clean

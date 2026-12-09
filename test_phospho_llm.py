@@ -653,7 +653,7 @@ class Claude(Base):
 
     def test_garde_fous_restants_pour_claude(self):
         self.say("x" * (llm.REPLY_LEN + 1))
-        self.assertIsNone(llm.reply("Raconte", {}))                                 # trop long
+        self.assertEqual(llm.reply("Raconte", {}), "x" * (llm.REPLY_LEN + 1))        # longue : gardée quand même
         self.say("Quelle question débile.")
         self.assertIsNone(llm.reply("Raconte", {}))                                 # mot interdit
         FakeClaude.content = ""
@@ -1015,7 +1015,7 @@ class Claude(Base):
         self.say(self.BASQUIAT)
         with patch("builtins.print") as printed:
             llm.reply("C'est qui Baskia ?", {})
-            self.say("x" * 200)
+            self.say("Quelle question débile.")
             llm.reply("Raconte", {})
             FakeClaude.errors = [(400, "Your credit balance is too low")]
             llm.reply("Ça va ?", {})
@@ -1023,7 +1023,7 @@ class Claude(Base):
         self.assertRegex(lines[0], r"^\[Claude appel\] question · \d+,\d s · 500 lus, 40 écrits$")
         self.assertEqual(lines[1], "[Claude] prêt · claude-sonnet-5-5 · 1 appels sur 300 · 500 lus, 40 écrits · environ 0,001 $")
         self.assertEqual(lines[2], "[Claude reponse] « C'est qui Baskia ? » → « " + self.BASQUIAT + " »")
-        self.assertEqual(lines[5], "[Claude reponse] « Raconte » → rejetée (longueur) : « " + "x" * 200 + " »")
+        self.assertEqual(lines[5], "[Claude reponse] « Raconte » → rejetée (mot interdit) : « Quelle question débile. »")
         self.assertRegex(lines[6], r"^\[Claude\] en pause jusqu'à \d\d h \d\d : crédits Claude épuisés · Ollama prend le relais$")
         self.assertNotIn("sk-ant-test", "\n".join(lines))
         self.assertIn("écorche souvent les noms propres", FakeClaude.requests[0]["body"]["system"])
