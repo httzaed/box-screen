@@ -351,7 +351,9 @@ SLOT_NAMES = ("sort 1", "sort 2", "signature", "ulti")
 KITS = {"Miks": ("M-pulse", "Harmonize", "smokes", "ulti"),
         "Omen": ("Shrouded Step", "Paranoia", "smokes", "ulti"),
         "Brimstone": ("Stim Beacon", "Incendiary", "smokes", "ulti"),
-        "Clove": ("Pick-me-up", "Meddle", "smokes", "ulti")}
+        "Clove": ("Pick-me-up", "Meddle", "smokes", "ulti"),
+        "Hush": ("Flow", "Flashbulb", "Displacement", "Suspension")}
+SMOKERS = {"Miks", "Omen", "Brimstone", "Clove"}   # contrôleurs : leur signature (3e case) est leurs smokes
 SMOKE = "C"                                  # chez ces contrôleurs, les smokes sont la signature (3e case)
 USE_MIN_S = 1.0                              # un sort éteint moins d'1 s : lecture ratée, pas un sort lancé
 EARLY_MS = 15000                             # smokes « tout de suite » : dans les 15 premières secondes
@@ -486,7 +488,7 @@ def _sorts_lines(recap, a, by):
         return []
     agent = recap.get("agent")
     names = _names(agent)
-    smokes = agent in KITS
+    smokes = agent in SMOKERS
     rounds = {r["n"]: r for r in a["rounds"]}
     lines = ["", "## Mes sorts", "",
              "Lus sur l'écran pendant la partie : sorts prêts et nombre de charges (×2). "

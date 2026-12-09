@@ -399,10 +399,18 @@ class Sorts(unittest.TestCase):
         self.assertNotIn("## Mes sorts", text)
 
     def test_agent_sans_smokes_connues(self):
-        text, _ = coach.sheet(recap([self.round]), screen=self.rows)      # Hush
+        text, _ = coach.sheet(recap([self.round], agent="Jett"), screen=self.rows)   # agent hors de KITS
         self.assertIn("## Mes sorts", text)
         self.assertIn("prêts au début : sort 1, sort 2, signature", text)
         self.assertNotIn("Smokes", text)
+
+    def test_hush_avec_ses_noms_et_sans_smokes(self):
+        text, _ = coach.sheet(recap([self.round], agent="Hush"), screen=self.rows)
+        self.assertIn("prêts au début : Flow, Flashbulb, Displacement", text)
+        self.assertIn("lancés : Flow", text)
+        self.assertNotIn("Smokes", text)
+        self.assertNotIn("smokes", text)
+        self.assertIn("Mort avec au moins deux charges encore prêtes", text)
 
     def test_journal_lu_avec_son_ancien(self):
         with tempfile.TemporaryDirectory() as d:
