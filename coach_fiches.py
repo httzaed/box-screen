@@ -496,9 +496,16 @@ def _sorts_lines(recap, a, by):
                 if a.get("sorts_old") else ""), ""]
     n = len(by)
     if smokes:
+        # Séparé par côté : en défense, smoker les entrées tout de suite est normal ; en attaque, ça se discute.
         early = [k for k, v in by.items() if any(u == SMOKE and ms < EARLY_MS for u, ms, _ in v["uses"])]
-        lines.append(f"- Smokes lancées dans les 15 premières secondes : {len(early)} manches sur {n}"
-                     + (f" ({', '.join(map(str, sorted(early)))})" if early else ""))
+        groups = [(f"en {SIDES[s]}", [k for k in by if rounds[k]["side"] == s]) for s in ("atk", "def")]
+        groups.append(("côté inconnu", [k for k in by if rounds[k]["side"] not in SIDES]))
+        parts = []
+        for label, ks in groups:
+            if ks:
+                e = sorted(k for k in early if k in ks)
+                parts.append(f"{label} {len(e)} manches sur {len(ks)}" + (f" ({', '.join(map(str, e))})" if e else ""))
+        lines.append("- Smokes lancées dans les 15 premières secondes : " + " · ".join(parts))
         ours = [k for k, v in by.items() if v["plant"] is not None and rounds[k]["planted_by_us"]]
         kept = [k for k in ours if by[k]["plant"][SMOKE]]
         if ours:

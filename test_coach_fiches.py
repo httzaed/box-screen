@@ -363,6 +363,18 @@ class Sorts(unittest.TestCase):
         self.assertIn("prêts au début : M-pulse ×2, Harmonize, smokes ×2 · lancés : smokes 0:06, M-pulse ×2 0:10 "
                       "· à la pose : Harmonize, smokes", text)
         self.assertNotIn("Match lu avant", text)
+        self.assertIn("Smokes lancées dans les 15 premières secondes : en attaque 1 manches sur 1 (1)", text)
+
+    def test_smokes_tot_separees_par_cote(self):
+        # Manche 1 : nous posons (attaque), smoke à 0:06. Manche 13 : on change de côté (défense), smoke à 0:03.
+        r2 = rnd(13, True, [kill(20, 3, 1)], kind="defuse", plant={"p": 3, "t": 40000, "site": "B"})
+        rows = [hud(20, timer=10, charges={"C": 2}), hud(32, timer=98, charges={"C": 2}),
+                hud(36, timer=94, charges={"C": 1}), hud(71, spike=True, charges={"C": 1}),
+                hud(20, 13, timer=10, charges={"C": 2}), hud(32, 13, timer=98, charges={"C": 2}),
+                hud(33, 13, timer=97, charges={"C": 1}), hud(60, 13, timer=70, charges={"C": 1})]
+        text, _ = coach.sheet(recap([self.round, r2], agent="Miks"), screen=rows)
+        self.assertIn("Smokes lancées dans les 15 premières secondes : en attaque 1 manches sur 1 (1) "
+                      "· en défense 1 manches sur 1 (13)", text)
 
     def test_section_de_la_fiche(self):
         text, _ = coach.sheet(self.recap, screen=self.rows)
