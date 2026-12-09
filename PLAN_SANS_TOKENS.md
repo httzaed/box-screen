@@ -1,6 +1,7 @@
 # PLAN_SANS_TOKENS.md : cinq idées qui ne coûtent (presque) rien en tokens
 
-Écrit le 9 décembre. Choisies par Hedi le même jour, toutes les cinq. **Rien n'est commencé.**
+Écrit le 9 décembre. Choisies par Hedi le même jour, toutes les cinq. **Idée 0 (les extraits) faite le 9 décembre.**
+Le reste n'est pas commencé.
 
 Le point commun : tout tourne en local, avec ce que le PC fait déjà (demucs, Whisper, Piper, la détection des
 coups, l'historique d'écoute). Une seule idée appelle Claude, une fois par nuit (la radio), et elle a une
@@ -34,8 +35,9 @@ l'essaie quelques jours, puis on passe à la suivante.
 5. Le travail lourd (téléchargements, calculs audio) se fait dans l'atelier IA (`.phospho-ia/`), en priorité
    Windows la plus basse, comme `align_worker.py`. Jamais pendant une partie de Valorant : le jeu arrête déjà
    les workers IA, garder ce principe.
-6. Touches : les lettres libres sont **H J K N O Q U Y Z**. Ce plan en prend deux : **Q** (blind test) et
-   **J** (jeu de rythme). Mettre à jour la section 6 de `CLAUDE.md`.
+6. Touches : les lettres libres sont **J O Q U Y Z** (H ouvre le dressing, K et N servent dedans). Ce plan en
+   prend deux : **Q** (blind test) et **J** (jeu de rythme). Il reste O, U, Y, Z. Mettre à jour la section 6 de
+   `CLAUDE.md`.
 7. Couleurs et polices : celles du système Phosphor, rien de nouveau.
 8. À la fin de chaque idée : mettre `CLAUDE.md` à jour (carte des fichiers, routes, touches, données).
 
@@ -52,10 +54,10 @@ Un nouveau module `extraits.py` (environnement principal) et un travail en plus 
 
 1. Pour un morceau de l'historique (artiste, titre, identifiant de vidéo YouTube de `listening_history.jsonl`),
    on garde **un extrait de 15 s** en fichier audio (`.ogg`, petit).
-2. **Où couper** : au refrain si on le connaît. Le refrain, c'est la ligne de paroles qui revient le plus
-   souvent dans les paroles synchronisées du cache (`lyrics_cache.db`). On prend sa première apparition,
-   avec le décalage du morceau (`offset`, `speed`, comme le fait déjà `lyrics_source`). Sans paroles : à 35 %
-   de la durée.
+2. **Où couper** : au **début** du morceau (choix de Hedi, 9 décembre : il préfère deviner le début). On saute
+   seulement le silence du départ (ffmpeg `silencedetect`). La version coupée est celle qu'il a écoutée (son
+   identifiant YouTube), donc le début qu'il connaît. Le son est mis au même volume d'un extrait à l'autre
+   (`loudnorm`).
 3. Les extraits sont rangés dans `extraits/` (hors git), avec un index `extraits/index.json` : clé du morceau
    (même clé que `wrapped._key`), fichier, début, durée, date.
 4. Le nom du fichier ne donne **jamais** le titre (un numéro au hasard). Le blind test en a besoin.
@@ -68,10 +70,13 @@ Un nouveau module `extraits.py` (environnement principal) et un travail en plus 
 2. Le plus simple : ajouter ce travail à `align_worker.py`, qui sait déjà demander un travail au serveur,
    télécharger et rendre un résultat. Nouvelle route `/api/extraits/job`, même principe de bail que
    `/api/align/job`. Pas un nouveau worker.
-3. On prépare à l'avance, quand le PC est calme (même règle que le rattrapage du karaoké, `IDLE_BACKLOG`) :
-   - les 60 morceaux les plus écoutés de tout l'historique (pour le blind test) ;
+3. On prépare à l'avance, même quand Hedi utilise le PC (son choix : il n'a pas à attendre ; c'est court et en
+   priorité Windows la plus basse), jamais en partie :
    - le top 10 de la semaine en cours (pour le classement) ;
-   - les morceaux choisis pour la radio du lendemain.
+   - les 60 morceaux les plus écoutés de tout l'historique (pour le blind test) ;
+   - les 20 morceaux « oubliés » : beaucoup écoutés, plus du tout depuis 60 jours (les 3 extraits du passé du
+     blind test) ;
+   - plus tard, les morceaux choisis pour la radio du lendemain.
 4. Un échec (vidéo supprimée, refus de YouTube) est noté et pas retenté avant 7 jours.
 
 ### 2.3 Comment la page les joue
@@ -89,8 +94,9 @@ Un nouveau module `extraits.py` (environnement principal) et un travail en plus 
 
 ### 2.4 Tests
 
-`test_extraits.py` : choix du refrain (ligne la plus répétée, égalités, morceau sans paroles), début calé avec
-`offset` et `speed`, index lu et écrit, nom de fichier sans titre, échec pas retenté avant 7 jours.
+`test_extraits.py` : choix des morceaux (semaine, plus écoutés, oubliés), bail du travail, pas en partie, index lu et écrit, nom de fichier sans titre, fichier vérifié, échec pas retenté avant 7 jours, ordres
+pause et reprise pour YouTube. Dans `test_align_worker.py` : silence du départ trouvé, coupe demandée à ffmpeg.
+`test_phosphor_extraits.cjs` : la page (lecture, arrêt, pause et reprise de YouTube).
 
 ---
 
@@ -292,7 +298,9 @@ Le 9 décembre, il en est à 4. À une leçon par nuit, la dernière tombe vers 
 1. Le karaoké aligné sépare déjà la voix du morceau avec demucs (`vocals()` dans `align_worker.py`), et connaît
    l'heure de chaque mot (`karaoke_aligned`).
 2. **Pendant ce calcul**, alors que la voix seule est en mémoire, on en tire la mélodie du refrain :
-   - le refrain : la ligne la plus répétée (même règle que les extraits, idée 0) ;
+   - le refrain : la ligne de paroles qui revient le plus souvent, prise à sa première apparition avec le
+     décalage du morceau (`offset`, `speed`). Les extraits (idée 0) prennent le début : cette règle n'existe
+     qu'ici ;
    - une note par mot : la hauteur médiane de la voix pendant ce mot, arrondie au demi-ton le plus proche ;
    - mesure de la hauteur : un algorithme YIN en numpy (court, sans nouvelle dépendance ; `bpm_source.py` a
      déjà une version sans librosa pour le BPM). `librosa.pyin` seulement s'il est déjà dans l'atelier.

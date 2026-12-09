@@ -88,6 +88,7 @@ function sendToBoxScreen(data) {
             syncConnected = true;
         }
         openIfAsked(response);
+        obey(response);
     });
 }
 
@@ -101,6 +102,20 @@ function openIfAsked(response) {
     }
 }
 
+// Extraits du blind test (Box Screen joue 15 s d'un morceau) : « pause » met la vidéo en pause,
+// « reprise » la relance. Box Screen ne relance que ce qu'il a mis en pause lui-même.
+function obey(response) {
+    const video = document.querySelector('video.html5-main-video');
+    if (!video) return;
+    if (response?.pause && !video.paused) {
+        console.log('[BoxScreen] Pause pour un extrait');
+        video.pause();
+    } else if (response?.reprise && video.paused && !video.ended) {
+        console.log('[BoxScreen] Reprise après les extraits');
+        video.play().catch(e => console.warn('[BoxScreen] Reprise refusée :', e.message));
+    }
+}
+
 // Vidéo en pause, finie, ou page sans vidéo : aucune position ne part. On envoie alors un simple signe de vie
 // toutes les 1,5 s, pour que Phospho DJ sache que cet onglet existe et le réutilise au lieu d'en ouvrir un autre.
 let lastAlive = 0;
@@ -111,6 +126,7 @@ function sayAlive() {
         chrome.runtime.sendMessage({type: 'boxscreen-alive'}, response => {
             if (chrome.runtime.lastError) return;
             openIfAsked(response);
+            obey(response);
         });
     } catch (e) {}
 }

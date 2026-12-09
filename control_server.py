@@ -464,6 +464,10 @@ class _Handler(BaseHTTPRequestHandler):
                 # Le thérémine de Phospho : la leçon de la nuit à jouer (notes, niveau) et son cahier de leçons
                 import phospho_theremine
                 self._send(200, "application/json", json.dumps(phospho_theremine.view(), ensure_ascii=False))
+            elif p == "/api/phospho/dressing":
+                # Le dressing de Phospho : sa tenue du jour, sa garde-robe, sa couture (phospho_dressing)
+                import phospho_dressing
+                self._send(200, "application/json", json.dumps(phospho_dressing.view(), ensure_ascii=False))
             elif p == "/api/phospho/generique":
                 # Générique de fin : la journée en cours en rubriques (« Phospho, bonne nuit », ou touche G)
                 import phospho_journee
@@ -477,6 +481,25 @@ class _Handler(BaseHTTPRequestHandler):
             elif p == "/api/align/status":
                 import karaoke_align
                 self._send(200, "application/json", json.dumps(karaoke_align.status()))
+            elif p == "/api/extraits/job":
+                # Atelier IA seulement (align_worker) : le prochain extrait de 15 s à fabriquer
+                if self.client_address[0] != "127.0.0.1" or self.headers.get("Origin"):
+                    self._send(403, "application/json", "null")
+                    return
+                import extraits
+                self._send(200, "application/json", json.dumps(extraits.job(), ensure_ascii=False))
+            elif p == "/api/extraits/status":
+                # Combien d'extraits sont prêts (aucun titre : le blind test ne doit rien dévoiler)
+                import extraits
+                self._send(200, "application/json", json.dumps(extraits.status(), ensure_ascii=False))
+            elif p.startswith("/extraits/") and p.endswith(".ogg"):
+                # Un extrait de 15 s, par son numéro (le nom ne dit pas le titre). Joué par Web Audio dans la page.
+                import extraits
+                f = extraits.chemin(p[len("/extraits/"):-len(".ogg")])
+                if f:
+                    self._send(200, "audio/ogg", f.read_bytes())
+                else:
+                    self._send(404, "text/plain", "Not found")
             elif p == "/api/align/job":
                 if self.client_address[0] != "127.0.0.1" or self.headers.get("Origin"):
                     self._send(403, "application/json", "null")
@@ -799,6 +822,30 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     self._send(200, "application/json", json.dumps(result))
                     return
+                if parts in (["api", "extraits", "result"], ["api", "extraits", "heartbeat"]):
+                    # Atelier IA : même contrôle que le karaoké juste en dessous
+                    if (self.client_address[0] != "127.0.0.1" or self.headers.get("Origin")
+                            or self.headers.get_content_type() != "application/json"
+                            or not 0 < int(self.headers.get("Content-Length", 0)) <= 100_000):
+                        self._send(403, "application/json", "false")
+                        return
+                    import extraits
+                    body = _read_json_body(self)
+                    ok = (extraits.finish(body) if parts[2] == "result"
+                          else extraits.heartbeat(body.get("id")))
+                    self._send(200, "application/json", json.dumps(ok))
+                    return
+                if parts == ["api", "extraits", "youtube"]:
+                    # La page joue un extrait : YouTube en pause, puis reprise (seulement si c'est nous qui l'avons arrêté)
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import extraits
+                    action = (_read_json_body(self) or {}).get("action")
+                    ok = (extraits.pause_youtube() if action == "pause"
+                          else extraits.reprise_youtube() if action == "reprise" else False)
+                    self._send(200, "application/json", json.dumps({"ok": ok}))
+                    return
                 if parts in (["api", "align", "result"], ["api", "align", "heartbeat"]):
                     if (self.client_address[0] != "127.0.0.1" or self.headers.get("Origin")
                             or self.headers.get_content_type() != "application/json"
@@ -855,7 +902,7 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 if parts in (["api", "phospho", "visit"], ["api", "phospho", "learn"],
                              ["api", "phospho", "humeur"], ["api", "phospho", "like"], ["api", "phospho", "vie"],
-                             ["api", "phospho", "theremine"]):
+                             ["api", "phospho", "theremine"], ["api", "phospho", "dressing"]):
                     origin = self.headers.get("Origin")
                     if (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host")
                             or self.headers.get_content_type() != "application/json"):
@@ -891,6 +938,20 @@ class _Handler(BaseHTTPRequestHandler):
                             if not phospho_theremine.joue(body.get("joue")):
                                 raise ValueError("Leçon inconnue.")
                             result = {"ok": True}
+                        elif parts[2] == "dressing":
+                            # Hedi choisit la tenue ou le bas (null : il rend le choix à Phospho), ou la page a annoncé une tenue neuve
+                            import phospho_dressing
+                            if "tenue" in body:
+                                if not phospho_dressing.imposer(body["tenue"]):
+                                    raise ValueError("Tenue inconnue.")
+                            elif "bas" in body:
+                                if not phospho_dressing.imposer_bas(body["bas"]):
+                                    raise ValueError("Bas inconnu.")
+                            elif "dit" in body:
+                                phospho_dressing.dit(body["dit"])
+                            else:
+                                raise ValueError("Demande inconnue.")
+                            result = phospho_dressing.view()
                         else:
                             import phospho_memory
                             result = phospho_memory.state(_lyrics_live_state, lesson=body)
@@ -978,6 +1039,11 @@ class _Handler(BaseHTTPRequestHandler):
                             reply["navigate"] = address
                     except Exception as e:
                         print(f"[DJ] {type(e).__name__}: {e}")
+                    try:
+                        import extraits                     # un extrait joue : « pause »
+                        reply.update(extraits.ordre_youtube("position"))
+                    except Exception as e:
+                        print(f"[Extraits] {type(e).__name__}: {e}")
                     self._send(200,"application/json",json.dumps(reply))
                     return
                 if k=="youtube-alive":
@@ -990,6 +1056,11 @@ class _Handler(BaseHTTPRequestHandler):
                             reply["navigate"] = address
                     except Exception as e:
                         print(f"[DJ] {type(e).__name__}: {e}")
+                    try:
+                        import extraits                     # l'extrait est fini : « reprise »
+                        reply.update(extraits.ordre_youtube("vie"))
+                    except Exception as e:
+                        print(f"[Extraits] {type(e).__name__}: {e}")
                     self._send(200,"application/json",json.dumps(reply))
                     return
                 if k=="phospho-dj":

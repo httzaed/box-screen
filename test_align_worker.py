@@ -81,6 +81,83 @@ class Worker(unittest.TestCase):
         self.assertEqual(worker.align_line(model, [], "Le soleil", "fr", 0)[0], [0, 2, 1.2, 1.2])
 
 
+class Extraits(unittest.TestCase):
+    """Extraits de 15 s (extraits.py) : début du morceau, silence du départ sauté."""
+
+    def test_silence_du_depart(self):
+        log = ("[silencedetect @ 0x1] silence_start: 0\n[silencedetect @ 0x1] silence_end: 2.437 | "
+               "silence_duration: 2.437\n[silencedetect @ 0x1] silence_start: 41.2\n")
+        self.assertEqual(worker.silence_debut(log), 2.44)
+
+    def test_morceau_qui_commence_tout_de_suite(self):
+        self.assertEqual(worker.silence_debut(""), 0.0)
+        self.assertEqual(worker.silence_debut("silence_start: 12.5\nsilence_end: 13.1\n"), 0.0)
+
+    def test_premiere_minute_muette(self):
+        with self.assertRaisesRegex(ValueError, "Pas de son"):
+            worker.silence_debut("silence_start: 0\n")
+
+    def test_coupe_demandee_a_ffmpeg(self):
+        cmd = worker.ffmpeg_coupe("in.webm", 2.44, 15, "out.ogg", "opus")
+        self.assertEqual(cmd[cmd.index("-ss") + 1], "2.44")
+        self.assertEqual(cmd[cmd.index("-t") + 1], "15")
+        self.assertLess(cmd.index("-ss"), cmd.index("-i"))
+        filtre = cmd[cmd.index("-af") + 1]
+        self.assertIn("afade=t=out:st=14:d=1", filtre)
+        self.assertIn("loudnorm", filtre)
+        self.assertIn("libopus", cmd)
+        self.assertIn("libvorbis", worker.ffmpeg_coupe("in", 0, 15, "out", "vorbis"))
+
+    def test_extrait_ecrit_a_l_endroit_donne(self):
+        def run(cmd, **kw):
+            if "silencedetect" in " ".join(cmd):
+                return SimpleNamespace(returncode=0, stderr="silence_start: 0\nsilence_end: 1.5\n")
+            if "libopus" in cmd:
+                return SimpleNamespace(returncode=1, stderr="Unknown encoder 'libopus'")
+            Path(cmd[-1]).write_bytes(b"OggS" + b"x" * 100)
+            return SimpleNamespace(returncode=0, stderr="")
+
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as dest:
+            sortie = Path(dest, "123456.ogg")
+            job = {"artist": "A", "title": "B", "duration": 150, "sortie": str(sortie), "longueur": 15}
+            with patch.object(worker, "download_audio", return_value=(str(Path(directory, "audio.webm")), "vid")):
+                out = worker.extrait(job, directory, run=run)
+            self.assertEqual(out, {"source": "vid", "debut": 1.5, "duree": 15.0})
+            self.assertTrue(sortie.read_bytes().startswith(b"OggS"))
+            self.assertFalse(Path(dest, "123456.ogg.part").exists())
+
+    def test_calcul_d_extrait_dit_quelle_etape_a_echoue(self):
+        job = {"kind": "extrait", "artist": "A", "title": "B"}
+        for error, stage in [(worker.AudioDownloadError("HTTP Error 403"), "Téléchargement audio"),
+                             (RuntimeError("ffmpeg : boum"), "Coupe")]:
+            with (self.subTest(stage=stage), tempfile.TemporaryDirectory() as directory,
+                  patch.object(worker, "extrait", side_effect=error), patch.object(worker, "align") as align_):
+                worker.compute(job, directory)
+                report = json.loads(Path(directory, "result.json").read_text(encoding="utf-8"))
+                self.assertEqual(report["error"], f"{stage} : {error}")
+                align_.assert_not_called()
+
+    def test_extraits_d_abord_puis_karaoke(self):
+        import threading
+        stop = threading.Event()
+        calls = []
+
+        def one(base, s):
+            calls.append(base)
+            if base == "align":
+                stop.set()
+            return False
+
+        with patch.object(worker, "run_one", side_effect=one):
+            worker.run(stop)
+        self.assertEqual(calls, ["extraits", "align"])
+
+    def test_routes_des_extraits(self):
+        with patch.object(worker, "urlopen", return_value=io.BytesIO(b"null")) as open_url:
+            self.assertIsNone(worker.api("job", base="extraits"))
+        self.assertTrue(open_url.call_args.args[0].full_url.endswith("/api/extraits/job"))
+
+
 class Fenetres(unittest.TestCase):
     def test_decalage_et_vitesse_du_morceau(self):
         """Chaque ligne est cherchée là où elle tombe vraiment : lrc × vitesse + décalage."""

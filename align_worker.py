@@ -1,9 +1,13 @@
-"""Aligne un morceau dans un processus qui peut être arrêté au lancement du jeu."""
+"""Aligne un morceau dans un processus qui peut être arrêté au lancement du jeu.
+
+Fait aussi les extraits de 15 s (extraits.py, route /api/extraits/...) : même bail, même calcul à part.
+Un extrait passe avant le karaoké : il ne prend que quelques secondes, même quand le PC est utilisé."""
 import json
 import os
 from contextlib import redirect_stderr
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,9 +31,9 @@ warnings.filterwarnings("ignore", category=UserWarning)
 from karaoke_align import clean
 
 
-def api(route, body=None):
+def api(route, body=None, base="align"):
     data = json.dumps(body).encode() if body is not None else None
-    request = Request("http://127.0.0.1:7420/api/align/" + route, data=data,
+    request = Request(f"http://127.0.0.1:7420/api/{base}/" + route, data=data,
                       headers={"Content-Type": "application/json"})
     # Une réservation de morceau n'est pas rejouée. Les appels suivants
     # portent son identifiant et peuvent être retentés avant la fin du bail de 30 s.
@@ -41,7 +45,7 @@ def api(route, body=None):
         except (OSError, ValueError) as exc:
             client_error = isinstance(exc, HTTPError) and 400 <= exc.code < 500
             if client_error or attempt + 1 == attempts:
-                raise OSError(f"API locale /align/{route} : {exc}") from exc
+                raise OSError(f"API locale /{base}/{route} : {exc}") from exc
 
 
 # Ce qui encombre un titre YouTube et gêne la recherche de la version audio
@@ -210,7 +214,71 @@ def vocals(path, audio, sr):
         return audio
 
 
+# ── Extraits (début du morceau, silence du départ sauté) ─────────────────────
+
+SILENCE_DB = -45        # en dessous : silence
+SILENCE_MIN = 0.3       # s : silence assez long pour compter
+SILENCE_MAX = 60        # s : on ne cherche le début que dans la première minute
+
+
+def silence_debut(ffmpeg_log):
+    """Heure où le son commence, d'après la sortie de silencedetect. 0 si le morceau commence tout de suite.
+    ValueError si la première minute n'est que du silence."""
+    starts = [float(x) for x in re.findall(r"silence_start: (-?[0-9.]+)", ffmpeg_log)]
+    ends = [float(x) for x in re.findall(r"silence_end: ([0-9.]+)", ffmpeg_log)]
+    if not starts or starts[0] > 0.05:
+        return 0.0
+    if not ends:
+        raise ValueError("Pas de son dans la première minute")
+    return round(ends[0], 2)
+
+
+def ffmpeg_coupe(source, debut, longueur, sortie, codec):
+    """La commande qui coupe l'extrait : fondu court au début, fondu d'1 s à la fin, même volume pour tous."""
+    filtre = (f"afade=t=in:d=0.05,afade=t=out:st={max(0.0, longueur - 1):g}:d=1,"
+              "loudnorm=I=-16:TP=-1.5:LRA=11")
+    options = ["-c:a", "libopus", "-b:a", "96k"] if codec == "opus" else ["-c:a", "libvorbis", "-q:a", "4"]
+    return ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{debut:g}", "-t", f"{longueur:g}",
+            "-i", str(source), "-af", filtre, "-ar", "48000", "-ac", "2", *options, "-f", "ogg", str(sortie)]
+
+
+def extrait(job, directory, run=subprocess.run):
+    path, source = download_audio(job, directory)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    detect = run(["ffmpeg", "-hide_banner", "-nostats", "-t", str(SILENCE_MAX), "-i", str(path), "-af",
+                  f"silencedetect=noise={SILENCE_DB}dB:d={SILENCE_MIN}", "-f", "null", "-"],
+                 capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=flags)
+    debut = silence_debut(detect.stderr or "")
+    longueur = float(job.get("longueur") or 15)
+    part = Path(directory) / "extrait.ogg"
+    erreur = ""
+    for codec in ("opus", "vorbis"):                 # libopus manque dans certains ffmpeg
+        done = run(ffmpeg_coupe(path, debut, longueur, part, codec), capture_output=True, text=True,
+                   encoding="utf-8", errors="replace", creationflags=flags)
+        if done.returncode == 0 and part.is_file() and part.stat().st_size > 0:
+            break
+        erreur = (done.stderr or "").strip().splitlines()[-1:] or [f"code {done.returncode}"]
+        erreur = erreur[0]
+    else:
+        raise RuntimeError("ffmpeg : " + erreur)
+    sortie = Path(job["sortie"])
+    tmp = sortie.with_name(sortie.name + ".part")
+    shutil.copyfile(part, tmp)
+    os.replace(tmp, sortie)
+    return {"source": source, "debut": debut, "duree": longueur}
+
+
 def compute(job, directory):
+    if job.get("kind") == "extrait":
+        try:
+            result = extrait(job, directory)
+        except Exception as exc:
+            stage = "Téléchargement audio" if isinstance(exc, AudioDownloadError) else "Coupe"
+            detail = str(exc).strip() or type(exc).__name__
+            print(f"[Extraits] {stage} · {job['artist']} - {job['title']} : {detail[:1800]}", flush=True)
+            result = {"error": f"{stage} : {detail.splitlines()[0]}"[:240]}
+        Path(directory, "result.json").write_text(json.dumps(result), encoding="utf-8")
+        return
     try:
         result = align(job, directory)
     except Exception as exc:
@@ -228,32 +296,45 @@ def start_calculation(job, directory):
                             stdin=subprocess.DEVNULL, creationflags=flags)
 
 
+TAGS = {"extraits": "[Extraits]", "align": "[Karaoké]"}
+
+
+def run_one(base, stop):
+    """Demande un travail à /api/<base>/job et le fait. Renvoie True si un travail a été pris."""
+    job = None
+    try:
+        job = api("job", base=base)
+        if not job:
+            return False
+        with tempfile.TemporaryDirectory() as directory:
+            if not api("heartbeat", {"id": job["id"]}, base=base):
+                return True
+            child = start_calculation(job, directory)
+            try:
+                while child.poll() is None:
+                    if stop.wait(1) or not api("heartbeat", {"id": job["id"]}, base=base):
+                        break
+                else:
+                    path = Path(directory, "result.json")
+                    result = (json.loads(path.read_text(encoding="utf-8")) if path.exists()
+                              else {"error": f"Calcul interrompu (code {child.returncode})"})
+                    api("result", {**result, "id": job["id"]}, base=base)
+            finally:
+                if child.poll() is None:
+                    child.terminate()
+                child.wait()
+        return True
+    except (OSError, ValueError) as exc:
+        title = f" · {job['artist']} - {job['title']}" if job else ""
+        print(f"{TAGS[base]} {exc}{title}", flush=True)
+        return bool(job)
+
+
 def run(stop):
     while not stop.is_set():
-        job = None
-        try:
-            job = api("job")
-            if job:
-                with tempfile.TemporaryDirectory() as directory:
-                    if not api("heartbeat", {"id": job["id"]}):
-                        continue
-                    child = start_calculation(job, directory)
-                    try:
-                        while child.poll() is None:
-                            if stop.wait(1) or not api("heartbeat", {"id": job["id"]}):
-                                break
-                        else:
-                            path = Path(directory, "result.json")
-                            result = (json.loads(path.read_text(encoding="utf-8")) if path.exists()
-                                      else {"error": f"Calcul interrompu (code {child.returncode})"})
-                            api("result", {**result, "id": job["id"]})
-                    finally:
-                        if child.poll() is None:
-                            child.terminate()
-                        child.wait()
-        except (OSError, ValueError) as exc:
-            title = f" · {job['artist']} - {job['title']}" if job else ""
-            print(f"[Karaoké] {exc}{title}", flush=True)
+        # Les extraits d'abord (quelques secondes chacun, PC calme seulement), puis le karaoké.
+        if not run_one("extraits", stop) and not stop.is_set():
+            run_one("align", stop)
         stop.wait(2)
 
 

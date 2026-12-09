@@ -110,6 +110,8 @@
 /*@inclure ui/phospho/evenements.js*/
 /*@inclure ui/phospho/copies.js*/
 /*@inclure ui/phospho/theremine.js*/
+/*@inclure ui/phospho/tenues.js*/
+/*@inclure ui/phospho/tenues_pose.js*/
 /*@inclure ui/phospho/kit.js*/
 </script>
 <!--@inclure ui/paroles/karaoke.html-->
@@ -119,6 +121,20 @@
 <!--@inclure ui/tableau/bandeau_ecran.html-->
 <!--@inclure ui/tableau/etat_ia.html-->
 <!--@inclure ui/phospho/reglages_voix.html-->
+<!-- ── Le dressing de Phospho (touche H) : sa troisième pièce, même coquille que le labo ────────────────────
+     Ses tenues sur des cintres le long des deux murs (aperçus dessinés par ui/phospho/tenues.js), les housses des tenues à venir,
+     un miroir au fond avec sa tenue du jour, la table de couture et le mannequin (sous un drap tant qu'il coud).
+     Données : GET /api/phospho/dressing (phospho_dressing.py). Choix de Hedi : POST {"tenue": id}, ou {"tenue": null} pour le lui rendre.
+     Touches : H ouvrir ou fermer, ← → choisir, Entrée porter, Retour arrière il choisit, N carnet de couture, R chambre, Échap fermer.
+     Une seule pièce à la fois : ouvrir le dressing ferme la chambre et le labo, et l'inverse.
+     Placé avant le labo : ses touches passent en premier. Test : node --test test_phosphor_dressing.cjs -->
+<style>
+/*@inclure ui/dressing/dressing.css*/
+</style>
+<!--@inclure ui/dressing/dressing.html-->
+<script>
+/*@inclure ui/dressing/dressing.js*/
+</script>
 <!-- ── Le labo (Ctrl+Alt+L) : une deuxième pièce, copie de la chambre, bordée de cabines de création ───
      Même coquille que la chambre : mur du fond, deux murs de côté, plafond, sol, quadrillage qui défile,
      plinthes, rubans de LED en haut des murs (ils battent avec les basses, comme dans la chambre).
@@ -203,5 +219,6 @@
 <!--@inclure ui/autres/generique.html-->
 <!--@inclure ui/tableau/textes_techniques.html-->
 <!--@inclure ui/paroles/decalage_clic_droit.html-->
+<!--@inclure ui/extraits/extraits.html-->
 <!--@inclure ui/autres/veille.html-->
 </body></html>

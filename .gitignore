@@ -91,6 +91,7 @@ phospho_conversation.jsonl*
 phospho_journal.jsonl*
 phospho_vie.json
 phospho_theremine.json
+phospho_dressing.json
 pc_health_log.jsonl*
 *.before-*.html
 *.before-*.css
@@ -108,3 +109,5 @@ diag_souris.*
 coaching/
 # Certificats du https de la page /phospho (ca.key est secret)
 https/
+# Extraits de 15 s (blind test, classement, radio)
+extraits/
