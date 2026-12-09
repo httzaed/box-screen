@@ -9,6 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / '.phosphor-deps'))
 
+# Dossier du Chrome à part du dashboard (hors git).
+PROFILE_DIR = Path(__file__).resolve().parent / '.phosphor-profile'
+
 
 def _find_app_browser():
     """Chrome en priorité, sinon Edge (toujours présent sur Windows)."""
@@ -140,9 +143,13 @@ def open_ui(url):
             rect = _right_monitor()
         except Exception:
             pass
+        # Un Chrome à part, avec son propre dossier de profil : il a son propre processus graphique,
+        # donc le dashboard ne fait plus perdre d'images aux vidéos YouTube du Chrome normal.
         # Le son sans clic préalable : Phospho joue son thérémine le matin même si la page vient de s'ouvrir.
-        # (Pris en compte seulement si Chrome n'était pas déjà lancé. Sinon, le premier clic sur la page suffit.)
-        args = [exe, f'--app={url}', '--autoplay-policy=no-user-gesture-required']
+        # (Ce Chrome à part n'est jamais déjà lancé, donc ce réglage est toujours pris en compte.)
+        args = [exe, f'--app={url}', f'--user-data-dir={PROFILE_DIR}',
+                '--no-first-run', '--no-default-browser-check',
+                '--autoplay-policy=no-user-gesture-required']
         if rect:
             left, top, right, bottom = rect
             args += [f'--window-position={left + 50},{top + 50}',
