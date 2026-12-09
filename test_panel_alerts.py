@@ -19,7 +19,7 @@ class PanelAlertTests(unittest.TestCase):
     def setUp(self):
         temp = self.enterContext(tempfile.TemporaryDirectory())
         self.log = Path(temp) / "alerts.jsonl"
-        self.enterContext(patch.multiple(alerts, _current=None, _pending=[], _last_seen={}, LOG_PATH=self.log))
+        self.enterContext(patch.multiple(alerts, _current=None, _pending=[], _last_seen={}, _keys={}, LOG_PATH=self.log))
         self.clock = self.enterContext(patch.object(alerts.time, "monotonic", return_value=0))
         self.context = self.enterContext(patch.object(valorant_source, "alert_context", return_value={}))
 
@@ -83,6 +83,29 @@ class PanelAlertTests(unittest.TestCase):
         alerts.push("Même alerte", label="Page 2", life_ms=3000)
         self.assertEqual(alerts._tick(129)["label"], "Page 2")
         self.assertEqual(len(self.entries()), 2)
+
+    def test_meme_evenement_de_deux_pages_affiche_une_fois(self):
+        alerts.push("Pistolet gagné. Le Classic a choisi son camp.", label="Pistolet", key="pistolm1|13", cooldown_ms=600000)
+        self.clock.return_value = 70                          # page cachée, en retard d'une minute, autre phrase
+        alerts.push("Pistolet dans la poche.", label="Pistolet", key="pistolm1|13", cooldown_ms=600000)
+        alerts.push("Série de 3.", label="Série de 3", key="streakm1|15", cooldown_ms=600000)
+        self.assertEqual([a["text"] for a in alerts._pending], ["Pistolet gagné. Le Classic a choisi son camp.", "Série de 3."])
+
+    def test_cle_reutilisable_apres_sa_pause(self):
+        alerts.push("CPU à 100 %.", label="Le PC", kind="pc", key="cpumax", cooldown_ms=900000)
+        self.clock.return_value = 899
+        alerts.push("CPU au taquet (100 %).", label="Le PC", kind="pc", key="cpumax", cooldown_ms=900000)
+        self.assertEqual(len(alerts._pending), 1)
+        self.clock.return_value = 901
+        alerts.push("CPU au taquet (100 %).", label="Le PC", kind="pc", key="cpumax", cooldown_ms=900000)
+        self.assertEqual(len(alerts._pending), 2)
+
+    def test_alerte_refusee_ne_bloque_pas_sa_cle(self):
+        alerts.push("Fun fact 1", label="Fun fact", key="fact1")
+        alerts.push("Fun fact 2", label="Fun fact", key="fact2")             # refusé : un fun fact toutes les 10 min
+        self.clock.return_value = alerts.FACT_GAP_SECONDS + 1
+        alerts.push("Fun fact 2", label="Fun fact", key="fact2")
+        self.assertEqual([a["text"] for a in alerts._pending], ["Fun fact 1", "Fun fact 2"])
 
     def test_clutch_expires_before_display_and_while_visible(self):
         self.context.return_value = {"match": "m1", "round": 21}
@@ -161,6 +184,11 @@ class PanelPostTests(unittest.TestCase):
         self.assertEqual(self.post("/api/valorant/alert", body=body, content_type="application/json"), 200)
         self.push.assert_called_once_with("1 contre 4", "Clutch en cours", "", 6000,
                                           round_event={"match": "m1", "round": 21})
+
+    def test_alert_route_passes_event_key_and_cooldown(self):
+        body = b'{"text":"Pistolet gagn\\u00e9.","label":"Pistolet","key":"pistolm1|13","cooldown_ms":600000}'
+        self.assertEqual(self.post("/api/valorant/alert", body=body, content_type="application/json"), 200)
+        self.push.assert_called_once_with("Pistolet gagné.", "Pistolet", "", 6000, key="pistolm1|13", cooldown_ms=600000)
 
     def test_frame_accepts_binary_from_local_page(self):
         path = "/api/phospho/frame"

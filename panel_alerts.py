@@ -29,6 +29,10 @@ _lock = threading.Lock()
 _current: dict | None = None
 _pending: list[dict] = []
 _last_seen: dict[str, float] = {}
+# Même événement envoyé par plusieurs pages du dashboard (pistolet de la manche 13 de ce match, CPU au max…) :
+# le premier passe, les autres sont ignorés pendant la pause propre à cet événement
+_keys: dict[str, tuple[float, float]] = {}
+KEY_MIN_SECONDS, KEY_MAX_SECONDS = 60, 3600
 QUEUE_MAX = 5
 DUPLICATE_SECONDS = 60
 # Fun facts et lore : un seul toutes les 10 minutes, même si plusieurs pages du dashboard en envoient
@@ -69,7 +73,7 @@ def _font(size: int, bold: bool = True):
 
 
 def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6000,
-         *, round_event: dict | None = None) -> None:
+         *, round_event: dict | None = None, key: str | None = None, cooldown_ms: int | None = None) -> None:
     text = " ".join(str(text or "").split())
     if not text:
         return
@@ -81,6 +85,11 @@ def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6
         duplicate = text in _last_seen
         if duplicate:
             _last_seen[text] = now
+            return
+        key = str(key or "")[:120]
+        for old in [k for k, (seen, gap) in _keys.items() if now - seen >= gap]:
+            del _keys[old]
+        if key and key in _keys:
             return
         global _last_fact
         if label in FACT_LABELS:
@@ -100,6 +109,12 @@ def push(text: str, label: str = "Commentaire", kind: str = "", life_ms: int = 6
                 return
             context = {**context, "round": rnd, "round_source": "alert"}
         _last_seen[text] = now
+        if key:
+            try:
+                gap = float(cooldown_ms) / 1000 if cooldown_ms else 600.0
+            except (TypeError, ValueError):
+                gap = 600.0
+            _keys[key] = (now, max(KEY_MIN_SECONDS, min(KEY_MAX_SECONDS, gap)))
         _pending.append({"text": text[:180], "label": str(label or "Commentaire")[:30],
                          "kind": kind if kind in COLORS else "", "life": life, "context": context})
         if len(_pending) > QUEUE_MAX:
