@@ -1,4 +1,4 @@
-// Ville en pixel art du mur du fond de la chambre (drawArt dans phosphor_ui.html).
+// Ville en pixel art du mur du fond de la chambre (drawArt dans ui/chambre/murs.js).
 // Vérifie l'équilibre avec la pièce : ville pas trop claire, rien de la ville collé aux objets.
 // Lancer : node --test test_phosphor_ville.cjs
 const assert = require('node:assert/strict');
@@ -7,7 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const page = fs.readFileSync(path.join(__dirname, 'phosphor_ui.html'), 'utf8');
+const page = require('./ui_assemble.cjs').page();   // la page du dashboard, assemblée depuis ui/
 const start = page.indexOf('  function drawArt() {');
 const end = page.indexOf('  // ── Parallaxe à la souris');
 assert.ok(start > 0 && end > start, 'la fonction drawArt doit rester dans la page, juste avant la parallaxe');

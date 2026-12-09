@@ -11,7 +11,7 @@ La logique et la mise en page sont finies (style du dashboard : néon, Oxanium +
 | `wrapped_exclude.json` | Artistes ou chaînes à ne pas compter (créé au premier clic « pas de la musique ») |
 | `control_server.py` | Routes `/api/wrapped…` et `/api/cascade/lyrics-only…` |
 | `render.py` | Mode paroles seules sur l'écran du boîtier |
-| `phosphor_ui.html` | Fin du fichier : bloc « Wrapped (touche W) et Paroles seules (touche P) » |
+| `ui/wrapped/` | Bloc « Wrapped (touche W) et Paroles seules (touche P) » (`wrapped.css`, `wrapped.html`, `wrapped.js`) |
 
 ## Touches (dashboard)
 
@@ -28,7 +28,7 @@ La logique et la mise en page sont finies (style du dashboard : néon, Oxanium +
 
 ## Pour le design : quoi remplacer
 
-Dans le bloc à la fin de `phosphor_ui.html` :
+Dans `ui/wrapped/wrapped.js` :
 
 - `window.renderWrapped(data, root)` : dessine le Wrapped. `root` = `#wrapped`. Le reste
   (chargement, touches, navigation, bouton fermer) est déjà branché.
@@ -123,7 +123,7 @@ les jours peuvent être décalés. `totals.approx_share` dit quelle part de la p
 - `/api/lyrics/state` et l'évènement SSE des paroles ont 3 champs de plus :
   `karaoke` (`{text, start, end, words: [[car_début, car_fin, t_début, t_fin]], exact}` ou null),
   `playing` (la lecture avance) et `position_age` (âge de `position` en secondes).
-- Dashboard : bloc « Karaoké » à la fin de `phosphor_ui.html`. Il découpe `#lo-cur` et `.tv-cur`
+- Dashboard : bloc « Karaoké », `ui/paroles/karaoke.html`. Il découpe `#lo-cur` et `.tv-cur`
   en `<span class="kw">` (classes `sung` / `singing` + variable `--k` en %) une fois que la ligne
   affichée correspond, sans changer leur rendu. Le style est dans les règles `.kara .kw`.
 
@@ -164,7 +164,7 @@ les jours peuvent être décalés. `totals.approx_share` dit quelle part de la p
 
 ## Ajouts du 2 décembre
 
-- Phospho chante sur la voix : `window.karaokeVoice()` (bloc Karaoké de `phosphor_ui.html`) dit si un mot
+- Phospho chante sur la voix : `window.karaokeVoice()` (`ui/paroles/karaoke.html`) dit si un mot
   est chanté en ce moment et à quel point la bouche s'ouvre (environ une ouverture par syllabe). La face
   `chante` l'utilise ; sans mots minutés, la bouche reste sur le beat. Pendant un passage instrumental
   (plus de 0,6 s avant la ligne ou 0,8 s après), il danse sans chanter (`kiffe`).

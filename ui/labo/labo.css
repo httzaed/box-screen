@@ -1,0 +1,111 @@
+#labo{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:43,255,136;--void:#010302;--panel:#06140d;--sunken:#020b06;--screen:#010503;--l1:#123021;--l2:#1d4a31;--l3:#2b6b47;--sig:#2bff88;--alt:#2bff88;--onsig:#011006;--ink:#eafff2;--txt:#d6f5e3;--dim:#8fb39f;--faint:#6f917e;--ghost:#4d6e5c;--ml:#4fc486;--mm:#1d7347;--md:#0a2e1c;--mg:#03140b;--gh:inset 0 0 18px #2bff8847,0 0 14px #2bff884d;--ga:0 0 22px #2bff888c,inset 0 0 12px #ffffff59;--gt:0 0 14px #2bff88b3;
+  position:fixed;inset:0;z-index:9000;overflow:hidden;background:var(--void);color:var(--txt);font-family:'JetBrains Mono',Consolas,monospace;font-size:13px;line-height:1.4;perspective:900px;cursor:default;user-select:none;-webkit-user-select:none}
+body.valo #labo{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:255,43,63;--void:#08080e;--panel:#14070a;--sunken:#0b0203;--screen:#0b0203;--l1:#2a1419;--l2:#3d0f14;--l3:#99414a;--sig:#ff2b3f;--alt:#d0021b;--onsig:#100203;--ink:#faf2f3;--txt:#ecdfe1;--dim:#a98387;--faint:#94767a;--ghost:#6e5256;--ml:#e0525c;--mm:#94202b;--md:#3a080e;--mg:#160407;--gh:inset 0 0 18px #ff2b3f47,0 0 14px #ff2b3f4d;--ga:0 0 22px #ff2b3f8c,inset 0 0 12px #ffffff59;--gt:0 0 14px #ff2b3fb3}
+#labo[hidden]{display:none}
+/* Longueur de la pièce, du bord de l'écran au mur du fond. La chambre fait 1200 px : le labo est 3 fois plus long.
+   --lk : force des lumières (1 dans le thème, plus fort sur les murs blancs). --fog : couleur du voile du fond. */
+#labo{--len:3600px;--lk:1;--fog:var(--void)}
+/* Labo blanc à lumière bleue (touche E) : murs blancs, quadrillage gris clair, rubans de LED et lumière en bleu.
+   Mêmes noms de couleurs que le thème, autres valeurs. Écrit aussi pour body.valo, sinon le rouge reprend la main. */
+#labo.lb-blanc,body.valo #labo.lb-blanc{--sr:43,140,255;--sig:#2b8cff;--alt:#2b8cff;--void:#dfe6ef;--panel:#ffffff;--sunken:#eef2f7;--screen:#f8fafd;--l1:#e3e9f1;--l2:#ccd7e5;--l3:#9db1c9;--onsig:#ffffff;--ink:#0b1b2e;--txt:#1c2f45;--dim:#5b6f86;--faint:#7f91a6;--ghost:#a9b7c8;--ml:#e6ecf4;--mm:#b9c6d7;--md:#d5deea;--mg:#eef2f7;--gh:inset 0 0 18px #2b8cff47,0 0 14px #2b8cff4d;--ga:0 0 22px #2b8cff8c,inset 0 0 12px #ffffff59;--gt:0 0 14px #2b8cffb3;--lk:2.2;--fog:#b9c9de}
+#labo.lb-blanc .lb-warp{mix-blend-mode:multiply}
+#labo .lb-world{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 50% 900px}
+#labo .lb-face{position:absolute;box-sizing:border-box;border:1px solid var(--l3);background-color:var(--screen);overflow:hidden}
+/* Traits du quadrillage : 2 px, et plus épais quand les faces sont dessinées au quart (--zf:.25), sinon ils disparaissent */
+#labo{--gq:calc(1px / var(--zf))}
+#labo .lb-face::before{content:'';position:absolute;inset:-80px;background-image:linear-gradient(var(--l2) var(--gq),transparent var(--gq)),linear-gradient(90deg,var(--l2) var(--gq),transparent var(--gq));background-size:80px 80px;will-change:transform;pointer-events:none}
+#labo .lb-side{background-color:var(--sunken)}
+#labo .lb-wf::before,#labo .lb-wc::before{background-image:linear-gradient(var(--l2) calc(2 * var(--gq)),transparent calc(2 * var(--gq))),linear-gradient(90deg,var(--l2) var(--gq),transparent var(--gq))}
+@keyframes lb-gl{to{transform:translateX(-80px)}}@keyframes lb-gr{to{transform:translateX(80px)}}@keyframes lb-gf{to{transform:translateY(80px)}}@keyframes lb-gc{to{transform:translateY(-80px)}}
+#labo .lb-wl::before{animation:lb-gl 30s linear infinite}#labo .lb-wr::before{animation:lb-gr 30s linear infinite}#labo .lb-wf::before{animation:lb-gf 30s linear infinite}#labo .lb-wc::before{animation:lb-gc 30s linear infinite}
+/* Mémoire graphique (8 décembre). Chaque mur, avec son quadrillage, son voile et ses lumières, est une grande image gardée par la carte
+   graphique. À taille réelle, le labo en demandait 461 Mo sur un écran 1080p et plus de 512 Mo en 1440p. Or Chrome s'arrête à 512 Mo :
+   au-delà, il jette des images et les redessine sans arrêt (tout clignotait, et Phospho ne s'affichait presque plus).
+   Les murs, le sol et le plafond sont donc dessinés à moitié taille (zoom) puis regrossis 2 fois par la transformation (scale).
+   Le mur du fond, vu de très loin, est dessiné au quart. À l'écran rien ne bouge, et la mémoire est divisée par 2,5.
+   --zf : la taille de dessin des faces (.5). Sur un très grand écran (4K), le script la passe à .25 : les murs proches sont un peu
+   moins nets, mais on reste sous la limite. Le mur du fond prend la moitié de --zf.
+   Avec zoom, toutes les longueurs écrites dans la face et dans ce qu'elle contient sont réduites d'elles-mêmes (px, vh, --u) :
+   on continue d'écrire les vraies mesures de la pièce. Deux exceptions, sur la face elle-même : sa taille en % (100% x --zf = toute
+   la hauteur) et son translateZ (500px divisé par --zf).
+   Mesurer : la mémoire des dalles de Chrome (cc/tile_memory), labo ouvert. Rester sous celle de la chambre. */
+#labo{--zf:.5}
+#labo .lb-back{left:0;top:0;width:calc(50% * var(--zf));height:calc(50% * var(--zf));zoom:calc(var(--zf) / 2);transform-origin:left top;transform:translateZ(calc((500px - var(--len)) * 2 / var(--zf))) scale(calc(2 / var(--zf)))}
+#labo .lb-wl{left:0;top:0;width:var(--len);height:calc(100% * var(--zf));zoom:var(--zf);transform-origin:left top;transform:translateZ(calc(500px / var(--zf))) rotateY(90deg) scale(calc(1 / var(--zf)))}
+#labo .lb-wr{right:0;top:0;width:var(--len);height:calc(100% * var(--zf));zoom:var(--zf);transform-origin:right top;transform:translateZ(calc(500px / var(--zf))) rotateY(-90deg) scale(calc(1 / var(--zf)))}
+#labo .lb-wc{left:0;top:0;width:calc(100% * var(--zf));height:var(--len);zoom:var(--zf);transform-origin:left top;transform:translateZ(calc(500px / var(--zf))) rotateX(-90deg) scale(calc(1 / var(--zf)))}
+#labo .lb-wf{left:0;bottom:0;width:calc(100% * var(--zf));height:var(--len);zoom:var(--zf);transform-origin:left bottom;transform:translateZ(calc(500px / var(--zf))) rotateX(90deg) scale(calc(1 / var(--zf)))}
+#labo .lb-world{pointer-events:none}
+#labo .lb-warp{position:absolute;left:0;right:0;top:-40%;bottom:-40%;z-index:4;pointer-events:none;opacity:0;mix-blend-mode:screen;background:linear-gradient(transparent 0 11%,rgba(var(--sr),.55) 11% 12.5%,transparent 12.5% 37%,rgba(var(--sr),.35) 37% 41%,transparent 41% 63%,rgba(var(--sr),.6) 63% 63.8%,transparent 63.8% 82%,rgba(var(--sr),.3) 82% 85%,transparent 85%),repeating-linear-gradient(transparent 0 3px,rgba(var(--sr),.12) 3px 4px);will-change:transform,opacity}
+#labo .lb-lt{position:absolute;pointer-events:none}
+#labo .lb-led{position:absolute;height:6px;background:var(--sig);pointer-events:none;opacity:.3;will-change:opacity}
+#labo .lb-led::after{content:'';position:absolute;left:0;right:0;top:100%;height:64px;background:linear-gradient(rgba(var(--sr),.6),transparent)}
+#labo .lb-lt.lb-pulse{opacity:.7;will-change:opacity}
+#labo .lb-plinthe{position:absolute;left:0;right:0;bottom:0;height:18px;background:var(--mm);border-top:3px solid var(--ml)}
+#labo .lb-ck{position:absolute;width:18px;height:18px;border:0 solid var(--l3);z-index:5;pointer-events:none}
+/* Voile du fond : les murs, le sol et le plafond s'assombrissent en s'éloignant (sinon la pièce longue paraît plate) */
+#labo .lb-fog{position:absolute;inset:0;pointer-events:none;opacity:.8}
+#labo .lb-wl .lb-fog{background:linear-gradient(90deg,transparent 30%,var(--fog))}
+#labo .lb-wr .lb-fog{background:linear-gradient(270deg,transparent 30%,var(--fog))}
+#labo .lb-wc .lb-fog{background:linear-gradient(180deg,transparent 30%,var(--fog))}
+#labo .lb-wf .lb-fog{background:linear-gradient(0deg,transparent 30%,var(--fog))}
+#labo .lb-back .lb-fog{background:var(--fog);opacity:.7}
+/* Cabine de création : un plan debout, face à nous, posé au sol contre un mur, sur toute la hauteur de la pièce.
+   Style normal : un dessin lisse (.lb-cs) et des bulles (.lb-bub). Sa lumière : une tache sur le mur derrière, une au sol (.lb-cab-l),
+   plus faibles au fond de la pièce (--pres : 1 tout près, vers 0,2 au fond). */
+#labo .lb-cab{position:absolute;bottom:0;height:100%;aspect-ratio:64/275;pointer-events:none}
+/* Cabine du style normal : métal (3 tons et un bord), lampe, liquide (bord et cœur), verre. D'autres valeurs dans le labo blanc.
+   --k (posé sur chaque cabine) : part du voile du fond, 0 près de nous. */
+#labo{--b-m1:var(--t2);--b-m2:var(--t3);--b-m3:var(--t4);--b-edge:var(--t5);--b-lamp:var(--t8);--c-la:.12;--c-lb:.34;--c-glass:.55;--b-k:color-mix(in srgb,var(--void) 55%,#000);--b-mh:var(--t5);--b-f1:var(--t5);--b-f2:var(--t6);--u:calc(100vh / 1080)}
+#labo.lb-blanc,body.valo #labo.lb-blanc{--b-m1:#bcc8d6;--b-m2:#dfe6ee;--b-m3:#ffffff;--b-edge:#8ea2ba;--b-lamp:#ffffff;--c-la:.42;--c-lb:.7;--c-glass:.2;--b-k:#34465c;--b-mh:#ffffff;--b-f1:#174a7d;--b-f2:#f4f8fc}
+/* Voile du fond sans filtre : chaque cabine et chaque meuble recalcule ses couleurs en les tirant vers celle du voile.
+   --kp : part du voile en pourcentage, --pr : ce qui reste des lumières (les deux sont posés par le script, selon la profondeur).
+   Avant, c'était un filtre par cabine et par meuble (brightness) : sur la carte graphique, ça faisait clignoter les cabines. */
+#labo{--c-m1:var(--b-m1);--c-m2:var(--b-m2);--c-m3:var(--b-m3);--c-edge:var(--b-edge);--c-lamp:var(--b-lamp);--c-k:var(--b-k);--c-mh:var(--b-mh);--c-f1:var(--b-f1);--c-f2:var(--b-f2);--c-sig:var(--sig);--c-void:var(--void)}
+#labo .lb-cab,#labo .lb-mb{--c-m1:color-mix(in srgb,var(--fog) var(--kp,0%),var(--b-m1));--c-m2:color-mix(in srgb,var(--fog) var(--kp,0%),var(--b-m2));--c-m3:color-mix(in srgb,var(--fog) var(--kp,0%),var(--b-m3));--c-edge:color-mix(in srgb,var(--fog) var(--kp,0%),var(--b-edge));--c-lamp:color-mix(in srgb,var(--fog) var(--kp,0%),var(--b-lamp));--c-k:color-mix(in srgb,var(--fog) var(--kp,0%),var(--b-k));--c-mh:color-mix(in srgb,var(--fog) var(--kp,0%),var(--b-mh));--c-f1:color-mix(in srgb,var(--fog) var(--kp,0%),var(--b-f1));--c-f2:color-mix(in srgb,var(--fog) var(--kp,0%),var(--b-f2));--c-sig:color-mix(in srgb,var(--fog) var(--kp,0%),var(--sig));--c-void:color-mix(in srgb,var(--fog) var(--kp,0%),var(--void))}
+/* Mobilier, style normal. Un meuble : un plan debout (.lb-mb) qui porte un dessin lisse (.lb-ms). Chaque forme a sa teinte en classe :
+   lt- pour les aplats, ls- pour les traits. --u : une unité de la pièce (la pièce fait 1080 unités de haut). */
+#labo .lb-mb{position:absolute;pointer-events:none}
+#labo .lb-ms{position:absolute;inset:0;width:100%;height:100%}
+#labo .lb-bras{overflow:hidden}
+#labo .lb-bras-bas{overflow:visible;will-change:transform}
+#labo .lt-K{fill:var(--c-k)}#labo .lt-M1{fill:var(--c-m1)}#labo .lt-M2{fill:var(--c-m2)}#labo .lt-M3{fill:var(--c-m3)}#labo .lt-MH{fill:var(--c-mh)}
+#labo .lt-M1,#labo .lt-M2,#labo .lt-M3,#labo .lt-MV{stroke:var(--c-edge);stroke-width:1px}
+#labo .lt-G1{fill:rgba(var(--sr),calc(.2 * var(--pr,1)))}#labo .lt-G2{fill:rgba(var(--sr),calc(.38 * var(--pr,1)))}#labo .lt-G3{fill:rgba(var(--sr),calc(.58 * var(--pr,1)))}#labo .lt-F1{fill:var(--c-f1)}#labo .lt-F2{fill:var(--c-f2)}
+#labo .lt-LU{fill:var(--c-sig)}#labo .lt-WH{fill:var(--c-lamp)}#labo .lt-V{fill:rgba(var(--sr),calc(.1 * var(--pr,1)));stroke:rgba(var(--sr),calc(.5 * var(--pr,1)));stroke-width:1.5px}
+#labo .ls-K{stroke:var(--c-k)}#labo .ls-M1{stroke:var(--c-m1)}#labo .ls-M2{stroke:var(--c-m2)}#labo .ls-M3{stroke:var(--c-m3)}#labo .ls-MH{stroke:var(--c-mh)}
+#labo .ls-G3{stroke:rgba(var(--sr),calc(.58 * var(--pr,1)))}#labo .ls-F1{stroke:var(--c-f1)}#labo .ls-F2{stroke:var(--c-f2)}#labo .ls-LU{stroke:var(--c-sig)}#labo .ls-WH{stroke:var(--c-lamp)}
+/* Ce qui est à plat sur le plafond (tuyaux, chemins de câbles, rail du bras, bouches d'aération) et sur le sol (bandes, câbles) */
+#labo .lb-dc{position:absolute;pointer-events:none}
+#labo .lb-tuyau{background:linear-gradient(var(--c-m3) 28px,transparent 28px) 0 586px/100% 390px repeat-y,linear-gradient(90deg,var(--c-k),var(--c-m1) 14%,var(--c-m3) 36%,var(--c-mh) 50%,var(--c-m3) 64%,var(--c-m1) 86%,var(--c-k))}
+#labo .lb-chemin{background:linear-gradient(var(--c-m3) 9px,transparent 9px) 0 0/100% 130px repeat-y,linear-gradient(90deg,var(--c-k) 0 8.3%,transparent 8.3% 91.7%,var(--c-k) 91.7%),repeating-linear-gradient(90deg,var(--c-m1) 0 6px,var(--c-m2) 6px 12px)}
+#labo .lb-rail{background:linear-gradient(90deg,transparent 0 28%,var(--c-k) 28% 34%,var(--c-m2) 34% 44%,var(--c-mh) 44% 56%,var(--c-m2) 56% 66%,var(--c-k) 66% 72%,transparent 72%),linear-gradient(var(--c-m1) 14px,transparent 14px) 0 0/100% 195px repeat-y}
+#labo .lb-bouche{box-sizing:border-box;border:8px solid var(--c-m3);background:repeating-linear-gradient(180deg,var(--c-k) 0 11px,var(--c-m1) 11px 22px)}
+#labo .lb-bande{background:repeating-linear-gradient(45deg,var(--sig) 0 20px,var(--c-k) 20px 40px);opacity:.85}
+#labo .lb-cables svg{position:absolute;inset:0;width:100%;height:100%}
+#labo .lb-cable,#labo .lb-cable-r{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke}
+#labo .lb-cable{stroke:var(--c-k);stroke-width:13px}
+#labo .lb-cable-r{stroke:var(--c-m3);stroke-width:3px}
+#labo .lb-cs{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+/* La toile de ce qui bouge dans une cabine (Phospho, ligne, cadran, voyants) : entre les deux dessins fixes. Sa place : TX, TY, TW, TH dans le script. */
+#labo .lb-cv{position:absolute;left:19.53%;top:45.45%;width:62.5%;height:48.18%}
+#labo .lb-bub{position:absolute;left:22.7%;width:54.6%;top:46.9%;height:32.3%;overflow:hidden;pointer-events:none;opacity:calc(1 - var(--k,0))}
+#labo .lb-bub i{position:absolute;left:0;right:0;top:0;height:200%;background-image:radial-gradient(circle at 18% 12%,rgba(255,255,255,.7) 0 1.5px,transparent 2px),radial-gradient(circle at 62% 30%,rgba(255,255,255,.5) 0 2px,transparent 2.5px),radial-gradient(circle at 80% 58%,rgba(255,255,255,.6) 0 1.2px,transparent 1.8px),radial-gradient(circle at 35% 74%,rgba(255,255,255,.45) 0 2px,transparent 2.5px),radial-gradient(circle at 50% 92%,rgba(255,255,255,.6) 0 1.5px,transparent 2px);background-size:100% 50%;animation:lb-bub 11s linear infinite;will-change:transform}
+@keyframes lb-bub{to{transform:translateY(-50%)}}
+/* Style pixels (touche X) : tout le labo sur une seule image basse définition, agrandie sans lissage. La pièce en 3D est alors retirée. */
+#labo .lb-px{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:none}
+#labo.lb-pixels .lb-px{display:block}
+#labo.lb-pixels .lb-world{display:none}
+#labo .lb-cab-l{background:radial-gradient(ellipse at center,rgba(var(--sr),calc((.24 + .1 * var(--lk)) * var(--pres,1))),transparent 70%)}
+/* Bouton de l'éclairage, comme le bouton I de la chambre */
+#labo .lb-hud{position:absolute;z-index:5}
+#labo .lb-btn{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;background:var(--panel);border:1px solid var(--l2);border-radius:2px;color:var(--txt);font:inherit;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:box-shadow .15s,border-color .15s}
+#labo .lb-btn:hover{border-color:var(--sig);box-shadow:var(--gh)}
+#labo .lb-btn:focus-visible{outline:2px solid var(--sig);outline-offset:3px}
+#labo .lb-btn.lb-sel{background:var(--sig);border-color:var(--sig);color:var(--onsig);box-shadow:var(--ga)}
+/* Phospho reste au-dessus du labo dès l'ouverture et jusqu'à la fin de la fermeture (classe labo-ici, posée tout de suite).
+   Avant, il attendait labo-open, qui n'arrive qu'après l'allumage de l'écran : il disparaissait un instant sous le labo. */
+body.labo-ici #bonhomme{z-index:9002!important}
+body.labo-ici #phospho-bulle{z-index:9003!important}
+body.labo-open main.app,body.labo-open .bg-floor,body.labo-open .crt-overlay{visibility:hidden}
+@media (prefers-reduced-motion:reduce){#labo .lb-face::before,#labo .lb-face,#labo .lb-bub i{animation:none!important}#labo .lb-btn,#labo .lb-bras,#labo .lb-bras-bas{transition:none!important}}

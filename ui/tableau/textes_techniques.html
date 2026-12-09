@@ -1,0 +1,36 @@
+<script>
+/* Textes techniques (source des paroles, calibrage, état de l'IA, explication de l'éclairage) :
+   retirés de l'affichage, lisibles au survol d'une petite pastille « i » à côté du titre concerné.
+   Les éléments d'origine restent dans la page (masqués visuellement) : le code qui les remplit ne change pas. */
+(function () {
+  const $ = id => document.getElementById(id);
+  function tip(host, sources) {
+    if (!host) return;
+    sources = sources.filter(Boolean);
+    sources.forEach(s => s.classList.add('tech-hidden'));
+    const b = document.createElement('span');
+    b.className = 'info-tip'; b.tabIndex = 0; b.textContent = 'i'; b.setAttribute('role', 'note');
+    host.append(b);
+    const upd = () => {
+      const t = sources.map(s => s.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+      if (b.title !== t) { b.title = t; b.setAttribute('aria-label', t || 'Infos'); }
+      b.hidden = !t;
+    };
+    sources.forEach(s => new MutationObserver(upd).observe(s, { childList: true, characterData: true, subtree: true }));
+    upd();
+  }
+  tip($('lyrics-section'), [document.querySelector('.lyrics-panel .section-head > .muted'), $('lyrics-calib')]);
+  tip($('pc-section'), [$('ia-status')]);
+  tip([...document.querySelectorAll('.zone-settings h3')][0], [$('zone-behavior')]);
+
+  // Réglages de paroles (recherche à la main, décalage) : rangés dans « Choisir les paroles ».
+  // On déplace les éléments eux-mêmes : leurs écouteurs restent branchés.
+  const menu = $('lyrics-menu'), search = document.querySelector('.lyrics-panel .lyrics-search'), offset = document.querySelector('.lyrics-panel .offset-row');
+  if (menu && search && offset) {
+    const box = document.createElement('div'); box.className = 'lm-tools';
+    const h = document.createElement('span'); h.className = 'eyebrow'; h.textContent = 'Corriger à la main';
+    box.append(h, offset, search);
+    (menu.querySelector('.lm-foot') || menu.lastElementChild).before(box);
+  }
+})();
+</script>

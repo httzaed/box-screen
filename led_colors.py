@@ -2,7 +2,7 @@
 
 Valeurs calibrées à l'oeil sur les vraies LEDs (test_led_presets.py, 2026-11-17) :
 les LEDs sont linéaires, donc les canaux secondaires sont bien plus bas qu'à
-l'écran. Les couleurs écran du dashboard restent dans phosphor_ui.html.
+l'écran. Les couleurs écran du dashboard restent dans ui/ (la page).
 """
 import re
 

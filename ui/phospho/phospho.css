@@ -1,0 +1,57 @@
+#bonhomme{--bx-l:#4fc486;--bx-m:#1d7347;--bx-d:#0a2e1c;--bx-s:var(--grn,#2bff88);--bx-g:#03140b;
+  position:fixed;left:0;top:0;width:120px;height:154px;z-index:8000;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  filter:drop-shadow(0 10px 18px rgba(0,0,0,.55))}
+#bonhomme.drag{cursor:grabbing}
+#bonhomme.under{z-index:80}
+#bonhomme[hidden]{display:none}
+#bonhomme svg{display:block;width:100%;height:100%;overflow:visible}
+body.valo #bonhomme{--bx-l:#e0525c;--bx-m:#94202b;--bx-d:#3a080e;--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
+#bonhomme .bx-flick{animation:bxflick .2s steps(3)}
+@keyframes bxflick{0%{opacity:.15}50%{opacity:.9}100%{opacity:1}}
+#bonhomme .bx-dim{opacity:.55;transition:opacity .6s}
+#bonhomme.over-wrapped{z-index:9002}
+#phospho-bulle{position:fixed;left:0;top:0;z-index:8001;max-width:220px;padding:9px 13px;border-radius:14px;background:#11141b;color:#e8ebf0;
+  border:1.5px solid var(--grn,#2bff88);box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 14px color-mix(in srgb,var(--grn,#2bff88) 25%,transparent);
+  font:600 13px/1.35 'JetBrains Mono',monospace;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s}
+#phospho-bulle.on{opacity:1;transform:none}
+#phospho-bulle .bulle-label{display:block;color:var(--grn,#2bff88);font-size:11px;margin-bottom:3px}
+#phospho-bulle::after{content:"";position:absolute;left:22px;bottom:-7px;width:12px;height:12px;background:#11141b;border-right:1.5px solid var(--grn,#2bff88);border-bottom:1.5px solid var(--grn,#2bff88);transform:rotate(45deg)}
+@media(prefers-reduced-motion:reduce){#phospho-bulle{transition:none}}
+#bonhomme.lyr{transition:transform .5s cubic-bezier(.2,.9,.25,1),width .5s cubic-bezier(.2,.9,.25,1),height .5s cubic-bezier(.2,.9,.25,1)}
+/* Écran de Phospho agrandi pour les paroles (touche P) */
+#phospho-tv{--bx-s:var(--grn,#2bff88);--bx-g:#03140b;position:fixed;left:0;top:0;width:10px;height:10px;z-index:7999;display:none;box-sizing:border-box;border-radius:34px;cursor:pointer;
+  background:linear-gradient(160deg,#3d424e,#20232b 50%,#111318);transform-origin:50% 100%;
+  box-shadow:4px -3px 0 #2a2e37,8px -6px 0 #20232a,12px -8px 0 #181a20,16px -11px 0 #101216,0 34px 90px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1.5px rgba(255,255,255,.06);
+  transition:left .6s cubic-bezier(.2,.9,.25,1),top .6s cubic-bezier(.2,.9,.25,1),width .6s cubic-bezier(.2,.9,.25,1),height .6s cubic-bezier(.2,.9,.25,1),border-radius .6s}
+body.valo #phospho-tv{--bx-s:var(--grn,#ff2b3f);--bx-g:#160407}
+#phospho-tv.on{display:block}
+#phospho-tv .tv-glass{position:absolute;left:min(10.3%,28px);right:min(10.3%,28px);top:min(11.7%,26px);bottom:min(18%,56px);border-radius:min(22px,12%);overflow:hidden;
+  background:radial-gradient(ellipse at 50% 46%,color-mix(in srgb,var(--bx-s) 20%,transparent),var(--bx-g) 55%,#010203);box-shadow:0 0 0 min(8px,3%) #050608,inset 0 0 70px rgba(0,0,0,.85)}
+#phospho-tv .tv-glass::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.32) 0 1.5px,transparent 1.5px 4px),radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.7))}
+#phospho-tv .tv-glass::before{content:"";position:absolute;left:2%;top:2%;width:46%;height:58%;pointer-events:none;border-radius:18px 0 70% 0;background:linear-gradient(135deg,rgba(255,255,255,.07),transparent 60%)}
+#phospho-tv .tv-track,#phospho-tv .tv-lines,#phospho-tv .tv-bar{opacity:0;transition:opacity .35s}
+#phospho-tv.ready .tv-track,#phospho-tv.ready .tv-lines,#phospho-tv.ready .tv-bar{opacity:1}
+#phospho-tv .tv-track{position:absolute;top:22px;left:30px;right:30px;font:500 15px/1.3 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--bx-s);opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+#phospho-tv.ready .tv-track{opacity:.6}
+#phospho-tv .tv-lines{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5em;padding:60px 5% 50px;text-align:center;
+  font-family:'Box Terminal','JetBrains Mono',monospace;color:var(--bx-s);text-shadow:0 0 6px var(--bx-s),0 0 26px color-mix(in srgb,var(--bx-s) 45%,transparent)}
+#phospho-tv .tv-lines>div{max-width:100%;line-height:1.22;overflow-wrap:anywhere;font-weight:600}
+#phospho-tv .tv-p1,#phospho-tv .tv-n1{font-size:clamp(20px,2.3vw,38px);opacity:.42}
+#phospho-tv .tv-p2,#phospho-tv .tv-n2{font-size:clamp(16px,1.7vw,28px);opacity:.2}
+#phospho-tv .tv-p3,#phospho-tv .tv-n3{font-size:clamp(14px,1.4vw,23px);opacity:.14}
+#phospho-tv .tv-cur{font-size:var(--fs,40px)}
+#phospho-tv .tv-cur.xs{--fs:clamp(56px,8.4vw,150px)}#phospho-tv .tv-cur.s{--fs:clamp(48px,6.2vw,112px)}#phospho-tv .tv-cur.m{--fs:clamp(40px,4.6vw,84px)}#phospho-tv .tv-cur.l{--fs:clamp(32px,3.5vw,64px)}
+#phospho-tv .tv-cur.note{--fs:clamp(70px,9vw,150px)}#phospho-tv .tv-cur.status{--fs:clamp(22px,2.4vw,38px);opacity:.7;letter-spacing:.12em}
+#phospho-tv .tv-cur.in{animation:tvIn .35s cubic-bezier(.2,.8,.2,1) both}
+@keyframes tvIn{from{opacity:0;transform:translateY(.3em);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+#phospho-tv .tv-bar{position:absolute;left:30px;right:30px;bottom:20px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--bx-s) 18%,transparent)}
+#phospho-tv .tv-bar i{display:block;height:100%;width:var(--p,0%);border-radius:inherit;background:var(--bx-s);box-shadow:0 0 8px var(--bx-s);transition:width .4s linear}
+#phospho-tv .tv-flash{position:absolute;inset:0;background:var(--bx-s);opacity:0;pointer-events:none}
+#phospho-tv.ready .tv-flash{animation:tvOn .5s ease-out}
+@keyframes tvOn{0%{opacity:.85;transform:scaleY(.015)}35%{opacity:.5;transform:scaleY(1)}100%{opacity:0;transform:scaleY(1)}}
+#phospho-tv .tv-spk{position:absolute;left:min(10%,34px);bottom:min(6%,18px);display:grid;gap:4px}
+#phospho-tv .tv-spk i{display:block;width:min(46px,9vw);height:4px;border-radius:2px;background:#07080a}
+#phospho-tv .tv-led{position:absolute;right:min(10%,34px);bottom:min(7%,22px);width:8px;height:8px;border-radius:50%;background:var(--bx-s);box-shadow:0 0 10px var(--bx-s)}
+#phospho-tv .tv-hint{position:absolute;left:0;right:0;bottom:min(6%,18px);text-align:center;font:500 11px/1 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:#8a93a3;opacity:0;transition:opacity .15s}
+#phospho-tv.ready .tv-hint{opacity:1;transition:opacity .4s .3s}
+@media(prefers-reduced-motion:reduce){#phospho-tv,#bonhomme.lyr{transition:none}#phospho-tv .tv-cur.in,#phospho-tv.ready .tv-flash{animation:none}}

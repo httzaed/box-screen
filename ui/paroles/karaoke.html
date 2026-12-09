@@ -1,0 +1,133 @@
+<style>
+/* ── Karaoké (paroles seules P : plein écran et écran de Phospho) ──
+   Les mots pas encore chantés sont en retrait ; le remplissage avance en continu avec un bord
+   fondu. La lueur ne change jamais d'un mot à l'autre (avant, chaque mot s'allumait et ça
+   clignotait) : une lueur douce et identique sur toute la ligne.
+   --kink = couleur de la ligne au moment du découpage. */
+.kara{text-shadow:none!important}
+.kara .kw{color:color-mix(in srgb,var(--kink) 36%,transparent);text-shadow:0 0 22px color-mix(in srgb,var(--kink) 22%,transparent)!important}
+.kara .kw.sung{color:var(--kink)}
+.kara .kw.singing{color:transparent;
+  background-image:linear-gradient(90deg,var(--kink) calc(var(--k,0%) - var(--kf,.35em)),color-mix(in srgb,var(--kink) 36%,transparent) calc(var(--k,0%) + var(--kf,.35em)));
+  -webkit-background-clip:text;background-clip:text}
+@media (prefers-reduced-motion:reduce){.kara .kw.singing{background-image:none;color:var(--kink)}}
+</style>
+<script>
+/* Karaoké : découpe la ligne en cours en mots (<span class="kw">) et les remplit au fil
+   de la lecture. Données : /api/lyrics/state, champ karaoke (mots minutés, voir karaoke.py).
+   Fluidité :
+   - horloge lissée : on avance à vitesse réelle et on rattrape les recalages en douceur
+     (même règle que karaoke.SmoothClock côté boîtier : 15 % par image, saut si > 0,4 s) ;
+   - avancée continue d'un mot à l'autre (courbe d'Hermite monotone, comme smooth_progress) ;
+   - bord fondu (--kf) au lieu d'une coupe nette.
+   Fonctionne sur #lo-cur (plein écran) et .tv-cur (écran de Phospho) sans toucher à leur rendu. */
+(function () {
+  const norm = t => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  let k = null, knots = null, target = null, at = 0, playing = false;
+  let clockPos = null, clockAt = 0;
+
+  function makeKnots(words) {
+    const xs = [words[0][2]], ys = [words[0][0]];
+    words.forEach(([cs, ce, t0, t1], i) => {
+      if (i) { if (t0 - xs[xs.length - 1] > 1e-3) { xs.push(t0); ys.push(cs); } else ys[ys.length - 1] = cs; }
+      if (t1 - xs[xs.length - 1] > 1e-3) { xs.push(t1); ys.push(ce); } else ys[ys.length - 1] = ce;
+    });
+    const n = xs.length, h = [], d = [], m = new Array(n).fill(0);
+    for (let i = 0; i < n - 1; i++) { h.push(xs[i + 1] - xs[i]); d.push((ys[i + 1] - ys[i]) / h[i]); }
+    for (let i = 1; i < n - 1; i++) {
+      if (d[i - 1] > 0 && d[i] > 0) { const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]); }
+    }
+    return { xs, ys, h, m };
+  }
+  function chars(pos) {
+    const { xs, ys, h, m } = knots, n = xs.length;
+    if (pos <= xs[0]) return 0;
+    if (pos >= xs[n - 1]) return ys[n - 1];
+    let i = 0; while (i < n - 2 && pos > xs[i + 1]) i++;
+    const t = (pos - xs[i]) / h[i], t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h[i] * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h[i] * m[i + 1];
+  }
+
+  const prev = window.lyricsOnlyUpdate;
+  window.lyricsOnlyUpdate = d => {
+    if (typeof prev === 'function') prev(d);
+    const nk = d && d.karaoke && d.karaoke.words && d.karaoke.words.length ? d.karaoke : null;
+    if (!nk) { k = knots = null; }
+    else if (!k || nk.text !== k.text || nk.start !== k.start) { k = nk; knots = makeKnots(nk.words); }
+    target = d && typeof d.position === 'number' ? d.position + (d.position_age || 0) : null;
+    at = performance.now();
+    playing = !!(d && d.playing);
+    if (target === null) clockPos = null;
+  };
+
+  function now(nowMs) {
+    // position annoncée par le serveur, prolongée jusqu'à maintenant
+    const aim = target + (playing ? Math.min(1.5, (nowMs - at) / 1000) : 0);
+    if (clockPos === null) { clockPos = aim; clockAt = nowMs; return aim; }
+    const predicted = clockPos + (playing ? (nowMs - clockAt) / 1000 : 0);
+    const err = aim - predicted;
+    clockPos = Math.abs(err) > 0.4 ? aim : predicted + err * 0.15;
+    clockAt = nowMs;
+    return clockPos;
+  }
+
+  function wrap(el) {
+    const text = k.text;
+    el.style.setProperty('--kink', getComputedStyle(el).color);
+    const frag = document.createDocumentFragment();
+    let pos = 0;
+    k.words.forEach(([cs, ce], i) => {
+      if (cs > pos) frag.append(text.slice(pos, cs));
+      const s = document.createElement('span');
+      s.className = 'kw'; s.dataset.i = i; s.textContent = text.slice(cs, ce);
+      frag.append(s); pos = ce;
+    });
+    if (pos < text.length) frag.append(text.slice(pos));
+    el.replaceChildren(frag);
+    el.classList.add('kara');
+    el._kara = k;
+  }
+
+  function paint(el, c) {
+    el.querySelectorAll('.kw').forEach(s => {
+      const [cs, ce] = k.words[s.dataset.i];
+      const f = (c - cs) / Math.max(ce - cs, 1e-3);
+      const st = f >= 1 ? 'sung' : f > 0 ? 'singing' : '';
+      if (s._st !== st) { s.classList.toggle('sung', st === 'sung'); s.classList.toggle('singing', st === 'singing'); s._st = st; }
+      if (st === 'singing') s.style.setProperty('--k', (f * 100).toFixed(2) + '%');
+    });
+  }
+
+  // Pour Phospho : la voix chante-t-elle en ce moment, et sa bouche doit-elle être ouverte ?
+  // null = pas de mots minutés (il garde alors sa bouche sur le beat).
+  window.karaokeVoice = nowMs => {
+    if (!k || target === null || !playing) return null;
+    const pos = clockPos !== null ? clockPos + (nowMs - clockAt) / 1000 : target + Math.min(1.5, (nowMs - at) / 1000);
+    const w = k.words, first = w[0][2], lastEnd = w[w.length - 1][3];
+    // entre deux lignes ou pendant un passage instrumental : il ne chante pas
+    if (pos < first - 0.6 || pos > lastEnd + 0.8) return { singing: false, open: 0, gap: true };
+    for (const [, , t0, t1] of w) {
+      if (pos >= t0 - 0.03 && pos < t1 + 0.03) {
+        const d = Math.max(t1 - t0, 0.08), f = Math.min(1, Math.max(0, (pos - t0) / d));
+        const n = Math.max(1, Math.round(d / 0.22));             // à peu près une ouverture par syllabe
+        return { singing: true, open: Math.abs(Math.sin(Math.PI * f * n)), gap: false };
+      }
+    }
+    return { singing: false, open: 0, gap: false };                // petite respiration entre deux mots
+  };
+  function frame(nowMs) {
+    requestAnimationFrame(frame);
+    if (!k || target === null) return;
+    const c = chars(now(nowMs));
+    for (const el of [document.getElementById('lo-cur'), document.querySelector('.tv-cur')]) {
+      if (!el || !el.getClientRects().length) continue;      // caché : rien à faire
+      if (el._kara !== k || !el.querySelector('.kw')) {
+        if (norm(el.textContent) !== norm(k.text)) continue;   // la ligne affichée n'est pas (encore) celle-ci
+        wrap(el);
+      }
+      paint(el, c);
+    }
+  }
+  requestAnimationFrame(frame);
+})();
+</script>

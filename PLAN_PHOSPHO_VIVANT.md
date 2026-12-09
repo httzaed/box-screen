@@ -21,7 +21,7 @@ Chaque chantier se livre seul, testé et commité, avant de passer au suivant.
   dans un sous-processus `voice_worker.py --jouer` (`play_wav`, `winsound.PlaySound`, bloquant).
   Deux chemins : `speak_response` (réponse à une question) et `say_aloud` (annonce, fin de minuteur).
   Côté serveur : `phospho_voice.py` (`command`, `status`), routes `/api/voice/...` dans `control_server.py`.
-- Bouche : dans `phosphor_ui.html`, la face `chante` règle l'ouverture avec `G.sing` (attribut `ry`),
+- Bouche : dans `ui/phospho/` (à l'époque `phosphor_ui.html`), la face `chante` règle l'ouverture avec `G.sing` (attribut `ry`),
   à partir de `window.karaokeVoice(...)`. Dans `phospho_solo.py`, `_voice(now)` fait la même chose sans page.
 - SSE : `control_server._sse_broadcast(type, data)` envoie déjà des évènements à la page (spectre, beat, paroles).
 - Phrases écrites : `phospho_llm.py`. Trois moments : `match`, `journee`, `morceau`. Le moment `morceau`

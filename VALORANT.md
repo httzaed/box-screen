@@ -72,7 +72,7 @@ Tests : `python test_valorant_source.py`
 
 ## Mode jeu (interface rouge + dashboard)
 
-Quand Valorant est lancé, `phosphor_ui.html` passe en rouge (palette « Rouges vifs et profonds » :
+Quand Valorant est lancé, le dashboard (`ui/`) passe en rouge (palette « Rouges vifs et profonds » :
 #D0021B, #B5121B, #960018, #5E0B12) avec un balayage plein écran, puis affiche un dashboard
 Valorant qui tient sur l'écran (1920 × 1080 et 1920 × 950) :
 
@@ -454,7 +454,7 @@ réplication) et se ferme à la fin. Échap (ou « Dashboard ») bascule avec le
   le groupe, l'heure et la forme du jour ont été testés sur des matchs mis de côté : ils n'aidaient pas à prévoir.
   La manche d'avant n'est connue que si la page était ouverte : sinon, le calcul fait sans.
   Coefficients : ceux de `valorant_model.json` s'il existe (voir « Réglage des chances »),
-  sinon `IG_W` dans `phosphor_ui.html`.
+  sinon `IG_W` dans `ui/valorant/en_partie.js`.
 - Manche en cours : quand l'écran est lu et que le réglage a un modèle « manche en cours », le bandeau
   affiche « Chances de la manche » : la chance bouge à chaque mort et à la pose de spike
   (« 3 contre 2, spike posée par vous »), et la chance de match bouge avec elle. La page relit
@@ -538,7 +538,7 @@ image, audio…), le temps de l'alerte : `panel_alerts.py`, branché dans `launc
 et la route POST `/api/valorant/alert`. Il faut que la page du dashboard soit ouverte (c'est elle qui
 décide des alertes). Police : Bahnschrift (Windows 10 et 11), sinon Arial gras.
 
-Catalogue de commentaires (`Q` dans `phosphor_ui.html`). Le petit titre dit ce qui se passe
+Catalogue de commentaires (`Q` dans `ui/valorant/alertes_catalogue.js`). Le petit titre dit ce qui se passe
 (« ACE », « Clutch 1v3 », « Leur éco »…). Couleurs : blanc (bien), rouge (aïe), orange (PC),
 doré (énorme : ace, gros clutch, MVP, note S, remontada, rank up, série de 5 victoires).
 

@@ -1,0 +1,25 @@
+/* ── Alertes commentaires (non bloquantes, disparaissent seules) ── */
+#valo-alerts{position:fixed;left:26px;top:92px;z-index:88;display:flex;flex-direction:column;align-items:flex-start;gap:10px;pointer-events:none;max-width:min(460px,calc(100vw - 32px))}
+.va{position:relative;padding:12px 18px 13px 20px;background:rgba(18,8,12,.96);border:1px solid var(--va-c,#B5121B);border-left:5px solid var(--va-c,#D0021B);color:#f0ede8;
+  clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%);box-shadow:0 10px 30px rgba(0,0,0,.55);animation:va-in .45s cubic-bezier(.2,.9,.2,1.15) both}
+.va.out{animation:va-out .45s cubic-bezier(.6,0,.8,.2) both}
+.va small{display:block;margin-bottom:5px;font:700 10px/1 var(--font-terminal);letter-spacing:.24em;text-transform:uppercase;color:var(--va-c,#ff4d5e)}
+.va p{margin:0;font:700 16px/1.35 var(--font-display)}
+.va i{position:absolute;left:0;bottom:0;height:2px;background:var(--va-c,#D0021B);animation:va-life linear both;animation-duration:var(--life,6s)}
+.va.good{--va-c:#f0ede8}.va.bad{--va-c:#ff4d5e}.va.pc{--va-c:#ffb347}
+.va.epic{--va-c:#ffc83c;box-shadow:0 0 34px rgba(255,200,60,.45),0 10px 30px rgba(0,0,0,.55)}
+.va.bad,.va.epic{animation:va-in .45s cubic-bezier(.2,.9,.2,1.15) both,va-shake .5s .4s ease-out both}
+@keyframes va-shake{0%,100%{translate:0}20%{translate:-7px}40%{translate:6px}60%{translate:-4px}80%{translate:2px}}
+.va.out.bad,.va.out.epic{animation:va-out .45s cubic-bezier(.6,0,.8,.2) both}
+@media(prefers-reduced-motion:reduce){.va.bad,.va.epic,.va.out.bad,.va.out.epic{animation:none}}
+@keyframes va-in{from{opacity:0;transform:translateX(60px) skewX(-6deg)}to{opacity:1;transform:none}}
+@keyframes va-out{to{opacity:0;transform:translateX(-40px)}}
+@keyframes va-life{from{width:100%}to{width:0}}
+#valo-alerts,#valo-alerts *{font-family:var(--font-display)!important}
+#valo-alerts .va small{font-family:var(--font-terminal)!important}
+@media(prefers-reduced-motion:reduce){.va,.va.out{animation:none}}
+
+
+@keyframes va-in{from{opacity:0;transform:translateY(-16px) translateX(-40px) skewX(-6deg)}to{opacity:1;transform:none}}
+.va p{font-size:18px}
+

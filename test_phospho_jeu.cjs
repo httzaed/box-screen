@@ -261,9 +261,7 @@ test('la page est entière et garde ses repères', () => {
 });
 
 test('les couleurs et les polices viennent du dashboard', () => {
-    const dashboard = path.join(__dirname, 'phosphor_ui.html');
-    if (!fs.existsSync(dashboard)) return;       // la page du jeu peut être testée seule
-    const tableau = fs.readFileSync(dashboard, 'utf8').toLowerCase();
+    const tableau = require('./ui_assemble.cjs').page().toLowerCase();
     const sansPolices = page.split(/\r?\n/).filter(l => !l.startsWith('@font-face')).join('\n');
     const couleurs = new Set((sansPolices.match(/#[0-9a-fA-F]{6}\b/g) || []).map(c => c.toLowerCase()));
     assert.ok(couleurs.size >= 10);

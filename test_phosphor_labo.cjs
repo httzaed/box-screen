@@ -1,4 +1,4 @@
-// Le labo (Ctrl+Alt+L) : une deuxième pièce, copie de la chambre, vide pour l'instant (bloc « Le labo » de phosphor_ui.html).
+// Le labo (Ctrl+Alt+L) : une deuxième pièce, copie de la chambre, vide pour l'instant (dossier ui/labo/).
 // Vérifie : la pièce est vide et 3 fois plus longue que la chambre, elle s'ouvre et se ferme, ses touches,
 // l'éclairage blanc à lumière bleue (touche E), les cabines de création (dessin, couleurs, cycle), les deux styles
 // (touche X : normal ou pixels, avec un quadrillage fixe en pixels), le mobilier (mêmes meubles dans les deux styles),
@@ -10,7 +10,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const page = fs.readFileSync(path.join(__dirname, 'phosphor_ui.html'), 'utf8');
+const page = require('./ui_assemble.cjs').page();   // la page du dashboard, assemblée depuis ui/
 const start = page.indexOf('<!-- ── Le labo (Ctrl+Alt+L)');
 const end = page.indexOf('<!-- ── La chambre de Phospho (touche R)');
 assert.ok(start > 0 && end > start, 'le bloc du labo doit rester dans la page, juste avant la chambre (ses touches passent en premier)');

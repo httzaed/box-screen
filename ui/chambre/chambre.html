@@ -1,0 +1,182 @@
+<div id="chambre" hidden role="dialog" aria-modal="true" aria-labelledby="ch-title">
+  <div class="ch-warp" id="ch-warp" aria-hidden="true"></div>
+  <div class="ch-world" id="ch-world">
+    <div class="ch-face ch-back">
+      <div class="ch-par" id="ch-par" role="img" aria-label="Ville en pixel art, en plusieurs plans">
+        <div class="ch-pl" style="--k:4px"><canvas class="ch-art ch-l0" width="1280" height="360"></canvas></div>
+        <div class="ch-pl" style="--k:10px"><canvas class="ch-art ch-l1" width="1280" height="360"></canvas></div>
+        <div class="ch-pl" style="--k:20px"><canvas class="ch-art ch-l2" width="1280" height="360"></canvas></div>
+        <div class="ch-pl" style="--k:36px"><canvas class="ch-art ch-l3" width="1280" height="360"></canvas></div>
+      </div>
+      <div class="ch-mull" aria-hidden="true" style="left:33.333%"></div>
+      <div class="ch-mull" aria-hidden="true" style="left:66.667%"></div>
+      <div class="ch-plinthe"></div>
+      <div class="ch-curtain" style="left:0"></div>
+      <div class="ch-curtain" style="right:0"></div>
+      <div style="position:absolute;left:-10px;right:-10px;top:24px;height:6px;background:var(--t4);border-radius:3px"></div>
+      <div class="ch-lt" style="left:0;right:0;top:0;height:34%;background:linear-gradient(rgba(var(--sr),.26),transparent)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at 340px calc(100% - 120px),rgba(var(--sr),.38),transparent 300px)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at calc(100% - 120px) calc(100% - 60px),rgba(var(--sr),.22),transparent 320px)"></div>
+      <div class="ch-led" style="left:0;right:0;top:12px"></div>
+      <button class="ch-obj ch-trace ch-ghost" id="ch-affiches" data-k="affiche" title="Les affiches que Phospho colle pendant ton absence." style="left:196px;top:31%;width:250px;height:250px"></button>
+      <div class="ch-stage">
+        <div class="ch-shelf"></div>
+        <div class="ch-led" style="left:44px;right:44px;top:308px;height:2px"></div>
+        <div class="ch-lt ch-pulse" style="left:36px;right:36px;top:310px;height:70px;background:linear-gradient(rgba(var(--sr),.3),transparent)"></div>
+        <div class="ch-eq" style="left:60px;clip-path:polygon(0 0,100% 0,0 100%)"></div>
+        <div class="ch-eq" style="right:60px;clip-path:polygon(0 0,100% 0,100% 100%)"></div>
+        <button class="ch-obj ch-trace ch-ghost" id="ch-mot" data-k="mot" title="Un mot de Phospho." style="left:560px;top:52px;width:52px;height:52px">
+          <span class="ch-fill" style="inset:3px;padding:12px 7px 0;background:var(--t8);box-shadow:0 4px 8px rgba(0,0,0,.45);transform:rotate(4deg);display:flex;flex-direction:column;gap:5px"><i style="height:2px;background:var(--t3)"></i><i style="height:2px;width:80%;background:var(--t3)"></i><i style="height:2px;width:55%;background:var(--t3)"></i></span>
+        </button>
+        <button class="ch-obj ch-ghost" id="ch-disque" data-k="disque" title="Un disque par mois, pour l'artiste du mois de Phospho." style="left:56px;top:196px;width:250px;height:104px">
+          <span class="ch-spines" id="ch-spines"></span>
+          <span class="ch-fill" id="ch-vinyl" style="right:12px;bottom:6px;width:76px;height:76px;border-radius:50%;background:var(--mg);border:1px solid var(--mm);box-shadow:inset 0 0 0 26px var(--mg),inset 0 0 0 30px var(--ml)"></span>
+          <span class="ch-fill" id="ch-cover" style="right:34px;bottom:0;width:88px;height:88px;padding:8px;background:var(--mm);border:1px solid var(--ml);display:flex;flex-direction:column;justify-content:space-between;text-align:left;color:var(--ink);overflow:hidden">
+            <canvas id="ch-cover-art" width="24" height="24" hidden style="position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;filter:grayscale(1) contrast(1.35) brightness(1.2)"></canvas>
+            <span id="ch-cover-tint" hidden style="position:absolute;inset:0;background:var(--sig);mix-blend-mode:multiply"></span>
+            <span id="ch-cover-month" style="position:relative;align-self:flex-start;font-size:8px;letter-spacing:.12em;text-transform:uppercase;background:var(--md);padding:1px 3px"></span>
+            <span id="ch-cover-artist" style="position:relative;align-self:flex-start;font-family:Oxanium,sans-serif;font-weight:800;font-size:12px;line-height:1.05;text-transform:uppercase;overflow-wrap:anywhere;background:var(--md);padding:1px 3px"></span>
+          </span>
+        </button>
+        <button class="ch-obj ch-ghost" id="ch-cadre" data-k="cadre" title="La dernière réponse que tu as gardée." style="left:235px;top:70px;width:150px;height:110px">
+          <span class="ch-fill" id="ch-cadre-text" style="inset:6px;padding:10px;background:var(--mg);border:1px solid var(--mm);outline:3px solid var(--md);display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px;line-height:1.35;color:var(--txt);overflow:hidden"></span>
+          <span class="ch-tick" aria-hidden="true" style="position:absolute;left:0;top:0;width:10px;height:10px;border-left:2px solid var(--sig);border-top:2px solid var(--sig)"></span>
+          <span class="ch-tick" aria-hidden="true" style="position:absolute;right:0;bottom:0;width:10px;height:10px;border-right:2px solid var(--sig);border-bottom:2px solid var(--sig)"></span>
+        </button>
+        <button class="ch-obj ch-ghost" id="ch-avis" data-k="avis" title="L'agent adverse qui t'a le plus tué cette semaine." style="left:440px;top:40px;width:104px;height:134px">
+          <span class="ch-fill" style="inset:4px;padding:7px 4px 4px;background:var(--mg);border:1px solid var(--mm);outline:2px solid var(--md);display:flex;flex-direction:column;align-items:center;gap:4px;overflow:hidden;transform:rotate(-2deg)">
+            <span class="ch-in" style="font-family:Oxanium,sans-serif;font-weight:800;font-size:11px;letter-spacing:.14em;color:var(--ink)">RECHERCHÉ</span>
+            <span class="ch-in" id="ch-avis-face" style="width:58px;height:58px;flex:none;background:var(--md);border:1px solid var(--mm);display:flex;align-items:center;justify-content:center;font-family:Oxanium,sans-serif;font-weight:800;font-size:30px;color:var(--ink);overflow:hidden"></span>
+            <span class="ch-in" id="ch-avis-name" style="font-family:Oxanium,sans-serif;font-weight:800;font-size:12px;line-height:1;text-transform:uppercase;color:var(--ink)"></span>
+            <span class="ch-in" id="ch-avis-n" style="font-size:8px;line-height:1;color:var(--txt);white-space:nowrap"></span>
+          </span>
+        </button>
+        <button class="ch-obj ch-ghost" id="ch-capsule" data-k="capsule" title="Ce que tu écoutais il y a un mois. Clique pour le relancer." style="left:336px;top:212px;width:76px;height:88px">
+          <span class="ch-fill" style="left:21px;top:4px;width:34px;height:80px;border-radius:17px;background:linear-gradient(90deg,var(--md),var(--ml) 45%,var(--mm));border:1px solid var(--ml)"></span>
+          <span class="ch-fill" style="left:21px;top:40px;width:34px;height:5px;background:var(--md)"></span>
+          <span class="ch-fill ch-in" style="left:33px;top:18px;width:10px;height:10px;border-radius:50%;background:var(--sig);box-shadow:0 0 8px var(--sig)"></span>
+        </button>
+        <button class="ch-obj ch-ghost" id="ch-trophee" data-k="trophee" title="Gagné à chaque clutch remporté." style="left:440px;top:186px;width:110px;height:114px">
+          <svg class="ch-cup" viewBox="0 0 110 114" width="110" height="114" aria-hidden="true" style="position:absolute;inset:0;overflow:visible">
+            <defs>
+              <linearGradient id="ch-cup-g" x1="0" x2="1"><stop offset="0" style="stop-color:var(--t8)"/><stop offset=".35" style="stop-color:var(--t7)"/><stop offset=".75" style="stop-color:var(--t5)"/><stop offset="1" style="stop-color:var(--t4)"/></linearGradient>
+              <linearGradient id="ch-cup-b" x1="0" x2="1"><stop offset="0" style="stop-color:var(--t5)"/><stop offset="1" style="stop-color:var(--t3)"/></linearGradient>
+            </defs>
+            <path d="M31 16 C 12 14 10 40 34 46" style="fill:none;stroke:var(--t5);stroke-width:4;stroke-linecap:round"/>
+            <path d="M79 16 C 98 14 100 40 76 46" style="fill:none;stroke:var(--t4);stroke-width:4;stroke-linecap:round"/>
+            <path d="M29 10 H81 V22 C81 46 70 59 55 61 C40 59 29 46 29 22 Z" style="fill:url(#ch-cup-g)"/>
+            <rect x="26" y="7" width="58" height="6" rx="2" style="fill:var(--t8)"/>
+            <path d="M35 17 C35 38 41 50 49 55" style="fill:none;stroke:var(--t8);stroke-width:2.5;stroke-linecap:round;opacity:.75"/>
+            <path d="M55 24 L61 32 L55 40 L49 32 Z" style="fill:var(--t4)"/>
+            <ellipse cx="55" cy="63" rx="9" ry="3.5" style="fill:var(--t6)"/>
+            <rect x="51" y="64" width="8" height="12" style="fill:url(#ch-cup-b)"/>
+            <ellipse cx="55" cy="77" rx="13" ry="3.5" style="fill:var(--t6)"/>
+            <path d="M36 80 H74 L78 86 H32 Z" style="fill:url(#ch-cup-b)"/>
+            <rect x="26" y="86" width="58" height="26" rx="1.5" style="fill:var(--t2)"/>
+            <rect x="26" y="86" width="58" height="3" style="fill:var(--t3)"/>
+            <rect x="35" y="93" width="40" height="13" rx="1" style="fill:var(--t1);stroke:var(--t6);stroke-width:1.2"/>
+          </svg>
+          <span class="ch-in" id="ch-trophee-n" style="position:absolute;left:35px;top:93px;width:40px;height:13px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;letter-spacing:.04em;color:var(--ink);pointer-events:none"></span>
+        </button>
+      </div>
+    </div>
+    <div class="ch-face ch-side ch-wl">
+      <div class="ch-plinthe"></div>
+      <div class="ch-lt" style="left:0;right:0;top:0;height:30%;background:linear-gradient(rgba(var(--sr),.2),transparent)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at 1130px calc(100% - 110px),rgba(var(--sr),.3),transparent 320px)"></div>
+      <div class="ch-led" style="left:0;right:0;top:12px"></div>
+      <div class="ch-lyr">
+        <div class="ch-lines" id="ch-lines"></div>
+      </div>
+    </div>
+    <div class="ch-face ch-side ch-wr">
+      <div class="ch-plinthe"></div>
+      <div class="ch-lt" style="left:0;right:0;top:0;height:30%;background:linear-gradient(rgba(var(--sr),.2),transparent)"></div>
+      <div class="ch-lt ch-feu" style="inset:0;background:radial-gradient(ellipse at 380px 78%,rgba(var(--sr),.34),transparent 520px)"></div>
+      <div class="ch-led" style="left:0;right:0;top:12px"></div>
+      <!-- Dessus de cheminée : manteau de cheminée lambrissé, tableau de gare à volets (le morceau en cours, lettre par lettre) éclairé par une applique, objets sur le manteau -->
+      <div aria-hidden="true" style="position:absolute;left:96px;width:568px;top:34px;bottom:50%;background:linear-gradient(90deg,rgba(0,0,0,.45),transparent 6%,transparent 94%,rgba(0,0,0,.45)),repeating-linear-gradient(90deg,var(--t2) 0 46px,var(--t1) 46px 48px)"></div>
+      <div aria-hidden="true" style="position:absolute;left:96px;width:568px;top:34px;height:14px;background:var(--t3);border-bottom:2px solid var(--t4)"></div>
+      <div aria-hidden="true" style="position:absolute;left:122px;width:516px;bottom:calc(50% + 70px);height:240px;box-sizing:border-box;padding:10px;background:var(--t4);box-shadow:0 0 0 2px var(--t5),0 18px 30px rgba(0,0,0,.45)">
+        <div style="width:100%;height:100%;box-sizing:border-box;padding:9px;background:var(--void);box-shadow:inset 0 0 0 1px var(--t3)"><div class="ch-flap" id="ch-flap" role="img" aria-label="Tableau de gare : le morceau en cours"></div></div>
+      </div>
+      <div aria-hidden="true" style="position:absolute;left:122px;width:516px;bottom:calc(50% + 70px);height:300px;background:radial-gradient(ellipse 60% 70% at 50% 0,rgba(var(--sr),.28),transparent 70%);pointer-events:none"></div>
+      <div aria-hidden="true" style="position:absolute;left:287px;width:186px;bottom:calc(50% + 316px);height:8px;border-radius:4px;background:var(--t5);box-shadow:0 4px 14px rgba(var(--sr),.7)"></div>
+      <div aria-hidden="true" style="position:absolute;left:376px;width:8px;bottom:calc(50% + 316px);height:22px;background:var(--t4)"></div>
+      <div aria-hidden="true" style="position:absolute;left:120px;bottom:calc(50% - 3px);width:100px;height:70px">
+        <span style="position:absolute;left:4px;bottom:0;width:62px;height:6px;background:var(--t4)"></span>
+        <span class="ch-candle" style="left:10px;bottom:6px;height:44px"></span><span class="ch-candle" style="left:28px;bottom:6px;height:30px;animation-delay:-.7s"></span><span class="ch-candle" style="left:46px;bottom:6px;height:56px;animation-delay:-1.4s"></span>
+      </div>
+      <div aria-hidden="true" style="position:absolute;left:590px;bottom:calc(50% - 3px);width:90px;height:130px">
+        <span style="position:absolute;left:0;bottom:0;width:70px;height:12px;background:var(--t5)"></span>
+        <span style="position:absolute;left:6px;bottom:12px;width:60px;height:10px;background:var(--t3)"></span>
+        <svg style="position:absolute;left:22px;bottom:22px;width:30px;height:100px;overflow:visible" viewBox="0 0 30 100"><path d="M8 100 Q0 74 10 62 L11 50 H19 L20 62 Q30 74 22 100 Z" style="fill:var(--t4)"/><path d="M15 52 Q12 20 2 0 M15 52 Q20 26 30 8 M15 52 Q16 30 14 12" style="fill:none;stroke:var(--t5);stroke-width:1.6"/><circle cx="2" cy="0" r="2.5" style="fill:var(--t6)"/><circle cx="30" cy="8" r="2.5" style="fill:var(--t6)"/><circle cx="14" cy="12" r="2.5" style="fill:var(--t6)"/></svg>
+      </div>
+      <div aria-hidden="true" style="position:absolute;left:470px;bottom:calc(50% - 12px);width:100px;height:110px" id="ch-mantel-plant"></div>
+      <div class="ch-fire" role="img" aria-label="Cheminée">
+        <div style="height:24px;margin:0 -24px;box-sizing:border-box;background:repeating-linear-gradient(0deg,var(--t4) 0 5px,var(--t3) 5px 6px);border-top:3px solid var(--t5);border-bottom:4px solid var(--t2);box-shadow:0 8px 14px rgba(0,0,0,.4)"></div>
+        <div style="flex:1;display:flex;background:var(--md);border-left:3px solid var(--mm);border-right:3px solid var(--mm);padding:34px 44px 0 44px;box-sizing:border-box">
+          <div style="flex:1;position:relative;display:flex;gap:4px;padding:0 40px 18px 40px;box-sizing:border-box;background:var(--mg);border:3px solid var(--mm);border-bottom:0;box-shadow:var(--ga)">
+            <span class="ch-flc" style="height:34%"><span class="ch-fl" style="animation-delay:-.2s"></span></span>
+            <span class="ch-flc" style="height:52%"><span class="ch-fl" style="animation-delay:-.9s"></span></span>
+            <span class="ch-flc" style="height:70%"><span class="ch-fl" style="animation-delay:-.5s"></span></span>
+            <span class="ch-flc" style="height:88%"><span class="ch-fl" style="animation-delay:-1.3s"></span></span>
+            <span class="ch-flc" style="height:100%"><span class="ch-fl" style="animation-delay:-.7s"></span></span>
+            <span class="ch-flc" style="height:84%"><span class="ch-fl" style="animation-delay:-1.1s"></span></span>
+            <span class="ch-flc" style="height:66%"><span class="ch-fl" style="animation-delay:-.4s"></span></span>
+            <span class="ch-flc" style="height:50%"><span class="ch-fl" style="animation-delay:-1.5s"></span></span>
+            <span class="ch-flc" style="height:32%"><span class="ch-fl" style="animation-delay:-.8s"></span></span>
+            <div style="position:absolute;left:14px;right:14px;bottom:0;height:18px;background:repeating-linear-gradient(90deg,var(--mm) 0 38px,var(--md) 38px 44px);border-top:3px solid var(--ml)"></div>
+          </div>
+        </div>
+        <div style="height:12px;margin:0 -26px;background:var(--mm);border-top:3px solid var(--ml)"></div>
+      </div>
+    </div>
+    <div class="ch-face ch-side ch-wc">
+      <div class="ch-lt ch-pulse" style="inset:0;background:radial-gradient(circle at 50% 830px,rgba(var(--sr),.2),transparent 260px)"></div>
+    </div>
+    <div class="ch-face ch-wf">
+      <div class="ch-rug" aria-hidden="true"><i></i></div>
+      <div class="ch-lt" style="left:24px;top:14px;width:272px;height:462px;background:rgba(var(--sr),.16);box-shadow:0 0 46px 14px rgba(var(--sr),.5)"></div>
+      <div class="ch-lt ch-pulse" style="inset:0;background:radial-gradient(circle at 50% 370px,rgba(var(--sr),.42),transparent 330px)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at 340px 80px,rgba(var(--sr),.34),transparent 240px)"></div>
+      <div class="ch-lt" style="inset:0;background:radial-gradient(circle at calc(100% - 400px) 340px,rgba(var(--sr),.3),transparent 260px)"></div>
+      <div class="ch-lt ch-feu" style="inset:0;background:radial-gradient(ellipse at 100% 380px,rgba(var(--sr),.5),transparent 460px)"></div>
+    </div>
+  </div>
+  <div class="ch-read" id="ch-read" hidden>
+    <div class="ch-read-top"><span id="ch-read-kind"></span><span id="ch-read-date"></span></div>
+    <h3 id="ch-read-title"></h3>
+    <div class="ch-read-body" id="ch-read-body"></div>
+    <div class="ch-read-foot" id="ch-read-foot"></div>
+    <div class="ch-read-nav">
+      <button class="ch-btn" id="ch-read-prev" title="Plus ancien · flèche gauche" aria-label="Plus ancien">‹</button>
+      <span id="ch-read-pos" style="font-size:12px;color:var(--dim)"></span>
+      <span style="display:flex;gap:8px"><button class="ch-btn" id="ch-read-next" title="Plus récent · flèche droite" aria-label="Plus récent">›</button><button class="ch-btn" id="ch-read-close" title="Fermer · Échap" aria-label="Fermer">×</button></span>
+    </div>
+  </div>
+  <h2 id="ch-title" hidden>Chambre de Phospho</h2>
+  <span class="ch-ck" aria-hidden="true" style="left:10px;top:10px;border-left-width:2px;border-top-width:2px"></span>
+  <span class="ch-ck" aria-hidden="true" style="right:10px;top:10px;border-right-width:2px;border-top-width:2px"></span>
+  <span class="ch-ck" aria-hidden="true" style="left:10px;bottom:10px;border-left-width:2px;border-bottom-width:2px"></span>
+  <span class="ch-ck" aria-hidden="true" style="right:10px;bottom:10px;border-right-width:2px;border-bottom-width:2px"></span>
+  <div class="ch-hud" style="right:24px;top:20px;width:min(300px,calc(100% - 48px));display:flex;flex-direction:column;align-items:flex-end;gap:12px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;font-size:12px;color:var(--dim)">
+      <button class="ch-btn" id="ch-inv-btn" title="Inventaire · Raccourci : I" aria-label="Inventaire" aria-expanded="false" aria-controls="ch-inv" style="padding:0 14px;font-size:12px;font-weight:700">I</button>
+    </div>
+    <aside class="ch-inv" id="ch-inv" hidden aria-label="Inventaire">
+      <button class="ch-row ch-ghost" data-k="disque"><b>Disques</b><span id="ch-row-disque">Pas encore gagné</span></button>
+      <button class="ch-row ch-ghost" data-k="trophee"><b>Trophée</b><span id="ch-row-trophee">Pas encore gagné</span></button>
+      <button class="ch-row ch-ghost" data-k="cadre"><b>Cadre</b><span id="ch-row-cadre">Pas encore gagné</span></button>
+      <button class="ch-row ch-ghost" data-k="aquarium"><b>Aquarium</b><span id="ch-row-aquarium">Vide pour l'instant</span></button>
+      <button class="ch-row ch-ghost" data-k="avis"><b>Avis de recherche</b><span id="ch-row-avis">Personne pour l'instant</span></button>
+      <button class="ch-row ch-ghost" data-k="capsule"><b>Capsule</b><span id="ch-row-capsule">Rien il y a un mois</span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="carnet"><b>Carnet</b><span id="ch-row-carnet"></span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="livre"><b>Livre</b><span id="ch-row-livre"></span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="affiche"><b>Affiches</b><span id="ch-row-affiche"></span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="fanzine"><b>Fanzines</b><span id="ch-row-fanzine"></span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="mot"><b>Post-it</b><span id="ch-row-mot"></span></button>
+      <button class="ch-row ch-vie ch-ghost" data-k="lecon"><b>Thérémine</b><span id="ch-row-lecon"></span></button>
+    </aside>
+  </div>
+</div>

@@ -1,0 +1,62 @@
+<script>
+(() => {
+  const postVoice = (path, body) => fetch('/api/voice/' + path, {method:'POST',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const pet = document.getElementById('bonhomme');
+  let visibilityRequest = 0;
+  const syncHidden = async () => {
+    const id = ++visibilityRequest;
+    window.phosphoVisibilityPending = true;
+    try { await postVoice('settings', {hidden:pet.hidden}); } catch {}
+    finally { if (id === visibilityRequest) window.phosphoVisibilityPending = false; }
+  };
+  syncHidden();
+  new MutationObserver(syncHidden).observe(pet, {attributes:true, attributeFilter:['hidden']});
+  const label = document.getElementById('voice-state');
+  const keys = ['enabled','wake','spoken','voice','radio','volume'];
+  async function refresh() {
+    try {
+      const r = await fetch('/api/voice/status');
+      if (!r.ok) return;
+      const s = await r.json();
+      const wakeInfo = !s.wake ? '' : s.wake_error ? ' · réveil en panne : ' + s.wake_error
+        : !s.wake_model ? ' · réveil : modèle à entraîner (train_wakeword.py)'
+        : s.wake_listening ? ' · micro ouvert, dis « Phospho »' : '';
+      const counts = (s.wakes_today || s.false_wakes_today) ? ' · réveils ' + s.wakes_today + ', faux ' + s.false_wakes_today : '';
+      label.textContent = s.note || (s.phase === 'repos' ? 'Ctrl + Maj + Espace' + wakeInfo + counts : s.phase);
+      for (const key of keys) {
+        const input = document.getElementById('voice-' + key);
+        if (input.type === 'checkbox') input.checked = s[key];
+        else if (document.activeElement !== input) input.value = s[key];
+      }
+    } catch {}
+  }
+  for (const key of keys) {
+    const input = document.getElementById('voice-' + key);
+    input.onchange = async () => {
+      const value = input.type === 'checkbox' ? input.checked : key === 'volume' ? Number(input.value) : input.value;
+      await postVoice('settings', {[key]:value});
+      refresh();
+    };
+  }
+  document.getElementById('voice-listen').onclick = async () => {await postVoice('listen', {}); refresh();};
+  refresh(); setInterval(() => {if (!document.hidden && label.getClientRects().length) refresh();}, 800);
+  // Phrases écrites par Phospho (Ollama)
+  const llmBox = document.getElementById('llm-enabled'), llmState = document.getElementById('llm-state');
+  async function llmRefresh() {
+    try {
+      const r = await fetch('/api/phospho/llm');
+      if (!r.ok) return;
+      const s = await r.json();
+      llmBox.checked = !!s.enabled;
+      llmState.textContent = !s.enabled ? '' : s.available ? 'Modèle : ' + s.model + (s.last ? ' · dernière : « ' + s.last + ' »' : '')
+        : (s.error || 'Ollama introuvable');
+    } catch {}
+  }
+  llmBox.onchange = async () => {
+    try { await fetch('/api/phospho/llm', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({enabled:llmBox.checked})}); } catch {}
+    llmRefresh();
+  };
+  llmRefresh(); setInterval(() => {if (!document.hidden && llmState.getClientRects().length) llmRefresh();}, 15000);
+})();
+</script>

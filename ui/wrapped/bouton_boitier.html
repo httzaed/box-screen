@@ -1,0 +1,16 @@
+<script>
+/* Wrapped : bouton « Sur le boîtier » à côté de Fermer, qui lance le défilé de la semaine sur l'écran du boîtier */
+(function () {
+  const close = document.getElementById('wr-close');
+  if (!close) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = close.className || 'save-btn'; b.id = 'wr-panel';
+  b.textContent = 'Sur le boîtier';
+  b.title = 'Faire défiler le Wrapped de la semaine sur l’écran du boîtier (30 s)';
+  b.addEventListener('click', () => {
+    fetch('/api/wrapped/panel', { method: 'POST' }).catch(() => {});
+    b.textContent = 'Envoyé ✓'; setTimeout(() => { b.textContent = 'Sur le boîtier'; }, 2500);
+  });
+  close.before(b);
+})();
+</script>

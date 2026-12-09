@@ -55,6 +55,7 @@ test_media.ps1
 
 .launcher-*/
 .preview-profile/
+.phosphor-profile/
 .codex/
 *.before*.py
 *.before*.json
@@ -92,6 +93,9 @@ phospho_vie.json
 phospho_theremine.json
 pc_health_log.jsonl*
 *.before-*.html
+*.before-*.css
+*.before-*.js
+*.before-*.md
 *.before-*.cjs
 *.before-*.toml
 *.log.*
@@ -102,3 +106,5 @@ diag_souris.*
 
 # Fiches de coaching Valorant (données perso)
 coaching/
+# Certificats du https de la page /phospho (ca.key est secret)
+https/

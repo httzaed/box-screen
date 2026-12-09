@@ -1,0 +1,28 @@
+<div id="deathmap" hidden role="dialog" aria-modal="true" aria-labelledby="dm-title">
+  <div class="dm-head">
+    <div class="dm-title"><span class="dm-k">Valorant · où je meurs</span><h2 id="dm-title">Deathmap</h2></div>
+    <span class="dm-count" id="dm-count" role="status"></span>
+    <div class="dm-filters" role="group" aria-label="Filtres">
+      <div class="dm-seg" role="group" aria-label="Côté">
+        <button type="button" class="dm-b" data-side="0">Tout</button><button type="button" class="dm-b" data-side="1">Attaque</button><button type="button" class="dm-b" data-side="2">Défense</button>
+      </div>
+      <button type="button" class="dm-b" data-tog="comp" title="Garder seulement les matchs classés">Compétition</button>
+      <button type="button" class="dm-b" data-tog="cur" id="dm-cur" title="Garder seulement l'acte en cours">Acte en cours</button>
+      <button type="button" class="dm-b" data-tog="first" title="Garder seulement les manches où je meurs en premier">Premières morts</button>
+      <button type="button" class="dm-b" id="dm-auto" title="Ouvrir toute seule la map qui arrive, pendant le chargement d'un match">Au chargement</button>
+      <button type="button" class="dm-b" id="dm-close" title="Fermer (touche D)">Fermer</button>
+    </div>
+  </div>
+  <div class="dm-grid" id="dm-grid"></div>
+  <div class="dm-focus" id="dm-focus" hidden>
+    <div class="dm-stage" id="dm-stage"><canvas id="dm-big" role="img" aria-label="Carte de mes morts sur cette map"></canvas><div class="dm-wait" id="dm-big-wait" hidden></div><div class="dm-tip" id="dm-tip" hidden></div></div>
+    <div class="dm-side">
+      <div class="dm-nav"><button type="button" class="dm-b" id="dm-prev" aria-label="Map précédente">←</button><strong id="dm-name"></strong><button type="button" class="dm-b" id="dm-next" aria-label="Map suivante">→</button></div>
+      <button type="button" class="dm-b" id="dm-back">Toutes les maps · Échap</button>
+      <div class="dm-box"><p class="dm-h">Mes morts</p><div class="dm-big" id="dm-n"></div><p class="dm-small" id="dm-n-sub"></p><div id="dm-facts"></div></div>
+      <div class="dm-box"><p class="dm-h">Zones où je meurs</p><ul class="dm-rows" id="dm-zones"></ul><p class="dm-small" id="dm-zones-hint"></p></div>
+      <div class="dm-box"><p class="dm-h">Où sont les tueurs</p><ul class="dm-rows" id="dm-from"></ul></div>
+    </div>
+  </div>
+  <p class="dm-note"><span id="dm-note"></span><span>Attaquants en bas, défenseurs en haut · D fermer · 1 à 7 une map · ← → changer de map · Échap revenir</span></p>
+</div>

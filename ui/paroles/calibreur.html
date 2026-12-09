@@ -1,0 +1,40 @@
+<style>
+/* Calibreur automatique des paroles : bouton « Auto » et état, à côté du décalage */
+#lyrics-calib{font:600 11px/1.4 var(--font-terminal,monospace);letter-spacing:.06em;color:var(--dim,#7c9e88);margin:6px 0 0}
+#lyrics-calib b{color:var(--grn,#3f9);font-weight:700}
+</style>
+<script>
+/* Calibreur : affiche ce qu'il fait (sous le réglage « Décalage ») et ajoute « Auto »,
+   qui rend la main au calibreur quand le décalage a été réglé à la main. */
+(function () {
+  const reset = document.getElementById('lyrics-offset-reset');
+  if (!reset) return;
+  const auto = document.createElement('button');
+  auto.type = 'button'; auto.className = 'save-btn'; auto.id = 'lyrics-offset-auto'; auto.textContent = 'Auto';
+  auto.title = 'Laisser le calibreur automatique régler le décalage de ce morceau';
+  reset.after(auto);
+  const info = document.createElement('p');
+  info.id = 'lyrics-calib'; info.setAttribute('role', 'status');
+  reset.parentElement.after(info);
+  auto.addEventListener('click', () => {
+    fetch('/api/lyrics-offset/auto', { method: 'POST' }).catch(() => {});
+    info.textContent = 'Calibrage automatique…';
+  });
+  const fmt = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1).replace('.', ',') + ' s';
+  const prev = window.lyricsOnlyUpdate;
+  window.lyricsOnlyUpdate = d => {
+    if (typeof prev === 'function') prev(d);
+    const c = d && d.calibration;
+    const manual = d && d.offset_source === 'manual';
+    auto.hidden = !manual;
+    if (!d || d.active === false || !c) { info.textContent = ''; return; }
+    const bias = c.bias ? ' · ta correction apprise : ' + fmt(c.bias) : '';
+    let txt;
+    if (manual) txt = 'Réglé à la main' + (typeof c.measured === 'number' ? ' · le calibreur mesure ' + fmt(c.measured) : '');
+    else if (c.status === 'calé' && typeof c.applied === 'number') txt = 'Calibrage auto : <b>' + fmt(c.applied) + '</b>';
+    else if (c.status === 'écoute') txt = 'Calibrage auto : écoute… ' + Math.min(c.coverage, 25) + ' / 25 s';
+    else txt = 'Calibrage auto : ' + c.status;
+    info.innerHTML = txt + bias;
+  };
+})();
+</script>

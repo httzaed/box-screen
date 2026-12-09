@@ -1,0 +1,70 @@
+/* ── Échelle de verts (palette retenue, teinte Phosphor) : un seul aplat plein par panneau ──
+   neon = accent / text = texte vert / signal = choix principal / hover = survol
+   radar = bordure d'un actif / deep = autres actifs (texte clair) / off = grands fonds */
+body{--g-neon:#2bff88;--g-text:#00e978;--g-signal:#00c162;--g-hover:#00a251;--g-radar:#008b45;--g-deep:#00793b;--g-off:#004720;--g-ink:#011006;--g-light:#f0ede8}
+body.valo{--g-neon:#ff2b3f;--g-text:#ffaaa4;--g-signal:#ff2b3f;--g-hover:#e04d4f;--g-radar:#c14243;--g-deep:#a8393a;--g-off:#632020;--g-ink:#100103}
+/* Autres actifs : fond profond, texte clair, pas de halo */
+:root body .save-btn.active,:root body .zone-btn.active,:root body .led-mode-btn.active,:root body #crt-toggle[aria-pressed=true],:root body .journal[open] summary{background:var(--g-deep)!important;border-color:var(--g-radar)!important;color:var(--g-light)!important;font-weight:700;box-shadow:none}
+:root body .save-btn.active::after,:root body .zone-btn.active::after,:root body .led-mode-btn.active::after,:root body #crt-toggle[aria-pressed=true]::after,:root body .journal[open] summary::after{border-color:transparent transparent var(--g-light) transparent}
+:root body .save-btn.active:hover,:root body .zone-btn.active:hover,:root body .led-mode-btn.active:hover,:root body #crt-toggle[aria-pressed=true]:hover,:root body .journal[open] summary:hover{border-color:var(--g-neon)!important}
+/* Choix principal du panneau : aplat signal, texte noir */
+:root body .music-mode input:checked+span,:root body .cascade li.active{background:var(--g-signal)!important;border-color:var(--g-signal)!important;color:var(--g-ink)!important;font-weight:700;box-shadow:0 0 16px color-mix(in srgb,var(--g-signal) 45%,transparent)}
+:root body .music-mode input:checked+span::after{border-color:transparent transparent var(--g-ink) transparent}
+:root body .music-mode:hover input:checked+span{background:var(--g-hover)!important;border-color:var(--g-hover)!important}
+/* ── Textes coupés ── */
+/* Titre du morceau : deux lignes au lieu d'une coupée */
+.track h2{white-space:normal!important;display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;line-height:1.15!important}
+/* Nom d'agent des cartes de matchs : ellipse sur le texte (le bloc est en flex) */
+.vd-card-agent{min-width:0}.vd-card-agent>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* En-tête Valorant : le nom du joueur ne rétrécit jamais, c'est la barre d'infos qui cède */
+.vd-title{flex:none}
+/* Panneau 03 quand il montre la dernière session : un peu en retrait */
+.vd-session.is-last .vd-record,.vd-session.is-last .vd-rrday,.vd-session.is-last .vd-tiles{opacity:.78}
+/* ── Barre du haut : l'adresse passe en info-bulle, les raccourcis dans l'aide « ? » ── */
+#hostip{display:none!important}
+#help-btn{display:flex;align-items:center;justify-content:center;height:38px;min-width:38px;padding:0 12px;font-size:16px;font-weight:700}
+#help-keys{max-width:min(980px,92vw);padding:22px 26px;border:1px solid var(--g-radar);border-radius:0;background:#030906;color:#d6f5e3;box-shadow:0 0 40px color-mix(in srgb,var(--grn) 20%,transparent),0 20px 80px #000c}
+body.valo #help-keys{background:#0b0507;color:#ecdfe1}
+#help-keys::backdrop{background:rgba(0,0,0,.6)}
+#help-keys .hk-head{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:16px}
+#help-keys .hk-head h3{margin:0;font-size:14px}
+#help-keys .hk-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 34px}
+#help-keys dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:9px 12px;align-content:start;font-size:14px}
+#help-keys dt{display:flex;gap:4px;align-items:center;white-space:nowrap;color:var(--g-text);font-size:13px}
+#help-keys dd{margin:0;color:inherit}
+/* ── Valorant : courbe du K/D à la place du bandeau défilant ── */
+#valo-dash .vd-foot{height:58px}
+/* ── Textes techniques : masqués visuellement (toujours mis à jour), lus via la pastille « i » ── */
+.tech-hidden{position:absolute!important;width:1px!important;height:1px!important;margin:0!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important}
+.info-tip{flex:none;display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;margin-left:2px;border:1px solid var(--g-radar);border-radius:50%;font:700 11px/1 var(--font-terminal)!important;letter-spacing:0!important;text-transform:none!important;color:var(--dim);background:transparent;text-shadow:none!important;cursor:help;vertical-align:middle}
+.info-tip:hover,.info-tip:focus-visible{color:var(--g-light);background:var(--g-deep);border-color:var(--g-neon);outline:0}
+.info-tip[hidden]{display:none}
+/* ── Visu forcée : même interrupteur que « Rotation auto » ── */
+#force-viz-btn{position:relative;width:40px;min-width:40px!important;height:20px!important;padding:0!important;font-size:0!important;border:1px solid #1d4a31;border-radius:0;background:#0f2a1c;transform:skewX(-14deg);overflow:visible}
+#force-viz-btn::after{content:"";position:absolute;left:3px;top:3px;right:auto;bottom:auto;width:14px;height:12px;border:0!important;background:#5f806e;transition:left .15s,background .15s}
+#force-viz-btn[aria-checked=true]{border-color:var(--grn);box-shadow:0 0 14px color-mix(in srgb,var(--grn) 45%,transparent)}
+#force-viz-btn[aria-checked=true]::after{left:21px;background:var(--grn)}
+body.valo #force-viz-btn{border-color:#3d0f14;background:#2a0f12}
+/* ── Réglages de paroles dans « Choisir les paroles » ── */
+#lyrics-menu .lm-tools{display:grid;gap:10px;padding:14px 20px;border-top:1px solid var(--line)}
+#lyrics-menu .lm-tools .slider-row{margin:0}
+#lyrics-menu .lm-tools .lyrics-search{margin:0}
+/* ── Socle du boîtier 3D : taille et position données par le rendu (--ring-w, --ring-y) ── */
+.case-stage::before{bottom:auto!important;top:var(--ring-y,70%);width:var(--ring-w,240px)!important;height:calc(var(--ring-w,240px) * .2)!important;margin-left:calc(var(--ring-w,240px) / -2)!important;transform:translateY(-50%)}
+.case-stage::after{bottom:auto!important;top:var(--ring-y,70%);width:calc(var(--ring-w,240px) * .66)!important;height:calc(var(--ring-w,240px) * .13)!important;margin-left:calc(var(--ring-w,240px) * -.33)!important;transform:translateY(-50%)}
+.vd-kdt{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:16px}
+.vd-kdt-l{flex:none;display:flex;flex-direction:column;gap:3px}
+.vd-kdt-l b{font:800 15px/1 var(--font-display);letter-spacing:.14em;color:var(--ink)}
+.vd-kdt-l small,.vd-kdt-v small{font:400 12px/1 var(--font-terminal);color:var(--dim)}
+#vd-kdt-svg{flex:1;min-width:0;height:100%;overflow:visible}
+#vd-kdt-svg .one{stroke:var(--dim);stroke-width:1;stroke-dasharray:4 5;opacity:.6}
+#vd-kdt-svg .m{stroke-width:3;opacity:.5}
+#vd-kdt-svg .m.up{stroke:var(--ink)}
+#vd-kdt-svg .m.down{stroke:var(--dim)}
+#vd-kdt-svg .avg{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round}
+.vd-kdt-v{flex:none;display:flex;align-items:baseline;gap:8px}
+.vd-kdt-v b{font:800 22px/1 var(--font-display);color:var(--ink)}
+.vd-kdt-v em{font:700 13px/1 var(--font-terminal);font-style:normal;color:var(--dim)}
+.vd-kdt-v em.up{color:var(--ink)}
+
+

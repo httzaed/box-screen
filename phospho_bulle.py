@@ -1,6 +1,6 @@
 """Bulle de Phospho sur le bureau Windows, dessinée comme celle du dashboard (#phospho-bulle).
 
-Mêmes mesures que le CSS de phosphor_ui.html : 220 px de large au plus, marges 9 / 13 px,
+Mêmes mesures que le CSS du dashboard (ui/phospho/phospho.css) : 220 px de large au plus, marges 9 / 13 px,
 bord 1 px (1,5 px arrondi par Chrome) couleur du thème (vert, rouge pendant Valorant), coins de 14 px, fond #11141b,
 texte #e8ebf0 en JetBrains Mono 13 px graisse 600, interligne 1,35, ombre portée, lueur,
 petite pointe en bas à gauche, apparition en fondu avec une montée de 6 px en 0,25 s.

@@ -1,4 +1,4 @@
-// Veille en caractères de phosphor_ui.html : bruit à la place des paroles, flamme de la cheminée.
+// Veille en caractères (ui/autres/veille.html) : bruit à la place des paroles, flamme de la cheminée.
 // Lancer : node --test test_phosphor_veille.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const page = fs.readFileSync(path.join(__dirname, 'phosphor_ui.html'), 'utf8');
+const page = require('./ui_assemble.cjs').page();   // la page du dashboard, assemblée depuis ui/
 const start = page.indexOf('<!-- ── Veille en caractères');
 assert.ok(start > 0, 'le bloc « Veille en caractères » doit rester dans la page');
 const block = page.slice(start);

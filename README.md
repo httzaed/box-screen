@@ -182,7 +182,7 @@ Détails : `PLAN_PHOSPHO_IA.md`, `PLAN_PHOSPHO_VIVANT.md`, `PLAN_PHOSPHO_CHAMBRE
 
 ### 3.6 Le dashboard
 
-- `phosphor_ui.html` : toute la page (HTML, CSS, JS) dans un seul fichier.
+- `ui/` : toute la page (HTML, CSS, JS), en 108 morceaux. `ui_assemble.py` les recolle : le navigateur reçoit une seule page. `ui/page.html` donne l'ordre des morceaux.
 - `control_server.py` : routes `/api/...` et évènements en direct (`/api/events`).
 - `pc_health.py` : CPU, RAM, GPU, disques, réseau (route `/api/pc`).
 

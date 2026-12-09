@@ -1,0 +1,88 @@
+
+<!-- ── Clic droit sur les paroles : réglage du décalage (dashboard, mode Valorant, paroles seules P) ──
+     Mêmes réglages que « Décalage » (setLyricsOffset), mémorisés pour ce morceau. La chambre a le sien. -->
+<style>
+#lyr-off{position:fixed;z-index:9500;box-sizing:border-box;width:300px;padding:12px 14px 14px;background:var(--pan);border:1px solid var(--grn);border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,.7),0 0 18px color-mix(in srgb,var(--grn) 30%,transparent);color:#e0f5e8;font-family:var(--font-terminal,'JetBrains Mono',monospace);text-align:left}
+body.valo #lyr-off{color:#ecdfe1}
+#lyr-off[hidden]{display:none}
+#lyr-off .lof-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#lyr-off .lof-v{margin:6px 0 10px;font:800 30px/1 var(--font-display,Oxanium),sans-serif;color:var(--grn);text-align:center;font-variant-numeric:tabular-nums}
+#lyr-off .off-sl{display:block;width:100%;margin:0 0 12px}
+#lyr-off .lof-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#lyr-off .lof-row+.lof-row{grid-template-columns:1fr 1fr;margin-top:6px}
+#lyr-off .save-btn{padding:7px 4px;font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+#lyr-off .lof-n{margin-top:8px;font-size:10px;line-height:1.4;color:var(--dim)}
+</style>
+<script>
+(function () {
+  const box = document.createElement('div');
+  box.id = 'lyr-off'; box.hidden = true;
+  box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Décalage des paroles');
+  box.innerHTML = '<div class="lof-h"><span>Décalage des paroles</span><span class="lof-src"></span></div>'
+    + '<div class="lof-v">0,0 s</div>'
+    + '<input type="range" class="off-sl" min="-60" max="60" step="0.1" value="0" aria-label="Décalage des paroles">'
+    + '<div class="lof-row"><button type="button" class="save-btn" data-st="-0.5">− 0,5</button><button type="button" class="save-btn" data-st="-0.1">− 0,1</button>'
+    + '<button type="button" class="save-btn" data-st="0.1">+ 0,1</button><button type="button" class="save-btn" data-st="0.5">+ 0,5</button></div>'
+    + '<div class="lof-row"><button type="button" class="save-btn" data-act="zero">Remettre à 0</button><button type="button" class="save-btn" data-act="auto">Auto</button></div>'
+    + '<div class="lof-n">Plus : les paroles arrivent plus tard. Moins : plus tôt. Molette pour ajuster. Échap pour fermer.</div>';
+  document.body.append(box);
+  const val = box.querySelector('.lof-v'), src = box.querySelector('.lof-src'), autoBtn = box.querySelector('[data-act="auto"]'), sl = box.querySelector('.off-sl');
+  let timer = 0, drag = false, sent = 0;
+  function now() {
+    const c = document.getElementById('lyrics-offset');
+    if (c) return Number(c.value) || 0;
+    try { return Number(liveLyrics && liveLyrics.offset) || 0; } catch (_) { return 0; }
+  }
+  function paint() {
+    if (drag) return;                                    // pendant le glissé, le curseur commande
+    sl.value = now();
+    val.textContent = typeof fmtOffset === 'function' ? fmtOffset(now()) : now().toFixed(1) + ' s';
+    let d = null; try { d = liveLyrics; } catch (_) {}
+    const manual = d && d.offset_source === 'manual';
+    src.textContent = !d || d.active === false ? '' : manual ? 'à la main' : d.offset_source === 'aligned' ? 'aligné' : 'auto';
+    autoBtn.classList.toggle('active', !!d && !manual);
+  }
+  function set(v) { if (typeof setLyricsOffset === 'function') setLyricsOffset(Math.round(v * 10) / 10); paint(); }
+  function openAt(x, y) {
+    box.hidden = false;
+    const w = box.offsetWidth, h = box.offsetHeight;
+    box.style.left = Math.max(8, Math.min(x + 6, innerWidth - w - 8)) + 'px';
+    box.style.top = Math.max(8, Math.min(y + 6, innerHeight - h - 8)) + 'px';
+    paint();
+    clearInterval(timer); timer = setInterval(paint, 400);   // suit le serveur (calibreur, changement de morceau)
+    box.querySelector('[data-st="0.1"]').focus({ preventScroll: true });
+  }
+  function close() { if (box.hidden) return; box.hidden = true; clearInterval(timer); }
+  // Zones de paroles : dashboard, mode Valorant, paroles seules (P)
+  document.addEventListener('contextmenu', e => {
+    const zone = e.target.closest && e.target.closest('#lyrics-current, #valo-lyrics, #lo-lines');
+    if (!zone) return;
+    e.preventDefault();
+    openAt(e.clientX, e.clientY);
+  });
+  box.addEventListener('contextmenu', e => e.preventDefault());
+  box.addEventListener('click', e => {
+    e.stopPropagation();
+    const b = e.target.closest && e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.st) set(now() + Number(b.dataset.st));
+    else if (b.dataset.act === 'zero') set(0);
+    else if (b.dataset.act === 'auto') { fetch('/api/lyrics-offset/auto', { method: 'POST' }).catch(() => {}); src.textContent = 'auto…'; }
+  });
+  // Curseur : la valeur s'affiche tout de suite, l'envoi au serveur est limité à un toutes les 150 ms
+  sl.addEventListener('input', () => {
+    drag = true;
+    const v = Number(sl.value);
+    val.textContent = typeof fmtOffset === 'function' ? fmtOffset(v) : v.toFixed(1) + ' s';
+    if (performance.now() - sent > 150) { sent = performance.now(); if (typeof setLyricsOffset === 'function') setLyricsOffset(v); }
+  });
+  sl.addEventListener('change', () => { drag = false; set(Number(sl.value)); });
+  box.addEventListener('wheel', e => { e.preventDefault(); set(now() + (e.deltaY < 0 ? 0.1 : -0.1)); }, { passive: false });
+  document.addEventListener('pointerdown', e => { if (!box.hidden && !box.contains(e.target)) close(); }, true);
+  // Échap ferme d'abord le panneau (sans quitter les paroles seules ni le mode en cours)
+  window.addEventListener('keydown', e => {
+    if (box.hidden || e.key !== 'Escape') return;
+    e.preventDefault(); e.stopImmediatePropagation(); close();
+  }, true);
+})();
+</script>

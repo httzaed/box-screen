@@ -1,0 +1,147 @@
+<section id="valo-dash" aria-label="Dashboard Valorant">
+<div class="vd-bg" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i></div>
+<header class="vd-top">
+<div class="vd-mark" aria-hidden="true" style="--d:0"><i></i><i></i><i></i></div>
+<div class="vd-title" style="--d:1"><span class="vd-kicker">Box Screen · Mode jeu</span><h2 class="vd-h">Valorant <em>//</em> <span id="vd-player">Joueur</span><small id="vd-tag"></small></h2></div>
+<div class="vd-meta" style="--d:2"><span class="vd-chip" id="vd-music" title="Musique en cours">♪ —</span><span class="vd-chip" id="vd-level">Niv. —</span><span class="vd-chip vd-state menu" id="vd-state" role="status">Menu</span></div>
+<span class="vd-clock" id="vd-clock" style="--d:3">--:--:--</span>
+<button type="button" class="vd-btn vd-comp" id="vd-comp" style="--d:4" aria-pressed="false" aria-keyshortcuts="C" title="Stats, derniers matchs et récap : compétition uniquement (touche C)">Compét. <kbd>C</kbd></button>
+<button type="button" class="vd-btn" id="vd-stats-btn" style="--d:4" aria-keyshortcuts="S" title="Tes stats sur tout l’historique (touche S)">Stats <kbd>S</kbd></button>
+<button type="button" class="vd-btn" id="vd-recap-btn" style="--d:4" title="Choisir une game et voir son récap">Récap</button>
+<button type="button" class="vd-btn" id="vd-refresh" style="--d:4" title="Recharger rang et matchs depuis HenrikDev">Actualiser</button>
+<button type="button" class="vd-btn vd-btn-main" id="vd-exit" style="--d:5" title="Revenir au dashboard classique (touche V)" aria-keyshortcuts="V">Panneau de contrôle <kbd>V</kbd></button>
+</header>
+<main class="vd-grid">
+<div class="vd-col1">
+<section class="vd-pnl vd-pick" id="vd-pick" data-state="" style="--d:0" aria-labelledby="vd-pick-h">
+<div class="vd-eye"><b>AG</b><span id="vd-pick-h">Agent</span><span class="vd-pick-badge" id="vd-pick-badge"></span></div>
+<div class="vd-pick-frame" aria-hidden="true"><pre class="vd-art" id="vd-pick-art"></pre><img class="vd-pick-img" id="vd-pick-img" alt="" hidden></div>
+<div class="vd-pick-name" id="vd-pick-name"></div>
+</section>
+<section class="vd-pnl vd-rank" style="--d:0" aria-labelledby="vd-rank-h">
+<div class="vd-eye"><b>01</b><span id="vd-rank-h">Rang compétitif</span><span class="vd-src" id="vd-rank-src"></span></div>
+<div class="vd-emblem" aria-hidden="true">
+<svg viewBox="0 0 200 200">
+<circle class="vd-em-ring" cx="100" cy="100" r="94"></circle>
+<circle class="vd-em-ring2" cx="100" cy="100" r="84"></circle>
+<polygon class="vd-em-out" points="100,26 174,100 100,174 26,100"></polygon>
+<polygon class="vd-em-in" points="100,44 156,100 100,156 44,100"></polygon>
+<polygon class="vd-em-core" points="100,70 130,100 100,130 70,100"></polygon>
+<g class="vd-em-div"><rect id="vd-dv1" x="78" y="186" width="10" height="10" transform="rotate(45 83 191)"></rect><rect id="vd-dv2" x="95" y="186" width="10" height="10" transform="rotate(45 100 191)"></rect><rect id="vd-dv3" x="112" y="186" width="10" height="10" transform="rotate(45 117 191)"></rect></g>
+</svg>
+<svg class="vd-gold" viewBox="0 0 200 200">
+<defs>
+<radialGradient id="vg-halo" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".5"/><stop offset=".55" stop-color="#e8a83a" stop-opacity=".14"/><stop offset="1" stop-color="#e8a83a" stop-opacity="0"/></radialGradient>
+<linearGradient id="vg-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#e8b84a"/><stop offset="1" stop-color="#7a4f10"/></linearGradient>
+<linearGradient id="vg-fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8dc84"/><stop offset="1" stop-color="#d9a23a"/></linearGradient>
+<linearGradient id="vg-fr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2ac44"/><stop offset="1" stop-color="#a8721c"/></linearGradient>
+<radialGradient id="vg-table" cx="40%" cy="30%" r="85%"><stop offset="0" stop-color="#fffaf0"/><stop offset=".55" stop-color="#f6d77a"/><stop offset="1" stop-color="#c8902a"/></radialGradient>
+<linearGradient id="vg-shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<clipPath id="vg-clip"><polygon points="100.0,27.9 158.9,64.0 158.9,136.0 100.0,172.1 41.1,136.0 41.1,64.0"/></clipPath>
+</defs>
+<circle class="vg-halo" cx="100" cy="100" r="99" fill="url(#vg-halo)"/>
+<g class="vg-rays"><polygon points="144.0,98.5 197.0,100.0 144.0,101.5"/><polygon points="142.9,109.9 184.0,122.5 142.1,112.9"/><polygon points="138.8,120.7 184.0,148.5 137.3,123.3"/><polygon points="132.2,130.0 161.5,161.5 130.0,132.2"/><polygon points="123.3,137.3 148.5,184.0 120.7,138.8"/><polygon points="112.9,142.1 122.5,184.0 109.9,142.9"/><polygon points="101.5,144.0 100.0,197.0 98.5,144.0"/><polygon points="90.1,142.9 77.5,184.0 87.1,142.1"/><polygon points="79.3,138.8 51.5,184.0 76.7,137.3"/><polygon points="70.0,132.2 38.5,161.5 67.8,130.0"/><polygon points="62.7,123.3 16.0,148.5 61.2,120.7"/><polygon points="57.9,112.9 16.0,122.5 57.1,109.9"/><polygon points="56.0,101.5 3.0,100.0 56.0,98.5"/><polygon points="57.1,90.1 16.0,77.5 57.9,87.1"/><polygon points="61.2,79.3 16.0,51.5 62.7,76.7"/><polygon points="67.8,70.0 38.5,38.5 70.0,67.8"/><polygon points="76.7,62.7 51.5,16.0 79.3,61.2"/><polygon points="87.1,57.9 77.5,16.0 90.1,57.1"/><polygon points="98.5,56.0 100.0,3.0 101.5,56.0"/><polygon points="109.9,57.1 122.5,16.0 112.9,57.9"/><polygon points="120.7,61.2 148.5,16.0 123.3,62.7"/><polygon points="130.0,67.8 161.5,38.5 132.2,70.0"/><polygon points="137.3,76.7 184.0,51.5 138.8,79.3"/><polygon points="142.1,87.1 184.0,77.5 142.9,90.1"/></g>
+<circle class="vg-ring" cx="100" cy="100" r="86"/>
+<g class="vg-ticks"><line x1="186.0" y1="100.0" x2="194.0" y2="100.0"/><line x1="184.7" y1="114.9" x2="189.6" y2="115.8"/><line x1="180.8" y1="129.4" x2="185.5" y2="131.1"/><line x1="174.5" y1="143.0" x2="181.4" y2="147.0"/><line x1="165.9" y1="155.3" x2="169.7" y2="158.5"/><line x1="155.3" y1="165.9" x2="158.5" y2="169.7"/><line x1="143.0" y1="174.5" x2="147.0" y2="181.4"/><line x1="129.4" y1="180.8" x2="131.1" y2="185.5"/><line x1="114.9" y1="184.7" x2="115.8" y2="189.6"/><line x1="100.0" y1="186.0" x2="100.0" y2="194.0"/><line x1="85.1" y1="184.7" x2="84.2" y2="189.6"/><line x1="70.6" y1="180.8" x2="68.9" y2="185.5"/><line x1="57.0" y1="174.5" x2="53.0" y2="181.4"/><line x1="44.7" y1="165.9" x2="41.5" y2="169.7"/><line x1="34.1" y1="155.3" x2="30.3" y2="158.5"/><line x1="25.5" y1="143.0" x2="18.6" y2="147.0"/><line x1="19.2" y1="129.4" x2="14.5" y2="131.1"/><line x1="15.3" y1="114.9" x2="10.4" y2="115.8"/><line x1="14.0" y1="100.0" x2="6.0" y2="100.0"/><line x1="15.3" y1="85.1" x2="10.4" y2="84.2"/><line x1="19.2" y1="70.6" x2="14.5" y2="68.9"/><line x1="25.5" y1="57.0" x2="18.6" y2="53.0"/><line x1="34.1" y1="44.7" x2="30.3" y2="41.5"/><line x1="44.7" y1="34.1" x2="41.5" y2="30.3"/><line x1="57.0" y1="25.5" x2="53.0" y2="18.6"/><line x1="70.6" y1="19.2" x2="68.9" y2="14.5"/><line x1="85.1" y1="15.3" x2="84.2" y2="10.4"/><line x1="100.0" y1="14.0" x2="100.0" y2="6.0"/><line x1="114.9" y1="15.3" x2="115.8" y2="10.4"/><line x1="129.4" y1="19.2" x2="131.1" y2="14.5"/><line x1="143.0" y1="25.5" x2="147.0" y2="18.6"/><line x1="155.3" y1="34.1" x2="158.5" y2="30.3"/><line x1="165.9" y1="44.7" x2="169.7" y2="41.5"/><line x1="174.5" y1="57.0" x2="181.4" y2="53.0"/><line x1="180.8" y1="70.6" x2="185.5" y2="68.9"/><line x1="184.7" y1="85.1" x2="189.6" y2="84.2"/></g>
+<g class="vg-gem">
+<polygon class="vg-shadow" points="100.0,22.6 163.2,61.3 163.2,138.7 100.0,177.4 36.8,138.7 36.8,61.3"/>
+<polygon points="100.0,27.9 158.9,64.0 145.0,72.4 100.0,44.9" fill="#fff1bf"/><polygon points="158.9,64.0 158.9,136.0 145.0,127.6 145.0,72.4" fill="#c8902a"/><polygon points="158.9,136.0 100.0,172.1 100.0,155.1 145.0,127.6" fill="#8a5a12"/><polygon points="100.0,172.1 41.1,136.0 55.0,127.6 100.0,155.1" fill="#5a3a0a"/><polygon points="41.1,136.0 41.1,64.0 55.0,72.4 55.0,127.6" fill="#e8b84a"/><polygon points="41.1,64.0 100.0,27.9 100.0,44.9 55.0,72.4" fill="#f6d77a"/>
+<polygon points="100.0,44.9 100.0,155.1 55.0,127.6 55.0,72.4" fill="url(#vg-fl)"/>
+<polygon points="100.0,44.9 145.0,72.4 145.0,127.6 100.0,155.1" fill="url(#vg-fr)"/>
+<line class="vg-split" x1="100.0" y1="44.9" x2="100.0" y2="155.1"/>
+<polygon class="vg-table" points="100.0,71.4 123.4,85.7 123.4,114.3 100.0,128.6 76.6,114.3 76.6,85.7"/>
+<polygon class="vg-table-in" points="100.0,76.7 119.1,88.3 119.1,111.7 100.0,123.3 80.9,111.7 80.9,88.3"/>
+<g clip-path="url(#vg-clip)"><rect class="vg-shine" x="-60" y="0" width="40" height="200" fill="url(#vg-shine)" transform="skewX(-18)"/></g>
+<polygon class="vg-edge" points="100.0,27.9 158.9,64.0 158.9,136.0 100.0,172.1 41.1,136.0 41.1,64.0"/>
+<polygon class="vg-edge-in" points="100.0,44.9 145.0,72.4 145.0,127.6 100.0,155.1 55.0,127.6 55.0,72.4"/>
+</g>
+<g class="vg-div"><rect id="vd-gdv1" x="78" y="186" width="10" height="10" transform="rotate(45 83 191)"/><rect id="vd-gdv2" x="95" y="186" width="10" height="10" transform="rotate(45 100 191)"/><rect id="vd-gdv3" x="112" y="186" width="10" height="10" transform="rotate(45 117 191)"/></g>
+</svg>
+<span class="vd-em-num" id="vd-div"></span>
+</div>
+<div class="vd-tier" id="vd-tier">Rang inconnu</div>
+<div class="vd-rr"><span class="vd-big" id="vd-rr">—</span><span class="vd-rr-unit">/ 100 RR</span><span class="vd-delta" id="vd-delta"></span></div>
+<div class="vd-seg" id="vd-seg" role="img" aria-label="Progression RR"></div>
+<dl class="vd-kv">
+<div><dt>Prochain rang</dt><dd id="vd-next">—</dd></div>
+<div><dt>Peak</dt><dd id="vd-peak" class="peak">—</dd></div>
+<div><dt>Écart au peak</dt><dd id="vd-gap">—</dd></div>
+<div><dt>Elo</dt><dd id="vd-elo">—</dd></div>
+</dl>
+<div class="vd-ladder" id="vd-ladder" role="img" aria-label="Échelle des rangs, du Fer au Radiant"></div>
+</section>
+</div>
+<section class="vd-pnl vd-live" id="vd-live" data-state="OFF" style="--d:1" aria-labelledby="vd-live-h">
+<div class="vd-eye"><b>02</b><span id="vd-live-h">En direct</span><span class="vd-pulse" id="vd-live-chip">Jeu fermé</span></div>
+<div class="vd-ghost" aria-hidden="true"><span id="vd-ghost">Valorant Valorant </span></div>
+<div class="vd-live-main">
+<p class="vd-live-kicker" id="vd-live-kicker"></p>
+<div class="vd-chips" id="vd-chips"></div>
+<div class="vd-live-title" id="vd-live-title">Jeu fermé</div>
+<div class="vd-score" id="vd-score" hidden><div class="vd-team ally"><span class="vd-team-l">Ton équipe</span><span class="vd-num" id="vd-ally">0</span></div><span class="vd-vs" aria-hidden="true">:</span><div class="vd-team enemy"><span class="vd-team-l">Adversaires</span><span class="vd-num" id="vd-enemy">0</span></div></div>
+<div class="vd-pips" id="vd-pips" hidden><div class="row ally" id="vd-pips-a"></div><div class="row enemy" id="vd-pips-e"></div></div>
+<div class="vd-scanbars" id="vd-scanbars" hidden aria-hidden="true"></div>
+<div class="vd-roster" id="vd-roster"></div>
+<p class="vd-live-sub" id="vd-live-sub"></p>
+</div>
+<dl class="vd-live-meta">
+<div><dt>Map</dt><dd id="vd-m-map">—</dd></div>
+<div><dt>Mode</dt><dd id="vd-m-mode">—</dd></div>
+<div><dt>Agent</dt><dd id="vd-m-agent">—</dd></div>
+<div><dt>Groupe</dt><dd id="vd-m-party">—</dd></div>
+<div><dt>Manche</dt><dd id="vd-m-round">—</dd></div>
+</dl>
+<div class="vd-home-stats" aria-labelledby="vd-home-h">
+<div class="vd-home-cap"><span id="vd-home-h">Stats générales</span><span class="vd-src" id="vd-home-scope"></span></div>
+<div class="vd-home-tiles" id="vd-home-tiles"></div>
+</div>
+<div class="vd-home-main" id="vd-home-main" aria-label="Ton main">
+<div class="vd-home-frame" aria-hidden="true"><pre class="vd-art" id="vd-home-art"></pre><img class="vd-home-img" id="vd-home-img" alt="" hidden></div>
+<span class="vd-home-tag">Ton main</span>
+<div class="vd-home-name" id="vd-home-name"></div>
+<p class="vd-home-sub" id="vd-home-sub"></p>
+</div>
+<div class="vd-home-rr">
+<div class="vd-home-cap"><span>Courbe de RR</span><span class="vd-src" id="vd-home-rr-cap"></span></div>
+<div class="vs-chart" id="vd-home-rr" role="img" aria-label="Évolution de ton RR (Elo) sur les parties classées"></div>
+</div>
+</section>
+<section class="vd-pnl vd-session" style="--d:2" aria-labelledby="vd-ses-h">
+<div class="vd-eye"><b>03</b><span id="vd-ses-h">Aujourd’hui</span><span class="vd-src" id="vd-ses-src">depuis 8 h</span></div>
+<div class="vd-record">
+<div class="vd-ringwrap"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="vd-ring-bg" cx="60" cy="60" r="48"></circle><circle class="vd-ring" id="vd-ring" cx="60" cy="60" r="48"></circle><circle class="vd-ring-tk" cx="60" cy="60" r="56"></circle></svg><div class="vd-ringtxt"><b id="vd-wr">—</b><span>Victoires</span></div></div>
+<div class="vd-recinfo"><span class="vd-rec" id="vd-rec">—</span><div class="vd-daynote" id="vd-daynote" hidden><span>Note du jour</span><b id="vd-daynote-n">—</b><i>/1000</i><strong id="vd-daynote-g"></strong></div><div class="vd-form" id="vd-form"></div><span class="vd-streak" id="vd-streak"></span></div>
+</div>
+<div class="vd-rrday" id="vd-rrday">
+<div class="vd-rrday-head"><span class="vd-rrday-l">RR du jour</span><b class="vd-rrday-n" id="vd-rrday-n">—</b><span class="vd-rrday-tag" id="vd-rrday-tag"></span></div>
+<p class="vd-rrday-path" id="vd-rrday-path"></p>
+<div class="vd-rrday-bars" id="vd-rrday-bars" role="img" aria-label="RR gagnés ou perdus à chaque match classé du jour"></div>
+</div>
+<div class="vd-tiles">
+<div class="vd-tile hl"><span>K/D</span><b id="vd-kd">—</b></div>
+<div class="vd-tile"><span>KDA</span><b id="vd-kda">—</b></div>
+<div class="vd-tile"><span>ACS moyen</span><b id="vd-acs">—</b></div>
+<div class="vd-tile"><span>Kills / match</span><b id="vd-kpm">—</b></div>
+<div class="vd-tile"><span>Manches gagnées</span><b id="vd-rwr">—</b></div>
+<div class="vd-tile"><span>Headshots</span><b id="vd-hs">—</b></div>
+</div>
+</section>
+<section class="vd-pnl vd-matches" style="--d:3" aria-labelledby="vd-mt-h">
+<div class="vd-eye"><b>04</b><span id="vd-mt-h">Derniers matchs</span><span class="vd-src" id="vd-mt-src"></span></div>
+<ol class="vd-cards" id="vd-cards"></ol>
+</section>
+<section class="vd-pnl vd-pc" style="--d:4" aria-labelledby="vd-pc-h">
+<div class="vd-eye"><b>05</b><span id="vd-pc-h">Santé du PC</span><span class="vd-src" id="vd-pc-src"></span></div>
+<div class="vd-gauges">
+<div class="vd-g" id="vd-g-cpu"><span>CPU</span><b>—</b><i><em></em></i><small></small></div>
+<div class="vd-g" id="vd-g-gpu"><span>GPU</span><b>—</b><i><em></em></i><small></small></div>
+<div class="vd-g" id="vd-g-ram"><span>RAM</span><b>—</b><i><em></em></i><small></small></div>
+<div class="vd-g" id="vd-g-vram"><span>VRAM</span><b>—</b><i><em></em></i><small></small></div>
+</div>
+<div class="vd-pc-chart"><svg id="vd-pc-chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Charge CPU et GPU sur les 90 dernières secondes"></svg><span class="vd-pc-leg">CPU <i class="c"></i> GPU <i class="g"></i> · 90 s</span></div>
+<div class="vd-pc-foot" id="vd-pc-foot"></div>
+</section>
+</main>
+<footer class="vd-foot"><div class="vd-kdt"><span class="vd-kdt-l"><b>K/D</b><small id="vd-kdt-n"></small></span><svg id="vd-kdt-svg" viewBox="0 0 1000 40" preserveAspectRatio="none" role="img" aria-label="K/D match par match et moyenne sur 10 matchs"></svg><span class="vd-kdt-v" id="vd-kdt-v"></span></div><span class="vd-status" id="vd-status" role="status"></span></footer>
+</section>
+

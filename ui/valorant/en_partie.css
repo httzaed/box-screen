@@ -1,0 +1,100 @@
+/* ── Écran en partie (automatique pendant un match à manches, Échap pour basculer avec le dashboard) ── */
+#valo-ingame{--r1:#D0021B;--r4:#B5121B;--r7:#960018;--r12:#5E0B12;--bg:#08080e;--ink:#f0ede8;--dim:#a8a4b0;--hot:#ff4d5e;--line:#2a1419;--cut:22px;--pan:#0d090e;--trk:#1c1016;
+  position:fixed;inset:0;z-index:67;display:grid;grid-template-columns:clamp(400px,31vw,680px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+  column-gap:22px;row-gap:12px;padding:0 24px 0 0;box-sizing:border-box;background:var(--bg);color:var(--ink);overflow:hidden}
+#valo-ingame *{box-sizing:border-box}
+#valo-ingame>header,#valo-ingame>main,#valo-ingame>aside{position:relative;z-index:1;min-height:0;min-width:0}
+#valo-ingame b,#valo-ingame dd{font-variant-numeric:tabular-nums}
+#valo-ingame pre.vx-art{margin:0;font-family:var(--font-terminal)!important;font-weight:800;font-size:3px;line-height:1.08;letter-spacing:0;white-space:pre;
+  background:linear-gradient(180deg,#ffffff 0%,#fff1f2 18%,#ffb3ba 40%,#ff5a69 62%,#ff2238 82%,#D0021B 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 1px rgba(255,255,255,.35)) drop-shadow(0 0 22px rgba(208,2,27,.55))}
+.vi-hero.reveal .vs-hero-frame>*{animation:vd-agent-in 1.1s cubic-bezier(.2,.8,.2,1) both}
+.vi-hero.empty .vs-hero-name{font-size:clamp(34px,5vh,52px);color:var(--dim)}
+.vi-hero .vs-hero-kpis:empty{display:none}
+/* En-tête : le score en énorme */
+.vi-top{grid-column:2;grid-row:1;padding-top:16px;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;grid-template-rows:auto auto;align-items:center;column-gap:24px;row-gap:10px}
+.vi-head{grid-column:1;grid-row:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.vi-map{font:800 clamp(52px,8vh,92px)/.86 var(--font-display);text-transform:uppercase;transform:skewX(-8deg);transform-origin:left bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 40px rgba(208,2,27,.45)}
+.vi-sub{margin:2px 0 0;font:600 13px/1.35 var(--font-terminal);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vi-score{display:flex;align-items:center;gap:14px;padding:6px 22px;transform:skewX(-8deg);background:linear-gradient(90deg,rgba(240,237,232,.08),rgba(208,2,27,.22));border-left:4px solid var(--ink);border-right:4px solid var(--r1)}
+.vi-score>div{display:flex;flex-direction:column;align-items:center;gap:2px}
+.vi-score span{font:600 10px/1 var(--font-terminal);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.vi-score b{font:800 clamp(72px,11vh,124px)/.9 var(--font-display);min-width:1.1em;text-align:center}
+.vi-score .them b{color:var(--hot)}
+.vi-score>i{font:800 clamp(48px,7vh,80px)/1 var(--font-display);font-style:normal;color:var(--dim);margin-top:10px}
+.vi-score.lead .us b{text-shadow:0 0 30px rgba(240,237,232,.45)}
+.vi-score.trail .them b{text-shadow:0 0 30px rgba(255,77,94,.55)}
+.vi-score b.bump{animation:vi-bump .7s cubic-bezier(.2,.8,.2,1)}
+@keyframes vi-bump{0%{transform:scale(1.5);filter:brightness(1.8)}100%{transform:none}}
+.vi-round,.vi-clock{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.vi-round span,.vi-clock span,.vi-round em{font:600 10px/1 var(--font-terminal);font-style:normal;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.vi-round b,.vi-clock b{font:800 clamp(34px,5vh,50px)/1 var(--font-display)}
+.vi-round em{color:var(--hot)}
+#vi-close{align-self:start}
+#valo-ingame .vd-btn{height:38px;padding:0 14px;border:1px solid var(--r1);background:var(--r1);color:var(--ink);font:700 12px/1 var(--font-terminal);letter-spacing:.14em;text-transform:uppercase;cursor:pointer;white-space:nowrap;
+  clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
+#valo-ingame .vd-btn:hover{background:var(--r7)}
+#valo-ingame .vd-btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#valo-ingame .vd-btn kbd{margin-left:10px;padding:2px 5px;border:1px solid currentColor;font:700 10px/1 var(--font-terminal);opacity:.75}
+.vi-verdict{grid-row:2}
+.vi-verdict:empty{display:none}
+.vi-verdict span.hl{background:var(--r1);border-left-color:var(--ink);animation:vd-blink 1.4s steps(2) infinite}
+.vi-verdict span.hl em{color:#ffd6da}
+/* Grille */
+.vi-board{grid-column:2;grid-row:2;padding-bottom:16px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:auto minmax(0,1.15fr) minmax(0,1fr) auto;gap:12px}
+.vi-kpis,.vi-facts{grid-column:1/-1}
+#valo-ingame .vs-kpis .sm b{font-size:clamp(20px,2.7vh,28px)}
+.vi-facts{grid-template-columns:repeat(7,minmax(0,1fr))}
+.vi-p-flow{grid-column:1/9}.vi-p-chance{grid-column:9/13}.vi-p-us{grid-column:1/7}.vi-p-them{grid-column:7/13}
+#valo-ingame .vs-pnl{padding:13px 16px 14px;gap:10px}
+#valo-ingame .vd-eye{font-size:11px;letter-spacing:.2em}
+.vi-p-them .vx-slot{border-left-color:#3a1d25}
+.vi-p-them .vx-slot .nm b{color:var(--ink)}
+.vi-p-us .vx-slot,.vi-p-them .vx-slot{padding:4px 12px}
+.vx-slot .lv{font:600 10px/1 var(--font-terminal);color:var(--dim);letter-spacing:.08em;white-space:nowrap}
+/* Fil du match */
+.vi-flow .gl{stroke:#22131a;stroke-width:1}
+.vi-flow .zero{stroke:#4a2a33;stroke-width:1.5}
+.vi-flow .half{stroke:var(--dim);stroke-width:1.5;stroke-dasharray:4 5;opacity:.7}
+.vi-flow text{font:600 11px var(--font-terminal);fill:var(--dim)}
+.vi-flow text.big{font:800 13px var(--font-display);fill:var(--ink);letter-spacing:.06em}
+.vi-flow .rv{fill:var(--ink)}.vi-flow .rd{fill:var(--r1)}.vi-flow .ru{fill:#2a1a20}
+.vi-flow .rn{fill:none;stroke:var(--hot);stroke-width:2}
+.vi-flow .ln{fill:none;stroke:#ffd76a;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.vi-flow .dot{fill:#ffd76a;stroke:#08080e;stroke-width:2}
+.vi-flow .cur{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-dasharray:3 3;animation:vd-blink 1.2s steps(2) infinite}
+/* Chances */
+.vi-chance{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.vi-ch-big{display:flex;align-items:center;gap:16px}
+.vi-ch-big .vs-ring{width:clamp(80px,11vh,120px);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 13px),#000 calc(100% - 12px));mask:radial-gradient(farthest-side,transparent calc(100% - 13px),#000 calc(100% - 12px))}
+.vi-ch-big b{font:800 clamp(52px,8vh,84px)/.9 var(--font-display)}
+.vi-ch-big.lo b{color:var(--hot)}
+.vi-ch-big span{display:block;margin-top:6px;font:600 11px/1.3 var(--font-terminal);color:var(--dim)}
+.vi-ch-if{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.vi-ch-if div{padding:8px 10px;background:#120a0e;border-left:3px solid var(--ink)}
+.vi-ch-if div.lo{border-left-color:var(--r1)}
+.vi-ch-if span{display:block;font:600 10px/1.2 var(--font-terminal);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.vi-ch-if b{display:block;margin-top:4px;font:800 clamp(20px,2.8vh,28px)/1 var(--font-display)}
+.vi-ch-if div.lo b{color:var(--hot)}
+.vi-ch-note{margin:0;font:600 11px/1.35 var(--font-terminal);color:var(--dim)}
+.vi-ch-next{display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:12px;padding:8px 10px;background:#120a0e;border-left:3px solid var(--ink)}
+.vi-ch-next.lo{border-left-color:var(--r1)}
+.vi-ch-next span{grid-column:1/-1;font:600 10px/1.2 var(--font-terminal);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.vi-ch-next b{margin-top:4px;font:800 clamp(20px,2.8vh,28px)/1 var(--font-display)}
+.vi-ch-next.lo b{color:var(--hot)}
+.vi-ch-next em{font:600 11px/1.3 var(--font-terminal);font-style:normal;color:var(--dim)}
+/* Polices */
+#valo-ingame,#valo-ingame *{font-family:var(--font-display)!important}
+#valo-ingame .t,#valo-ingame .vd-kicker,#valo-ingame .vd-eye,#valo-ingame .vd-eye *,#valo-ingame .vd-btn,#valo-ingame kbd,#valo-ingame .vi-sub,#valo-ingame .vi-score span,#valo-ingame .vi-round span,#valo-ingame .vi-round em,
+#valo-ingame .vi-clock span,#valo-ingame .vs-hero-top span,#valo-ingame dt,#valo-ingame .vs-hero-sub,#valo-ingame .vx-slot .nm>span,#valo-ingame .vx-slot .st,#valo-ingame .vx-slot .tag,#valo-ingame .vx-slot .lv,
+#valo-ingame .vx-cover span,#valo-ingame .vs-kpis span,#valo-ingame .vs-kpis em,#valo-ingame .vs-facts span,#valo-ingame .vs-facts em,#valo-ingame .vs-verdict em,#valo-ingame .vi-flow text:not(.big),
+#valo-ingame .vi-ch-big span,#valo-ingame .vi-ch-if span,#valo-ingame .vi-ch-note,#valo-ingame pre.vx-art{font-family:var(--font-terminal)!important}
+#valo-ingame .vd-eye b{font-family:var(--font-display)!important}
+/* Entrée en scène */
+#valo-ingame.vd-enter .vi-map{animation:vf-name .8s cubic-bezier(.2,.8,.2,1) .1s both}
+#valo-ingame.vd-enter .vi-score{animation:vr-pop .6s cubic-bezier(.2,.8,.2,1) .25s both}
+#valo-ingame.vd-enter .vs-hero-name{animation:vf-name .8s cubic-bezier(.2,.8,.2,1) .35s both}
+#valo-ingame.vd-enter .vx-slot,#valo-ingame.vd-enter .vx-cover div,#valo-ingame.vd-enter .vs-kpis>div,#valo-ingame.vd-enter .vs-facts>div,#valo-ingame.vd-enter .vs-verdict span,#valo-ingame.vd-enter .vs-hero-kpis div,#valo-ingame.vd-enter .vi-ch-if div{animation:vr-pop .45s both;animation-delay:calc(.35s + var(--i,0) * 60ms)}
+#valo-ingame.vd-enter .vi-flow rect{animation:vs-gy .7s cubic-bezier(.2,.8,.2,1) both;transform-box:fill-box;transform-origin:center;animation-delay:calc(.5s + var(--i,0) * 30ms)}
+#valo-ingame.vd-enter .vi-flow .ln{animation:vs-line 1.4s cubic-bezier(.4,0,.2,1) .8s both}
+@media(prefers-reduced-motion:reduce){#valo-ingame *,#valo-ingame *::before,#valo-ingame *::after{animation:none!important}}

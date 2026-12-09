@@ -1,0 +1,31 @@
+<section id="valo-ingame" aria-label="En partie" hidden>
+<div class="vd-bg" aria-hidden="true"><i class="s1"></i><i class="s3"></i><i class="s4"></i></div>
+<aside class="vs-hero vi-hero" id="vi-hero" aria-labelledby="vi-name">
+<div class="vs-hero-ghost" aria-hidden="true"><span id="vi-ghost"></span></div>
+<div class="vs-hero-frame" aria-hidden="true"><pre class="vx-art" id="vi-art" hidden></pre><img class="vs-hero-img" id="vi-img" alt="" hidden><b class="vx-q" id="vi-q">?</b></div>
+<i class="vs-hero-scan" aria-hidden="true"></i>
+<div class="vs-hero-top"><b id="vi-state">En partie</b><span id="vi-role"></span></div>
+<div class="vs-hero-foot"><h2 class="vs-hero-name" id="vi-name">—</h2><dl class="vs-hero-kpis" id="vi-me-stats"></dl><p class="vs-hero-sub" id="vi-me-sub"></p>
+<section class="vi-hud" id="vi-hud" aria-label="Ton HUD, lu à l’écran" hidden></section>
+<section class="vs-facts vi-facts" id="vi-foot" aria-label="Toi sur cette map"></section></div>
+</aside>
+<header class="vi-top">
+<div class="vi-head"><span class="vd-kicker" id="vi-kicker">En partie</span><b class="vi-map" id="vi-map">—</b><p class="vi-sub" id="vi-sub"></p></div>
+<div class="vi-score" id="vi-score" role="img" aria-label="Score"><div class="us"><span>Ton équipe</span><b id="vi-us">0</b></div><i aria-hidden="true">:</i><div class="them"><span>En face</span><b id="vi-them">0</b></div></div>
+<div class="vi-round"><span>Manche</span><b id="vi-round">1</b><em id="vi-phase"></em></div>
+<div class="vi-clock" id="vi-clock-box"><span id="vi-clock-k">Durée</span><b id="vi-clock">0:00</b><em id="vi-clock-sub"></em></div>
+<button type="button" class="vd-btn vd-btn-main" id="vi-close" title="Revenir au dashboard (Échap)">Dashboard <kbd>Échap</kbd></button>
+<p class="vs-verdict vi-verdict" id="vi-verdict"></p>
+</header>
+<main class="vi-board">
+<section class="vi-alive" id="vi-alive" data-mode="off" aria-label="Joueurs en vie et chances de la manche" aria-live="polite"></section>
+<section class="vd-pnl vs-pnl vi-p-eco" style="--d:1" aria-labelledby="vi-h-eco"><div class="vd-eye"><b>01</b><span id="vi-h-eco">Économie</span><span class="vd-src" id="vi-eco-src"></span></div><div class="vi-eco" id="vi-eco"></div></section>
+<section class="vd-pnl vs-pnl vi-p-ult" style="--d:2" aria-labelledby="vi-h-ult"><div class="vd-eye"><b>02</b><span id="vi-h-ult">Ultimes</span><span class="vd-src" id="vi-ult-src"></span></div><div class="vi-ult" id="vi-ult"></div></section>
+<section class="vd-pnl vs-pnl vi-p-chance" style="--d:3" aria-labelledby="vi-h-ch"><div class="vd-eye"><b>03</b><span id="vi-h-ch">Chances du match</span><span class="vd-src">estimation</span></div><div class="vi-chance" id="vi-chance"></div></section>
+<section class="vd-pnl vs-pnl vi-p-us" style="--d:4" aria-labelledby="vi-h-us"><div class="vd-eye"><b>04</b><span id="vi-h-us">Ton équipe</span><span class="vd-src" id="vi-us-src"></span></div><ol class="vi-chips" id="vi-allies"></ol><div class="vi-tab" id="vi-tab-us"></div></section>
+<section class="vd-pnl vs-pnl vi-p-them" style="--d:5" aria-labelledby="vi-h-them"><div class="vd-eye"><b>05</b><span id="vi-h-them">En face</span><span class="vd-src" id="vi-them-src"></span></div><ol class="vi-chips" id="vi-enemies"></ol><div class="vi-tab" id="vi-tab-them"></div></section>
+<section class="vd-pnl vs-pnl vi-p-flow" style="--d:6" aria-labelledby="vi-h-flow"><div class="vd-eye"><b>06</b><span id="vi-h-flow">Fil du match</span><span class="vd-src" id="vi-flow-src">manche par manche</span></div><div class="vs-chart vi-flow" id="vi-flow" role="img" aria-label="Manches gagnées et perdues, et l’écart au score"></div></section>
+<section class="vd-pnl vs-pnl vi-p-dm" id="vi-p-dm" style="--d:7" aria-labelledby="vi-h-dm" hidden><div class="vd-eye"><b>07</b><span id="vi-h-dm">Où je meurs</span><span class="vd-src" id="vi-dm-src"></span></div><button type="button" class="vi-dm" id="vi-dm" title="Ouvrir la Deathmap de cette map en grand (touche D)"><canvas id="vi-dm-cv"></canvas></button><p class="vi-dm-top" id="vi-dm-top"></p></section>
+</main>
+</section>
+

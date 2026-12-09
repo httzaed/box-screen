@@ -1,0 +1,74 @@
+/* ── Paroles : un panneau à part entière, sous le rang (dashboard) ou sous l'agent (écrans Stats, sélection, partie) ── */
+.vl{--r1:#D0021B;--ink:#f0ede8;--dim:#a8a4b0;--hot:#ff4d5e;--fs:clamp(19px,2.4vh,25px);box-sizing:border-box;min-width:0;color:var(--ink)}
+body:not(.valo-show) .vl{display:none!important}
+.vl p{margin:0}
+.vl-head{display:flex;align-items:center;gap:10px;min-width:0}
+.vl-eq{display:flex;align-items:flex-end;gap:2px;height:12px;flex:none}
+.vl-eq b{width:3px;background:var(--r1);animation:vl-eq .9s ease-in-out infinite}
+.vl-eq b:nth-child(2){animation-delay:-.3s}.vl-eq b:nth-child(3){animation-delay:-.6s}
+@keyframes vl-eq{0%,100%{height:3px}50%{height:12px}}
+.vl-track{flex:1 1 auto;min-width:0;font:600 10px/1.2 var(--font-terminal);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vl-time{flex:none;font:600 10px/1.2 var(--font-terminal);letter-spacing:.06em;color:#6f6a78;font-variant-numeric:tabular-nums}
+/* Les trois lignes : même rythme quelle que soit la longueur, la ligne en cours centrée dans une zone de 2 lignes */
+.vl-lines{display:grid;grid-template-rows:auto calc(var(--fs) * 2.36) auto;row-gap:8px;padding:2px 0}
+.vl-prev,.vl-next{font:600 calc(var(--fs) * .6)/1.3 var(--font-display);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.3em}
+.vl-prev{color:#5d5764}
+.vl-next{color:#8f8999}
+.vl-cur{display:flex;align-items:center;min-width:0;overflow:hidden;font-size:var(--fs)}
+.vl-cur span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:800 1em/1.18 var(--font-display);text-transform:uppercase;letter-spacing:.02em;
+  color:var(--ink);text-shadow:0 0 18px rgba(208,2,27,.5)}
+.vl-cur.short span{font-size:1.22em;letter-spacing:.035em}
+.vl-cur.long span{font-size:.66em;line-height:1.16;-webkit-line-clamp:3}  /* les très longues lignes passent sur 3 lignes plus petites, sans être coupées */
+.vl-cur.in span{animation:vl-in .45s cubic-bezier(.2,.8,.2,1)}
+.vl-cur.idle span{color:var(--hot);font-size:1.3em;letter-spacing:.3em}
+.vl-cur.st span{font-size:.7em;font-weight:600;color:var(--dim);text-shadow:none;text-transform:none;letter-spacing:.01em}
+.vl-lines.in .vl-prev,.vl-lines.in .vl-next{animation:vl-fade .45s ease both}
+@keyframes vl-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes vl-fade{from{opacity:0}to{opacity:1}}
+.vl-bar{height:2px;background:#2a1419}
+.vl-bar i{display:block;height:100%;width:calc(var(--p,0) * 1%);background:var(--r1);transition:width .5s linear}
+.vl,.vl *{font-family:var(--font-display)!important}
+.vl .vl-track,.vl .vl-time,.vl .vd-eye,.vl .vd-eye span{font-family:var(--font-terminal)!important}
+@media(prefers-reduced-motion:reduce){.vl *{animation:none!important}}
+/* Dans le dashboard : un panneau de la colonne de gauche, sous le rang */
+.vl.in-dash{flex:none;display:flex;flex-direction:column;gap:10px}
+.vl.in-dash .vl-bar{margin-top:2px}
+/* Sous l'agent : un bloc de plus dans le bas du héros, dans le même style que ses chiffres */
+.vl.in-hero{--fs:clamp(17px,2.15vh,22px);display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:11px 14px 12px;background:rgba(13,9,14,.94);border:1px solid var(--line,#2a1419);border-left:3px solid var(--r1)}
+.vl.in-hero .vl-eye{display:none}
+
+/* Paroles : entrée et sortie en motion design (auto ou touche L) */
+.vl.in-hero{position:relative;overflow:hidden}
+/* Un élément à lui (les panneaux du dashboard utilisent déjà ::before et ::after) qui couvre tout le panneau, bords compris */
+.vl-wipe{position:absolute;inset:-1px;z-index:5;pointer-events:none;display:block;background:linear-gradient(100deg,var(--r1) 0,var(--r1) 72%,#ff4d5e 100%);transform:scaleX(0);transform-origin:left}
+.vl.enter .vl-wipe{animation:vl-wipe-in .66s cubic-bezier(.7,0,.2,1) .32s both}
+.vl.leave .vl-wipe{animation:vl-wipe-out .42s cubic-bezier(.7,0,.2,1) both}
+@keyframes vl-wipe-in{0%{transform:scaleX(0);transform-origin:left}48%{transform:scaleX(1);transform-origin:left}52%{transform:scaleX(1);transform-origin:right}100%{transform:scaleX(0);transform-origin:right}}
+@keyframes vl-wipe-out{0%{transform:scaleX(0);transform-origin:right}100%{transform:scaleX(1);transform-origin:right}}
+.vl.leave>*:not(.vl-wipe){animation:vl-out .3s ease both}
+@keyframes vl-out{to{opacity:0;transform:translateX(-10px)}}
+/* Le panneau s'ouvre en hauteur : le rang (ou le bloc de l'agent) lui fait de la place en douceur */
+.vl.enter{animation:vl-grow .42s cubic-bezier(.2,.8,.2,1) both}
+.vl.leave{animation:vl-shrink .45s cubic-bezier(.6,0,.4,1) .38s both}
+@keyframes vl-grow{from{max-height:0;padding-top:0;padding-bottom:0;margin-top:0}to{max-height:340px}}
+@keyframes vl-shrink{from{max-height:340px}to{max-height:0;padding-top:0;padding-bottom:0;margin-top:0;opacity:0}}
+/* Puis le contenu se pose, élément par élément */
+.vl.enter .vl-eye,.vl.enter .vl-head{animation:vl-slide .5s cubic-bezier(.2,.8,.2,1) .66s both}
+.vl.enter .vl-eq b{animation:vl-eq .9s ease-in-out infinite,vl-pop .4s cubic-bezier(.2,.8,.2,1) .74s both}
+.vl.enter .vl-prev{animation:vl-slide .5s cubic-bezier(.2,.8,.2,1) .74s both}
+.vl.enter .vl-cur span{animation:vl-hit .7s cubic-bezier(.2,.8,.2,1) .8s both}
+.vl.enter .vl-next{animation:vl-slide .5s cubic-bezier(.2,.8,.2,1) .9s both}
+.vl.enter .vl-bar{animation:vl-slide .4s ease .96s both}
+.vl.enter .vl-bar i{animation:vl-draw .9s cubic-bezier(.2,.8,.2,1) 1s both}
+@keyframes vl-slide{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes vl-pop{from{transform:scaleY(0)}to{transform:none}}
+@keyframes vl-draw{from{transform:scaleX(0)}to{transform:none}}
+.vl-bar i{transform-origin:left}
+/* La ligne en cours arrive en biais, avec un petit glitch rouge et blanc */
+@keyframes vl-hit{
+  0%{opacity:0;transform:translateX(-26px) skewX(-14deg);text-shadow:-6px 0 0 rgba(255,77,94,.9),6px 0 0 rgba(240,237,232,.7)}
+  45%{opacity:1;transform:translateX(4px) skewX(-6deg);text-shadow:-3px 0 0 rgba(255,77,94,.8),3px 0 0 rgba(240,237,232,.5)}
+  70%{transform:translateX(-1px) skewX(0);text-shadow:2px 0 0 rgba(255,77,94,.6),-2px 0 0 rgba(240,237,232,.4)}
+  100%{opacity:1;transform:none;text-shadow:0 0 18px rgba(208,2,27,.5)}}
+@media(prefers-reduced-motion:reduce){.vl-wipe{display:none}}
+#valo-dash #vd-exit kbd{display:inline-block;margin-left:8px;padding:2px 5px;border:1px solid currentColor;font:700 10px/1 var(--font-terminal)!important;opacity:.75}

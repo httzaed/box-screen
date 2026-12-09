@@ -1,0 +1,56 @@
+<div id="lyrics-only" hidden role="dialog" aria-label="Paroles seules">
+  <div class="lo-bg" aria-hidden="true"></div><div class="lo-floor" aria-hidden="true"><i></i></div>
+  <header class="lo-top">
+    <div class="hz" aria-hidden="true"></div>
+    <span class="lo-chip">Paroles seules</span>
+    <span id="lo-track"></span>
+    <span id="lo-hint"><span class="kc">P</span><span>ou</span><span class="kc">Échap</span><span>pour quitter</span></span>
+  </header>
+  <div id="lo-lines">
+    <div id="lo-p3"></div><div id="lo-p2"></div><div id="lo-p1"></div>
+    <div id="lo-cur" role="status" aria-live="polite"></div>
+    <div id="lo-n1"></div><div id="lo-n2"></div><div id="lo-n3"></div>
+  </div>
+  <footer class="lo-foot">
+    <span class="lo-time" id="lo-pos">0:00</span>
+    <div id="lo-progress" aria-hidden="true"><i></i></div>
+    <span class="lo-time" id="lo-dur">0:00</span>
+  </footer>
+</div>
+<div id="wrapped" hidden role="dialog" aria-modal="true" aria-labelledby="wr-title">
+  <i class="wr-scan" aria-hidden="true"></i>
+  <aside class="wr-hero" id="wr-hero" aria-label="Résumé de la période"></aside>
+  <div class="wr-main">
+    <header class="wr-top">
+      <div class="wr-head">
+        <span class="wr-k on" id="wr-kicker">Wrapped</span>
+        <h2 id="wr-title">Wrapped</h2>
+        <p id="wr-status" class="hint" role="status"></p>
+      </div>
+      <div class="wr-ctrl">
+        <div id="wr-periods" role="group" aria-label="Période"></div>
+        <button type="button" class="save-btn" id="wr-prev" title="Période précédente (←)" aria-label="Période précédente">←</button>
+        <button type="button" class="save-btn" id="wr-next" title="Période suivante (→)" aria-label="Période suivante">→</button>
+        <button type="button" class="save-btn" id="wr-story-toggle" aria-controls="wr-story" aria-pressed="false" disabled>Voir le récap</button>
+        <button type="button" class="save-btn" id="wr-close" title="Fermer (W ou Échap)">Fermer <span class="kc">W</span></button>
+      </div>
+    </header>
+    <div class="wr-chips" id="wr-chips"></div>
+    <div class="wr-board" id="wr-body">
+      <section class="wr-pnl wr-p-tracks" aria-labelledby="wr-h-tracks"><h3 id="wr-h-tracks">Top morceaux</h3><ol class="wr-list" id="wr-tracks"></ol></section>
+      <section class="wr-pnl wr-p-artists" aria-labelledby="wr-h-artists"><h3 id="wr-h-artists">Top artistes</h3><ol class="wr-list" id="wr-artists"></ol></section>
+      <section class="wr-pnl wr-p-days" aria-labelledby="wr-timeline-h"><h3 id="wr-timeline-h">Par jour</h3><div class="wr-cols" id="wr-timeline"></div></section>
+      <section class="wr-pnl wr-p-hours" aria-labelledby="wr-h-hours"><h3 id="wr-h-hours">Par heure</h3><div class="wr-cols wr-hrs dense" id="wr-hours"></div></section>
+      <section class="wr-facts" id="wr-moments" aria-label="Faits marquants"></section>
+    </div>
+    <section class="wr-story" id="wr-story" aria-label="Récap en cartes" hidden>
+      <div class="wr-story-progress" id="wr-story-progress" aria-hidden="true"></div>
+      <div class="wr-story-card" id="wr-story-card" aria-live="polite" aria-atomic="true"></div>
+      <div class="wr-story-nav">
+        <button type="button" class="save-btn" id="wr-story-prev" aria-label="Carte précédente">← Précédente</button>
+        <span class="wr-k" id="wr-story-count"></span>
+        <button type="button" class="save-btn" id="wr-story-next">Suivante →</button>
+      </div>
+    </section>
+  </div>
+</div>

@@ -1,0 +1,204 @@
+#chambre{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:43,255,136;--void:#010302;--panel:#06140d;--sunken:#020b06;--screen:#010503;--l1:#123021;--l2:#1d4a31;--l3:#2b6b47;--sig:#2bff88;--alt:#2bff88;--onsig:#011006;--ink:#eafff2;--txt:#d6f5e3;--dim:#8fb39f;--faint:#6f917e;--ghost:#4d6e5c;--ml:#4fc486;--mm:#1d7347;--md:#0a2e1c;--mg:#03140b;--gh:inset 0 0 18px #2bff8847,0 0 14px #2bff884d;--ga:0 0 22px #2bff888c,inset 0 0 12px #ffffff59;--gt:0 0 14px #2bff88b3;
+  position:fixed;inset:0;z-index:9000;overflow:hidden;background:var(--void);color:var(--txt);font-family:'JetBrains Mono',Consolas,monospace;font-size:13px;line-height:1.4;perspective:900px;cursor:default;user-select:none;-webkit-user-select:none}
+body.valo #chambre{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:255,43,63;--void:#08080e;--panel:#14070a;--sunken:#0b0203;--screen:#0b0203;--l1:#2a1419;--l2:#3d0f14;--l3:#99414a;--sig:#ff2b3f;--alt:#d0021b;--onsig:#100203;--ink:#faf2f3;--txt:#ecdfe1;--dim:#a98387;--faint:#94767a;--ghost:#6e5256;--ml:#e0525c;--mm:#94202b;--md:#3a080e;--mg:#160407;--gh:inset 0 0 18px #ff2b3f47,0 0 14px #ff2b3f4d;--ga:0 0 22px #ff2b3f8c,inset 0 0 12px #ffffff59;--gt:0 0 14px #ff2b3fb3}
+#chambre[hidden]{display:none}
+body.chambre-open #bonhomme{z-index:9002!important}
+/* Sa bulle le suit au-dessus de la chambre et du Wrapped (elle restait derrière, à 8001) */
+body.chambre-open #phospho-bulle,body:has(#bonhomme.over-wrapped) #phospho-bulle{z-index:9003!important}
+body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-overlay{visibility:hidden}
+#chambre .ch-world{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 50% 900px}
+#chambre .ch-face{position:absolute;box-sizing:border-box;border:1px solid var(--l3);background-color:var(--screen);overflow:hidden}
+#chambre .ch-face::before{content:'';position:absolute;inset:-80px;background-image:linear-gradient(var(--l2) 2px,transparent 2px),linear-gradient(90deg,var(--l2) 2px,transparent 2px);background-size:80px 80px;will-change:transform;pointer-events:none}
+#chambre .ch-side{background-color:var(--sunken)}
+/* Sol et plafond sont vus très à plat : une ligne de 2 px y devient plus fine qu'un pixel et clignote quand elle avance.
+   Les lignes qui viennent vers nous y font donc 4 px : à l'écran, elles ont la même épaisseur que celles des murs. */
+#chambre .ch-wf::before,#chambre .ch-wc::before{background-image:linear-gradient(var(--l2) 4px,transparent 4px),linear-gradient(90deg,var(--l2) 2px,transparent 2px)}
+@keyframes ch-gl{to{transform:translateX(-80px)}}@keyframes ch-gr{to{transform:translateX(80px)}}@keyframes ch-gf{to{transform:translateY(80px)}}@keyframes ch-gc{to{transform:translateY(-80px)}}
+/* Défilement continu (linear), identique sur les 4 faces. Avant : 80 pas d'un pixel en 30 s (steps(80)), ce qui se voyait comme des à-coups, surtout au sol et au plafond */
+#chambre .ch-wl::before{animation:ch-gl 30s linear infinite}#chambre .ch-wr::before{animation:ch-gr 30s linear infinite}#chambre .ch-wf::before{animation:ch-gf 30s linear infinite}#chambre .ch-wc::before{animation:ch-gc 30s linear infinite}
+#chambre .ch-back{left:0;top:0;width:100%;height:100%;transform:translateZ(-700px)}
+#chambre .ch-wl{left:0;top:0;width:1200px;height:100%;transform-origin:left center;transform:translateZ(500px) rotateY(90deg)}
+#chambre .ch-wr{right:0;top:0;width:1200px;height:100%;transform-origin:right center;transform:translateZ(500px) rotateY(-90deg)}
+#chambre .ch-wc{left:0;top:0;width:100%;height:1200px;transform-origin:center top;transform:translateZ(500px) rotateX(-90deg)}
+#chambre .ch-wf{left:0;bottom:0;width:100%;height:1200px;transform-origin:center bottom;transform:translateZ(500px) rotateX(90deg)}
+#chambre .ch-par{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#chambre .ch-pl{position:absolute;left:-40px;right:-40px;top:-24px;bottom:-24px;overflow:hidden;transform:translate(calc(var(--px,0) * var(--k)),calc(var(--py,0) * var(--k) * .5));transition:transform .4s ease-out}
+#chambre .ch-art{position:absolute;left:0;top:0;width:200%;height:100%;image-rendering:pixelated;will-change:transform}
+@keyframes ch-drift{to{transform:translateX(-50%)}}
+#chambre .ch-l0{opacity:.9}
+#chambre .ch-l1{opacity:.85;animation:ch-drift 160s linear infinite}
+#chambre .ch-l2{opacity:.95;animation:ch-drift 100s linear infinite}
+#chambre .ch-l3{opacity:1;animation:ch-drift 60s linear infinite}
+#chambre .ch-stage{position:absolute;left:50%;top:50%;width:620px;height:440px;transform:translate(-50%,-50%) scale(1.6)}
+#chambre .ch-shelf{position:absolute;left:36px;right:36px;top:300px;height:7px;box-sizing:border-box;background:var(--mm);border-top:2px solid var(--ml)}
+#chambre .ch-eq{position:absolute;top:307px;width:14px;height:14px;background:var(--md)}
+#chambre .ch-tag{position:absolute;font-size:7px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+#chambre .ch-obj{position:absolute;padding:0;margin:0;background:none;border:1px solid transparent;border-radius:0;cursor:pointer;font:inherit;color:inherit;transition:box-shadow .15s,border-color .15s}
+#chambre .ch-obj:hover{border-color:var(--sig);box-shadow:var(--gh)}
+#chambre .ch-obj:focus-visible,#chambre .ch-row:focus-visible,#chambre .ch-btn:focus-visible{outline:2px solid var(--sig);outline-offset:3px}
+#chambre .ch-obj.ch-sel{border-color:var(--sig);box-shadow:var(--ga)}
+#chambre .ch-obj.ch-ghost .ch-fill{background:none!important;border:1px dashed var(--ghost)!important;color:transparent!important;box-shadow:none!important;outline:0!important}
+#chambre .ch-obj.ch-ghost .ch-tick{display:none}
+#chambre .ch-fill{position:absolute;box-sizing:border-box}
+#chambre .ch-spines{position:absolute;left:6px;bottom:0;display:flex;gap:3px;align-items:flex-end}
+#chambre .ch-spine{width:13px;height:88px;box-sizing:border-box;background:var(--md);border:1px solid var(--mm);color:var(--dim);font-size:8px;writing-mode:vertical-rl;display:flex;align-items:center;justify-content:center}
+#chambre .ch-spine:nth-child(even){background:var(--mm);border-color:var(--ml);color:var(--ink)}
+#chambre .ch-lyr{position:absolute;left:510px;right:30px;top:3%;bottom:5%;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+#chambre .ch-lines{position:absolute;inset:0;display:grid;grid-template-rows:1fr auto 1fr}
+#chambre .ch-lines>div{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#chambre .ch-lines>div:first-child{justify-content:flex-end}
+#chambre .ch-lines.ch-step{animation:ch-step .25s ease-out}
+@keyframes ch-step{from{transform:translateY(40px)}to{transform:none}}
+#chambre .ch-ly{flex:none;font-family:Oxanium,'JetBrains Mono',sans-serif;text-transform:uppercase;padding:0;margin:10px 20px;line-height:1.1;white-space:normal;overflow-wrap:break-word;text-wrap:balance;font-size:34px;font-weight:700;color:rgba(var(--sr),.28);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#chambre .ch-ly:empty{display:none}
+#chambre .ch-lyr{pointer-events:auto}
+#chambre .ch-off{position:fixed;z-index:8;box-sizing:border-box;width:300px;padding:12px 14px 14px;background:var(--panel);border:1px solid var(--l3);box-shadow:0 20px 50px rgba(0,0,0,.7),var(--gh);color:var(--txt);cursor:default;font-family:'JetBrains Mono',monospace}
+#chambre .ch-off[hidden]{display:none}
+#chambre .ch-off-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#chambre .ch-off-v{margin:6px 0 10px;font:800 30px/1 Oxanium,'JetBrains Mono',sans-serif;color:var(--sig);text-align:center;font-variant-numeric:tabular-nums}
+#chambre .ch-off .off-sl{display:block;width:100%;margin:0 0 12px;background:var(--l2)}
+#chambre .ch-off .off-sl::-webkit-slider-thumb{background:var(--sig);border-color:var(--panel);box-shadow:0 0 0 1px var(--sig)}
+#chambre .ch-off-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#chambre .ch-off-row+.ch-off-row{grid-template-columns:1fr 1fr;margin-top:6px}
+#chambre .ch-off .ch-btn{justify-content:center;min-height:36px;padding:0 6px;font-variant-numeric:tabular-nums}
+#chambre .ch-off-n{margin-top:8px;font-size:10px;line-height:1.4;color:var(--dim)}
+#chambre .ch-ly[data-ly]{pointer-events:auto;cursor:pointer;transition:color .15s}
+#chambre .ch-ly[data-ly]:hover,#chambre .ch-ly[data-ly]:focus-visible{color:rgba(var(--sr),.95);outline:none}
+#chambre .ch-ly.ch-learn{animation:ch-learn .9s ease-out!important}
+@keyframes ch-learn{0%{color:#fff;text-shadow:0 0 24px rgba(var(--sr),1)}100%{}}
+#chambre .ch-ly.ch-near{font-size:42px;color:rgba(var(--sr),.45)}
+#chambre .ch-ly.ch-now{font-size:64px;font-weight:800;letter-spacing:.02em;color:rgba(var(--sr),.82);text-shadow:0 0 10px rgba(var(--sr),.45);-webkit-line-clamp:5;margin:16px 20px}
+#chambre .ch-ly.ch-now.ch-long{font-size:44px}
+/* Effet CRT sur les paroles : lignes de balayage, barre qui descend, léger scintillement, couleurs décalées */
+#chambre .ch-lyr::before{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,rgba(0,0,0,.5) 3px 5px)}
+#chambre .ch-lyr::after{content:'';position:absolute;left:0;right:0;top:-30%;height:30%;z-index:3;pointer-events:none;background:linear-gradient(transparent,rgba(var(--sr),.10) 60%,rgba(var(--sr),.18) 70%,transparent);animation:ch-sweep 6s linear infinite}
+@keyframes ch-sweep{to{transform:translateY(433%)}}
+@keyframes ch-flick{0%,100%{opacity:1}8%{opacity:.9}10%{opacity:1}47%{opacity:.95}49%{opacity:1}83%{opacity:.88}84%{opacity:1}}
+@keyframes ch-jit{0%,92%,100%{transform:none}93%{transform:translateX(-3px) skewX(-2deg)}95%{transform:translateX(4px)}97%{transform:none}}
+#chambre .ch-lyr{animation:ch-flick 3.1s steps(1) infinite;will-change:opacity}
+#chambre .ch-ly.ch-now{text-shadow:-3px 0 rgba(255,61,110,.5),3px 0 rgba(61,224,255,.45),0 0 12px rgba(var(--sr),.55);animation:ch-jit 4.7s steps(1) infinite}
+#chambre .ch-ly.ch-near{text-shadow:-2px 0 rgba(255,61,110,.28),2px 0 rgba(61,224,255,.25)}
+#chambre .ch-hz{background:repeating-linear-gradient(-45deg,var(--alt) 0 7px,transparent 7px 14px)}
+@keyframes ch-fl{0%{transform:scaleY(.38)}20%{transform:scaleY(.82)}40%{transform:scaleY(.55)}60%{transform:scaleY(.96)}80%{transform:scaleY(.48)}100%{transform:scaleY(.38)}}
+#chambre .ch-fire{position:absolute;left:110px;bottom:0;width:540px;height:50%;display:flex;flex-direction:column}
+#chambre .ch-flc{flex:1;align-self:flex-end;display:flex}
+#chambre .ch-fl{flex:1;align-self:stretch;transform-origin:bottom;will-change:transform;background:linear-gradient(to top,var(--ink) 0 14%,var(--sig) 14% 52%,var(--ml) 52% 78%,var(--mm) 78% 100%);animation:ch-fl 1.6s steps(1) infinite}
+#chambre .ch-hud{position:absolute;z-index:5}
+/* Aquarium sur le buffet : un poisson par artiste du mois */
+#chambre .ch-tank{cursor:pointer;overflow:hidden;border:2px solid var(--t6);box-shadow:0 0 18px rgba(var(--sr),.35),inset 0 0 14px rgba(var(--sr),.25)}
+#chambre .ch-tank.ch-ghost{opacity:.45}
+#chambre .ch-tank.ch-sel{border-color:var(--sig);box-shadow:var(--ga)}
+#chambre .ch-water{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(var(--sr),.24),rgba(var(--sr),.07))}
+#chambre .ch-sand{position:absolute;left:0;right:0;bottom:0;height:9px;pointer-events:none;background:repeating-linear-gradient(90deg,var(--t4) 0 6px,var(--t3) 6px 11px)}
+#chambre .ch-fish{position:absolute;left:4px;pointer-events:none;clip-path:polygon(0 50%,30% 0,72% 12%,82% 40%,100% 8%,100% 92%,82% 60%,72% 88%,30% 100%);animation:ch-swim linear infinite;will-change:transform}
+@keyframes ch-swim{0%{transform:translateX(0) scaleX(-1)}48%{transform:translateX(var(--run)) scaleX(-1)}50%{transform:translateX(var(--run)) scaleX(1)}98%{transform:translateX(0) scaleX(1)}100%{transform:translateX(0) scaleX(-1)}}
+@media(prefers-reduced-motion:reduce){#chambre .ch-fish{animation:none}}
+/* Les clics traversent le décor en 3D pour atteindre les objets (sans ça, le plan de la pièce les arrêtait tous) */
+#chambre .ch-world{pointer-events:none}
+#chambre .ch-obj,#chambre .ch-tank{pointer-events:auto}
+/* Avis de recherche et capsule : ce qu'ils contiennent disparaît tant qu'il n'y a rien à montrer */
+#chambre .ch-obj.ch-ghost .ch-in{visibility:hidden}
+#chambre .ch-obj.ch-ghost .ch-cup{opacity:.22}
+#chambre .ch-warp{position:absolute;left:0;right:0;top:-40%;bottom:-40%;z-index:4;pointer-events:none;opacity:0;mix-blend-mode:screen;background:linear-gradient(transparent 0 11%,rgba(var(--sr),.55) 11% 12.5%,transparent 12.5% 37%,rgba(var(--sr),.35) 37% 41%,transparent 41% 63%,rgba(var(--sr),.6) 63% 63.8%,transparent 63.8% 82%,rgba(var(--sr),.3) 82% 85%,transparent 85%),repeating-linear-gradient(transparent 0 3px,rgba(var(--sr),.12) 3px 4px);will-change:transform,opacity}
+#chambre .ch-lt{position:absolute;pointer-events:none}
+#chambre .ch-led{position:absolute;height:6px;background:var(--sig);pointer-events:none;opacity:.3;will-change:opacity}
+#chambre .ch-led::after{content:'';position:absolute;left:0;right:0;top:100%;height:64px;background:linear-gradient(rgba(var(--sr),.6),transparent)}
+#chambre .ch-lt.ch-pulse{opacity:.7;will-change:opacity}
+#chambre .ch-bulb{opacity:.75;will-change:opacity}
+@keyframes ch-feu{0%{opacity:.75}25%{opacity:1}50%{opacity:.6}75%{opacity:.9}100%{opacity:.75}}
+#chambre .ch-feu{animation:ch-feu 1.6s steps(1) infinite;will-change:opacity}
+#chambre .ch-plinthe{position:absolute;left:0;right:0;bottom:0;height:18px;background:var(--mm);border-top:3px solid var(--ml)}
+#chambre .ch-bx{position:absolute;box-sizing:border-box;background:var(--t3);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+#chambre .ch-flat{position:absolute;pointer-events:none}
+#chambre .ch-flat svg{display:block;overflow:visible}
+#chambre .ch-lava{position:absolute;left:5px;right:5px;top:10px;bottom:22px;overflow:hidden;clip-path:polygon(8% 0,92% 0,100% 100%,0 100%);background:linear-gradient(var(--t3),var(--t5))}
+#chambre .ch-lava i{position:absolute;left:var(--x);bottom:-10px;width:var(--s);height:calc(var(--s) * 1.3);border-radius:50%;background:var(--t8);box-shadow:0 0 6px var(--t7);animation:ch-lava var(--d) ease-in-out infinite;will-change:transform}
+@keyframes ch-lava{0%,100%{transform:translateY(0) scale(1,1)}45%{transform:translateY(-52px) scale(.85,1.15)}55%{transform:translateY(-56px) scale(1.1,.9)}}
+#chambre .ch-rug{position:absolute;left:27%;width:46%;top:240px;height:520px;box-sizing:border-box;background:repeating-linear-gradient(45deg,transparent 0 22px,var(--t3) 22px 24px),repeating-linear-gradient(-45deg,transparent 0 22px,var(--t3) 22px 24px),var(--t2);border:14px solid var(--t4);outline:2px solid var(--t5);outline-offset:-22px;box-shadow:0 0 0 4px var(--t2)}
+#chambre .ch-rug::before,#chambre .ch-rug::after{content:'';position:absolute;left:-14px;right:-14px;height:12px;background:repeating-linear-gradient(90deg,var(--t4) 0 2px,transparent 2px 6px)}
+#chambre .ch-rug::before{top:-26px}#chambre .ch-rug::after{bottom:-26px}
+#chambre .ch-curtain{position:absolute;top:30px;bottom:0;width:170px;background:linear-gradient(90deg,rgba(0,0,0,.35),transparent 18%,transparent 82%,rgba(0,0,0,.35)),repeating-linear-gradient(90deg,var(--t3) 0 10px,var(--t4) 10px 20px,var(--t3) 20px 28px,var(--t2) 28px 34px)}
+#chambre .ch-candle{position:absolute;bottom:0;width:10px;background:var(--t6)}
+#chambre .ch-candle::before{content:'';position:absolute;left:2px;top:-12px;width:6px;height:10px;border-radius:50% 50% 40% 40%;background:var(--t8);box-shadow:0 0 10px 3px rgba(var(--sr),.7);animation:ch-candle 2.3s steps(1) infinite}
+@keyframes ch-candle{0%,100%{transform:scaleY(1)}30%{transform:scaleY(.8) translateX(1px)}55%{transform:scaleY(1.1)}80%{transform:scaleY(.9) translateX(-1px)}}
+#chambre .ch-ck{position:absolute;width:18px;height:18px;border:0 solid var(--l3);z-index:5;pointer-events:none}
+#chambre .ch-key{font-size:11px;font-weight:700;padding:4px 7px;border:1px solid var(--l3);background:var(--panel);color:var(--ink)}
+#chambre .ch-btn,#chambre .ch-row{display:flex;text-align:left;min-height:44px;background:var(--panel);border:1px solid var(--l2);border-radius:2px;color:var(--txt);font:inherit;cursor:pointer;transition:box-shadow .15s,border-color .15s}
+#chambre .ch-btn{align-items:center;gap:8px;padding:0 12px;font-size:12px;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+#chambre .ch-row{flex-direction:column;gap:4px;padding:12px;width:100%;box-sizing:border-box}
+#chambre .ch-btn:hover,#chambre .ch-row:hover{border-color:var(--sig);box-shadow:var(--gh)}
+#chambre .ch-btn.ch-sel,#chambre .ch-row.ch-sel{background:var(--sig);border-color:var(--sig);color:var(--onsig);box-shadow:var(--ga)}
+#chambre .ch-row b{font-family:Oxanium,sans-serif;font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+#chambre .ch-row span{font-size:12px;color:var(--dim)}
+#chambre .ch-row.ch-sel span{color:var(--onsig)}
+#chambre .ch-row.ch-ghost b,#chambre .ch-row.ch-ghost span{color:var(--faint)}
+#chambre .ch-inv{align-self:stretch;box-sizing:border-box;padding:16px;background:var(--panel);border:1px solid var(--l2);display:flex;flex-direction:column;gap:12px;cursor:default}
+#chambre .ch-inv[hidden]{display:none}
+/* Tableau de gare : 4 rangées de 20 volets (FROWS et FCOLS dans le script). Les 2 du haut pour le titre, les 2 du bas pour l'artiste.
+   Chaque volet a deux moitiés fixes (.ft-t la lettre qui arrive, .ft-b la lettre qui part) et deux palettes qui tournent :
+   .ft-u, le haut de l'ancienne lettre, se rabat sur la charnière ; .ft-d, le bas de la nouvelle, se déplie ensuite. */
+#chambre .ch-flap{width:100%;height:100%;display:grid;grid-template-columns:repeat(20,1fr);grid-template-rows:repeat(4,1fr);gap:3px}
+#chambre .ch-flap .ft{position:relative;border-radius:2px;background:var(--void);color:var(--t8);font-family:'JetBrains Mono',Consolas,monospace;font-weight:800;font-size:31px;line-height:1;text-shadow:0 0 10px rgba(var(--sr),.55)}
+#chambre .ch-flap .ft.ft-low{color:var(--t6);text-shadow:none}
+#chambre .ch-flap .ft b{position:absolute;left:0;right:0;height:calc(50% - 1px);overflow:hidden;font-weight:inherit}
+#chambre .ch-flap .ft-t,#chambre .ch-flap .ft-u{top:0;border-radius:2px 2px 0 0;background:var(--t3);transform-origin:50% 100%}
+#chambre .ch-flap .ft-b,#chambre .ch-flap .ft-d{bottom:0;border-radius:0 0 2px 2px;background:var(--t2);transform-origin:50% 0}
+#chambre .ch-flap .ft-u,#chambre .ch-flap .ft-d{visibility:hidden;will-change:transform}
+#chambre .ch-flap .ft-u{background:var(--t4)}
+#chambre .ch-flap .ft i{position:absolute;left:0;right:0;height:calc(200% + 2px);display:flex;align-items:center;justify-content:center;font-style:normal}
+#chambre .ch-flap .ft-t i,#chambre .ch-flap .ft-u i{top:0}
+#chambre .ch-flap .ft-b i,#chambre .ch-flap .ft-d i{bottom:0}
+@media (prefers-reduced-motion:reduce){#chambre .ch-lava i,#chambre .ch-candle::before,#chambre .ch-face::before,#chambre .ch-face,#chambre .ch-fl,#chambre .ch-lines,#chambre .ch-feu,#chambre .ch-art,#chambre .ch-lyr,#chambre .ch-lyr::after,#chambre .ch-ly{animation:none!important}#chambre .ch-pl{transform:none!important}#chambre .ch-obj,#chambre .ch-row,#chambre .ch-btn{transition:none!important}}
+/* Vie secrète : ce que Phospho laisse dans la pièce quand Hedi n'est pas là (carnet, livre, affiches, fanzine, post-it).
+   Rien n'est visible avant sa première nuit. Les traces de la dernière nuit brillent jusqu'à ce qu'on clique dessus. */
+#chambre .ch-trace{pointer-events:auto;cursor:pointer}
+#chambre .ch-inv{max-height:calc(100vh - 110px);overflow-y:auto}
+#chambre .ch-trace.ch-ghost,#chambre .ch-row.ch-vie.ch-ghost{display:none}
+#chambre .ch-flat.ch-trace:hover,#chambre .ch-flat.ch-trace.ch-sel{filter:drop-shadow(0 0 7px var(--sig)) brightness(1.3)}
+#chambre .ch-trace.ch-new{animation:ch-new 1.8s ease-in-out infinite}
+@keyframes ch-new{0%,100%{filter:drop-shadow(0 0 2px rgba(var(--sr),.5))}50%{filter:drop-shadow(0 0 16px var(--sig)) brightness(1.5)}}
+#chambre .ch-poster{position:absolute;box-sizing:border-box;width:150px;height:200px;padding:18px 9px 10px;background:var(--t7);color:var(--t1);border:2px solid var(--t8);display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;box-shadow:0 10px 22px rgba(0,0,0,.55)}
+#chambre .ch-poster::before{content:'';position:absolute;left:0;right:0;top:0;height:9px;background:repeating-linear-gradient(90deg,var(--t1) 0 9px,transparent 9px 18px)}
+#chambre .ch-poster b{font-weight:800;font-size:23px;line-height:1.04;text-transform:uppercase;overflow-wrap:anywhere}
+#chambre .ch-poster.ch-long b{font-size:18px}
+#chambre .ch-read{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(600px,calc(100% - 48px));max-height:78%;overflow:auto;box-sizing:border-box;padding:24px 30px 20px;background:var(--panel);border:1px solid var(--l3);box-shadow:0 30px 80px rgba(0,0,0,.75),var(--gh);color:var(--txt);cursor:default}
+#chambre .ch-read[hidden]{display:none}
+#chambre .ch-read-top{display:flex;justify-content:space-between;gap:12px;margin:0 0 14px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#chambre .ch-read h3{margin:0 0 10px;font-size:24px;line-height:1.15;font-weight:800;text-transform:uppercase;color:var(--ink)}
+#chambre .ch-read h3:empty,#chambre .ch-read-foot:empty{display:none}
+#chambre .ch-read-body{font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:break-word;color:var(--txt)}
+#chambre .ch-read-foot{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--l2);font-size:13px;line-height:1.55;white-space:pre-wrap;color:var(--dim)}
+#chambre .ch-read-nav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px}
+#chambre .ch-read-nav .ch-btn{min-height:36px;min-width:44px;justify-content:center;font-size:16px}
+#chambre .ch-read-nav .ch-btn[disabled]{opacity:.3;cursor:default;pointer-events:none}
+#chambre .ch-read.ch-read-poster .ch-read-body{padding:40px 20px;background:var(--t7);color:var(--t1);border:2px solid var(--t8);font-size:42px;line-height:1.04;font-weight:800;text-transform:uppercase;text-align:center;white-space:normal}
+/* Thérémine : l'instrument est toujours là (clic : Phospho rejoue sa dernière leçon). Quand il joue, il l'a avec lui :
+   l'instrument quitte le tapis. Le pupitre porte la partition de la dernière nuit (rien avant la première leçon). */
+#chambre .ch-thg{position:absolute;inset:0;transform-style:preserve-3d;pointer-events:none}
+#chambre .ch-thz{pointer-events:auto;cursor:pointer}
+#chambre .ch-thg:has(.ch-thz:hover) .ch-bx,#chambre .ch-thg:has(.ch-thz.ch-sel) .ch-bx{filter:brightness(1.45)}
+#chambre .ch-thg:has(.ch-thz:hover) .ch-th-tip{filter:drop-shadow(0 0 14px var(--sig)) brightness(1.4)}
+#chambre .ch-th-tip{filter:drop-shadow(0 0 7px rgba(var(--sr),.9));animation:ch-th-tip 2.6s ease-in-out infinite}
+@keyframes ch-th-tip{0%,100%{opacity:.7}50%{opacity:1}}
+#chambre.ch-th-away .ch-thg{visibility:hidden}
+@media (prefers-reduced-motion:reduce){#chambre .ch-th-tip{animation:none}}
+/* Détails : ce qui bouge. Le disque tourne à 33 tours quand un morceau joue (classe ch-music, posée par drawDetails).
+   Les haut-parleurs ne s'allument qu'avec la musique, puis battent avec les basses (classe ch-pulse).
+   La vapeur monte de la tasse, les ampoules de la guirlande scintillent chacune à leur rythme. */
+/* Le disque est couché à partir de son bord bas : pour tourner sur son centre (28 px plus haut), on s'y place, on tourne, on revient. */
+@keyframes ch-spin{from{transform:translateZ(-640px) rotateX(90deg) translateY(-28px) rotate(0) translateY(28px)}to{transform:translateZ(-640px) rotateX(90deg) translateY(-28px) rotate(360deg) translateY(28px)}}
+#chambre.ch-music .ch-disc{animation:ch-spin 1.8s linear infinite}
+#chambre .ch-spk{border-radius:50%;box-shadow:0 0 16px 4px rgba(var(--sr),.85),inset 0 0 10px rgba(var(--sr),.9)}
+#chambre:not(.ch-music) .ch-spk{visibility:hidden}
+#chambre .ch-steam i{position:absolute;bottom:0;width:3px;height:14px;border-radius:2px;opacity:0;background:linear-gradient(transparent,rgba(var(--sr),.75),transparent);animation:ch-steam 3.4s ease-out infinite;will-change:transform,opacity}
+@keyframes ch-steam{0%{transform:translate(0,0) scaleY(.6);opacity:0}25%{opacity:.85}60%{transform:translate(2px,-13px) scaleY(1)}100%{transform:translate(-1px,-24px) scaleY(1.35);opacity:0}}
+#chambre .ch-fy{animation:ch-fy 3.1s ease-in-out infinite}
+@keyframes ch-fy{0%,100%{opacity:1}50%{opacity:.3}}
+#chambre .ch-mull{position:absolute;top:30px;bottom:18px;width:6px;margin-left:-3px;background:var(--t3);box-shadow:1px 0 0 var(--t4),-1px 0 0 var(--t1);pointer-events:none}
+#chambre .ch-rug>i{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px;box-sizing:border-box;transform:rotate(45deg);background:var(--t3);border:3px solid var(--t5);outline:2px solid var(--t4);outline-offset:9px}
+#chambre .ch-rug>i::after{content:'';position:absolute;inset:26px;border:2px solid var(--t5);background:var(--t2)}
+@media (prefers-reduced-motion:reduce){#chambre .ch-disc,#chambre .ch-steam i,#chambre .ch-fy{animation:none!important}}
+/* Hors de la chambre : une petite touche R à côté de Phospho quand il y a une nuit pas encore vue */
+body.vie-nouveau:not(.chambre-open) #bonhomme::after{content:'R';position:absolute;right:-2px;top:8px;width:22px;height:22px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;line-height:1;color:var(--bx-g);background:var(--bx-s);border-radius:3px;box-shadow:0 0 12px var(--bx-s);animation:vie-ping 1.8s ease-in-out infinite;pointer-events:none}
+@keyframes vie-ping{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.08)}}
+@media (prefers-reduced-motion:reduce){#chambre .ch-trace.ch-new,body.vie-nouveau #bonhomme::after{animation:none}}

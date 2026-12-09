@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const page = fs.readFileSync(path.join(__dirname, 'phosphor_ui.html'), 'utf8');
+const page = require('./ui_assemble.cjs').page();   // la page du dashboard, assemblée depuis ui/
 const watcher = page.match(/  window\.valoWatchPc = function \(d\) \{[\s\S]+?\n  \};/);
 assert.ok(watcher, 'le surveillant CPU doit rester accessible au dashboard');
 
@@ -35,4 +35,13 @@ test('GPU et RAM peuvent encore déclencher dès une mesure', () => {
     const { calls, update } = dashboard();
     update({ ok: true, cpu: { pct: 99 }, gpu: { temp: 83 }, ram: { pct: 92 } });
     assert.deepEqual(calls.map(call => call[0]), ['gpuhot', 'ramfull']);
+});
+
+test('pas d’alerte CPU quand c’est le calcul du karaoké de Box Screen', () => {
+    const { calls, update } = dashboard();
+    const hist = { cpu: [99, 100, 100] };
+    update({ ok: true, cpu: { pct: 100 }, hist, procs: [{ name: 'python (align_worker.py calcul)', cpu: 33.9 }, { name: 'chrome', cpu: 19 }] });
+    assert.equal(calls.length, 0);
+    update({ ok: true, cpu: { pct: 100 }, hist, procs: [{ name: 'python (align_worker.py calcul)', cpu: 4 }, { name: 'VALORANT-Win64-Shipping', cpu: 30 }] });
+    assert.deepEqual(calls.map(call => call[0]), ['cpumax']);
 });

@@ -1,0 +1,23 @@
+<script>
+/* Écran du boîtier injoignable : bandeau « rebranche l'écran » (GET /api/panel toutes les 5 s) */
+(function () {
+  const el = document.createElement('div');
+  el.id = 'panel-down'; el.hidden = true; el.setAttribute('role', 'status');
+  el.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;max-width:min(720px,92vw);'
+    + 'padding:10px 16px;border:1px solid #ff4d5e;border-radius:8px;background:rgba(20,4,8,.94);color:#ffd9dd;'
+    + 'font:600 14px/1.4 "Box Terminal",Consolas,monospace;box-shadow:0 0 18px rgba(255,77,94,.35);pointer-events:none';
+  document.body.appendChild(el);
+  async function poll() {
+    try {
+      const r = await fetch('/api/panel', { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      // Une coupure de moins de 8 s est une simple reconnexion : rien à faire
+      const down = d.ok === false && (d.note || d.for_s >= 8);
+      if (down) el.textContent = 'Écran du boîtier injoignable. ' + (d.note || 'Débranche son câble USB, attends 5 s et rebranche-le. Les paroles, les LED et le dashboard continuent.');
+      el.hidden = !down;
+    } catch (e) {}
+  }
+  poll(); setInterval(poll, 5000);
+})();
+</script>

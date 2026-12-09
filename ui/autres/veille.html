@@ -1,0 +1,387 @@
+<!-- ── Veille en caractères : bruit animé à la place des paroles, flamme dans la cheminée ──────
+     1. Panneau 01 « Paroles » du dashboard : un champ de caractères animé prend la place des paroles
+        quand il n'y en a pas à montrer (pas de morceau, ou morceau sans paroles), et quand la musique
+        est en pause depuis 15 s. Il part dès que des paroles reviennent sur une musique qui joue.
+        Signaux : champ « music_on » de /api/status (music_playback.music_on) et l'état des paroles
+        déjà reçu par la page. Si le serveur ne sait pas si ça joue, on regarde le niveau du son capté.
+        Mur gauche de la chambre de Phospho : même règle, le même champ de caractères remplace les
+        paroles du mur (et le « Rien ne joue »).
+     2. Chambre de Phospho (touche R) : la cheminée brûle avec une flamme en caractères, aux couleurs
+        du thème (nuances --t2 à --t7, puis --ink). Les neuf barres d'avant restent en secours
+        (mouvement réduit, ou si le dessin échoue).
+     D'après deux programmes d'Andreas Gysin (ertdfgcvb), play.core, licence Apache 2.0 :
+     « Hotlink » et « Doom Flame (full color) ». Réécrits ici. Rien n'est téléchargé : le bruit est
+     calculé dans la page. Bloc à part, il ne touche à aucun autre script.
+     Finesse (7 décembre) : caractères plus petits et plus nombreux partout (panneau 8 px, mur 11 px,
+     flamme en cases de 4 x 6). Les motifs gardent leur taille à l'écran, avec un grain fin en plus.
+     Le bruit est maintenant dessiné dans un <canvas> : chaque caractère a sa luminosité (les plus pleins
+     brillent, les plus légers s'effacent), ce qui donne du relief. La taille des caractères se règle
+     dans le style (« font » de #lyrics-idle et de .ch-idle). Des étincelles en caractères montent
+     au-dessus de la flamme.
+     Test : node --test test_phosphor_veille.cjs -->
+<style>
+#lyrics-current>#lyrics-idle{position:absolute;left:10px;top:0;width:calc(100% - 10px);height:100%;z-index:2;font:700 8px/9px 'JetBrains Mono',Consolas,monospace;color:var(--grn);pointer-events:none;visibility:hidden;opacity:0}
+#lyrics-current.veille>#lyrics-idle{visibility:visible;opacity:.9;transition:opacity .9s ease}
+#lyrics-current.veille>:not(#lyrics-idle){visibility:hidden}
+#chambre .ch-lyr>.ch-idle{position:absolute;left:0;top:0;width:100%;height:100%;z-index:1;font:700 11px/13px 'JetBrains Mono',Consolas,monospace;color:var(--sig);pointer-events:none;visibility:hidden;opacity:0}
+#chambre .ch-lyr.veille>.ch-idle{visibility:visible;opacity:.8;transition:opacity .9s ease}
+#chambre .ch-lyr.veille>.ch-lines{visibility:hidden}
+#chambre .ch-doom{position:absolute;bottom:10px;display:none;pointer-events:none}
+#chambre .ch-doom-on>.ch-doom{display:block}
+#chambre .ch-doom-on>.ch-flc{display:none}
+</style>
+<script>
+(() => {
+  'use strict';
+  // ── Veille : fonctions de calcul (sans la page, pour les tests) ──
+  const WAIT_MS = 15000;                              // pause avant de remplacer les paroles
+  const EMPTY_MS = 2000;                              // sans paroles à montrer : court délai, pour ne pas clignoter entre deux morceaux
+  const DENSITY = 'Ñ@#W$9876543210?!abcxyz;:+=-,._ ';  // du plus plein au plus vide
+  const FLAME = '011222233334444444455566667';        // chaleur -> nuance (0 : rien, 7 : cœur du feu)
+  const GROS = 0.62, FIN = 0.14;                      // poids des grandes formes et du grain fin dans le bruit
+  const SPARKS = '.:*+';                              // caractères des étincelles
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+  // Bruit de Perlin en 3D : valeurs douces, entre -1 et 1. rnd : source de hasard (pour les tests).
+  function makeNoise3(rnd) {
+    rnd = rnd || Math.random;
+    const p = new Uint8Array(512);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    for (let i = 255; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)), t = p[i]; p[i] = p[j]; p[j] = t; }
+    for (let i = 0; i < 256; i++) p[i + 256] = p[i];
+    const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const grad = (h, x, y, z) => {
+      h &= 15;
+      const u = h < 8 ? x : y, v = h < 4 ? y : (h === 12 || h === 14) ? x : z;
+      return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
+    };
+    return (x, y, z) => {
+      const fx = Math.floor(x), fy = Math.floor(y), fz = Math.floor(z);
+      const X = fx & 255, Y = fy & 255, Z = fz & 255;
+      x -= fx; y -= fy; z -= fz;
+      const u = fade(x), v = fade(y), w = fade(z);
+      const A = p[X] + Y, AA = p[A] + Z, AB = p[A + 1] + Z, B = p[X + 1] + Y, BA = p[B] + Z, BB = p[B + 1] + Z;
+      return lerp(
+        lerp(lerp(grad(p[AA], x, y, z), grad(p[BA], x - 1, y, z), u),
+             lerp(grad(p[AB], x, y - 1, z), grad(p[BB], x - 1, y - 1, z), u), v),
+        lerp(lerp(grad(p[AA + 1], x, y, z - 1), grad(p[BA + 1], x - 1, y, z - 1), u),
+             lerp(grad(p[AB + 1], x, y - 1, z - 1), grad(p[BB + 1], x - 1, y - 1, z - 1), u), v), w);
+    };
+  }
+
+  // Une image du champ de caractères : rows lignes de cols caractères.
+  // aspect = largeur d'un caractère / hauteur d'une ligne. Le motif monte et se déforme avec le temps.
+  // zoom = taille d'un caractère par rapport à celle d'origine (1 par défaut). Avec des caractères deux fois
+  // plus petits (zoom 0,5), les grandes formes gardent leur taille à l'écran : il y a juste plus de points dedans.
+  // Un second bruit, plus serré et plus faible, ajoute le grain fin que ces points en plus permettent de voir.
+  // noiseLevels donne, case par case, le rang du caractère dans DENSITY (0 : le plus plein). out : tableau à réutiliser.
+  function noiseLevels(noise, cols, rows, timeMs, aspect, zoom, out) {
+    const t = timeMs * 0.0007, s = 0.03 * (zoom > 0 ? zoom : 1), n = DENSITY.length, t2 = t * 1.6 + 5.1;
+    if (!out || out.length < cols * rows) out = new Uint8Array(cols * rows);
+    for (let j = 0, k = 0; j < rows; j++) {
+      const y = j * s / aspect + t, y2 = y * 3.3 + 11.3;
+      for (let i = 0; i < cols; i++, k++) {
+        const x = i * s;
+        // Ce bruit dépasse rarement ±0,7 : on l'étire pour que tous les caractères servent.
+        const v = noise(x, y, t) * GROS + noise(x * 3.3 + 31.7, y2, t2) * FIN;
+        out[k] = clamp(Math.floor((v + 0.5) * n), 0, n - 1);
+      }
+    }
+    return out;
+  }
+  // La même image, en texte : rows lignes de cols caractères.
+  function noiseFrame(noise, cols, rows, timeMs, aspect, zoom) {
+    const lv = noiseLevels(noise, cols, rows, timeMs, aspect, zoom), out = [];
+    for (let j = 0, k = 0; j < rows; j++) {
+      let line = '';
+      for (let i = 0; i < cols; i++, k++) line += DENSITY[lv[k]];
+      out.push(line);
+    }
+    return out.join('\n');
+  }
+  // Luminosité d'un caractère selon son rang : 1 pour le plus plein, 0,16 pour le plus léger.
+  const glow = rank => 1 - 0.84 * Math.pow(clamp(rank / (DENSITY.length - 1), 0, 1), 0.75);
+
+  // Le panneau a-t-il des paroles à montrer ? true / false, ou null si on ne sait pas encore
+  // (recherche en cours, serveur muet). data : la réponse de /api/lyrics/state.
+  function hasLyrics(data) {
+    if (!data) return null;
+    if (data.active === false || !(data.artist || data.title)) return false;
+    if (data.loading) return null;
+    return (data.total_lines || 0) > 0;
+  }
+
+  // Faut-il la veille ? Deux raisons, chacune avec son délai :
+  //   - silence : rien ne joue ou pause depuis WAIT_MS. music : true / false, ou null si le serveur
+  //     ne sait pas (on regarde alors le son capté) ;
+  //   - pas de paroles à montrer depuis EMPTY_MS. lyr : résultat de hasLyrics. Avec null (recherche
+  //     en cours) on ne change rien : pas de clignotement entre deux morceaux.
+  // mem garde le début de chaque attente.
+  function veilleStep(mem, now, music, level, lyr) {
+    const quiet = music === false || (music == null && !((Number(level) || 0) >= 0.01));
+    if (!quiet) mem.since = null;
+    else if (mem.since == null) mem.since = now;
+    if (lyr === true) mem.empty = null;
+    else if (lyr === false && mem.empty == null) mem.empty = now;
+    return (mem.since != null && now - mem.since >= WAIT_MS) || (mem.empty != null && now - mem.empty >= EMPTY_MS);
+  }
+
+  // Flamme : une grille de chaleur. Le sol chauffe (plus au centre que sur les bords),
+  // la chaleur monte d'une ligne par image en refroidissant et en dérivant au hasard.
+  // fine = finesse de la grille (1 par défaut). Avec fine = 2, les cases sont deux fois plus petites :
+  // la chaleur refroidit deux fois moins vite par ligne, pour que la flamme garde la même hauteur dans le foyer
+  // et les mêmes nuances. On avance alors de « fine » pas par image, pour qu'elle monte aussi vite qu'avant.
+  function makeFlame(cols, rows, rnd, fine) {
+    rnd = rnd || Math.random;
+    fine = fine > 1 ? fine : 1;
+    const data = new Uint8Array(cols * rows), noise = makeNoise3(rnd);
+    const rndi = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+    const hot = clamp(Math.round(rows / fine * 0.95), 8, 50);   // chaleur maximale au sol : la flamme tient dans le foyer
+    function step(timeMs) {
+      const t = timeMs * 0.0015, last = cols * (rows - 1);
+      for (let i = 0; i < cols; i++) {
+        const bell = Math.pow(Math.sin(Math.PI * (i + 0.5) / cols), 0.7);
+        const n = clamp(noise(i * 0.05 / fine, t, 0) * 0.7 + 0.5, 0, 1);
+        const val = Math.floor(5 + (hot - 5) * n * (0.3 + 0.7 * bell));
+        data[last + i] = Math.min(val, data[last + i] + 2);
+      }
+      for (let i = 0; i < data.length; i++) {
+        const row = Math.floor(i / cols), col = i % cols;
+        const dest = row * cols + clamp(col + rndi(-1, 1), 0, cols - 1);
+        const src = Math.min(rows - 1, row + 1) * cols + col;
+        data[dest] = Math.max(0, data[src] - (fine > 1 && rnd() * fine >= 1 ? 0 : rndi(0, 2)));
+      }
+    }
+    const shade = u => FLAME.charCodeAt(clamp(u, 0, FLAME.length - 1)) - 48;
+    // Pointe de la flamme dans une colonne : la ligne allumée la plus haute (rows si la colonne est éteinte).
+    const tip = col => { for (let r = 0; r < rows; r++) if (shade(data[r * cols + col])) return r; return rows; };
+    return { cols, rows, data, hot, fine, step, shade, tip };
+  }
+
+  // Étincelles : de petits caractères qui quittent la pointe de la flamme, montent en zigzag et s'éteignent.
+  // Positions en cases de la flamme. step() avance d'une image et en fait parfois partir une nouvelle.
+  function makeSparks(flame, rnd, max) {
+    rnd = rnd || Math.random;
+    max = max || 14;
+    const list = [];
+    function step() {
+      for (let k = list.length - 1; k >= 0; k--) {
+        const s = list[k];
+        s.y -= s.vy; s.x += (rnd() - 0.5) * 1.2 + s.vx; s.age++;
+        if (s.age >= s.life || s.y < 0 || s.x < 0 || s.x > flame.cols - 1) list.splice(k, 1);
+      }
+      if (list.length < max && rnd() < 0.3) {
+        const col = clamp(Math.floor(flame.cols * (0.2 + 0.6 * rnd())), 0, flame.cols - 1), row = flame.tip(col);
+        if (row < flame.rows - 2) list.push({ x: col, y: row, vx: (rnd() - 0.5) * 0.5, vy: (0.5 + rnd() * 0.6) * flame.fine, age: 0, life: Math.round(14 + rnd() * 22), ch: SPARKS[Math.floor(rnd() * SPARKS.length)] });
+      }
+    }
+    return { list, step };
+  }
+
+  // Couleur calculée par le navigateur -> « rgb(r,g,b) », ou null si on ne sait pas la lire.
+  function toRgb(s) {
+    s = String(s || '').trim();
+    let m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(s);
+    if (m) return 'rgb(' + [1, 2, 3].map(k => Math.round(parseFloat(m[k]))).join(',') + ')';
+    m = /^color\(srgb\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)/.exec(s);
+    if (m) return 'rgb(' + [1, 2, 3].map(k => Math.round(clamp(parseFloat(m[k]), 0, 1) * 255)).join(',') + ')';
+    return null;
+  }
+
+  const api = { WAIT_MS, EMPTY_MS, DENSITY, SPARKS, makeNoise3, noiseLevels, noiseFrame, glow, hasLyrics, veilleStep, makeFlame, makeSparks, toRgb, paroles: false, cheminee: false };
+  window.veille = api;
+  if (typeof document === 'undefined') return;
+  const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
+  // ── Veille 1 : le bruit à la place des paroles (panneau du dashboard, mur de la chambre) ──
+  // Un écran de veille : un <canvas> ajouté dans host, que le bruit remplit tant que la veille dure.
+  // host reçoit la classe « veille ». visible() dit s'il y a quelqu'un pour regarder : sinon on ne dessine pas.
+  // La taille des caractères et la couleur viennent du style du <canvas> (font, color).
+  // cls.ref : largeur d'un caractère (en px) à la taille d'origine. Elle sert à garder la taille des motifs
+  // quand la police rapetisse (voir « zoom » dans noiseLevels). cls.scale : finesse du dessin (2 sur le mur
+  // de la chambre, que la perspective grossit).
+  function noiseScreen(host, cls, visible) {
+    const cv = document.createElement('canvas');
+    if (cls.id) cv.id = cls.id;
+    if (cls.name) cv.className = cls.name;
+    cv.setAttribute('aria-hidden', 'true');
+    host.append(cv);
+    const ctx = cv.getContext && cv.getContext('2d');
+    if (!ctx) return () => {};
+    const noise = makeNoise3(), atlas = document.createElement('canvas'), actx = atlas.getContext('2d');
+    const N = DENSITY.length;
+    let on = false, raf = 0, last = 0, cols = 0, rows = 0, aspect = 0.5, zoom = 1, sized = '';
+    let tw = 0, th = 0, font = '', ink = '', inkAt = -1e9, cur = null, prev = null;
+    const size = () => cv.clientWidth + 'x' + cv.clientHeight;
+    // Planche des caractères : une case par caractère de DENSITY, déjà à sa luminosité.
+    function buildAtlas() {
+      atlas.width = tw * N; atlas.height = th;
+      actx.font = font; actx.textAlign = 'center'; actx.textBaseline = 'middle'; actx.fillStyle = ink;
+      for (let i = 0; i < N; i++) {
+        actx.save();
+        actx.beginPath(); actx.rect(i * tw, 0, tw, th); actx.clip();
+        actx.globalAlpha = glow(i);
+        actx.fillText(DENSITY[i], i * tw + tw / 2, th / 2 + 1);
+        actx.restore();
+      }
+      if (prev) prev.fill(255);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+    }
+    function measure() {
+      const st = getComputedStyle(cv), px = parseFloat(st.fontSize) || 8, lh = parseFloat(st.lineHeight) || px * 1.15;
+      const k = cls.scale || clamp(Math.ceil(window.devicePixelRatio || 1), 1, 2);
+      font = (st.fontWeight || '700') + ' ' + px * k + 'px ' + (st.fontFamily || 'monospace');
+      ctx.font = font;
+      tw = Math.max(2, Math.round(ctx.measureText('M').width)); th = Math.max(3, Math.round(lh * k));
+      cv.width = Math.max(1, Math.round(cv.clientWidth * k)); cv.height = Math.max(1, Math.round(cv.clientHeight * k));
+      cols = Math.ceil(cv.width / tw); rows = Math.ceil(cv.height / th); aspect = tw / th;
+      zoom = cls.ref ? clamp(tw / k / cls.ref, 0.2, 1) : 1;
+      cur = new Uint8Array(cols * rows); prev = new Uint8Array(cols * rows);
+      ink = toRgb(st.color) || ink || 'rgb(255,255,255)';
+      sized = size();
+      buildAtlas();
+    }
+    function paint(t) {
+      if (!visible() || !cv.clientWidth) return;
+      if (sized !== size()) measure();
+      if (t - inkAt > 1000) {                           // suit le thème (vert ou rouge)
+        inkAt = t;
+        const c = toRgb(getComputedStyle(cv).color);
+        if (c && c !== ink) { ink = c; buildAtlas(); }
+      }
+      noiseLevels(noise, cols, rows, t, aspect, zoom, cur);
+      for (let j = 0, k = 0; j < rows; j++) for (let i = 0; i < cols; i++, k++) {
+        const v = cur[k];
+        if (v === prev[k]) continue;                   // on ne redessine que les cases qui changent
+        ctx.clearRect(i * tw, j * th, tw, th);
+        ctx.drawImage(atlas, v * tw, 0, tw, th, i * tw, j * th, tw, th);
+      }
+      const swap = prev; prev = cur; cur = swap;
+    }
+    function loop(t) {
+      raf = on ? requestAnimationFrame(loop) : 0;
+      if (t - last < 40) return;                       // 24 images par seconde au plus
+      last = t;
+      paint(t);
+    }
+    // La police de la page arrive parfois après le premier dessin : on refait alors la planche.
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { sized = ''; }, () => {});
+    return v => {
+      if (v !== on) {
+        on = v;
+        host.classList.toggle('veille', v);
+        cancelAnimationFrame(raf); raf = 0;
+        if (!v) { ctx.clearRect(0, 0, cv.width, cv.height); sized = ''; return; }
+        if (!still.matches) raf = requestAnimationFrame(loop);
+      }
+      if (on && still.matches && !sized) paint(performance.now());   // mouvement réduit : une image fixe
+    };
+  }
+  const screens = [], chambre = document.getElementById('chambre');
+  const panel = document.getElementById('lyrics-current');
+  if (panel) screens.push(noiseScreen(panel, { id: 'lyrics-idle', ref: 7.2 }, () => !document.body.classList.contains('chambre-open') && !document.body.classList.contains('labo-open')));
+  const wall = chambre && chambre.querySelector('.ch-lyr');
+  if (wall) screens.push(noiseScreen(wall, { name: 'ch-idle', ref: 13.2, scale: 2 }, () => !chambre.hidden));
+  // Un seul calcul de la veille pour tous les écrans, deux fois par seconde.
+  const mem = { since: null, empty: null };
+  if (screens.length) setInterval(() => {
+    let s = null, lyr = null;
+    try { s = state; } catch (_) {}                    // état du dashboard, rempli par /api/status
+    try { lyr = liveLyrics; } catch (_) {}             // paroles en cours, remplies par /api/lyrics/state
+    api.paroles = veilleStep(mem, Date.now(), s ? s.music_on : null, s ? s.level : 0, hasLyrics(lyr));
+    for (const set of screens) set(api.paroles);
+  }, 500);
+
+  // ── Veille 2 : la cheminée de la chambre ──
+  (() => {
+    const root = document.getElementById('chambre');
+    const bar = root && root.querySelector('.ch-fire .ch-flc');
+    const hearth = bar && bar.parentElement;
+    if (!hearth) return;
+    const cv = document.createElement('canvas');
+    cv.className = 'ch-doom'; cv.setAttribute('aria-hidden', 'true');
+    const logs = hearth.lastElementChild;              // les bûches restent devant le pied de la flamme
+    if (logs && !logs.classList.contains('ch-flc')) hearth.insertBefore(cv, logs); else hearth.append(cv);
+    const ctx = cv.getContext && cv.getContext('2d');
+    if (!ctx) return;
+    const CW = 4, CH = 6, SCALE = 2, FINE = 2;         // case d'un caractère (deux fois plus petite qu'au début), finesse du dessin
+    const TOKENS = [null, '--t2', '--t3', '--t4', '--t5', '--t6', '--t7', '--ink'];
+    const TW = CW * SCALE, TH = CH * SCALE;            // une case, en pixels du dessin
+    const atlas = document.createElement('canvas'), actx = atlas.getContext('2d');
+    let flame = null, sparks = null, pal = null, palKey = '', palAt = 0, raf = 0, last = 0;
+    function palette() {
+      const probe = document.createElement('i');
+      probe.style.cssText = 'position:absolute;visibility:hidden';
+      root.append(probe);
+      const out = TOKENS.map(tok => { if (!tok) return null; probe.style.color = 'var(' + tok + ')'; return toRgb(getComputedStyle(probe).color); });
+      probe.remove();
+      return out.slice(1).every(Boolean) ? out : null;
+    }
+    // Planche de cases toutes prêtes : une ligne par nuance (1 à 7), une colonne par chiffre (0 à 9).
+    // Dessiner la flamme, c'est alors copier des cases : bien plus léger que d'écrire chaque chiffre à chaque image.
+    function buildAtlas() {
+      const key = pal.join('|');
+      if (key === palKey) return;
+      palKey = key;
+      atlas.width = TW * 10; atlas.height = TH * 8;
+      actx.font = "700 " + (TH - 1) + "px 'JetBrains Mono',Consolas,monospace";
+      actx.textAlign = 'center'; actx.textBaseline = 'middle';
+      for (let v = 1; v <= 7; v++) for (let d = 0; d < 10; d++) {
+        actx.fillStyle = pal[v]; actx.fillRect(d * TW, v * TH, TW, TH);
+        actx.fillStyle = pal[Math.min(7, v + 1)]; actx.fillText(d, d * TW + TW / 2, v * TH + TH / 2 + 1);
+      }
+    }
+    function draw() {
+      const { cols, data, shade } = flame;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      for (let i = 0; i < data.length; i++) {
+        const u = data[i], v = shade(u);
+        if (!v) continue;
+        ctx.drawImage(atlas, (u % 10) * TW, v * TH, TW, TH, (i % cols) * TW, Math.floor(i / cols) * TH, TW, TH);
+      }
+      for (const s of sparks.list) {                   // étincelles : vives au départ, puis elles pâlissent
+        const left = 1 - s.age / s.life;
+        ctx.fillStyle = pal[left > 0.6 ? 7 : left > 0.3 ? 6 : 4];
+        ctx.fillText(s.ch, (s.x + 0.5) * TW, (s.y + 0.5) * TH);
+      }
+    }
+    function tick(t) {
+      raf = requestAnimationFrame(tick);
+      if (t - last < 50) return;                       // 20 images par seconde
+      last = t;
+      if (t - palAt > 1000) { palAt = t; pal = palette() || pal; buildAtlas(); }   // suit le thème (vert ou rouge)
+      for (let k = 0; k < FINE; k++) flame.step(t + k * 50 / FINE);
+      sparks.step();
+      draw();
+    }
+    function start() {
+      if (raf || still.matches) return;
+      const w = hearth.clientWidth - 28, h = hearth.clientHeight - 10;
+      const p = palette();
+      if (w < 80 || h < 60 || !p) return;              // on garde les barres d'avant
+      pal = p; palAt = performance.now();
+      const cols = Math.floor(w / CW), rows = Math.floor(h / CH);
+      if (!flame || flame.cols !== cols || flame.rows !== rows) {
+        flame = makeFlame(cols, rows, null, FINE);
+        sparks = makeSparks(flame);
+        for (let k = 0; k < rows * 2; k++) flame.step(k * 50 / FINE);   // déjà allumée quand on entre
+      }
+      cv.style.width = cols * CW + 'px'; cv.style.height = rows * CH + 'px';
+      cv.style.left = Math.round((hearth.clientWidth - cols * CW) / 2) + 'px';
+      cv.width = cols * TW; cv.height = rows * TH;
+      ctx.font = "700 " + (TH + 2) + "px 'JetBrains Mono',Consolas,monospace";
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      buildAtlas();
+      hearth.classList.add('ch-doom-on');
+      api.cheminee = true;
+      draw();
+      raf = requestAnimationFrame(tick);
+    }
+    function stop() { cancelAnimationFrame(raf); raf = 0; }
+    const sync = () => { if (root.hidden) stop(); else start(); };
+    new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['hidden'] });
+    sync();
+  })();
+})();
+</script>

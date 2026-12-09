@@ -1,0 +1,107 @@
+
+<!-- ── Le générique de fin (touche G, ou « Phospho, bonne nuit ») ─────────────────────────────
+     La journée défile comme à la fin d'un film : les artistes écoutés, le morceau du jour, les parties,
+     quelques chiffres, l'humeur de Phospho. Données : GET /api/phospho/generique (phospho_journee.py).
+     Échap, G ou un clic pour fermer. Rien sur le boîtier, aucun appel à l'IA. -->
+<style>
+#generique{position:fixed;inset:0;z-index:9600;overflow:hidden;background:#010302;color:var(--ink);font-family:var(--font-terminal);cursor:pointer;user-select:none;-webkit-user-select:none}
+body.valo #generique{background:#08080e}
+#generique[hidden]{display:none}
+#generique .gq-roll{position:absolute;left:0;right:0;top:100%;display:flex;flex-direction:column;align-items:center;padding:0 24px;will-change:transform}
+#generique .gq-day{margin:0 0 14px;font-family:var(--font-display);font-weight:800;font-size:clamp(34px,5vw,76px);line-height:1.05;letter-spacing:.06em;text-transform:uppercase;text-align:center;color:var(--grn);text-shadow:0 0 26px color-mix(in srgb,var(--grn) 55%,transparent)}
+#generique .gq-sub{margin:0 0 110px;font-size:14px;letter-spacing:.32em;text-transform:uppercase;color:var(--dim);text-align:center}
+#generique .gq-sec{width:min(900px,100%);margin:0 0 84px}
+#generique .gq-h{margin:0 0 22px;font-size:13px;font-weight:500;letter-spacing:.34em;text-transform:uppercase;text-align:center;color:var(--dim)}
+#generique .gq-line{display:grid;grid-template-columns:1fr 1fr;column-gap:30px;align-items:baseline;margin:10px 0}
+#generique .gq-l{text-align:right;font-family:var(--font-display);font-weight:700;font-size:clamp(20px,2.2vw,32px);line-height:1.2;color:var(--ink)}
+#generique .gq-r{text-align:left;font-size:clamp(15px,1.5vw,21px);line-height:1.2;color:var(--grn)}
+#generique .gq-solo{grid-template-columns:1fr}
+#generique .gq-solo .gq-l{text-align:center}
+#generique .gq-end{margin:40px 0 16px;font-family:var(--font-display);font-weight:800;font-size:clamp(26px,3.4vw,50px);letter-spacing:.08em;text-transform:uppercase;text-align:center}
+#generique .gq-night{margin:0;font-size:14px;letter-spacing:.32em;text-transform:uppercase;color:var(--dim);text-align:center}
+#generique .gq-hint{position:absolute;right:24px;bottom:18px;font-size:12px;letter-spacing:.08em;color:var(--dim)}
+#generique.gq-still{overflow:auto}
+#generique.gq-still .gq-roll{position:static;padding:60px 24px}
+</style>
+<div id="generique" hidden role="dialog" aria-modal="true" aria-label="Générique de fin de la journée">
+  <div class="gq-roll" id="gq-roll"></div>
+  <span class="gq-hint">Échap pour fermer</span>
+</div>
+<script>
+(function () {
+  const root = document.getElementById('generique'), roll = document.getElementById('gq-roll');
+  if (!root) return;
+  const SPEED = 78;                                  // pixels par seconde, la vitesse d'un générique de cinéma
+  const HOLD = 4500;                                 // la dernière carte reste 4,5 s au milieu de l'écran
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let open = false, loading = false, anim = null, timer = 0;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text != null) e.textContent = text; return e; };
+  function build(d) {
+    roll.textContent = '';
+    roll.append(el('div', 'gq-day', d.jour || ''), el('div', 'gq-sub', d.calme ? 'Une journée calme' : 'Une journée avec Phospho'));
+    for (const sec of d.sections || []) {
+      const box = el('div', 'gq-sec');
+      box.append(el('div', 'gq-h', sec.titre || ''));
+      for (const [left, right] of sec.lignes || []) {
+        const line = el('div', 'gq-line' + (right ? '' : ' gq-solo'));
+        line.append(el('span', 'gq-l', left));
+        if (right) line.append(el('span', 'gq-r', right));
+        box.append(line);
+      }
+      roll.append(box);
+    }
+    const end = el('div', 'gq-fin');
+    end.append(el('div', 'gq-end', d.fin || ''), el('div', 'gq-night', 'Bonne nuit'));
+    roll.append(end);
+    return end;
+  }
+  function hide() {
+    if (!open) return;
+    open = false;
+    clearTimeout(timer);
+    if (anim) { anim.cancel(); anim = null; }
+    root.getAnimations().forEach(a => a.cancel());
+    root.hidden = true;
+  }
+  async function show() {
+    if (open || loading) return;
+    loading = true;
+    let d = null;
+    try {
+      const r = await fetch('/api/phospho/generique', { cache: 'no-store' });
+      if (r.ok) d = await r.json();
+    } catch (_) {}
+    loading = false;
+    if (!d || open) return;
+    open = true;
+    const end = build(d);
+    root.classList.toggle('gq-still', still.matches);
+    root.hidden = false;
+    root.scrollTop = 0;
+    if (still.matches) return;                        // mouvement réduit : la liste entière, à faire défiler soi-même
+    // Le rouleau part sous l'écran et monte jusqu'à ce que la dernière carte soit au milieu
+    const travel = root.clientHeight / 2 + end.offsetTop + end.offsetHeight / 2;
+    anim = roll.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-travel}px)` }],
+      { duration: travel / SPEED * 1000, easing: 'linear', fill: 'forwards' });
+    anim.finished.then(() => {
+      timer = setTimeout(() => {
+        if (!open) return;
+        root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, fill: 'forwards' }).finished.then(hide, () => {});
+      }, HOLD);
+    }, () => {});
+  }
+  root.addEventListener('click', hide);
+  window.generique = { show, hide, get open() { return open; } };
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
+    const k = e.key.toLowerCase();
+    if (open) {                                       // pendant le générique, les raccourcis de la page attendent
+      e.stopImmediatePropagation();
+      if (k === 'escape' || k === 'g') { e.preventDefault(); hide(); }
+      return;
+    }
+    if (k === 'g') { e.preventDefault(); e.stopImmediatePropagation(); show(); }
+  }, true);
+})();
+</script>

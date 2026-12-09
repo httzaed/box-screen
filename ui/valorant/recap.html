@@ -1,0 +1,40 @@
+<section id="valo-recap" aria-label="Récap de match" hidden>
+<div class="vd-bg" aria-hidden="true"><i class="s1"></i><i class="s3"></i><i class="s4"></i></div>
+<header class="vr-top">
+<div class="vr-head"><span class="vd-kicker" id="vr-kicker">Fin de match</span><div class="vr-result"><b id="vr-result">Match</b><span id="vr-score"></span></div></div>
+<div class="vr-rr" id="vr-rr" hidden><span class="vd-kicker">Classé</span><div><b id="vr-rr-n">+0</b><i>RR</i></div><small id="vr-rr-sub"></small></div>
+<div class="vr-note" id="vr-note" hidden title="Note de performance sur 1000 (500 = joueur moyen en classé). Calculée sur les kills, les dégâts, le KAST, la survie, les entrées, les multi-kills et clutchs, les assists, et un peu sur les manches gagnées."><div class="vr-note-main"><span class="vd-kicker">Note de perf</span><div><b id="vr-note-n">—</b><i>/1000</i><strong id="vr-note-g"></strong></div><small id="vr-note-rank"></small></div><div class="vr-parts" id="vr-parts"></div></div>
+<div class="vr-agent"><span class="vd-kicker">Ton agent</span><b id="vr-agent"></b></div>
+<button type="button" class="vd-btn" id="vr-pick-btn" title="Choisir une autre game (Échap)">Games</button>
+<button type="button" class="vd-btn vd-btn-main" id="vr-close">Fermer</button>
+</header>
+<main class="vr-grid">
+<section class="vd-pnl vr-perf" style="--d:0" aria-labelledby="vr-perf-h">
+<div class="vd-eye"><b>01</b><span id="vr-perf-h">Ta partie</span></div>
+<div class="vr-kda" id="vr-kda"></div>
+<div class="vr-badges" id="vr-badges"></div>
+<div class="vr-tiles" id="vr-tiles"></div>
+<div class="vr-weapons" id="vr-weapons"></div>
+</section>
+<section class="vd-pnl vr-rounds" style="--d:1" aria-labelledby="vr-rounds-h">
+<div class="vd-eye"><b>02</b><span id="vr-rounds-h">Manches</span><span class="vd-src">E élim. · S explosé · D désamorcé · T temps · clic ou ← → : détail</span></div>
+<div class="vr-strip" id="vr-strip"></div>
+<div class="vd-eye" id="vr-eco-eye"><span>Économie de départ par manche</span><span class="vd-src vr-eco-leg" id="vr-eco-legend"><i class="a"></i>Ton équipe<i class="e"></i>Adversaires</span></div>
+<div class="vr-eco" id="vr-eco-box"><svg id="vr-eco" role="img" aria-label="Valeur d’équipement de ton équipe et des adversaires à chaque manche, par mi-temps"></svg><div class="vr-eco-empty" id="vr-eco-empty" hidden>Pas d’économie à afficher pour ce mode.</div><div class="vr-eco-tip" id="vr-eco-tip" hidden></div></div>
+<div class="vr-rd" id="vr-rd" hidden></div>
+</section>
+<section class="vd-pnl vr-board" style="--d:2" aria-labelledby="vr-board-h">
+<div class="vd-eye"><b>03</b><span id="vr-board-h">Tableau des scores</span><span class="vd-src" title="Pseudos : seulement toi et ton groupe">▲ spike posé · ▼ désamorcé · G groupe</span></div>
+<div class="vr-boardwrap" id="vr-board"></div>
+</section>
+</main>
+<div class="vr-pick" id="vr-pick" aria-labelledby="vr-pick-h">
+<header class="vr-pick-top">
+<div class="vr-head"><span class="vd-kicker" id="vr-pick-kicker">Récap</span><div class="vr-result"><b id="vr-pick-h">Choisis ta game</b><span id="vr-pick-count"></span></div></div>
+<div class="vr-pick-tools"><button type="button" class="vd-btn" id="vr-pick-comp" aria-pressed="false" title="Compétition uniquement (touche C)">Compét. <kbd>C</kbd></button><button type="button" class="vd-btn vd-btn-main" id="vr-pick-close" title="Fermer (Échap)">Fermer</button></div>
+</header>
+<div class="vr-pick-list" id="vr-pick-list"></div>
+<p class="vr-pick-msg" id="vr-pick-msg" role="status"></p>
+</div>
+</section>
+

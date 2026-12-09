@@ -15,7 +15,7 @@ Le design suit le système Phosphor (celui du dashboard). Les noms entre accents
   1. Un disque pour l'artiste du mois.
   2. Un trophée pour un clutch gagné.
   3. Un cadre pour un échange que tu as aimé (clic sur Phospho après une réponse).
-- Affichage dans `phosphor_ui.html` uniquement. Rien sur le boîtier, aucun appel à l'IA.
+- Affichage dans le dashboard uniquement (à l'époque `phosphor_ui.html`, aujourd'hui `ui/chambre/`). Rien sur le boîtier, aucun appel à l'IA.
 
 ---
 

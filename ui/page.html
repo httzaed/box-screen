@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hedji’s Dashboard</title><link rel="icon" type="image/png" href="/phosphor-icon.png"><style>
+/*@inclure ui/tableau/base.css*/
+/*@inclure ui/tableau/une_page.css*/
+/*@inclure ui/tableau/polices.css*/
+/*@inclure ui/tableau/theme.css*/
+/*@inclure ui/valorant/theme_rouge.css*/
+/*@inclure ui/tableau/finitions.css*/
+/*@inclure ui/valorant/tableau_de_bord.css*/
+/*@inclure ui/valorant/agent_direct.css*/
+/*@inclure ui/valorant/recap.css*/
+/*@inclure ui/valorant/matchs_pc.css*/
+/*@inclure ui/valorant/stats.css*/
+/*@inclure ui/valorant/alertes.css*/
+/*@inclure ui/valorant/selection.css*/
+/*@inclure ui/valorant/en_partie.css*/
+/*@inclure ui/valorant/hud.css*/
+/*@inclure ui/valorant/paroles.css*/
+</style></head><body><!--@inclure ui/tableau/page.html-->
+<!--@inclure ui/valorant/paroles_alertes.html-->
+<!--@inclure ui/valorant/tableau_de_bord.html-->
+<!--@inclure ui/valorant/recap.html-->
+<!--@inclure ui/valorant/en_partie.html-->
+<!--@inclure ui/valorant/selection.html-->
+<!--@inclure ui/valorant/stats.html-->
+<script>
+/*@inclure ui/tableau/etat.js*/
+/*@inclure ui/tableau/boitier_3d.js*/
+/*@inclure ui/tableau/apercu_ecran.js*/
+/*@inclure ui/tableau/api.js*/
+/*@inclure ui/tableau/evenements.js*/
+/*@inclure ui/tableau/paroles.js*/
+/*@inclure ui/tableau/clavier.js*/
+/*@inclure ui/tableau/sse.js*/
+/*@inclure ui/tableau/demarrage.js*/
+/*@inclure ui/tableau/valorant_apercu.js*/
+/*@inclure ui/tableau/sante_pc.js*/
+</script><script>
+/*@inclure ui/tableau/theme_bad.js*/
+</script><script>
+/*@inclure ui/valorant/coeur.js*/
+/*@inclure ui/valorant/rendu.js*/
+/*@inclure ui/valorant/recap.js*/
+/*@inclure ui/valorant/recap_eco.js*/
+/*@inclure ui/valorant/recap_choix.js*/
+/*@inclure ui/valorant/agent_ascii.js*/
+/*@inclure ui/valorant/direct_menus.js*/
+/*@inclure ui/valorant/stats.js*/
+/*@inclure ui/valorant/courbe_rang.js*/
+/*@inclure ui/valorant/selection.js*/
+/*@inclure ui/valorant/en_partie.js*/
+/*@inclure ui/valorant/hud.js*/
+/*@inclure ui/valorant/paroles.js*/
+/*@inclure ui/valorant/alertes_moteur.js*/
+/*@inclure ui/valorant/alertes_catalogue.js*/
+/*@inclure ui/valorant/alertes_declencheurs.js*/
+/*@inclure ui/valorant/alertes_direct.js*/
+/*@inclure ui/valorant/sante_pc.js*/
+</script>
+<!-- ── Deathmap (touche D) : où je meurs, map par map ─────────────────────────────────────────
+     Une carte de chaleur par map du pool compétitif, puis une map en grand au clic (zones, tueurs).
+     Données : GET /api/valorant/deathmap (valorant_source.deathmap, valorant_maps.py). Plans : /maps/<map>.png.
+     Touches : D ouvrir ou fermer, 1 à 7 une map, ← → map voisine, Échap revenir puis fermer.
+     Toutes les maps sont dans le même sens, attaquants en bas : le serveur tourne les points et donne "rot" pour l'image.
+     Chargement d'un match (la sélection d'agent laisse place à la partie) : la map qui arrive s'ouvre toute seule,
+     puis se ferme 10 s après le début de la partie. Bouton « Au chargement » pour couper.
+     Pendant la partie : panneau 07 « Où je meurs » de l'écran En partie (#vi-p-dm), pour le côté joué. Clic : la map en grand.
+     Ce bloc est placé avant Wrapped : ses touches passent en premier quand l'écran est ouvert. -->
+<style>
+/*@inclure ui/deathmap/deathmap.css*/
+</style>
+<!--@inclure ui/deathmap/deathmap.html-->
+<script>
+/*@inclure ui/deathmap/deathmap.js*/
+</script>
+<style>
+/*@inclure ui/wrapped/wrapped.css*/
+</style>
+<!--@inclure ui/wrapped/wrapped.html-->
+<script>
+/*@inclure ui/wrapped/wrapped.js*/
+</script>
+<!-- ── Phospho, le bonhomme écran : mascotte déplaçable qui réagit aux évènements ──────────
+     Tenue verte en temps normal, rouge capuche relevée en mode Valorant (body.valo).
+     Écoute : boxscreen:beat (musique), boxscreen:quip (alertes), boxscreen:round (manche),
+     boxscreen:hud (lecture de l'écran : mort = mode spectateur).
+     États de fond : KO, hors ligne (glitch), PC chaud, manche (concentré / stress si spike / inquiet si peu de vie), danse, veille, ennui, fatigué la nuit, neutre.
+     Nouveaux : fin de match (fête / abattu), encourage en spectateur, shop (pièces), révérence en fin de morceau, CPU à fond, RAM pleine,
+     bonjour du jour, pause après 2 h de jeu, lunettes sur les panneaux, coup d'œil aux notifications, survol (content puis gêné), fier, gêné, rire, sursaut.
+     Lot « états, visages, danses » : gros dodo (15 min) et réveil, occupations assis (livre, console, yoyo, il sifflote), choix d'agent (il réfléchit), début de match (garde),
+     mené de 4 manches (bandeau), téléchargement, essoufflé après une longue danse, zapping, morceau en boucle, chatouilles, curseur qui lui tourne autour, éternuement,
+     il tape sur sa télé, il essuie son écran, midi (il a faim), écoute / réflexion / réponse à la voix (gestes des mains, langue tirée après une vanne), 13 nouveaux pas de danse.
+     Réactions : chaque type d'alerte Valorant, nouveau morceau, pause, clics, secousses ; petites animations d'attente toutes les 20 à 45 s.
+     Thérémine : le matin, il montre la leçon prise pendant la nuit (phospho_theremine.py). window.theremine.show() pour la réentendre.
+     Touche B : le cacher ou le remontrer. Maj + B : couper ou remettre ses petits bruits. API : window.bonhomme.react('victoire', 'victoire', 3000). -->
+<style>
+/*@inclure ui/phospho/phospho.css*/
+</style>
+<!--@inclure ui/phospho/phospho.html-->
+<script>
+/*@inclure ui/phospho/visages.js*/
+/*@inclure ui/phospho/dessin.js*/
+/*@inclure ui/phospho/sons.js*/
+/*@inclure ui/phospho/poses.js*/
+/*@inclure ui/phospho/etat.js*/
+/*@inclure ui/phospho/occupations.js*/
+/*@inclure ui/phospho/animation.js*/
+/*@inclure ui/phospho/danse.js*/
+/*@inclure ui/phospho/ecran_paroles.js*/
+/*@inclure ui/phospho/position.js*/
+/*@inclure ui/phospho/evenements.js*/
+/*@inclure ui/phospho/copies.js*/
+/*@inclure ui/phospho/theremine.js*/
+/*@inclure ui/phospho/kit.js*/
+</script>
+<!--@inclure ui/paroles/karaoke.html-->
+<!--@inclure ui/paroles/calibreur.html-->
+<!--@inclure ui/paroles/traduction.html-->
+<!--@inclure ui/wrapped/bouton_boitier.html-->
+<!--@inclure ui/tableau/bandeau_ecran.html-->
+<!--@inclure ui/tableau/etat_ia.html-->
+<!--@inclure ui/phospho/reglages_voix.html-->
+<!-- ── Le labo (Ctrl+Alt+L) : une deuxième pièce, copie de la chambre, bordée de cabines de création ───
+     Même coquille que la chambre : mur du fond, deux murs de côté, plafond, sol, quadrillage qui défile,
+     plinthes, rubans de LED en haut des murs (ils battent avec les basses, comme dans la chambre).
+     Pas de fenêtre, pas d'inventaire. Classes lb- : rien n'est partagé avec la chambre.
+     Mobilier (7 décembre) : au fond une grande console et une porte de sas à droite ; au plafond des tuyaux, des chemins
+     de câbles, des bouches d'aération et un rail avec un bras qui va de cabine en cabine ; dans l'allée une table de
+     montage (au milieu, assez loin), un tableau transparent (à mi-chemin, à droite), un chariot, des bandes de sécurité
+     et des câbles au sol ; entre les cabines un pupitre par cabine, des bouteilles de gaz et des arrêts d'urgence ;
+     au premier plan un établi (avec la blouse), plus petit que son dessin.
+     Chaque meuble est dessiné une seule fois en formes simples (MEUBLES) : le style normal en fait un SVG, le style pixels le trame.
+     Longueur : 3 fois celle de la chambre (--len, 3600 px au lieu de 1200). Un voile assombrit le fond des murs
+     pour que la profondeur se lise (.lb-fog).
+     Éclairage (touche E, ou le bouton E en haut à droite) : le thème du dashboard (vert, rouge en Valorant),
+     ou le labo blanc à lumière bleue (classe lb-blanc sur #labo). Le choix est gardé (localStorage « labo-blanc »).
+     Ouvrir ou fermer : Ctrl+Alt+L. Partout dans Windows, le raccourci vient de launcher.py (évènement « labo_toggle »).
+     Sans le launcher, la page l'écoute elle-même quand elle a le focus. Échap : fermer. R : passer dans la chambre.
+     Cabines de création (7 décembre) : 8 le long de chaque mur de côté. Une cabine est un tube de verre sur son socle,
+     relié au plafond. Dedans, un Phospho en cours de création : il est construit des pieds vers la tête en 48 s,
+     reste fini 12 s, puis ça recommence. Chaque cabine en est à une étape différente. Les cabines du fond sont
+     estompées par le même voile que les murs. Fonctions de calcul : window.labo.cabine.
+     Deux styles pour toute la pièce (touche X, ou le bouton X ; choix gardé dans localStorage « labo-pixels ») :
+     - normal : la pièce en 3D, et des cabines lisses (un SVG par cabine sur un plan debout .lb-cab, avec une photo
+       du vrai dessin de Phospho, prise une fois) ;
+     - pixels : tout le labo sur une seule image de 306 lignes (#lb-px), agrandie sans lissage. Le quadrillage y est
+       fixe : la pièce est calculée une fois par taille de fenêtre, seules les lumières et les cabines sont redessinées.
+     Les trois éclairages marchent dans les deux styles.
+     Clignotement (réglé le 7 décembre) : dans le style normal, le dessin d'une cabine ne doit JAMAIS être modifié une fois posé.
+     Chaque modification obligeait la carte graphique de Hedi à redessiner la cabine, qui disparaissait un instant.
+     Tout ce qui bouge dans une cabine est donc tracé sur une petite toile (.lb-cv), glissée entre deux SVG fixes.
+     Pas de filtre non plus (ni brightness, ni drop-shadow, ni hue-rotate) : le voile du fond passe par les couleurs (--kp).
+     Mémoire graphique (8 décembre) : le style normal en demandait trop (plus que les 512 Mo de Chrome sur un grand écran), tout était
+     redessiné sans arrêt. Les faces de la pièce et les cabines du fond sont dessinées en plus petit puis regrossies (zoom + scale).
+     Avant d'ajouter de grands éléments au style normal : mesurer, et rester sous la mémoire de la chambre.
+     Une seule pièce à la fois : ouvrir le labo ferme la chambre. Ce bloc est placé avant la chambre pour que
+     ses touches passent en premier. Test : node --test test_phosphor_labo.cjs -->
+<style>
+/*@inclure ui/labo/labo.css*/
+</style>
+<!--@inclure ui/labo/labo.html-->
+<script>
+/*@inclure ui/labo/piece.js*/
+/*@inclure ui/labo/cabine_calcul.js*/
+/*@inclure ui/labo/cabines.js*/
+/*@inclure ui/labo/pixels.js*/
+/*@inclure ui/labo/mobilier.js*/
+/*@inclure ui/labo/commandes.js*/
+</script>
+<!-- ── La chambre de Phospho (touche R) : pièce en 3D vue de l'intérieur ──────────────────
+     Disques (un par mois), trophée (clutchs gagnés), cadre (dernier échange gardé) : GET /api/phospho/chambre.
+     Les paroles du morceau défilent sur le mur gauche. La vue est fixe.
+     Au-dessus de la cheminée, un tableau de gare affiche le morceau en cours (l'heure quand rien ne joue).
+     Sur le tapis, à gauche : son thérémine (clic : il rejoue sa dernière leçon) et le pupitre avec la partition
+     de la nuit (clic : le cahier de leçons, avec le mot de sa prof). Données : clé « theremine » de la vie secrète.
+     Détails (7 décembre) : enceintes de chaque côté du buffet, bac à disques, banc au pied du lit, pouf, bûches,
+     guirlande au-dessus du lit, peluche, chaussons, manette, vapeur de la tasse, montants de la baie,
+     losange du tapis. Avec la musique : le disque de la platine tourne et les haut-parleurs battent avec les basses.
+     Ville du mur du fond (8 décembre) : refaite à partir de la base de Hedi (ville_pixel_art.py). 640 x 360 pixels par plan,
+     17 couleurs du thème, rue détaillée (boutiques, passants, véhicules, reflets). Calcul : villePixels, peinture : drawArt.
+     Équilibre avec la pièce : la ville reste plus sombre que la pièce, le métro aérien (vert) et la voie rapide (rouge) passent
+     30 lignes au-dessus de l'étagère, le soleil du soir est à droite des objets, la rue est remontée pour rester visible
+     au-dessus des meubles.
+     Test : node --test test_phosphor_ville.cjs
+     Touche I : inventaire. Échap : fermer. Rien sur le boîtier, aucun appel à l'IA. Voir PLAN_PHOSPHO_CHAMBRE_DESIGN.md. -->
+<style>
+/*@inclure ui/chambre/chambre.css*/
+</style>
+<!--@inclure ui/chambre/chambre.html-->
+<script>
+/*@inclure ui/chambre/decor.js*/
+/*@inclure ui/chambre/ville_calcul.js*/
+/*@inclure ui/chambre/ville_ciel.js*/
+/*@inclure ui/chambre/ville_fond.js*/
+/*@inclure ui/chambre/ville_metro.js*/
+/*@inclure ui/chambre/ville_immeubles.js*/
+/*@inclure ui/chambre/ville_rouge.js*/
+/*@inclure ui/chambre/ville_rue.js*/
+/*@inclure ui/chambre/murs.js*/
+/*@inclure ui/chambre/gare.js*/
+/*@inclure ui/chambre/objets.js*/
+/*@inclure ui/chambre/ouverture.js*/
+</script>
+<!--@inclure ui/autres/generique.html-->
+<!--@inclure ui/tableau/textes_techniques.html-->
+<!--@inclure ui/paroles/decalage_clic_droit.html-->
+<!--@inclure ui/autres/veille.html-->
+</body></html>

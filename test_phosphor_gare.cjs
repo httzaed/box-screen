@@ -1,4 +1,4 @@
-// Tableau de gare au-dessus de la cheminée de la chambre (phosphor_ui.html).
+// Tableau de gare au-dessus de la cheminée de la chambre (ui/chambre/gare.js, page assemblée par ui_assemble).
 // Vérifie le nombre de cases, la coupe du titre et de l'artiste, et la place du tableau sur le mur.
 // Lancer : node --test test_phosphor_gare.cjs
 const assert = require('node:assert/strict');
@@ -7,7 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const page = fs.readFileSync(path.join(__dirname, 'phosphor_ui.html'), 'utf8');
+const page = require('./ui_assemble.cjs').page();   // la page du dashboard, assemblée depuis ui/
 
 // Les réglages du tableau : l'alphabet des volets, le nombre de colonnes et de rangées.
 const reglages = page.match(/const FLAP = "([^"\r\n]*)", FCOLS = (\d+), FROWS = (\d+);/);

@@ -19,7 +19,7 @@ Chaque chantier se livre seul, testé et commité, avant de passer au suivant.
   `launcher_watchdog.py` surveille le launcher et le relance s'il plante.
 - Serveur local : `control_server.py` sur `127.0.0.1:7420`. Les routes sont dans `do_GET` et `do_POST`
   (chaîne de `elif p == "/api/..."`). Tout nouveau service parle à Box Screen par ces routes.
-- Dashboard : un seul fichier, `phosphor_ui.html` (HTML + CSS + JS). Phospho y est dessiné en SVG
+- Dashboard : à l'époque un seul fichier, `phosphor_ui.html` (HTML + CSS + JS). Depuis le 9 décembre : le dossier `ui/` (voir `CLAUDE.md`, 5.7). Phospho y est dessiné en SVG
   (bloc qui commence par `<div id="bonhomme"`). API JS : `window.phospho.react(face, pose, ms)`,
   `window.phospho.dire(texte, ms)`.
 - Phospho hors de la page :

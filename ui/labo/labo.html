@@ -1,0 +1,43 @@
+<div id="labo" hidden role="dialog" aria-modal="true" aria-labelledby="lb-title">
+  <div class="lb-warp" id="lb-warp" aria-hidden="true"></div>
+  <canvas class="lb-px" id="lb-px" width="544" height="306" aria-hidden="true"></canvas>
+  <div class="lb-world" id="lb-world">
+    <div class="lb-face lb-back">
+      <div class="lb-fog"></div>
+      <div class="lb-plinthe"></div>
+      <div class="lb-lt lb-pulse" style="left:0;right:0;top:0;height:34%;background:linear-gradient(rgba(var(--sr),calc(.26 * var(--lk))),transparent)"></div>
+      <div class="lb-led" style="left:0;right:0;top:12px"></div>
+    </div>
+    <div class="lb-face lb-side lb-wl">
+      <div class="lb-fog"></div>
+      <div class="lb-plinthe"></div>
+      <div class="lb-lt lb-pulse" style="left:0;right:0;top:0;height:30%;background:linear-gradient(rgba(var(--sr),calc(.2 * var(--lk))),transparent)"></div>
+      <div class="lb-led" style="left:0;right:0;top:12px"></div>
+    </div>
+    <div class="lb-face lb-side lb-wr">
+      <div class="lb-fog"></div>
+      <div class="lb-plinthe"></div>
+      <div class="lb-lt lb-pulse" style="left:0;right:0;top:0;height:30%;background:linear-gradient(rgba(var(--sr),calc(.2 * var(--lk))),transparent)"></div>
+      <div class="lb-led" style="left:0;right:0;top:12px"></div>
+    </div>
+    <div class="lb-face lb-side lb-wc">
+      <div class="lb-fog"></div>
+      <div class="lb-lt lb-pulse" style="left:0;top:0;bottom:0;width:15%;background:linear-gradient(90deg,rgba(var(--sr),calc(.22 * var(--lk))),transparent)"></div>
+      <div class="lb-lt lb-pulse" style="right:0;top:0;bottom:0;width:15%;background:linear-gradient(270deg,rgba(var(--sr),calc(.22 * var(--lk))),transparent)"></div>
+    </div>
+    <div class="lb-face lb-wf">
+      <div class="lb-fog"></div>
+      <div class="lb-lt lb-pulse" style="left:0;top:0;bottom:0;width:22%;background:linear-gradient(90deg,rgba(var(--sr),calc(.1 * var(--lk))),transparent)"></div>
+      <div class="lb-lt lb-pulse" style="right:0;top:0;bottom:0;width:22%;background:linear-gradient(270deg,rgba(var(--sr),calc(.1 * var(--lk))),transparent)"></div>
+    </div>
+  </div>
+  <h2 id="lb-title" hidden>Labo de Phospho</h2>
+  <span class="lb-ck" aria-hidden="true" style="left:10px;top:10px;border-left-width:2px;border-top-width:2px"></span>
+  <span class="lb-ck" aria-hidden="true" style="right:10px;top:10px;border-right-width:2px;border-top-width:2px"></span>
+  <span class="lb-ck" aria-hidden="true" style="left:10px;bottom:10px;border-left-width:2px;border-bottom-width:2px"></span>
+  <span class="lb-ck" aria-hidden="true" style="right:10px;bottom:10px;border-right-width:2px;border-bottom-width:2px"></span>
+  <div class="lb-hud" style="right:24px;top:20px;display:flex;gap:8px">
+    <button class="lb-btn" id="lb-style-btn" title="Style : normal, ou tout le labo en pixels · Raccourci : X" aria-label="Labo en pixels" aria-pressed="false">X</button>
+    <button class="lb-btn" id="lb-light-btn" title="Éclairage : thème, ou blanc à lumière bleue · Raccourci : E" aria-label="Labo blanc à lumière bleue" aria-pressed="false">E</button>
+  </div>
+</div>

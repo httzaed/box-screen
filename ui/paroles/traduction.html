@@ -1,0 +1,35 @@
+<style>
+/* Traduction anglaise des paroles (lyrics_translate.py, seulement si ni anglais ni français) : en petit sous la ligne en cours. Touche T. */
+.ly-tr{font:600 clamp(14px,1.5vw,26px)/1.25 var(--font-display,inherit);color:var(--grn,#3f9);opacity:.85;letter-spacing:.02em;text-transform:none;text-shadow:none;margin:-.1em 0 .2em;max-width:min(92vw,1700px)}
+.ly-tr:empty{display:none}
+#lyrics-tr{font-size:15px;margin:2px 0 6px}
+</style>
+<script>
+/* Traduction : remplit un petit texte sous la ligne en cours (plein écran P, écran de Phospho,
+   panneau Paroles du dashboard). T affiche / masque, sur le dashboard ET le boîtier. */
+(function () {
+  const spots = [['lo-cur', 'lo-tr'], ['lyrics-current-line', 'lyrics-tr']];
+  function ensure(curEl, id) {
+    let el = document.getElementById(id);
+    if (!el && curEl) { el = document.createElement('div'); el.id = id; el.className = 'ly-tr'; el.setAttribute('lang', 'en'); curEl.after(el); }
+    return el;
+  }
+  let on = true, last = '';
+  fetch('/api/translation').then(r => r.json()).then(j => { on = !!j.enabled; }).catch(() => {});
+  window.translationToggle = async () => {
+    on = !on;
+    try { await fetch('/api/translation/' + (on ? 'on' : 'off'), { method: 'POST' }); } catch (e) {}
+    if (typeof log === 'function') log('Traduction des paroles : ' + (on ? 'affichée' : 'masquée'));
+  };
+  const prev = window.lyricsOnlyUpdate;
+  window.lyricsOnlyUpdate = d => {
+    if (typeof prev === 'function') prev(d);
+    const text = (d && d.active !== false && on && d.translation) || '';
+    if (text === last && document.getElementById('lo-tr')) return;
+    last = text;
+    spots.forEach(([cur, id]) => { const el = ensure(document.getElementById(cur), id); if (el) el.textContent = text; });
+    const tv = document.querySelector('.tv-cur');
+    if (tv) { let el = tv.parentElement.querySelector('.tv-tr'); if (!el) { el = document.createElement('div'); el.className = 'ly-tr tv-tr'; el.setAttribute('lang', 'en'); tv.after(el); } el.textContent = text; }
+  };
+})();
+</script>

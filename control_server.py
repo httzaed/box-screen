@@ -382,8 +382,8 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             p=urllib.parse.urlparse(self.path).path
             if p in ("/","/index.html"):
-                self._send(200,"text/html; charset=utf-8",
-                           (Path(__file__).parent / "phosphor_ui.html").read_text(encoding="utf-8"))
+                import ui_assemble
+                self._send(200,"text/html; charset=utf-8",ui_assemble.page())
             elif p in ("/phosphor-icon.png","/favicon.ico"):
                 # Icône de la fenêtre Phosphor (tête de Phospho)
                 name, ct = ("phosphor_icon.png","image/png") if p.endswith(".png") else ("phosphor_icon.ico","image/x-icon")
@@ -400,6 +400,30 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(404,"text/plain","Not found")
                 else:
                     self._send(200,"text/html; charset=utf-8",html)
+            elif p in ("/phospho","/phospho/"):
+                # Phospho seul en plein écran, aussi sur le téléphone (phospho_page.html, voir phospho_page.py)
+                import phospho_page
+                html = phospho_page.page()
+                if html is None:
+                    self._send(404,"text/plain","Not found")
+                else:
+                    self._send(200,"text/html; charset=utf-8",html)
+            elif p == "/phospho/certificat":
+                # Le certificat public de Box Screen, à installer une fois sur l'iPhone pour la page en https (phospho_https.py)
+                import phospho_https
+                crt = phospho_https.certificat_autorite()
+                if crt is None:
+                    self._send(404,"text/plain; charset=utf-8","Pas encore de certificat : il faut le paquet cryptography, puis relancer Box Screen.")
+                else:
+                    self._send(200,"application/x-x509-ca-cert",crt)
+            elif p.startswith("/phospho/kit/") and p.endswith(".svg"):
+                # Le dessin entier de Phospho (tenue normale ou rouge), envoyé par le dashboard
+                import phospho_page
+                svg = phospho_page.kit_svg(p[len("/phospho/kit/"):-len(".svg")])
+                if svg is None:
+                    self._send(404,"text/plain","Not found")
+                else:
+                    self._send(200,"image/svg+xml",svg)
             elif p.startswith("/jeu/kit/") and p.endswith(".png"):
                 # Images de Phospho pour le jeu, lues dans phospho_kit/ (tenue normale ou rouge, un visage par image)
                 import phospho_jeu
@@ -475,6 +499,20 @@ class _Handler(BaseHTTPRequestHandler):
                 healthy = time.monotonic() - led_fans.last_progress < 30
                 self._send(200 if healthy else 503, "application/json",
                            json.dumps({"service": "phosphor", "pid": os.getpid(), "ok": healthy}).encode())
+            elif p=="/api/phospho/live":
+                # Le vrai Phospho en direct pour la page /phospho (phospho_page.py) : flux d'évènements
+                import phospho_page
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Connection", "keep-alive")
+                    self.send_header("X-Accel-Buffering", "no")
+                    self.end_headers()
+                    phospho_page.live_stream(self.wfile)
+                except (ConnectionError, BrokenPipeError, OSError):
+                    pass
+                return
             elif p=="/api/events":
                 # SSE endpoint for real-time state updates
                 self._handle_sse()
@@ -501,7 +539,7 @@ class _Handler(BaseHTTPRequestHandler):
                 except Exception:
                     state["cascade"] = None
                 # Une musique joue-t-elle ? True / False, None si on ne sait pas.
-                # Sert à la veille du panneau Paroles (phosphor_ui.html, « Veille en caractères »).
+                # Sert à la veille du panneau Paroles (ui/autres/veille.html, « Veille en caractères »).
                 try:
                     import music_playback
                     state["music_on"] = music_playback.music_on()
@@ -866,12 +904,33 @@ class _Handler(BaseHTTPRequestHandler):
                         n=int(self.headers.get("Content-Length") or 0)
                         if n<=0 or n>4_000_000: raise ValueError("Image vide ou trop grosse.")
                         data=self.rfile.read(n)
+                        if parts[3].endswith(".svg"):
+                            # Le dessin entier pour la page /phospho : seulement depuis le dashboard du PC
+                            if not self._local_panel_post():
+                                self._send(403,"application/json","{}")
+                                return
+                            import phospho_page
+                            phospho_page.save_svg(parts[3][:-len(".svg")], data)
+                            self._send(200,"application/json",'{"ok":true}')
+                            return
                         import phospho_solo
                         if parts[3]=="version": phospho_solo.set_version(data.decode("utf-8","replace"))
                         else: phospho_solo.save(parts[3], data)
                         self._send(200,"application/json",'{"ok":true}')
                     except Exception as e:
                         self._send(400,"application/json",json.dumps({'ok':False,'error':str(e)[:200]}))
+                    return
+                if k=="phospho" and len(parts)==3 and parts[2]=="live":
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    # La pose de Phospho envoyée par le dashboard, pour la page /phospho (phospho_page.py)
+                    try:
+                        n=int(self.headers.get("Content-Length") or 0)
+                        import phospho_page
+                        self._send(200,"application/json",json.dumps(phospho_page.live_post(self.rfile.read(n) if n>0 else b"")))
+                    except Exception as e:
+                        self._send(400,"application/json",json.dumps({"ok":False,"error":str(e)[:200]}))
                     return
                 if k=="phospho" and len(parts)==3 and parts[2]=="frame":
                     if not self._local_panel_post():
@@ -1029,9 +1088,13 @@ class _Handler(BaseHTTPRequestHandler):
                             body = {}
                         import panel_alerts
                         event = body.get("round_event")
+                        extra = {"round_event": event} if isinstance(event, dict) else {}
+                        if isinstance(body.get("key"), str) and body["key"]:
+                            extra["key"] = body["key"]        # même événement venu de plusieurs pages : un seul passe
+                            if isinstance(body.get("cooldown_ms"), (int, float)):
+                                extra["cooldown_ms"] = int(body["cooldown_ms"])
                         panel_alerts.push(body.get("text"), body.get("label") or "Commentaire",
-                                          body.get("kind") or "", int(body.get("life_ms") or 6000),
-                                          **({"round_event": event} if isinstance(event, dict) else {}))
+                                          body.get("kind") or "", int(body.get("life_ms") or 6000), **extra)
                         self._send(200,"application/json",'{"ok":true}')
                     elif parts[2]=="panel" and len(parts)>=4:
                         ok = valorant_source.set_panel(parts[3])
@@ -1590,6 +1653,13 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
         http_server = ThreadingHTTPServer(("0.0.0.0", PORT), _Handler)
         threading.Thread(target=http_server.serve_forever, daemon=True, name='http_server').start()
         print(f"[Dashboard] http://localhost:{PORT} (HTTPServer mode)")
+
+        # Le même serveur en https (port 7443) : la page /phospho peut alors garder l'écran de l'iPhone allumé
+        try:
+            import phospho_https
+            phospho_https.start(_Handler)
+        except Exception as e:
+            print(f"[HTTPS] indisponible : {e}")
 
         # Santé du PC : mesure et journal dès le démarrage (pc_health_log.jsonl), même sans dashboard ouvert
         try:

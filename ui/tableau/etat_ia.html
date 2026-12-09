@@ -1,0 +1,14 @@
+<script>
+async function refreshIaStatus() {
+  const label = document.getElementById('ia-status');
+  if (document.hidden || !label.getClientRects().length) return;
+  try {
+    const response = await fetch('/api/ia/status');
+    if (!response.ok) throw new Error();
+    const status = await response.json();
+    label.textContent = 'IA · Karaoké ' + status.karaoke + ' · Voix ' + status.voix;
+  } catch { label.textContent = 'Atelier IA indisponible'; }
+}
+refreshIaStatus();
+setInterval(refreshIaStatus, 10000);
+</script>

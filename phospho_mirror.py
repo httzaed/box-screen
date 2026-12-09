@@ -1,7 +1,7 @@
 """
 Phospho sur l'écran du boîtier : copie en direct du bonhomme du dashboard.
 
-La page (phosphor_ui.html) dessine Phospho dans une image ~15 fois par seconde et l'envoie
+La page (ui/phospho/copies.js) dessine Phospho dans une image ~15 fois par seconde et l'envoie
 à POST /api/phospho/frame. Ici on garde la dernière image reçue ; render.py la colle,
 toujours au même endroit, en bas à droite de l'écran (paroles, visu, ASCII).
 

@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const page = fs.readFileSync(path.join(__dirname, 'phosphor_ui.html'), 'utf8');
+const page = require('./ui_assemble.cjs').page();   // la page du dashboard, assemblée depuis ui/
 const start = page.indexOf('  const fmtCr =');
 const alerts = page.slice(start, page.indexOf('  setInterval(async () => {', start));
 const watch = alerts.slice(0, alerts.lastIndexOf('\n  }') + 4);
