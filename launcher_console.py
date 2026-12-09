@@ -59,15 +59,18 @@ _GROUP_ORDER = {category: index for index, group in enumerate(_CATEGORY_GROUPS) 
 # Une bande = une ou deux boîtes. Une boîte seule prend toute la largeur.
 # CLAUDE (debug du cerveau de Phospho, lignes écrites par phospho_llm.py) : état et coût du jour, dernier appel,
 # dernière phrase écrite, dernière réponse à une question.
+# IPHONE (lignes écrites par phospho_https.py et phospho_page.py) : l'adresse de la page /phospho à ouvrir,
+# le certificat à installer une fois, et si un écran regarde Phospho en direct.
 _BOX_GROUPS = (
     (("LAUNCHER", ("HOTKEYS", "LAUNCHER", "CASCADE")), ("PHOSPHO + VOIX", ("PHOSPHO", "VOIX"))),
+    (("IPHONE", ("IPHONE", "IPHONE CERT", "IPHONE VU")),),
     (("CLAUDE", ("CLAUDE", "CLAUDE APPEL", "CLAUDE PHRASE", "CLAUDE REPONSE")),),
     (("LED", ("LED", "LED API", "LG")),
      ("BPM + LYRICS", ("BPM", "LYRICS", "LYRICS API", "LYRICS MANAGER", "LYRICS-JP", "CALIB", "TRAD"))),
     (("ÉCRAN", ("PANEL", "SEND")), ("VALORANT", ("VALORANT", "MATCH", "VALO_HUD", "CAPTURE"))),
 )
 _BOX_TAGS = {tag for pair in _BOX_GROUPS for _, tags in pair for tag in tags}
-_STACK_ORDER = ("LAUNCHER", "LED", "PHOSPHO + VOIX", "CLAUDE", "BPM + LYRICS", "ÉCRAN", "VALORANT")
+_STACK_ORDER = ("LAUNCHER", "IPHONE", "LED", "PHOSPHO + VOIX", "CLAUDE", "BPM + LYRICS", "ÉCRAN", "VALORANT")
 
 
 def _load_banner(name):
@@ -465,7 +468,7 @@ class ConsoleOutput:
         if not wide:
             bands.sort(key=lambda band: _STACK_ORDER.index(band[0][0]))
 
-        minimum_heights = [2 + max(min(len(entries), 3 if title in ("LAUNCHER", "CLAUDE") else 2)
+        minimum_heights = [2 + max(min(len(entries), 3 if title in ("LAUNCHER", "CLAUDE", "IPHONE") else 2)
                                    for title, _, entries in band) for band in bands]
         # Give the boxes room for their main lines, while always leaving an alert row.
         room = min(room + _MIN_LOG_ROWS - 1, max(room, sum(minimum_heights)))

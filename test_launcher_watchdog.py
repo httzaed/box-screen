@@ -201,6 +201,31 @@ class LauncherWatchdogTests(unittest.TestCase):
                 self.assertNotIn('[Claude', '\n'.join(rows))
                 self.assertEqual(log.getvalue(), history)                 # le journal garde tout, y compris l'appel remplacé
 
+    def test_iphone_box_shows_the_address_under_the_phospho_band(self):
+        history = ('[LAUNCHER] Mode audio\n'
+                   '[PHOSPHO] Humeur positive\n'
+                   '[IPHONE] Ouvre : https://192.168.1.23:7443/phospho\n'
+                   '[IPHONE CERT] Certificat, une seule fois : http://192.168.1.23:7420/phospho/certificat\n'
+                   '[IPHONE VU] Phospho en direct sur 1 écran\n'
+                   '[LED] Mode beat\n')
+        for columns in (200, 80):
+            with self.subTest(columns=columns):
+                log, console = io.StringIO(), io.StringIO()
+                with (patch('sys.stdout', console),
+                      patch('launcher_console.enable_style', return_value=True),
+                      patch('launcher_console.shutil.get_terminal_size', return_value=(columns, 40))):
+                    mirror_output(io.StringIO(history), log)
+                rows = visible_log_rows(console.getvalue())
+                box = next(i for i, row in enumerate(rows) if ' IPHONE ' in row)
+                phospho = next(i for i, row in enumerate(rows) if ' PHOSPHO + VOIX ' in row or ' LAUNCHER ' in row)
+                self.assertLess(phospho, box)
+                end = next(i for i in range(box + 1, len(rows)) if rows[i].startswith('└'))
+                content = [row.split('│')[1].strip() for row in rows[box + 1:end]]
+                self.assertEqual(content, ['Ouvre : https://192.168.1.23:7443/phospho',
+                                           'Certificat, une seule fois : http://192.168.1.23:7420/phospho/certificat',
+                                           'Phospho en direct sur 1 écran'])
+                self.assertNotIn('[IPHONE', '\n'.join(rows))
+
     def test_launcher_and_led_boxes_follow_terminal_width(self):
         history = ('[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant\n'
                    '[LAUNCHER] Mode audio (manuel) · HUD lyrics · http://localhost:7420\n'

@@ -1,0 +1,723 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#020803">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phospho">
+<title>Phospho</title>
+<link rel="icon" type="image/png" href="/phosphor-icon.png">
+<link rel="apple-touch-icon" href="/phosphor-icon.png">
+<style>
+/* ── Page /phospho : Phospho seul en plein écran, téléphone compris ─────────────────────────
+   Servie par control_server.py (phospho_page.py). En direct, c'est le vrai Phospho du dashboard : sa pose arrive
+   par /api/phospho/live (voir « Le vrai Phospho en direct »). Sinon la page l'anime elle-même avec le dessin du kit
+   (/phospho/kit/<tenue>.svg), ou les images PNG du kit (/jeu/kit/). Elle ne fait que lire : aucun envoi au serveur.
+   Bouton « Ses trucs » : humeur, musique, nuits, thérémine, chambre, journée.
+   Mode vitre : /phospho?vitre=1, pour la vitre d'un prompteur (voir « Mode vitre » plus bas).
+   Bouton ☀ : garde l'écran allumé. Seulement en https (port 7443, voir phospho_https.py) : en http, il explique quoi faire. Test : node --test test_phospho_page.cjs */
+/*POLICES*/
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{--grn:#2bff88;--dim:#83a992;--line:#153723;--pan:#06150d;
+  background:#020803;color:#d6f5e3;font:14px/1.5 'JetBrains Mono',Consolas,monospace;
+  -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;user-select:none;-webkit-user-select:none}
+body.valo{--grn:#ff2b3f;--dim:#a98387;--line:#3d0f14;--pan:#14070a;background:#08080e;color:#ecdfe1}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--grn);outline-offset:3px}
+[hidden]{display:none!important}
+
+/* Scène */
+#scene{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;
+  padding:calc(env(safe-area-inset-top) + clamp(64px,16vh,150px)) 0 calc(env(safe-area-inset-bottom) + 96px);
+  background:radial-gradient(ellipse 70% 45% at 50% 82%,color-mix(in srgb,var(--grn) 13%,transparent),transparent 70%),
+             radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--grn) 5%,transparent),transparent 65%)}
+#scene::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--grn) 4%,transparent) 0 1px,transparent 1px 4px)}
+#ph{--bx-l:#4fc486;--bx-m:#1d7347;--bx-d:#0a2e1c;--bx-s:var(--grn);--bx-g:#03140b;
+  position:relative;height:100%;max-height:820px;aspect-ratio:420/540;max-width:94vw;cursor:pointer;touch-action:manipulation}
+/* Pas de filtre CSS (ombre floue) sur le dessin : sur iPhone, il se recalcule à chaque image et fait ramer */
+body.valo #ph{--bx-l:#e0525c;--bx-m:#94202b;--bx-d:#3a080e;--bx-g:#160407}
+#ph svg,#ph img{display:block;width:100%;height:100%;overflow:visible}
+#ph img{object-fit:contain;transform-origin:50% 95%}
+#ph.sombre #bxm-screen{opacity:.55;transition:opacity .8s}
+#ph .bx-dim{opacity:.55}
+#ph.tape{animation:tape .35s ease-out}
+@keyframes tape{40%{transform:scale(1.04,.96)}}
+
+/* Bulle */
+#bulle{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 58px);z-index:5;width:max-content;max-width:min(88vw,460px);
+  padding:12px 16px;border-radius:16px;background:#11141b;color:#e8ebf0;border:1.5px solid var(--grn);
+  box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 16px color-mix(in srgb,var(--grn) 25%,transparent);
+  font:600 15px/1.4 'JetBrains Mono',monospace;text-align:left;pointer-events:none;
+  opacity:0;transform:translate(-50%,8px);transition:opacity .25s,transform .25s}
+#bulle.on{opacity:1;transform:translate(-50%,0)}
+#bulle b{display:block;color:var(--grn);font-size:12px;font-weight:600;margin-bottom:3px}
+
+/* Haut de l'écran : l'état en une ligne */
+#haut{position:fixed;left:0;right:0;top:0;z-index:4;display:flex;align-items:center;gap:10px;
+  padding:calc(env(safe-area-inset-top) + 14px) 16px 8px;font-size:12px;color:var(--dim)}
+#etat{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#etat i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--grn);box-shadow:0 0 8px var(--grn);margin-right:8px;vertical-align:1px}
+#etat.loin i{background:#5a6a60;box-shadow:none}
+.rond{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--pan) 80%,transparent);
+  display:grid;place-items:center;font-size:17px;color:var(--dim)}
+.rond:hover,.rond.on{color:var(--grn);border-color:var(--grn)}
+.rond.loin{opacity:.55}
+.rond.on{box-shadow:0 0 12px color-mix(in srgb,var(--grn) 30%,transparent)}
+
+/* Aide du bouton ☀ (page en http) */
+#aide{position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 62px);z-index:8;width:min(92vw,360px);padding:14px 16px;
+  border-radius:14px;background:var(--pan);border:1px solid var(--grn);box-shadow:0 12px 40px rgba(0,0,0,.6);font-size:13px;line-height:1.5;
+  user-select:text;-webkit-user-select:text}
+#aide b{color:var(--grn);font:700 14px/1.3 Oxanium,monospace;display:block;margin-bottom:6px}
+#aide ol{margin:6px 0 10px;padding-left:20px}
+#aide li{margin:4px 0}
+#aide a{display:block;text-align:center;margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--grn);color:var(--grn);text-decoration:none;font-weight:600}
+#aide a.second{border-color:var(--line);color:var(--dim)}
+
+/* Bouton « Ses trucs » */
+#trucs{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);z-index:4;transform:translateX(-50%);
+  display:flex;align-items:center;gap:10px;padding:13px 26px;border-radius:99px;border:1.5px solid var(--grn);
+  background:color-mix(in srgb,var(--pan) 85%,transparent);color:var(--grn);
+  font:700 15px/1 Oxanium,'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;
+  box-shadow:0 0 18px color-mix(in srgb,var(--grn) 22%,transparent)}
+#trucs:active{transform:translateX(-50%) scale(.96)}
+#trucs .pastille{width:9px;height:9px;border-radius:50%;background:#ffc24d;box-shadow:0 0 8px #ffc24d}
+
+/* Le tiroir */
+#voile{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .25s}
+#voile.on{opacity:1;pointer-events:auto}
+#tiroir{position:fixed;left:50%;bottom:0;z-index:10;width:min(100vw,620px);max-height:86dvh;display:flex;flex-direction:column;
+  background:var(--pan);border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;
+  box-shadow:0 -20px 60px rgba(0,0,0,.6);transform:translate(-50%,105%);transition:transform .32s cubic-bezier(.2,.9,.25,1);
+  padding-bottom:env(safe-area-inset-bottom);user-select:text;-webkit-user-select:text}
+#tiroir.on{transform:translate(-50%,0)}
+#tiroir header{display:flex;align-items:center;gap:10px;padding:10px 14px 0}
+#tiroir h2{flex:1;margin:0;font:700 18px/1.2 Oxanium,monospace;color:var(--grn);letter-spacing:.04em}
+.poignee{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:9px auto 0}
+#onglets{display:flex;gap:6px;overflow-x:auto;padding:12px 14px 10px;scrollbar-width:none;flex:none}
+#onglets::-webkit-scrollbar{display:none}
+#onglets button{flex:none;padding:8px 13px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--dim);font-size:13px;position:relative}
+#onglets button[aria-selected=true]{color:var(--grn);border-color:var(--grn);background:color-mix(in srgb,var(--grn) 10%,transparent)}
+#onglets button.nouveau::after{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:#ffc24d}
+#contenu{overflow-y:auto;padding:4px 16px 22px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.bloc{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px;background:color-mix(in srgb,#000 22%,transparent)}
+.bloc h3{margin:0 0 6px;font:600 12px/1.3 'JetBrains Mono',monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.1em}
+.gros{font:700 22px/1.2 Oxanium,monospace;color:#edfff4}
+body.valo .gros{color:#faf2f3}
+.ligne{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.ligne:first-of-type{border-top:0}
+.ligne span:last-child{color:var(--dim);text-align:right}
+.petit{color:var(--dim);font-size:12px}
+.texte{white-space:pre-wrap;line-height:1.55}
+.vide{color:var(--dim);padding:18px 2px;text-align:center}
+.barre{height:8px;border-radius:4px;background:color-mix(in srgb,var(--grn) 14%,transparent);overflow:hidden;margin:8px 0 4px}
+.barre i{display:block;height:100%;background:var(--grn);box-shadow:0 0 8px var(--grn)}
+ul.puces{margin:4px 0 0;padding-left:18px}
+ul.puces li{margin:3px 0}
+.disques{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-top:6px}
+.disque{text-align:center;font-size:12px}
+.disque div{aspect-ratio:1;border-radius:50%;background:#111 center/cover;border:2px solid var(--line);margin-bottom:4px;position:relative}
+.disque div::after{content:"";position:absolute;inset:42%;border-radius:50%;background:var(--pan);border:1px solid var(--line)}
+a.lien{color:var(--grn)}
+
+@media(min-width:900px){#tiroir{bottom:24px;border-radius:20px;border-bottom:1px solid var(--line);max-height:80vh}#tiroir.on{transform:translate(-50%,0)}
+  #tiroir{transform:translate(-50%,calc(100% + 40px))}}
+@media(prefers-reduced-motion:reduce){#tiroir,#voile,#bulle{transition:none}}
+
+/* ── Mode vitre : /phospho?vitre=1 ──
+   Pour la vitre d'un prompteur. Sur une vitre, le noir ne se voit pas et le sombre se voit mal :
+   fond noir pur, Phospho seul sur toute la hauteur, couleurs éclaircies (filtre #vitre-clair).
+   ?vitre=2 ou ?vitre=3 : encore plus clair. Le réglage est dans vitre() (script). Rien ne change sans ?vitre. */
+body.vitre,body.vitre.valo{background:#000;cursor:none}
+body.vitre #haut,body.vitre #trucs,body.vitre #bulle,body.vitre #aide,body.vitre #voile,body.vitre #tiroir{display:none!important}
+body.vitre #scene{padding:4vh 0 3vh;background:none}
+body.vitre #scene::after{display:none}
+body.vitre #ph{max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-clair)}
+</style></head><body>
+<div id="scene"><div id="ph" role="img" aria-label="Phospho"></div></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="vitre-clair" color-interpolation-filters="sRGB" x="-15%" y="-15%" width="130%" height="130%"><feComponentTransfer><feFuncR type="gamma" exponent="1"/><feFuncG type="gamma" exponent="1"/><feFuncB type="gamma" exponent="1"/></feComponentTransfer></filter></svg>
+<div id="haut">
+  <div id="etat" class="loin"><i></i><span>Connexion…</span></div>
+  <button class="rond" id="eveil" title="Garder l'écran allumé" aria-label="Garder l'écran allumé" aria-pressed="false">☀&#xFE0E;</button>
+  <button class="rond" id="plein" title="Plein écran" aria-label="Plein écran">⛶</button>
+</div>
+<div id="bulle" role="status" aria-live="polite"></div>
+<div id="aide" role="dialog" aria-label="Garder l'écran allumé" hidden></div>
+<button id="trucs" aria-haspopup="dialog" aria-controls="tiroir"><span>Ses trucs</span><span class="pastille" hidden></span></button>
+<div id="voile"></div>
+<section id="tiroir" role="dialog" aria-modal="true" aria-labelledby="tiroir-titre" aria-hidden="true">
+  <span class="poignee"></span>
+  <header><h2 id="tiroir-titre">Les trucs de Phospho</h2><button class="rond" id="fermer" aria-label="Fermer">✕</button></header>
+  <nav id="onglets" role="tablist"></nav>
+  <div id="contenu" role="tabpanel"></div>
+</section>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const ph = $('ph'), bulle = $('bulle'), etat = $('etat');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const now = () => performance.now();
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const getJSON = async url => { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); };
+
+  // ── Le choix du visage (fonction pure, testée) ──
+  const HUMEUR_VISAGE = { ronchon: 'boude', maussade: 'ennui', normal: 'neutre', content: 'content', rayonnant: 'kiffe' };
+  // Visages qui existent aussi en image PNG dans le kit (si le dessin manque)
+  const KIT = ['neutre', 'concentre', 'stress', 'inquiet', 'chante', 'chante2', 'kiffe', 'content', 'victoire', 'etoiles',
+    'triste', 'ko', 'colere', 'surpris', 'pieces', 'supporter', 'fatigue', 'veille', 'ennui', 'boude', 'grimace', 'ouf', 'rougit'];
+  function choisir(e) {
+    // e : { reaction, phase, parle, humeurBulle, enJeu, joue, affinite, nuit, niveau }
+    if (e.reaction) return e.reaction;
+    if (e.phase === 'écoute') return 'ecoute';
+    if (e.phase === 'réflexion') return 'reflechit';
+    if (e.parle && e.humeurBulle) return e.humeurBulle;
+    if (e.enJeu) return 'concentre';
+    if (e.joue) {
+      if (e.affinite === 'pas_son_truc') return 'grimace';
+      if (e.affinite === 'chouchou' || e.affinite === 'artiste_du_mois') return 'kiffe';
+      return 'chante';
+    }
+    if (e.parle) return HUMEUR_VISAGE[e.niveau] || 'neutre';
+    if (e.nuit) return 'dodo';
+    return HUMEUR_VISAGE[e.niveau] || 'neutre';
+  }
+  // Le visage le plus proche dans le kit PNG
+  const VERS_KIT = { ecoute: 'surpris', reflechit: 'concentre', dodo: 'veille', rire: 'victoire', clin: 'content', gene: 'rougit',
+    etourdi: 'ouf', sifflote: 'content', fete: 'victoire', rock: 'kiffe', fier: 'content' };
+  const visageKit = f => KIT.includes(f) ? f : (VERS_KIT[f] || 'neutre');
+
+  // Le mode vitre (/phospho?vitre=1) : 1, 2 ou 3, de plus en plus clair. Sans ?vitre, ou ?vitre=0 : rien.
+  // L'exposant éclaircit les couleurs sombres sans toucher au noir (1 = rien, plus petit = plus clair).
+  const VITRE_EXPOSANTS = [0.6, 0.45, 0.35];
+  function vitre(recherche) {
+    const m = /[?&]vitre(?:=([^&]*))?(?:&|$)/.exec(recherche || '');
+    if (!m || m[1] === '0') return null;
+    const niveau = Math.max(1, Math.min(3, parseInt(m[1], 10) || 1));
+    return { niveau, exposant: VITRE_EXPOSANTS[niveau - 1] };
+  }
+
+  // ── Dessin ──
+  const dessins = {};          // tenue -> { texte SVG ou null (on prend le PNG), at }
+  let tenue = 'normal', svg = null, img = null, G = {}, faces = {}, visage = '', bouche = null;
+
+  async function dessin(t) {
+    // Absent : on redemande au plus toutes les 30 s (le dashboard l'envoie peut-être entre-temps)
+    const d = dessins[t];
+    if (d && (d.texte || now() - d.at < 30000)) return d.texte;
+    let texte = null;
+    try { const r = await fetch('/phospho/kit/' + t + '.svg', { cache: 'no-store' }); if (r.ok) texte = await r.text(); } catch (e) {}
+    dessins[t] = { texte, at: now() };
+    return texte;
+  }
+  async function poser(t) {
+    const texte = await dessin(t);
+    tenue = t;
+    if (direct.actif) return;                      // le vrai Phospho est arrivé entre-temps : on ne l'écrase pas
+    visage = ''; bouche = null;
+    if (texte) {
+      // Un seul dessin à la fois dans la page : les deux tenues ont les mêmes id (dégradés, filtres)
+      ph.innerHTML = texte.replace(/^<svg[^>]*?\swidth="\d+"\sheight="\d+"/, m => m.replace(/\swidth="\d+"\sheight="\d+"/, ''));
+      svg = ph.querySelector('svg'); img = null;
+      svg.setAttribute('preserveAspectRatio', 'xMidYMax meet');
+      const g = id => svg.querySelector('#' + id);
+      G = { body: g('bxm-body'), head: g('bxm-head'), arml: g('bxm-arml'), armr: g('bxm-armr'), forel: g('bxm-forel'),
+        forer: g('bxm-forer'), legl: g('bxm-legl'), legr: g('bxm-legr'), talk: g('bxm-talk'), sing: g('bxm-sing'),
+        blush: g('bxm-blush'), shadow: g('bxm-shadow'), ant: g('bxm-antball') };
+      faces = {};
+      svg.querySelectorAll('[data-face]').forEach(n => { faces[n.dataset.face] = n; });
+    } else {
+      ph.innerHTML = ''; svg = null; G = {}; faces = {};
+      img = new Image(); img.alt = ''; img.decoding = 'async'; ph.appendChild(img);
+    }
+  }
+  function montrer(f) {
+    if (svg) {
+      if (!faces[f]) f = 'neutre';
+      if (f === visage) return;
+      finBouche();
+      for (const k in faces) faces[k].setAttribute('display', k === f ? 'inline' : 'none');
+      if (G.blush) G.blush.setAttribute('display', f === 'gene' ? 'inline' : 'none');
+      visage = f;
+    } else if (img) {
+      const k = visageKit(f);
+      if (k === visage) return;
+      img.src = '/jeu/kit/' + tenue + '-' + k + '.png';
+      visage = k;
+    }
+  }
+  // La bouche qui parle : même principe que le dashboard (bouche ouverte qui s'étire, sinon un ovale)
+  function finBouche() {
+    if (!bouche) return;
+    for (const n of bouche.noeuds) { n.removeAttribute('visibility'); if (n.dataset.mouth === 'open') n.removeAttribute('transform'); }
+    if (G.talk) G.talk.setAttribute('display', 'none');
+    bouche = null;
+  }
+  function parler(niveau) {
+    if (!svg || !faces[visage]) return;
+    if (niveau == null) { finBouche(); return; }
+    if (!bouche) {
+      const noeuds = Array.from(faces[visage].querySelectorAll('[data-mouth]'));
+      const ouverte = noeuds.find(n => n.dataset.mouth === 'open');
+      bouche = { noeuds, centre: 0, ouverte: !!ouverte };
+      if (ouverte) { const b = ouverte.getBBox(); bouche.centre = b.y + b.height / 2; }
+      else { noeuds.forEach(n => n.setAttribute('visibility', 'hidden')); if (G.talk) G.talk.setAttribute('display', 'inline'); }
+    }
+    for (const n of bouche.noeuds) if (n.dataset.mouth === 'open')
+      n.setAttribute('transform', `translate(0 ${bouche.centre}) scale(1 ${(0.25 + 0.75 * niveau).toFixed(3)}) translate(0 ${-bouche.centre})`);
+    if (G.talk) G.talk.setAttribute('ry', (3 + 12 * niveau).toFixed(1));
+  }
+
+  // ── Ce que dit le serveur ──
+  const S = { co: null, st: null, vu: 0, bulleId: null, parleJusqua: 0 };
+  let reaction = null, reactionFin = 0, tapes = [];
+
+  function nuit() { const h = new Date().getHours(); return h >= 1 && h < 7; }
+  function etatVisage(t) {
+    const co = S.co || {}, st = S.st || {};
+    if (reaction && t > reactionFin) reaction = null;
+    return choisir({
+      reaction, phase: co.voice_phase, parle: t < S.parleJusqua || !!co.voice_levels,
+      humeurBulle: faces[co.mood] || KIT.includes(co.mood) ? co.mood : null,
+      enJeu: !!co.in_game, joue: !!st.playing, affinite: co.gouts && co.gouts.affinite,
+      nuit: nuit(), niveau: co.humeur && co.humeur.niveau
+    });
+  }
+
+  async function lireCompagnon() {
+    try {
+      const co = await getJSON('/api/phospho/companion');
+      S.co = co; S.vu = Date.now();
+      const t = co.in_game ? 'valo' : 'normal';
+      document.body.classList.toggle('valo', t === 'valo');
+      if (direct.actif) tenue = t;
+      else if (t !== tenue || (!svg && !img) || (!svg && !dessins[t].texte && now() - dessins[t].at > 30000 && await dessin(t))) await poser(t);
+      // La bulle : nouveau message de Phospho
+      if (co.text && co.id !== S.bulleId) {
+        S.bulleId = co.id;
+        bulle.innerHTML = (co.label ? '<b>' + esc(co.label) + '</b>' : '') + esc(co.text);
+        bulle.classList.add('on');
+        S.parleJusqua = now() + clamp(co.text.length * 55, 1800, 6000);
+      } else if (!co.text) bulle.classList.remove('on');
+      pastille(!!co.vie_nouveau);
+    } catch (e) { S.co = S.co && Date.now() - S.vu < 8000 ? S.co : null; }
+    afficherEtat();
+  }
+  async function lireStatut() {
+    try {
+      const st = await getJSON('/api/status');
+      if (S.st && st.beat_seq !== S.st.beat_seq) danse.cale = now();   // un coup reçu : on recale le pas
+      S.st = st;
+    } catch (e) { S.st = null; }
+    afficherEtat();
+  }
+  const NIVEAUX = { ronchon: 'ronchon', maussade: 'maussade', normal: 'tranquille', content: 'content', rayonnant: 'rayonnant' };
+  function afficherEtat() {
+    const co = S.co, st = S.st || {};
+    etat.classList.toggle('loin', !co);
+    let txt;
+    if (!co) txt = 'PC injoignable';
+    else if (co.in_game) txt = 'En partie · concentré';
+    else if (st.playing && st.track) txt = '♪ ' + st.track;
+    else txt = 'Humeur : ' + (NIVEAUX[co.humeur && co.humeur.niveau] || 'tranquille');
+    etat.querySelector('span').textContent = txt;
+  }
+
+  // ── Le mouvement ──
+  const cur = { y: 0, sq: 0, hd: 0, nd: 0, al: 0, ar: 0, el: 0, er: 0, lx: 0 };
+  const danse = { cale: 0 };
+  let regard = { hd: 0, jusqua: 0 }, signe = 0, cligne = 0, prochainCligne = 2500, saut = 0;
+  let dernier = now();
+
+  function cible(t, f) {
+    const st = S.st || {}, c = { y: 0, sq: 0, hd: 0, nd: 0, al: 0, ar: 0, el: 0, er: 0, lx: 0 };
+    const respire = Math.sin(t / 900);
+    c.y = respire * 2.5; c.sq = respire * 0.15;
+    if (st.playing && !(S.co && S.co.in_game) && !reduce.matches) {
+      const bpm = clamp(+st.bpm || 100, 60, 180), periode = 60000 / bpm;
+      const p = ((t - danse.cale) / periode) % 1, cote = Math.floor((t - danse.cale) / periode) % 2 ? 1 : -1;
+      const rebond = Math.pow(Math.sin(p * Math.PI), 2);
+      c.y = -10 * rebond; c.sq = (1 - rebond) * 0.6;
+      c.hd = 7 * cote * rebond; c.al = 28 + 16 * rebond * (cote > 0 ? 1 : 0.3); c.ar = -(28 + 16 * rebond * (cote < 0 ? 1 : 0.3));
+      c.el = 40; c.er = 40;
+      if (f === 'grimace') { c.al = 148; c.ar = -148; c.el = 22; c.er = 22; c.hd = 0; c.y = 0; }
+    } else if (f === 'ecoute') { c.hd = -8; c.nd = 0.1; }
+    else if (f === 'reflechit') { c.hd = 6; c.ar = -125; c.er = 110; }
+    else if (f === 'dodo') { c.nd = 0.8; c.hd = 10; c.y = respire * 1.5; }
+    else if (f === 'boude') { c.al = -20; c.ar = 20; c.el = 95; c.er = 95; }
+    else if (f === 'concentre') { c.nd = 0.15; }
+    if (t < regard.jusqua) c.hd += regard.hd;
+    if (t < signe) { c.ar = -150; c.er = 25 * Math.sin(t / 110); }
+    if (t < saut) { const k = 1 - (saut - t) / 520; c.y += -40 * Math.sin(k * Math.PI); }
+    if (S.parleJusqua > t || (S.co && S.co.voice_levels)) c.nd += 0.05 * Math.sin(t / 160);
+    return c;
+  }
+  function boucle() {
+    const t = now(), dt = Math.min(64, t - dernier); dernier = t;
+    if (direct.actif) { tickDirect(dt); if (!document.hidden) requestAnimationFrame(boucle); return; }
+    const f = etatVisage(t);
+    montrer(f);
+    const c = cible(t, visage || f), k = 1 - Math.exp(-dt / 90);
+    for (const n in cur) cur[n] += (c[n] - cur[n]) * k;
+    // Il parle : la bouche bouge tant que la bulle est fraîche ou que la voix joue
+    const parle = t < S.parleJusqua || (S.co && S.co.voice_levels);
+    parler(parle ? clamp(0.45 + 0.4 * Math.sin(t / 70) * Math.sin(t / 190), 0, 1) : null);
+    // Clignement d'yeux
+    if (t > prochainCligne) { cligne = t; prochainCligne = t + 2500 + Math.random() * 4000; }
+    const yeux = svg && faces[visage] && faces[visage].querySelector('.bx-eyes');
+    if (yeux) {
+      const e = (t - cligne) / 140, s = e < 1 ? Math.max(0.08, Math.abs(1 - 2 * e)) : 1;
+      yeux.setAttribute('transform', s < 1 ? `translate(0 145) scale(1 ${s.toFixed(2)}) translate(0 -145)` : '');
+    }
+    if (svg) {
+      G.body && G.body.setAttribute('transform', `translate(0 ${cur.y.toFixed(2)}) translate(200 470) scale(${(1 + cur.sq * 0.02).toFixed(4)} ${(1 - cur.sq * 0.025).toFixed(4)}) translate(-200 -470)`);
+      G.head && G.head.setAttribute('transform', `translate(0 ${(cur.nd * 9).toFixed(2)}) rotate(${cur.hd.toFixed(2)} 200 276) translate(200 276) scale(1 ${(1 - cur.nd * 0.07).toFixed(3)}) translate(-200 -276)`);
+      G.arml && G.arml.setAttribute('transform', `rotate(${cur.al.toFixed(2)} 130 308)`);
+      G.armr && G.armr.setAttribute('transform', `rotate(${cur.ar.toFixed(2)} 270 308)`);
+      G.forel && G.forel.setAttribute('transform', `rotate(${(-cur.el).toFixed(2)} 130 342)`);
+      G.forer && G.forer.setAttribute('transform', `rotate(${cur.er.toFixed(2)} 270 342)`);
+      G.sing && G.sing.setAttribute('ry', visage === 'chante' && S.st && S.st.playing ? (5 + 10 * Math.max(0, Math.sin(t / 180))).toFixed(1) : '5');
+      ph.classList.toggle('sombre', visage === 'dodo');
+    } else if (img) {
+      img.style.transform = `translateY(${(cur.y * 0.7).toFixed(1)}px) rotate(${(cur.hd * 0.4).toFixed(2)}deg) scaleY(${(1 - cur.sq * 0.02).toFixed(3)})`;
+    }
+    if (!document.hidden) requestAnimationFrame(boucle);
+  }
+
+  // Petites envies quand rien ne se passe : il regarde ailleurs, fait un signe
+  setInterval(() => {
+    if (document.hidden || reaction) return;
+    const t = now();
+    if (Math.random() < 0.5) regard = { hd: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 6), jusqua: t + 1500 + Math.random() * 1500 };
+    else if (Math.random() < 0.3 && !(S.st && S.st.playing)) { reaction = 'sifflote'; reactionFin = t + 3500; }
+  }, 9000);
+
+  // ── Le vrai Phospho en direct ──
+  // Le dashboard envoie son dessin entier une fois (la « clé »), puis seulement les éléments qui changent
+  // (phospho_page.py). On pose tout ça sur la clé : même visage, même pose, même danse, net à toutes les tailles.
+  // Plus rien depuis 3 s, ou le dashboard dit que c'est figé (page cachée, fermée) : la page reprend son animation.
+  const direct = { actif: false, cle: null, els: null, base: null, touches: new Set(), p: null, vars: '', neuf: false, vivant: false, vu: 0, es: null };
+  function attrsDe(el) { const o = {}; for (const a of el.attributes) o[a.name] = a.value; return o; }
+  const GARDER = new Set(['preserveAspectRatio', 'width', 'height', 'style']);   // réglages de la page sur le dessin entier
+  function entrerDirect() {
+    const doc = new DOMParser().parseFromString(direct.cle, 'image/svg+xml');
+    if (doc.querySelector('parsererror')) { direct.cle = null; return false; }
+    const racine = document.importNode(doc.documentElement, true);
+    racine.querySelectorAll('script').forEach(n => n.remove());
+    racine.removeAttribute('width'); racine.removeAttribute('height');
+    racine.setAttribute('preserveAspectRatio', 'xMidYMax meet');
+    ph.replaceChildren(racine);
+    svg = null; img = null; G = {}; faces = {}; visage = ''; bouche = null;
+    direct.els = [racine, ...racine.getElementsByTagName('*')];
+    direct.base = direct.els.map(attrsDe);
+    direct.touches = new Set(); direct.neuf = true; direct.actif = true; cibles.clear();
+    ph.classList.remove('sombre');
+    return true;
+  }
+  function sortirDirect() {
+    if (!direct.actif) return;
+    direct.actif = false; direct.els = null;
+    ph.style.cssText = '';
+    poser(tenue);                                  // on remet le dessin du kit, animé par la page
+  }
+  // Lissage : les poses arrivent ~30 fois par seconde, irrégulièrement (wifi). Entre deux, les nombres
+  // (angles des bras, ouverture de la bouche...) glissent vers leur nouvelle valeur au lieu de sauter.
+  // Ce qui change de forme (visage montré ou caché, autre dessin) change tout de suite.
+  const NUM = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
+  const LISSE = new Set(['transform', 'd', 'points', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'x1', 'x2', 'y1', 'y2', 'width', 'height', 'opacity']);
+  const forme = v => v.replace(NUM, '#');
+  const cibles = new Map();                                // élément -> { attribut: valeur visée }
+  function viser(el, o, racine) {
+    for (const a of [...el.attributes]) if (!(a.name in o) && !(racine && GARDER.has(a.name))) { el.removeAttribute(a.name); }
+    let c = cibles.get(el);
+    for (const n in o) {
+      if (/^on/i.test(n) || (racine && GARDER.has(n))) continue;
+      const cur = el.getAttribute(n), v = o[n];
+      if (cur === v) { if (c) delete c[n]; continue; }
+      if (cur !== null && LISSE.has(n) && forme(cur) === forme(v)) { if (!c) cibles.set(el, c = {}); c[n] = v; }
+      else { el.setAttribute(n, v); if (c) delete c[n]; }
+    }
+  }
+  function lisser(dt) {
+    const k = 1 - Math.exp(-dt / 45);
+    for (const [el, c] of cibles) {
+      for (const n in c) {
+        const cur = el.getAttribute(n), v = c[n];
+        if (cur === null || forme(cur) !== forme(v)) { el.setAttribute(n, v); delete c[n]; continue; }
+        const a = cur.match(NUM), b = v.match(NUM);
+        let i = 0, fini = true;
+        const out = v.replace(NUM, () => {
+          const x = +a[i], y = +b[i]; i++;
+          const z = x + (y - x) * k;
+          if (Math.abs(y - z) < 0.02) return String(y);
+          fini = false; return z.toFixed(2);
+        });
+        el.setAttribute(n, fini ? v : out);
+        if (fini) delete c[n];
+      }
+      if (!Object.keys(c).length) cibles.delete(el);
+    }
+  }
+  function tickDirect(dt) {
+    if (!direct.els) return;
+    if (direct.neuf) {
+      direct.neuf = false;
+      const p = direct.p || {};
+      for (const i of direct.touches) if (!(i in p)) viser(direct.els[+i], direct.base[+i], +i === 0);
+      direct.touches = new Set();
+      for (const i in p) {
+        const el = direct.els[+i];
+        if (!el) continue;
+        viser(el, p[i], +i === 0); direct.touches.add(i);
+      }
+      majCouleurs();
+    }
+    lisser(dt);
+  }
+  function majCouleurs() {
+    for (const d of (direct.vars || '').split(';')) {
+      const k = d.indexOf(':');
+      if (k > 0 && /^--bx-[a-z]$/.test(d.slice(0, k).trim())) ph.style.setProperty(d.slice(0, k).trim(), d.slice(k + 1).trim());
+    }
+  }
+  function majDirect() {
+    const voulu = direct.vivant && !!direct.cle && now() - direct.vu < 3000;
+    if (voulu && !direct.actif) { if (!entrerDirect()) return; }
+    else if (!voulu && direct.actif) sortirDirect();
+  }
+  function ecouterDirect() {
+    if (direct.es || !window.EventSource) return;
+    const es = direct.es = new EventSource('/api/phospho/live');
+    es.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+      direct.vu = now();
+      if (typeof m.svg === 'string') { direct.cle = m.svg; if (direct.actif) entrerDirect(); }
+      if ('p' in m) { direct.p = m.p; direct.vars = m.vars || ''; direct.neuf = true; }
+      direct.vivant = !!m.live;
+      majDirect();
+    };
+    es.onerror = () => { direct.vivant = false; majDirect(); };   // EventSource se reconnecte tout seul
+  }
+  function couperDirect() { if (direct.es) { direct.es.close(); direct.es = null; } }
+  setInterval(majDirect, 1000);
+
+  // ── Toucher Phospho ──
+  const TOUCHES = ['rire', 'clin', 'content', 'gene', 'surpris', 'fier'];
+  let iTouche = 0;
+  ph.addEventListener('click', () => {
+    const t = now();
+    if (direct.actif) { ph.classList.remove('tape'); void ph.offsetWidth; ph.classList.add('tape'); return; }   // c'est le vrai : on ne peut que le chatouiller
+    tapes = tapes.filter(x => t - x < 1600); tapes.push(t);
+    if (tapes.length >= 5) { reaction = 'etourdi'; reactionFin = t + 2600; tapes = []; regard = { hd: 14, jusqua: t + 900 }; return; }
+    reaction = TOUCHES[iTouche++ % TOUCHES.length]; reactionFin = t + 1700;
+    if (reaction === 'rire' || reaction === 'fier') saut = t + 520;
+    if (reaction === 'content') signe = t + 1500;
+  });
+
+  // ── Plein écran (pas sur iPhone : là, « Sur l'écran d'accueil » fait la même chose) ──
+  const plein = $('plein');
+  if (!document.fullscreenEnabled) plein.hidden = true;
+  plein.addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  });
+
+  // ── Le tiroir « Ses trucs » ──
+  const tiroir = $('tiroir'), voile = $('voile'), onglets = $('onglets'), contenu = $('contenu'), bouton = $('trucs');
+  function pastille(on) { bouton.querySelector('.pastille').hidden = !on; const b = onglets.querySelector('[data-o="nuits"]'); if (b) b.classList.toggle('nouveau', on); }
+  const ONGLETS = [['humeur', 'Humeur'], ['musique', 'Musique'], ['nuits', 'Ses nuits'], ['theremine', 'Thérémine'], ['chambre', 'Chambre'], ['journee', 'Sa journée']];
+  let onglet = 'humeur';
+  try { const o = localStorage.getItem('phospho-page-onglet'); if (ONGLETS.some(x => x[0] === o)) onglet = o; } catch (e) {}
+  onglets.innerHTML = ONGLETS.map(([k, n]) => `<button role="tab" data-o="${k}" aria-selected="${k === onglet}">${n}</button>`).join('');
+  onglets.addEventListener('click', e => { const b = e.target.closest('button'); if (b) choisirOnglet(b.dataset.o); });
+  function choisirOnglet(k) {
+    onglet = k;
+    try { localStorage.setItem('phospho-page-onglet', k); } catch (e) {}
+    onglets.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.o === k)));
+    const b = onglets.querySelector(`[data-o="${k}"]`); if (b && b.scrollIntoView) b.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    remplir();
+  }
+  function ouvrir() {
+    tiroir.classList.add('on'); voile.classList.add('on'); tiroir.setAttribute('aria-hidden', 'false');
+    remplir(); setTimeout(() => $('fermer').focus(), 50);
+  }
+  function fermer() {
+    tiroir.classList.remove('on'); voile.classList.remove('on'); tiroir.setAttribute('aria-hidden', 'true'); bouton.focus();
+  }
+  bouton.addEventListener('click', ouvrir);
+  $('fermer').addEventListener('click', fermer);
+  voile.addEventListener('click', fermer);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && tiroir.classList.contains('on')) fermer(); });
+  // Glisser le tiroir vers le bas pour le fermer
+  let depart = null;
+  tiroir.addEventListener('touchstart', e => { depart = contenu.scrollTop <= 0 || !contenu.contains(e.target) ? e.touches[0].clientY : null; }, { passive: true });
+  tiroir.addEventListener('touchend', e => { if (depart != null && e.changedTouches[0].clientY - depart > 90) fermer(); depart = null; });
+
+  const bloc = (titre, html) => `<div class="bloc">${titre ? `<h3>${esc(titre)}</h3>` : ''}${html}</div>`;
+  const lignes = rows => rows.map(([a, b]) => `<div class="ligne"><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('');
+  const morceau = m => m ? esc(m.title || m.titre || '') + (m.artist ? ' <span class="petit">· ' + esc(m.artist) + '</span>' : '') : '';
+  const yt = vid => /^[A-Za-z0-9_-]{11}$/.test(vid || '') ? 'https://www.youtube.com/watch?v=' + vid : null;
+
+  const VUES = {
+    async humeur() {
+      const h = await getJSON('/api/phospho/humeur'), co = S.co || {};
+      let html = bloc('Aujourd\'hui', `<div class="gros">${esc(NIVEAUX[h.niveau] || h.niveau || 'tranquille')}</div>
+        <div class="barre"><i style="width:${clamp(+h.score || 0, 0, 100)}%"></i></div><div class="petit">${esc(h.score)} sur 100</div>`);
+      html += bloc('Pourquoi', (h.raisons || []).length ? '<ul class="puces">' + h.raisons.map(r => `<li>${esc(r)}</li>`).join('') + '</ul>'
+        : '<div class="petit">Rien de spécial pour l\'instant.</div>');
+      if (co.text) html += bloc('Il vient de dire', `<div class="texte">${esc(co.text)}</div>`);
+      return html;
+    },
+    async musique() {
+      const [co, ch] = [S.co || {}, await getJSON('/api/phospho/chambre')], g = co.gouts || {}, st = S.st || {};
+      let html = '';
+      if (st.track) html += bloc(st.playing ? 'En ce moment' : 'Dernier morceau', `<div>${esc(st.track)}</div>`);
+      const gouts = [];
+      if (g.artiste_du_mois) gouts.push(['Artiste du mois', g.artiste_du_mois.artist || '']);
+      if (g.chouchou) gouts.push(['Son chouchou', [g.chouchou.title, g.chouchou.artist].filter(Boolean).join(' · ')]);
+      if (g.pas_son_truc) gouts.push(['Pas son truc', [g.pas_son_truc.title, g.pas_son_truc.artist].filter(Boolean).join(' · ')]);
+      if (gouts.length) html += bloc('Ses goûts', lignes(gouts));
+      if (ch.capsule) {
+        const l = yt(ch.capsule.vid);
+        html += bloc('Il y a un mois, à cette heure', `<div>${morceau(ch.capsule)}</div>` + (l ? `<div style="margin-top:6px"><a class="lien" href="${l}" target="_blank" rel="noopener">Réécouter</a></div>` : ''));
+      }
+      if ((ch.aquarium || []).length) html += bloc('Le mois en cours (aquarium)', lignes(ch.aquarium.map(a => [a.artist, a.ecoutes + ' écoutes'])));
+      if ((ch.disques || []).length) html += bloc('Ses disques', '<div class="disques">' + ch.disques.slice().reverse().map(d =>
+        `<div class="disque"><div style="${d.thumbnail ? `background-image:url('${esc(d.thumbnail)}')` : ''}"></div>${esc(d.artist)}<br><span class="petit">${esc(d.month)}</span></div>`).join('') + '</div>');
+      return html || '<div class="vide">Pas encore de musique à montrer.</div>';
+    },
+    async nuits() {
+      const v = (await getJSON('/api/phospho/chambre')).vie;
+      if (!v || !v.pages) return '<div class="vide">Il n\'a encore rien écrit. Ça vient quand tu t\'absentes longtemps.</div>';
+      let html = '';
+      if (v.nuit) html += bloc('Sa dernière absence · ' + v.nuit.jour, `<div class="texte">${esc(v.nuit.resume)}</div>` + (v.nuit.mot ? `<div class="petit" style="margin-top:6px">Post-it : ${esc(v.nuit.mot)}</div>` : ''));
+      if ((v.journal || []).length) html += bloc('Son journal', v.journal.slice().reverse().map(j =>
+        `<div style="margin:6px 0 12px"><div class="petit">${esc(j.jour)}</div><div class="texte">${esc(j.texte)}</div>${j.envie ? `<div class="petit">Envie : ${esc(j.envie)}</div>` : ''}</div>`).join(''));
+      if ((v.livres || []).length) html += bloc('Ses livres (' + v.livres_lus + ' lus)', v.livres.slice().reverse().map(b =>
+        `<div style="margin:6px 0 10px"><b>${esc(b.titre)}</b> <span class="petit">· ${esc(b.auteur)}</span>${b.avis ? `<div class="texte">${esc(b.avis)}</div>` : ''}</div>`).join(''));
+      if ((v.affiches || []).length) html += bloc('Ses affiches', v.affiches.slice().reverse().map(a => `<div class="texte" style="margin:6px 0">« ${esc(a.texte)} » <span class="petit">${esc(a.jour)}</span></div>`).join(''));
+      if ((v.fanzines || []).length) html += bloc('Ses fanzines', v.fanzines.slice().reverse().map(z =>
+        `<div style="margin:6px 0 12px"><b>N° ${z.numero} · ${esc(z.titre)}</b><div class="texte">${esc(z.texte)}</div></div>`).join(''));
+      return html;
+    },
+    async theremine() {
+      const t = await getJSON('/api/phospho/theremine');
+      let html = bloc('Son niveau', `<div class="gros">${Math.round((+t.niveau || 0) * 100)} %</div>
+        <div class="barre"><i style="width:${clamp((+t.niveau || 0) * 100, 0, 100)}%"></i></div>
+        <div class="petit">${t.lecons} leçon${t.lecons > 1 ? 's' : ''} sur ${t.programme} · avec ${esc(t.prof)}</div>`);
+      html += bloc('Son cahier', (t.cahier || []).length ? t.cahier.slice().reverse().map(l =>
+        `<div style="margin:6px 0 12px"><b>Leçon ${l.n} · ${esc(l.titre)}</b> <span class="petit">${esc(l.jour)}</span><div class="texte petit">${esc(t.prof)} : ${esc(l.prof)}</div></div>`).join('')
+        : '<div class="petit">Pas encore de leçon. Il en prend une la nuit, en secret.</div>');
+      return html;
+    },
+    async chambre() {
+      const ch = await getJSON('/api/phospho/chambre');
+      let html = '';
+      if (ch.cadre && ch.cadre.text) html += bloc('Le cadre (ta phrase préférée)', `<div class="texte">« ${esc(ch.cadre.text)} »</div>`);
+      if (ch.trophee) html += bloc('Le trophée', `<div class="gros">${ch.trophee.count}</div><div class="petit">clutch${ch.trophee.count > 1 ? 's' : ''} sur Valorant</div>`);
+      if (ch.avis) html += bloc('Avis de recherche', `<div class="gros">${esc(ch.avis.agent)}</div><div class="petit">${ch.avis.kills} kills sur toi en ${ch.avis.matchs} match${ch.avis.matchs > 1 ? 's' : ''}</div>`);
+      return html || '<div class="vide">Sa chambre est encore vide.</div>';
+    },
+    async journee() {
+      const g = await getJSON('/api/phospho/generique');
+      let html = `<div class="gros" style="margin-top:8px">${esc(g.jour)}</div>`;
+      if (g.calme) html += '<div class="petit">Journée calme pour l\'instant.</div>';
+      for (const s of g.sections || []) html += bloc(s.titre, lignes(s.lignes || []));
+      if (g.fin) html += `<div class="petit" style="text-align:center;margin-top:14px">${esc(g.fin)}</div>`;
+      return html;
+    }
+  };
+  let demande = 0;
+  async function remplir() {
+    const n = ++demande, k = onglet;
+    if (!contenu.innerHTML) contenu.innerHTML = '<div class="vide">…</div>';
+    try {
+      const html = await VUES[k]();
+      if (n === demande) { contenu.innerHTML = html; contenu.scrollTop = 0; }
+    } catch (e) {
+      if (n === demande) contenu.innerHTML = '<div class="vide">Le PC ne répond pas. Box Screen tourne ?</div>';
+    }
+  }
+
+  // ── Garder l'écran allumé ──
+  // La fonction des navigateurs (wakeLock) n'existe qu'en https : Box Screen sert aussi la page sur le port 7443
+  // (phospho_https.py). En http, le bouton explique comment passer en https.
+  const PORT_HTTPS = 7443;
+  const eveil = $('eveil'), aide = $('aide');
+  const possible = window.isSecureContext && 'wakeLock' in navigator;
+  let veutEveil = true, verrou = null;
+  try { veutEveil = localStorage.getItem('phospho-page-eveil') !== '0'; } catch (e) {}
+  function majEveil() {
+    const on = !!verrou;
+    eveil.classList.toggle('on', on);
+    eveil.setAttribute('aria-pressed', String(on));
+    eveil.title = on ? 'Écran gardé allumé (toucher pour arrêter)' : 'Garder l\'écran allumé';
+  }
+  async function allumer() {
+    if (!possible || !veutEveil || verrou || document.hidden) return;
+    try {
+      verrou = await navigator.wakeLock.request('screen');
+      verrou.addEventListener('release', () => { verrou = null; majEveil(); });
+    } catch (e) { verrou = null; }
+    majEveil();
+  }
+  function eteindre() { if (verrou) verrou.release().catch(() => {}); verrou = null; majEveil(); }
+  function montrerAide() {
+    const hote = location.hostname;
+    if (window.isSecureContext) {
+      aide.innerHTML = '<b>Pas possible sur ce téléphone</b>Ton navigateur ne sait pas garder l\'écran allumé (sur iPhone, il faut iOS 18.4 ou plus).'
+        + '<ol><li>Réglages, Luminosité et affichage</li><li>Verrouillage automatique : Jamais</li></ol>';
+    } else {
+      aide.innerHTML = '<b>Il faut la page en https</b>Une seule fois :'
+        + '<ol><li>Installe le certificat de Box Screen (bouton plus bas), puis Réglages, Profil téléchargé, Installer.</li>'
+        + '<li>Réglages, Général, Informations, Réglages des certificats : active « Box Screen (Phospho) ».</li>'
+        + '<li>Ouvre la page en https, puis ajoute-la à l\'écran d\'accueil à la place de celle-ci.</li></ol>'
+        + `<a href="http://${esc(hote)}:${location.port || 80}/phospho/certificat">1. Installer le certificat</a>`
+        + `<a href="https://${esc(hote)}:${PORT_HTTPS}/phospho">3. Ouvrir la page en https</a>`
+        + '<a class="second" href="#" data-fermer>Fermer</a>';
+    }
+    aide.hidden = false;
+  }
+  aide.addEventListener('click', e => { if (e.target.closest('[data-fermer]')) { e.preventDefault(); aide.hidden = true; } });
+  eveil.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!possible) { if (aide.hidden) montrerAide(); else aide.hidden = true; return; }
+    veutEveil = !verrou;
+    try { localStorage.setItem('phospho-page-eveil', veutEveil ? '1' : '0'); } catch (e) {}
+    if (veutEveil) allumer(); else eteindre();
+  });
+  addEventListener('pointerdown', e => {
+    if (!aide.hidden && !aide.contains(e.target) && e.target !== eveil) aide.hidden = true;
+    if (veutEveil && !verrou && !eveil.contains(e.target)) allumer();   // certains navigateurs veulent un toucher d'abord
+  }, true);
+  // Le navigateur lâche l'éveil quand la page passe en arrière-plan : on le reprend au retour
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) allumer(); });
+  if (!possible) eveil.classList.add('loin');
+  allumer();
+
+  // ── Mode vitre ──
+  const modeVitre = vitre(location.search);
+  if (modeVitre) {
+    document.body.classList.add('vitre');
+    document.querySelectorAll('#vitre-clair [exponent]').forEach(n => n.setAttribute('exponent', modeVitre.exposant));
+  }
+
+  // ── Démarrage ──
+  let minuteurs = [];
+  function lancer() {
+    lireCompagnon(); lireStatut();
+    minuteurs = [setInterval(lireCompagnon, 1500), setInterval(lireStatut, 1000)];
+    ecouterDirect();
+    dernier = now(); requestAnimationFrame(boucle);
+  }
+  function arreter() { minuteurs.forEach(clearInterval); minuteurs = []; couperDirect(); }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) arreter(); else lancer(); });
+  poser('normal').then(() => { montrer('neutre'); lancer(); });
+
+  window.phosphoPage = { choisir, visageKit, vitre };   // pour les tests
+})();
+</script>
+</body></html>
