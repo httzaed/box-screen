@@ -500,6 +500,14 @@ class Actions(unittest.TestCase):
         self.assertIsNone(rep.match("c'est quoi le générique de cette série"))
         self.assertTrue(rep.match("bonne nuit")["hors_partie"])
 
+    def test_blind_test_ouvre_le_jeu(self):
+        with patch("phospho_memory.show") as show:
+            for text in ("Blind test", "On fait un blind test ?", "Lance le blind test", "blaine test"):
+                with self.subTest(text=text):
+                    self.assertEqual(ask(text), "Blind test ! J'ouvre le jeu, Hedi.")
+            show.assert_called_with("blindtest")
+        self.assertTrue(rep.match("blind test")["hors_partie"])
+
     def test_touche_impossible(self):
         with patch.object(rep, "press", side_effect=OSError("pas Windows")):
             self.assertEqual(ask("Suivant"), "Ça n’a pas marché, désolé.")

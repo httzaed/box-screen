@@ -108,6 +108,26 @@ class Dialogue(unittest.TestCase):
         self.memory.finish_exchange.assert_called_once_with(token)
         self.assertEqual(voice.status()["phase"], "repos")
 
+    def test_blind_test_la_phrase_est_une_reponse(self):
+        """Pendant une manche, ce que la voix entend va au blind test, et le micro réécoute après."""
+        import blindtest
+        with patch.object(blindtest, "ecoute", return_value=True), \
+                patch.object(blindtest, "entendu", side_effect=[None, "L'artiste, oui ! Et le titre ?"]) as heard:
+            voice.listen()
+            token = self.command("cmd")["id"]
+            self.command("thinking", id=token)
+            self.assertTrue(self.command("heard", id=token, text="c'est Beyoncé")["silence"])   # faux : il se tait
+            self.command("done", id=token)
+            self.assertEqual(voice.status()["phase"], "demandé")                               # il réécoute tout seul
+            token = self.command("cmd")["id"]
+            self.command("thinking", id=token)
+            answer = self.command("heard", id=token, text="Rosalía")
+            self.assertEqual(answer["text"], "L'artiste, oui ! Et le titre ?")
+            self.assertEqual(answer["suite"], 0)
+            self.assertEqual(heard.call_args.args[0], "Rosalía")
+            self.reply.assert_not_called()
+            self.memory.speak_exchange.assert_not_called()
+
     def test_coupure_en_competition_et_masque(self):
         voice.listen()
         token = self.command("cmd")["id"]

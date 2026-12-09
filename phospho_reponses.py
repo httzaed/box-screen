@@ -402,6 +402,12 @@ def _generique(ctx):
     phospho_memory.show("generique")
 
 
+def _blindtest(ctx):
+    """« Phospho, blind test » : la page ouvre le jeu (même chemin que le générique)."""
+    import phospho_memory
+    phospho_memory.show("blindtest")
+
+
 def _media(key, times=1):
     def action(ctx):
         press(key, times)
@@ -508,6 +514,7 @@ ACTIONS = {
     "dj_lancer": (_dj_lancer, {"titre", "artiste"}),
     "accepter": (_accepter, {"titre", "artiste"}),
     "generique": (_generique, set()),
+    "blindtest": (_blindtest, set()),
 }
 
 ECHEC = "_echec"                 # une source ou une action renvoie {ECHEC: True} → la réponse « sinon »

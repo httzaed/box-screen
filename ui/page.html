@@ -56,6 +56,19 @@
 /*@inclure ui/valorant/alertes_direct.js*/
 /*@inclure ui/valorant/sante_pc.js*/
 </script>
+<!-- ── Blind test (touche Q, ou « Phospho, blind test ») : 10 extraits de tes morceaux, tu devines ───────
+     L'artiste 1 point, le titre 2, +1 en moins de 5 s. Réponse dite (le micro écoute sans le mot « Phospho »
+     pendant chaque manche) ou tapée. Le serveur choisit et juge (blindtest.py, phrases dans phospho_blindtest.toml),
+     les extraits passent par window.extraits (bloc « Extraits de 15 s »). YouTube est en pause pendant la partie.
+     Placé avant la Deathmap : ses touches passent en premier quand il est ouvert. Échap ou Quitter : fermer.
+     window.blindtest.show() / hide(). Test : node --test test_phosphor_blindtest.cjs -->
+<style>
+/*@inclure ui/blindtest/blindtest.css*/
+</style>
+<!--@inclure ui/blindtest/blindtest.html-->
+<script>
+/*@inclure ui/blindtest/blindtest.js*/
+</script>
 <!-- ── Deathmap (touche D) : où je meurs, map par map ─────────────────────────────────────────
      Une carte de chaleur par map du pool compétitif, puis une map en grand au clic (zones, tueurs).
      Données : GET /api/valorant/deathmap (valorant_source.deathmap, valorant_maps.py). Plans : /maps/<map>.png.

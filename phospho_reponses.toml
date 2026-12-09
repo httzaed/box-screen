@@ -22,7 +22,8 @@
 #   action   (facultatif) ce que Phospho fait : paroles_on, paroles_off, traduction_on, traduction_off,
 #            cacher, revenir, media_suivant, media_precedent, media_pause, media_lecture,
 #            volume_plus, volume_moins, minuteur_lancer, minuteur_annuler, dj_lancer,
-#            accepter (dire oui à ce que Phospho vient de proposer), generique (le générique de fin)
+#            accepter (dire oui à ce que Phospho vient de proposer), generique (le générique de fin),
+#            blindtest (ouvre le blind test sur le dashboard)
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
 #
 # Si plusieurs questions correspondent, c'est la formulation la plus longue qui gagne
@@ -896,3 +897,18 @@ reponse = [
 ]
 sinon = "Pas de minuteur en cours."
 action = "minuteur_annuler"
+
+
+[[question]]
+nom = "blind_test"
+dit = ["blind test", "blindtest", "blaine test", "blind tests", "=on fait un blind test", "lance le blind test",
+       "=quiz musical", "devine la musique",
+]
+motifs = ['\bbl[ae]i?ne?d? ?tests?\b']
+reponse = [
+    "Blind test ! J'ouvre le jeu, Hedi.",
+    "C'est parti. Tu vas souffrir, Hedi.",
+    "Blind test. Prépare tes oreilles, Hedi.",
+]
+action = "blindtest"
+hors_partie = true

@@ -488,6 +488,18 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 import extraits
                 self._send(200, "application/json", json.dumps(extraits.job(), ensure_ascii=False))
+            elif p == "/api/blindtest/etat":
+                # Blind test : les réponses jugées depuis le dernier passage (la voix arrive par là aussi)
+                import blindtest
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                try:
+                    apres = int((q.get("apres") or ["0"])[0])
+                except ValueError:
+                    apres = 0
+                self._send(200, "application/json", json.dumps(blindtest.etat((q.get("id") or [""])[0][:40], apres), ensure_ascii=False))
+            elif p == "/api/blindtest/carnet":
+                import blindtest
+                self._send(200, "application/json", json.dumps(blindtest.carnet(), ensure_ascii=False))
             elif p == "/api/extraits/status":
                 # Combien d'extraits sont prêts (aucun titre : le blind test ne doit rien dévoiler)
                 import extraits
@@ -834,6 +846,32 @@ class _Handler(BaseHTTPRequestHandler):
                     ok = (extraits.finish(body) if parts[2] == "result"
                           else extraits.heartbeat(body.get("id")))
                     self._send(200, "application/json", json.dumps(ok))
+                    return
+                if len(parts) == 3 and parts[:2] == ["api", "blindtest"]:
+                    # Blind test (touche Q) : la page mène la partie, le serveur juge (blindtest.py)
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import blindtest
+                    body = _read_json_body(self) or {}
+                    pid, i = str(body.get("id") or "")[:40], body.get("i")
+                    action = parts[2]
+                    if action == "nouvelle":
+                        result = blindtest.nouvelle()
+                    elif action == "manche":
+                        result = blindtest.manche(pid, i)
+                    elif action == "reponse":
+                        result = blindtest.reponse(pid, i, str(body.get("texte") or "")[:120])
+                    elif action == "fin":
+                        result = blindtest.fin(pid, i)
+                    elif action == "terminer":
+                        result = blindtest.terminer(pid)
+                    elif action == "abandon":
+                        result = blindtest.abandon(pid)
+                    else:
+                        self._send(404, "application/json", "{}")
+                        return
+                    self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
                 if parts == ["api", "extraits", "youtube"]:
                     # La page joue un extrait : YouTube en pause, puis reprise (seulement si c'est nous qui l'avons arrêté)

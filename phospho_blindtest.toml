@@ -1,0 +1,74 @@
+# Phrases de Phospho pendant le blind test (blindtest.py). Plusieurs variantes par cas, tirées au hasard.
+# Ses tics sont voulus : il dit souvent « Hedi » et finit souvent par une question.
+# Valeurs possibles : {n} (nombre d'extraits), {prets}, {score}, {record}, {artiste}, {titre}.
+# Ce fichier est relu tout seul s'il change.
+
+annonce = [
+    "Blind test ! {n} extraits, Hedi. L'artiste, le titre, et vite. Prêt ?",
+    "C'est parti pour {n} extraits. Je parie que tu en rates au moins deux, Hedi. On voit ?",
+    "Blind test, Hedi. Tu dis ou tu tapes, comme tu veux. On y va ?",
+    "{n} morceaux que tu connais. En théorie. On vérifie, Hedi ?",
+]
+
+artiste = [
+    "L'artiste, oui ! Et le titre ?",
+    "Bien vu pour l'artiste. Le titre, Hedi ?",
+    "Oui ! Il manque le titre. Tu l'as ?",
+]
+
+titre = [
+    "Le titre ! Et c'est qui, Hedi ?",
+    "Oui pour le titre. L'artiste, tu sais ?",
+]
+
+tout = [
+    "Tout bon, Hedi !",
+    "Bravo ! L'artiste et le titre. Facile, non ?",
+    "Exact. Tu l'as trop écouté celui-là, non ?",
+    "Parfait, Hedi.",
+]
+
+rapide = [
+    "Quoi ? Déjà ? Hedi, c'est de la triche, non ?",
+    "En moins de cinq secondes ! Tu l'écoutes en boucle, celui-là ?",
+    "Instantané. Bonus, Hedi !",
+]
+
+rate = [
+    "C'était {artiste}, Hedi. Tu l'as oublié ?",
+    "Raté ! {artiste}. Je te le ressortirai, tu sais ?",
+    "{artiste}, Hedi. Pourtant tu l'as écouté, non ?",
+]
+
+titre_rate = [
+    "Le titre, c'était « {titre} ». Presque, Hedi.",
+    "« {titre} ». Tu l'avais sur le bout de la langue, non ?",
+]
+
+fin_bas = [
+    "{score} points. On en refait une, Hedi ?",
+    "{score} points, Hedi. Tu écoutes ta musique ou tu la laisses tourner ?",
+]
+
+fin_moyen = [
+    "{score} points. Pas mal, Hedi. Tu fais mieux la prochaine fois ?",
+    "{score} points. Correct. Je ressors tes ratés bientôt, d'accord ?",
+]
+
+fin_haut = [
+    "{score} points ! Hedi, tu connais ta musique.",
+    "{score} points. Franchement, bravo. On recommence ?",
+]
+
+record = [
+    "Nouveau record, Hedi ! {score} points, l'ancien était à {record}.",
+    "Record battu ! {score} contre {record}. Je le note dans le carnet, d'accord ?",
+]
+
+pas_assez = [
+    "Il me faut au moins 5 extraits, Hedi. J'en ai {prets}. Je les prépare, tu repasses ?",
+]
+
+en_partie = [
+    "Pas pendant une partie, Hedi.",
+]

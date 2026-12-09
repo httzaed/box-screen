@@ -29,7 +29,8 @@ defaults = {"enabled": True, "spoken": True, "radio": True, "hidden": False,
 SUITE_SECONDS = (2, 15)          # durée permise pour la fenêtre de réponse
 # Après ces commandes, pas de fenêtre de réponse : elles n'appellent pas de suite
 SUITE_SANS = {"cache_toi", "bonne_nuit", "suivant", "precedent", "pause", "lecture", "volume_plus", "volume_moins",
-              "paroles_on", "paroles_off", "traduction_on", "traduction_off", "minuteur_annuler", "oui_vas_y"}
+              "paroles_on", "paroles_off", "traduction_on", "traduction_off", "minuteur_annuler", "oui_vas_y",
+              "blind_test"}
 try:
     settings = {**defaults, **json.loads(FILE.read_text(encoding="utf-8"))}
 except (OSError, ValueError):
@@ -302,6 +303,18 @@ def command(action, body, read_music):
             # ce temps pour que le dashboard puisse continuer à lire l'état.
             asked = ticket
             text = str(body.get("text", ""))[:400]
+            import blindtest
+            if blindtest.ecoute():
+                # Blind test : la phrase est une réponse (artiste, titre). Juste : il réagit. Sinon : il se tait.
+                found = blindtest.entendu(text)
+                route.update(last="blind test", question=None)
+                if not found:
+                    return {"silence": True, "voie": route["last"], "journal": journal_on()}
+                import phospho_humeur
+                phase, deadline = "réponse", time.monotonic() + 45
+                return {**settings, "text": found, "speech_text": found, "voie": route["last"],
+                        "spoken": settings["spoken"], "suite": 0, "journal": journal_on(),
+                        "length_scale": phospho_humeur.voice_speed()}
             if settings["hidden"]:
                 # Caché, Phospho n'entend que « reviens » : le reste est ignoré, sans bulle ni voix
                 import phospho_reponses
@@ -373,6 +386,9 @@ def command(action, body, read_music):
             reset(str(body.get("note", ""))[:140])
             if hide:
                 configure({"hidden": True})
+            import blindtest
+            if blindtest.ecoute():
+                listen()                                   # blind test : le micro réécoute jusqu'à la fin de la manche
         return {}
 
 

@@ -1,7 +1,7 @@
 # PLAN_SANS_TOKENS.md : cinq idées qui ne coûtent (presque) rien en tokens
 
-Écrit le 9 décembre. Choisies par Hedi le même jour, toutes les cinq. **Idée 0 (les extraits) faite le 9 décembre.**
-Le reste n'est pas commencé.
+Écrit le 9 décembre. Choisies par Hedi le même jour, toutes les cinq. **Idées 0 (les extraits) et 1 (le blind test) faites le 9 décembre**, sauf le carnet
+du blind test dans la chambre (3.2, point 3). Le reste n'est pas commencé.
 
 Le point commun : tout tourne en local, avec ce que le PC fait déjà (demucs, Whisper, Piper, la détection des
 coups, l'historique d'écoute). Une seule idée appelle Claude, une fois par nuit (la radio), et elle a une
@@ -117,18 +117,22 @@ pause et reprise pour YouTube. Dans `test_align_worker.py` : silence du départ 
 
 1. **Il ressort tes ratés.** Un morceau raté revient dans une prochaine partie, plus souvent les jours suivants,
    jusqu'à ce que Hedi le trouve.
+   Fait : un raté revient jusqu'à ce que Hedi trouve le **titre**. 3 ratés au plus par partie ; un raté de moins
+   de 3 jours revient 9 fois sur 10, un plus ancien 1 fois sur 2.
 2. **Il pioche aussi dans le passé.** 3 extraits sur 10 viennent de morceaux très écoutés il y a des mois et plus
    du tout depuis (la même idée que « le son oublié »).
 3. **Le carnet de scores** est dans la chambre (un objet de plus : un buzzer sur une étagère). Clic : les
-   10 dernières parties.
+   10 dernières parties. **Pas encore fait** : les données sont prêtes (`blindtest.carnet()`, GET
+   `/api/blindtest/carnet`), il reste l'objet dans la chambre.
 
 ### 3.3 Comment c'est fait
 
 1. **Côté serveur** : `blindtest.py`. Il choisit les extraits (parmi ceux prêts dans `extraits/`), garde la
    partie en cours, note les réponses. Données : `blindtest.json` (hors git). Routes `/api/blindtest/...`.
 2. **La réponse à voix haute** :
-   - le micro reste à l'écoute sans le mot « Phospho » pendant chaque extrait. On réutilise la fenêtre de
-     réponse de `phospho_voice.py` (le mécanisme `follow`, durée bornée par `SUITE_SECONDS`) ;
+   - le micro reste à l'écoute sans le mot « Phospho » pendant chaque extrait. Fait autrement que prévu : à
+     chaque manche, le serveur ouvre le micro comme le bouton du micro (`phospho_voice.listen()`), et le rouvre
+     après chaque phrase tant que la manche dure. La phrase entendue va à `blindtest.entendu()` ;
    - Whisper transcrit en local, comme d'habitude ;
    - on compare avec l'artiste et le titre en tolérant les fautes. `phospho_dj.py` sait déjà retrouver un
      morceau malgré une transcription approximative (`_words`, `difflib`) : s'en servir, ne pas refaire.

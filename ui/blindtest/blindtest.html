@@ -1,0 +1,32 @@
+<div id="blindtest" hidden role="dialog" aria-modal="true" aria-labelledby="bt-title">
+  <div class="bt-head">
+    <div class="bt-title"><span class="bt-k">Ta musique · devine</span><h2 id="bt-title">Blind test</h2></div>
+    <div class="bt-score"><span class="bt-k">Score</span><b id="bt-score">0</b></div>
+    <div class="bt-score"><span class="bt-k">Record</span><b id="bt-record">0</b></div>
+    <button type="button" class="bt-b" id="bt-close">Quitter · Échap</button>
+  </div>
+  <div class="bt-steps" id="bt-steps" aria-hidden="true"></div>
+  <div class="bt-stage">
+    <div class="bt-wait" id="bt-wait" role="status"></div>
+    <div class="bt-play" id="bt-play" hidden>
+      <p class="bt-k" id="bt-round"></p>
+      <div class="bt-count" id="bt-count" aria-live="off"></div>
+      <div class="bt-bar"><i id="bt-bar"></i></div>
+      <div class="bt-found"><span class="bt-tag" id="bt-t-artiste">Artiste · 1 pt</span><span class="bt-tag" id="bt-t-titre">Titre · 2 pts</span><span class="bt-tag" id="bt-t-bonus">En moins de 5 s · +1</span></div>
+      <form id="bt-form" autocomplete="off"><input id="bt-input" type="text" spellcheck="false" aria-label="Ta réponse" placeholder="Artiste ou titre, puis Entrée"><button type="submit" class="bt-b">Valider</button></form>
+      <p class="bt-msg" id="bt-msg" role="status"></p>
+    </div>
+    <div class="bt-reveal" id="bt-reveal" hidden>
+      <div class="bt-cov"><img id="bt-cov" alt="" referrerpolicy="no-referrer"></div>
+      <div><p class="bt-k">C'était</p><h3 id="bt-r-title"></h3><p class="bt-artist" id="bt-r-artist"></p><p class="bt-pts" id="bt-r-pts"></p></div>
+    </div>
+    <div class="bt-end" id="bt-end" hidden>
+      <p class="bt-k">Partie finie</p>
+      <div class="bt-big" id="bt-e-score"></div>
+      <p class="bt-sub" id="bt-e-sub"></p>
+      <ul class="bt-rates" id="bt-e-rates"></ul>
+      <div class="bt-actions"><button type="button" class="bt-b" id="bt-again">Rejouer · Entrée</button><button type="button" class="bt-b" id="bt-quit">Fermer · Échap</button></div>
+    </div>
+  </div>
+  <p class="bt-note">Dis ta réponse à voix haute ou tape-la · Entrée sans rien : passer · Échap : quitter</p>
+</div>
