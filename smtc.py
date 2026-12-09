@@ -91,6 +91,10 @@ async def _read(manager):
     if props is not None:
         snap["artist"] = (props.artist or "").strip()
         snap["title"] = (props.title or "").strip()
+        if snap["artist"].lower() == "box screen":
+            # Un clip du Zapping (ui/zapping) joué par le dashboard : pas un morceau (ni paroles, ni écoute comptée)
+            snap.update({"artist": "", "title": "", "current_playing": False})
+            return snap
     try:
         tl = session.get_timeline_properties()
         snap["position"] = _secs(tl.position)

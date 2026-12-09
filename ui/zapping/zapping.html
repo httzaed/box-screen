@@ -1,0 +1,18 @@
+<div id="zapping" hidden role="dialog" aria-modal="true" aria-labelledby="zp-title">
+  <div class="zp-head">
+    <div class="zp-title"><span class="zp-k" id="zp-compte">Tes actions en vidéo</span><h2 id="zp-title">Zapping</h2></div>
+    <button type="button" class="zp-b" id="zp-close">Fermer · Échap</button>
+  </div>
+  <div class="zp-body">
+    <div class="zp-stage">
+      <p class="zp-wait" id="zp-wait" role="status"></p>
+      <video id="zp-video" playsinline preload="metadata" hidden></video>
+      <div class="zp-cap" id="zp-cap" hidden>
+        <h3 id="zp-t"></h3>
+        <p id="zp-i"></p>
+      </div>
+    </div>
+    <ol class="zp-list" id="zp-list" aria-label="Tes clips, du plus récent au plus ancien"></ol>
+  </div>
+  <p class="zp-note">Alt+F10 en partie juste après une belle action · ↑ ↓ choisir · Espace pause · ← → 5 s · Échap : fermer</p>
+</div>

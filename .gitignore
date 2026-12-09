@@ -113,3 +113,6 @@ https/
 extraits/
 blindtest.json
 phospho_classement.json
+# Zapping : les clips NVIDIA reliés aux matchs (les vidéos restent dans Videos\NVIDIA)
+zapping.json
+zapping.json.tmp

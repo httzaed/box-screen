@@ -1,0 +1,30 @@
+#zapping{--ink:#eafff2;position:fixed;inset:0;z-index:9100;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;padding:16px clamp(14px,1.6vw,30px) 10px;overflow:hidden;background:color-mix(in srgb,var(--grn) 3%,#010302);color:var(--ink);font-family:var(--font-terminal);font-size:14px;line-height:1.4}
+body.valo #zapping{--ink:#fbf4f5;background:#08080e}
+#zapping[hidden],#zapping [hidden]{display:none!important}
+#zapping button{font:inherit;color:inherit}
+body.zp-ici #bonhomme{z-index:9102!important}
+body.zp-ici #phospho-bulle{z-index:9103!important}
+#zapping .zp-head{display:flex;align-items:center;gap:10px 28px;flex-wrap:wrap}
+#zapping .zp-title{display:flex;flex-direction:column;gap:2px;margin-right:auto}
+#zapping .zp-k{margin:0;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim)}
+#zapping h2{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(24px,2.3vw,38px);line-height:1;letter-spacing:.08em;text-transform:uppercase;color:var(--grn);text-shadow:0 0 22px color-mix(in srgb,var(--grn) 50%,transparent)}
+#zapping .zp-b{min-height:34px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--pan);color:var(--ink);font-size:13px;white-space:nowrap}
+#zapping .zp-b:hover{border-color:var(--grn)}
+#zapping .zp-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(260px,24vw,380px);gap:22px;min-height:0}
+#zapping .zp-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0}
+#zapping .zp-wait{color:var(--dim);font-size:16px;text-align:center;max-width:60ch}
+#zapping video{width:100%;max-height:calc(100% - 90px);min-height:0;border:1px solid var(--line);border-radius:8px;background:#000;box-shadow:0 0 40px color-mix(in srgb,var(--grn) 18%,transparent)}
+#zapping .zp-cap{align-self:stretch;display:flex;flex-direction:column;gap:4px}
+#zapping .zp-cap h3{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(22px,2.4vw,40px);line-height:1.05;color:var(--grn)}
+#zapping .zp-cap p{margin:0;color:var(--dim);font-size:15px}
+#zapping .zp-list{margin:0;padding:0 4px 0 0;list-style:none;display:flex;flex-direction:column;gap:4px;min-height:0;overflow-y:auto;scrollbar-width:thin}
+#zapping .zp-list .zp-jour{margin:10px 0 2px;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim)}
+#zapping .zp-list .zp-jour:first-child{margin-top:0}
+#zapping .zp-list button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--pan);text-align:left;cursor:pointer}
+#zapping .zp-list button b{font-family:var(--font-display);font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#zapping .zp-list button em{font-style:normal;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+#zapping .zp-list button span{grid-column:1/-1;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#zapping .zp-list button.fort b{color:var(--grn)}
+#zapping .zp-list button.attente{opacity:.7}
+#zapping .zp-list button.now{border-color:var(--grn);box-shadow:inset 3px 0 0 var(--grn)}
+#zapping .zp-note{margin:0;text-align:center;font-size:12px;color:var(--dim)}

@@ -717,6 +717,23 @@ class _Handler(BaseHTTPRequestHandler):
                 except Exception as e:
                     print(f"[API] Error building Valorant deathmap: {e}")
                     self._send(500,"application/json",json.dumps({"ok":False,"error":str(e)[:200]}))
+            elif p=="/api/zapping":
+                # Zapping (touche Z) : les clips NVIDIA (Alt+F10) reliés au match et à la manche (zapping.py)
+                try:
+                    import zapping
+                    force = "force" in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    self._send(200,"application/json",json.dumps(zapping.liste(force), ensure_ascii=False))
+                except Exception as e:
+                    print(f"[API] Error listing zapping clips: {e}")
+                    self._send(500,"application/json",json.dumps({"ok":False,"error":str(e)[:200]}))
+            elif p.startswith("/zapping/") and p.endswith(".mp4"):
+                # Un clip, envoyé en morceaux (Range) pour pouvoir avancer dans la vidéo
+                import zapping
+                n = p[len("/zapping/"):-len(".mp4")]
+                if n.isdigit():
+                    zapping.envoyer(self, int(n))
+                else:
+                    self._send(404,"text/plain","Not found")
             elif p.startswith("/maps/") and p.endswith(".png"):
                 # Plan d'une map vu de dessus, téléchargé une fois dans maps_icons/<map>.png
                 import valorant_maps

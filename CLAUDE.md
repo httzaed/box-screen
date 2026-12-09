@@ -82,7 +82,7 @@ Usage réel : plus de choix de mode à la main, seulement la cascade + « Visu f
 ### 5.2 Musique
 | Fichier | Rôle |
 |---|---|
-| `smtc.py` | morceau en cours lu dans Windows, un seul fil partagé. Les autres modules lisent sa dernière valeur. |
+| `smtc.py` | morceau en cours lu dans Windows, un seul fil partagé. Les autres modules lisent sa dernière valeur. Une session d'artiste « Box Screen » (les clips du Zapping) est ignorée. |
 | `youtube_sync/` | extension Chrome : envoie titre et position YouTube au serveur (prioritaire sur SMTC). Reçoit aussi les ordres de Phospho DJ, et `pause` / `reprise` pendant les extraits (version 1.2 : la recharger dans Chrome après un changement). |
 | `lyrics_source.py` | paroles : lrclib d'abord, sous-titres YouTube (yt-dlp + `cookies.txt`) seulement si pas de synchro. Cache SQLite `lyrics_cache.db`. Backoff quota YouTube. |
 | `lyrics_special_cases.py`, `lyrics_manager.py` | cas particuliers, gestion du cache |
@@ -112,6 +112,7 @@ Usage réel : plus de choix de mode à la main, seulement la cascade + « Visu f
 | `valorant_calibrate.py` | calibrage des zones du HUD |
 | `valorant_fake.py` | fausse partie compétitive (Ctrl+Alt+G) : image figée du dernier match classé terminé (récap), tout au maximum (vie, crédits, ultimes, sorts et charges), sans chrono. `valorant_source.toggle_fake()` l'écrit dans `live` et `screen` ; rien n'est enregistré (récap, alertes, humeur). |
 | `verify_alerts.py` | vérifie les alertes de manche (`alerts_log.jsonl`) |
+| `zapping.py` | Zapping (touche Z) : Hedi fait Alt+F10 (Instant Replay NVIDIA) après une belle action ; le module retrouve le clip dans `Videos\NVIDIA\` (tous les sous-dossiers), lit son heure de fin (nom du fichier) et sa durée (boîte mvhd du mp4), le relie au match et aux manches par `valorant_screen_log.jsonl`, puis lui donne un titre avec le récap (`valorant_recaps.json` : mes kills, mes clutchs) : « Clutch 1v2 · 3 kills ». Sans récap : « attente », récap demandé à `valorant_source.recap_for` 5 min après la fin du match. Hors Valorant : « hors_jeu », pas montré. Les clips ne sont jamais déplacés ni effacés. Mémoire `zapping.json` (clé `dossier` pour changer de dossier). Essai : `python3 zapping.py`. Test : `python3 -m unittest test_zapping` |
 | `coach_fiches.py` | fiches de coaching dans `coaching/<date>_session-N/` : `_session.md` + un `.md` par match. Sans IA ni réseau. Section « Mes sorts » : sorts prêts (avec charges), lancés, à la pose et à ma mort, lus dans `valorant_screen_log.jsonl` (lecture de l'écran, Riot ne donne pas ces moments). Noms des sorts par agent : `KITS`. Hedi vient ensuite sur Claude desktop pour un coaching à froid à partir de ces fiches. |
 | `valorant_maps.py` | Deathmap (touche D) : plans des maps lus une fois sur valorant-api.com (`valorant_maps.json`, `maps_icons/`), position du jeu → position sur le plan, zone la plus proche (« A Main »), données de l'écran (`build`), bilan `coaching/_deathmap.md` (`report_md`). Les positions des morts sont dans l'historique (`detail.deaths`, écrit par `valorant_source.detail_from_v4`). Pool : `map_pool` dans `valorant_config.json`, sinon `POOL_DEFAULT`. |
 | `agents_ascii/`, `agents_icons/`, `valorant_agents.json`, `valorant_items.json` | visuels et données des agents |
@@ -147,7 +148,7 @@ Personnalité, choix de Hedi :
 
 ### 5.6 Serveur et dashboard
 - `control_server.py` : sert `/` avec `ui_assemble.page()` (la page recollée, gardée en mémoire tant qu'aucun fichier de `ui/` ne change). Routes dans `do_GET` / `do_POST` (chaîne de `elif p == "/api/..."`). SSE : `_sse_broadcast(type, data)` sur `/api/events`.
-  Routes principales : `/api/status`, `/api/events`, `/api/lyrics/state`, `/api/cascade/...`, `/api/led/color`, `/api/ambience`, `/api/pc`, `/api/valorant`, `/api/valorant/screen`, `/api/valorant/recap/`, `/api/valorant/conseil`, `/api/valorant/deathmap`, `/maps/<map>.png`, `/api/wrapped`, `/api/translation`, `/api/voice/...`, `/api/phospho/llm|humeur|chambre|kit|companion|theremine|dressing`, `/api/ia/status`, `/api/align/...`, `/api/extraits/job|heartbeat|result` (atelier IA), `/api/extraits/status`, `/api/extraits/youtube` (pause / reprise), `/extraits/<numéro>.ogg`, `/api/blindtest/nouvelle|manche|reponse|fin|terminer|abandon` (POST), `/api/blindtest/etat|carnet` (GET), `/api/classement/emission` (GET), `/api/classement/dire`, `/vu`, `/led` (POST), `/phospho` (page téléphone), `/phospho/kit/<tenue>.svg`, `/phospho/certificat`, `/api/phospho/live`, `/jeu`.
+  Routes principales : `/api/status`, `/api/events`, `/api/lyrics/state`, `/api/cascade/...`, `/api/led/color`, `/api/ambience`, `/api/pc`, `/api/valorant`, `/api/valorant/screen`, `/api/valorant/recap/`, `/api/valorant/conseil`, `/api/valorant/deathmap`, `/maps/<map>.png`, `/api/zapping` (`?force=1`), `/zapping/<n>.mp4` (Range), `/api/wrapped`, `/api/translation`, `/api/voice/...`, `/api/phospho/llm|humeur|chambre|kit|companion|theremine|dressing`, `/api/ia/status`, `/api/align/...`, `/api/extraits/job|heartbeat|result` (atelier IA), `/api/extraits/status`, `/api/extraits/youtube` (pause / reprise), `/extraits/<numéro>.ogg`, `/api/blindtest/nouvelle|manche|reponse|fin|terminer|abandon` (POST), `/api/blindtest/etat|carnet` (GET), `/api/classement/emission` (GET), `/api/classement/dire`, `/vu`, `/led` (POST), `/phospho` (page téléphone), `/phospho/kit/<tenue>.svg`, `/phospho/certificat`, `/api/phospho/live`, `/jeu`.
 - `pc_health.py` : CPU, RAM, GPU (nvidia-smi), disques, réseau. Journal `pc_health_log.jsonl`.
 - `windows_hotkeys.py`, `windows_input.py` : raccourcis globaux, activité clavier / souris.
 
@@ -177,6 +178,7 @@ Où chercher (les repères `── ... ──` sont toujours dans les morceaux) 
 | `tableau/api.js`, `tableau/sse.js` | appels au serveur ; SSE (`connectSSE`) |
 | `tableau/clavier.js` | touches F et ↑/↓ |
 | `tableau/valorant_apercu.js` ; `valorant/*.js` | état Valorant du tableau ; puis le JS Valorant : `recap*.js`, `stats.js`, `courbe_rang.js`, `selection.js`, `en_partie.js`, `hud.js`, alertes (`alertes_moteur.js`, `alertes_catalogue.js` = `Q`, `alertes_declencheurs.js`, `alertes_direct.js`) |
+| `zapping/` | écran Zapping (touche Z) : la liste des clips par jour, la vidéo, lecture à la suite du plus récent au plus ancien, YouTube en pause (`window.extraits`). Étiquette `mediaSession` « Box Screen » pour que `smtc.py` ignore la vidéo. Placé avant la Deathmap. `window.zapping.show() / hide() / toggle()`. Test : `node --test test_phosphor_zapping.cjs` |
 | `deathmap/` | écran Deathmap : un bloc à part (style, HTML, script), placé juste avant Wrapped pour que ses touches passent en premier. Il gère aussi l'ouverture automatique au chargement d'un match et le panneau 07 « Où je meurs » de l'écran En partie (`#vi-p-dm`, classe `dm` sur `.vi-board`) |
 | `wrapped/` | Wrapped, paroles seules, touche T |
 | `phospho/` | Phospho : dessin SVG (`<div id="bonhomme"`), poses, humeurs, danse, glisser-déposer |
@@ -203,9 +205,9 @@ Style : système Phosphor (néon, polices Oxanium + JetBrains Mono). Vert en mod
 - Globales : Ctrl+Maj+←/→ (mode), Ctrl+Maj+↑/↓ (style), Ctrl+Alt+V (simule Valorant), Ctrl+Alt+G (fausse partie compétitive), Ctrl+Alt+L (le labo, pièce vide copiée de la chambre), Ctrl+Alt+F1 à F6 (ambiances).
 - Labo (ouvert) : E éclairage (thème, ou blanc à lumière bleue), X style (normal, ou tout en pixels), R passer dans la chambre, Échap fermer.
 - Dressing (ouvert) : ← → choisir un cintre, Entrée la porter, Retour arrière lui rendre le choix, K le bas (pantalon, kilt vert, kilt rouge, kilt vert et rouge), N carnet de couture, R passer dans la chambre, Échap fermer.
-- Dashboard : Q blind test, W Wrapped, P paroles seules, T traduction, R chambre (I inventaire), H dressing, G générique, F visu forcée, ↑/↓ luminosité, B cacher Phospho (Maj+B son), V Valorant / classique, S Stats, D Deathmap (1 à 7 une map, ←/→ map voisine), A saison, C compétition, L paroles en Valorant, M petites phrases, Échap fermer.
-- Lettres déjà prises : A B C D E F G H I K L M N P Q R S T V W X (E et X seulement dans le labo, K et N seulement dans le dressing). Vérifier avant d'en attribuer une nouvelle.
-- Lettres libres : J O U Y Z. Réservée par `PLAN_SANS_TOKENS.md` : J (jeu de rythme). Il reste O U Y Z.
+- Dashboard : Z zapping (↑ ↓ choisir, Espace pause, ← → 5 s), Q blind test, W Wrapped, P paroles seules, T traduction, R chambre (I inventaire), H dressing, G générique, F visu forcée, ↑/↓ luminosité, B cacher Phospho (Maj+B son), V Valorant / classique, S Stats, D Deathmap (1 à 7 une map, ←/→ map voisine), A saison, C compétition, L paroles en Valorant, M petites phrases, Échap fermer.
+- Lettres déjà prises : A B C D E F G H I K L M N P Q R S T V W X Z (E et X seulement dans le labo, K et N seulement dans le dressing). Vérifier avant d'en attribuer une nouvelle.
+- Lettres libres : J O U Y. Réservée par `PLAN_SANS_TOKENS.md` : J (jeu de rythme). Il reste O U Y.
 
 ---
 
@@ -227,7 +229,7 @@ Style : système Phosphor (néon, polices Oxanium + JetBrains Mono). Vert en mod
 
 ## 8. Données (hors git, ne pas supprimer)
 
-`listening_history.jsonl`, `valorant_history.json`, `valorant_recaps.json`, `valorant_cache.json`, `valorant_screen_rounds.json`, `valorant_maps.json`, `maps_icons/`, `coaching/`, `phospho_*.json` (dont `phospho_dressing.json`), `phospho_*_log.jsonl`, `phospho_conversation.jsonl`, `pc_health_log.jsonl`, `alerts_log.jsonl`, `lyrics_cache.db`, `bpm_memory.json`, `extraits/`, `blindtest.json`, `phospho_classement.json`, `models/`, `.phospho-ia/`.
+`listening_history.jsonl`, `valorant_history.json`, `valorant_recaps.json`, `valorant_cache.json`, `valorant_screen_rounds.json`, `valorant_maps.json`, `maps_icons/`, `coaching/`, `phospho_*.json` (dont `phospho_dressing.json`), `phospho_*_log.jsonl`, `phospho_conversation.jsonl`, `pc_health_log.jsonl`, `alerts_log.jsonl`, `lyrics_cache.db`, `bpm_memory.json`, `extraits/`, `blindtest.json`, `zapping.json`, `phospho_classement.json`, `models/`, `.phospho-ia/`.
 Les journaux tournent en `.1` : garder ce principe (Hedi veut tout garder, il a de la place).
 
 ---

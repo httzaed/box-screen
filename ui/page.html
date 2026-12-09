@@ -81,6 +81,20 @@
 <script>
 /*@inclure ui/classement/classement.js*/
 </script>
+<!-- ── Zapping (touche Z) : tes actions Valorant en vidéo ─────────────────────────────────────────────
+     Hedi appuie sur Alt+F10 (Instant Replay de NVIDIA) juste après une belle action. zapping.py retrouve chaque clip
+     dans Videos\NVIDIA\, le relie au match et à la manche (journal de l'écran + récaps) et lui donne un titre
+     (« Clutch 1v2 · 3 kills »). Les clips passent à la suite, du plus récent au plus ancien ; YouTube en pause.
+     Données : GET /api/zapping ; vidéo : GET /zapping/<n>.mp4 (Range). Les clips ne sont jamais déplacés ni effacés.
+     Touches : Z ouvrir ou fermer, ↑ ↓ choisir, Espace pause, ← → 5 s, Échap fermer. Placé avant la Deathmap.
+     window.zapping.show() / hide() / toggle(). Test : node --test test_phosphor_zapping.cjs -->
+<style>
+/*@inclure ui/zapping/zapping.css*/
+</style>
+<!--@inclure ui/zapping/zapping.html-->
+<script>
+/*@inclure ui/zapping/zapping.js*/
+</script>
 <!-- ── Deathmap (touche D) : où je meurs, map par map ─────────────────────────────────────────
      Une carte de chaleur par map du pool compétitif, puis une map en grand au clic (zones, tueurs).
      Données : GET /api/valorant/deathmap (valorant_source.deathmap, valorant_maps.py). Plans : /maps/<map>.png.
