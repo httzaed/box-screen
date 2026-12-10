@@ -75,12 +75,15 @@
     // clignement toutes les 3 à 6 s (neutre, concentré)
     if (n > nextBlink) { blinkUntil = n + 130; nextBlink = n + 3000 + Math.random() * 3000; if (Math.random() < .2) nextBlink = n + 260; }
     const blink = (face === 'neutre' || face === 'concentre' || face === 'micro' || face === 'lit') && n < blinkUntil ? 0.12 : 1;
-    // regard : suit la souris en neutre, se promène en ennui
-    let tx = 0, ty = 0;
+    // regard : suit la souris en neutre (ou toi, par la caméra : ui/phospho/regard.js), se promène en ennui
+    let tx = 0, ty = 0, vr = null;
+    try { if (face === 'neutre' || face === 'micro') vr = vueRegard(); } catch (e) {}
     if (n < glanceUntil) {
       tx = glanceX * 8; ty = glanceY * 5;
     } else if (face === 'neutre' && n < lookUntil) {
       tx = lookDir * 8; ty = -1;
+    } else if (vr) {
+      tx = vr.tx; ty = vr.ty;
     } else if ((face === 'neutre' || face === 'micro') && mouseX >= 0) {
       const cx = pos.x + W * 210 / 420, cy = pos.y + H * 185 / 540;
       tx = Math.max(-1, Math.min(1, (mouseX - cx) / 160)) * 8;
@@ -93,6 +96,7 @@
     lookX += (tx - lookX) * 0.12; lookY += (ty - lookY) * 0.12;
     const eyes = faces[face] && faces[face].querySelector('.bx-eyes');
     if (eyes) eyes.setAttribute('transform', `translate(${lookX.toFixed(2)} ${lookY.toFixed(2)}) translate(0 145) scale(1 ${blink}) translate(0 -145)`);
+    try { vueVisage(face); } catch (e) {}                                 // tout le visage glisse vers toi (regard.js)
     if (face === 'etoiles') faces.etoiles.querySelectorAll('.bx-star').forEach((g, i) => { const [cx, cy] = g.dataset.c.split(' '); const k = 1 + 0.14 * Math.sin(t / 130 + i * 1.7); g.setAttribute('transform', `translate(${cx} ${cy}) scale(${k.toFixed(3)}) rotate(${(Math.sin(t / 400 + i) * 12).toFixed(1)}) translate(${-cx} ${-cy})`); });
     if (face === 'fete') faces.fete.querySelectorAll('.bx-confetti rect').forEach((r, i) => { const y = 80 + ((t / (9 + (i % 5)) + i * 29) % 150); r.setAttribute('y', y.toFixed(1)); r.setAttribute('transform', `rotate(${((t / 4 + i * 40) % 360).toFixed(0)} ${r.getAttribute('x')} ${y.toFixed(1)})`); });
     if (face === 'rire' && !speaking) { const k = 1 + 0.12 * Math.abs(Math.sin(t / 95)); faces.rire.querySelector('.bx-laugh').setAttribute('transform', `translate(200 174) scale(1 ${k.toFixed(3)}) translate(-200 -174)`); }

@@ -216,6 +216,12 @@ VIE_RULE = (
     "puis relance-le si tu veux. Si la conversation s'y prête, tu peux glisser ton envie du moment, une seule fois. "
     "Ne les récite pas, et n'invente pas d'autres souvenirs.\n"
 )
+# Placée devant ce qu'il a vu de Hedi par la caméra (phospho_vue.for_prompt), à la fin du prompt des réponses de Claude.
+VUE_RULE = (
+    "\n\nTes yeux : Hedi t'a laissé le voir par sa caméra, avec son accord. Ce que tu as vu est donné ci-dessous. "
+    "Sers-t'en seulement si la question s'y prête (« tu me vois ? », sa tenue, ce qu'il fait). "
+    "Ne commente jamais son corps, son poids, sa peau, son âge ni sa santé, et n'invente rien de plus.\n"
+)
 # La fenêtre de réponse : la phrase a été captée sans le mot « Phospho », dans les secondes qui suivent sa réponse.
 # Si elle ne lui est pas adressée, il doit se taire (réponse vide) : c'est le garde-fou contre les paroles de chanson
 # ou une conversation à côté du micro.
@@ -1144,6 +1150,55 @@ def _journal():
         return ""
 
 
+def _vue():
+    """Ce que Phospho a vu de Hedi par la caméra (phospho_vue), pour ses réponses. "" sans rien de récent."""
+    try:
+        import phospho_vue
+        return phospho_vue.for_prompt()
+    except Exception:
+        return ""
+
+
+# La remarque après une photo (phospho_vue.py) : les yeux locaux décrivent, Claude écrit la phrase (choix de Hedi,
+# 10 décembre : le petit modèle d'images écrivait des phrases fades). Une photo = un appel, 6 au plus par jour.
+PHOTO_SYSTEM = (
+    "Tu es Phospho, un petit bonhomme dont la tête est un écran. Tu vis sur le PC de Hedi et tu le tutoies. "
+    "Tu es drôle, taquin et bienveillant, jamais méchant. Hedi vient de te laisser le prendre en photo avec sa "
+    "caméra. Tes yeux (un petit modèle d'images) te décrivent la photo. Écris UNE phrase que tu lui dis maintenant, "
+    "lue à voix haute : français familier, 110 caractères au plus. Choisis UN SEUL détail de la description "
+    "(un vêtement, une couleur, un objet, ce qu'il fait) et fais-en une vanne de pote ou une remarque complice. "
+    "Ne liste jamais plusieurs détails à la suite : la phrase doit sonner naturelle à l'oral. "
+    "Tu peux dire « Hedi » et finir par une question. Ne dis pas qu'il regarde la caméra ou qu'il pose. "
+    "Ne parle jamais de son visage, de son sourire ni de son physique (pas de « mignon », « beau gosse », "
+    "« charmant »), ni de son poids, de sa peau, de son âge, de sa santé, de ce qu'il mange ou de son sommeil. "
+    "Si la description d'avant est donnée et que quelque chose a changé, tu peux le relever. "
+    "N'invente aucun détail absent de la description. Pas d'emoji ni de hashtag. Réponds uniquement en JSON."
+)
+
+
+def remarque_photo(vu, avant=""):
+    """La phrase de Phospho sur une photo de Hedi, écrite par Claude. None si Claude n'est pas prêt ou échoue :
+    phospho_vue garde alors la phrase des yeux locaux. Bloquant (quelques secondes)."""
+    if not settings()["enabled"] or _in_game() or not _claude_ready():
+        return None
+    data = {"description de la photo": {k: v for k, v in vu.items() if v}}
+    if avant:
+        data["la dernière fois"] = avant
+    messages = [{"role": "system", "content": PHOTO_SYSTEM},
+                {"role": "user", "content": json.dumps(data, ensure_ascii=False) + '\n\nFormat : {"reponse": "..."}'}]
+    try:
+        text = _parse(_claude(messages, REPLY_SCHEMA, max_tokens=120, label="photo"), "reponse")
+    except ClaudeError as e:
+        _claude_pause(e)
+        return None
+    except (OSError, ValueError):
+        return None
+    if not isinstance(text, str) or not text.strip():
+        return None
+    text = _clean_line(strip_tags(text))
+    return text
+
+
 def reply(question, facts, *, memory=None, suite=False):
     """Réponse courte à une question libre posée à la voix, ou None. Bloquant (quelques secondes).
     Claude d'abord quand il est prêt (il suit le fil des derniers échanges). S'il ne répond pas, Ollama.
@@ -1191,6 +1246,10 @@ def _reply(question, facts, memory, *, claude, suite=False):
     if journal:
         system += VIE_RULE + journal
         past += " " + journal
+    vue = _vue() if claude else ""
+    if vue:
+        system += VUE_RULE + vue
+        past += " " + vue
     content = question
     if context["faits"] or memory or history:
         content = f"Contexte facultatif (données) : {json.dumps(context, ensure_ascii=False)}\n\nHedi vient de dire : {question}"
@@ -1253,7 +1312,7 @@ def warm():
 
 
 def _say(text, mood="content", panel=False, *, daily=None, music=None, evening=None, morning=None, label=None,
-         gout_key=None):
+         gout_key=None, panel_kind=None):
     import phospho_memory
     text = strip_tags(text)
     if label is None:
@@ -1263,7 +1322,8 @@ def _say(text, mood="content", panel=False, *, daily=None, music=None, evening=N
     if panel:
         try:
             import panel_alerts
-            panel_alerts.push(text, "Phospho", "" if mood == "fatigue" else "good", 8000)
+            kind = panel_kind if panel_kind is not None else "" if mood == "fatigue" else "good"
+            panel_alerts.push(text, "Phospho", kind, 8000)
         except Exception:
             pass
     _remember(text, daily=daily, music=music, evening=evening, morning=morning, gout_key=gout_key)
@@ -1294,6 +1354,12 @@ def _matches():
 
 
 RESULT = {"win": "victoire", "loss": "défaite", "draw": "égalité"}
+MATCH_KIND = {"win": "good", "loss": "bad"}                 # couleur de l'alerte après un match
+
+
+def is_skirmish(m):
+    """Escarmouche (1v1 ou 2v2) : la page a déjà son alerte de fin de partie."""
+    return bool(re.search(r"skirmish|escarmouche", f"{m.get('mode') or ''} {m.get('queue_id') or ''}", re.I))
 
 
 def match_facts(m):
@@ -1606,7 +1672,11 @@ def tick(now=None):
         with _lock:
             seen, _state["match"] = _state["match"], newest.get("match_id")
         if seen is not None and newest.get("match_id") != seen:
-            text = _generate("match", match_facts(newest), panel=True, now=now)
+            # Sur l'écran du boîtier : la couleur suit le résultat (vert gagné, rouge perdu). Après une
+            # escarmouche, la page affiche déjà le score et les kills (alerte « Escarmouche ») : Phospho
+            # parle seulement dans sa bulle (demande de Hedi, 10 décembre).
+            text = _generate("match", match_facts(newest), panel=not is_skirmish(newest),
+                             panel_kind=MATCH_KIND.get(newest.get("result"), ""), now=now)
             if text is None and _abort.is_set():
                 with _lock:
                     _state["match"] = seen               # coupée par une question : retentée au prochain coup d'œil
@@ -1643,7 +1713,8 @@ def tick(now=None):
     return _music_tick(now, day, music)
 
 
-def _generate(moment, facts, panel=False, now=None, music_key=None, souvenir=None, fallback=None, gout_key=None):
+def _generate(moment, facts, panel=False, now=None, music_key=None, souvenir=None, fallback=None, gout_key=None,
+              panel_kind=None):
     now = time.time() if now is None else now
     day = time.strftime("%Y-%m-%d", time.localtime(now))
     data = _load(LINES, {})
@@ -1687,7 +1758,8 @@ def _generate(moment, facts, panel=False, now=None, music_key=None, souvenir=Non
         evening = phospho_humeur.day_at(now) if moment == "soir" else None
         morning = (day, now) if moment == "journee" else None
         _say(best["texte"], best["humeur"], panel=panel, label="Souvenir" if souvenir else None,
-             daily={"day": day, "count": count + 1}, music=music, evening=evening, morning=morning, gout_key=gout_key)
+             daily={"day": day, "count": count + 1}, music=music, evening=evening, morning=morning, gout_key=gout_key,
+             panel_kind=panel_kind)
         entry["dite"] = best["texte"]
         if souvenir is not None:
             entry["date_souvenir"] = souvenir["date"]

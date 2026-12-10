@@ -27,5 +27,6 @@ class Surveillance(unittest.TestCase):
                 manager._tick(3620)
                 self.assertEqual("en marche", manager.status()["karaoke"])
                 self.assertEqual("absent", manager.status()["voix"])
+                self.assertEqual("absent", manager.status()["vue"])
                 manager.stop()
                 launch.return_value.stdin.close.assert_called_once()

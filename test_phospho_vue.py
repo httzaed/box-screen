@@ -1,0 +1,185 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import phospho_vue as vue
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.envois = []
+        self.dit = []
+        patches = [
+            patch.object(vue, "CONFIG", root / "phospho_vue.json"),
+            patch.object(vue, "LOG", root / "phospho_vue_log.jsonl"),
+            patch.object(vue, "broadcast", lambda t, d: self.envois.append((t, d))),
+            patch.object(vue, "_dire", self.dit.append),
+            patch.object(vue, "_en_partie", lambda: self.partie),
+            patch.object(vue, "EN_FOND", False),
+            patch.object(vue, "_ecrire", lambda d, avant: self.claude),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        vue._cfg_cache[:] = [None, None]
+        vue._remise_a_zero()
+        self.partie = False
+        self.claude = None                                  # Claude pas prêt : la phrase des yeux locaux
+        self.root = root
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def types(self):
+        return [t for t, _ in self.envois]
+
+    def la(self, t, **k):
+        return vue.etat({"present": True, "x": 0.1, "y": 0, "sourire": 0.2, "baille": 0, "yeux": 1, **k}, now=t)
+
+
+class Accord(Base):
+    def test_rien_sans_la_touche(self):
+        self.assertFalse(vue.consigne(0)["regard"])
+        self.assertFalse(self.la(10))                       # le worker envoie : ignoré
+        self.assertEqual([], self.envois)
+
+    def test_o_allume_puis_eteint(self):
+        self.assertEqual("allume", vue.touche(0)["quoi"])
+        self.assertTrue(vue.consigne(1)["regard"])
+        self.assertEqual("eteint", vue.touche(2)["quoi"])
+        self.assertFalse(vue.consigne(3)["regard"])
+
+    def test_pause_en_partie_puis_reprise(self):
+        vue.touche(0)
+        self.partie = True
+        self.assertFalse(vue.consigne(1)["regard"])
+        self.partie = False
+        self.assertTrue(vue.consigne(2)["regard"])
+
+    def test_s_eteint_quand_il_part_longtemps(self):
+        vue.touche(0)
+        self.la(1)
+        vue.etat({"present": False}, now=2)
+        vue.etat({"present": False}, now=2 + vue.ABSENT_FIN + 1)
+        self.assertIn(("vue_info", {"regard": False, "quoi": "parti"}), self.envois)
+        self.assertFalse(vue.consigne(3000)["regard"])
+
+    def test_decor_transmis_au_worker(self):
+        self.root.joinpath("phospho_vue.json").write_text(json.dumps({"decor": "lampes rouges"}), encoding="utf-8")
+        self.assertEqual("lampes rouges", vue.consigne(0)["decor"])
+
+    def test_valeurs_bornees(self):
+        vue.touche(0)
+        self.assertTrue(self.la(1, x=5, sourire="nan"))
+        mesure = [d for t, d in self.envois if t == "vue"][-1]
+        self.assertEqual(1, mesure["x"])
+        self.assertIsNone(mesure["sourire"])
+        self.assertFalse(vue.etat({"present": True, "x": None, "y": 0}, now=2))
+
+
+class Photo(Base):
+    def demander(self):
+        vue.touche(0)
+        self.la(1)
+        self.la(1 + vue.PRESENT_AVANT + 1)
+        return 1 + vue.PRESENT_AVANT + 1
+
+    def test_demande_apres_une_minute_puis_oui(self):
+        t = self.demander()
+        self.assertIn("vue_demande", self.types())
+        self.assertEqual(1, len(self.dit))
+        self.assertFalse(vue.consigne(t)["photo"])
+        self.assertEqual("photo_oui", vue.touche(t + 5)["quoi"])
+        self.assertTrue(vue.consigne(t + 6)["photo"])
+        self.assertFalse(vue.consigne(t + 7)["photo"])     # une seule photo par oui
+        self.assertTrue(vue.consigne(t + 7)["regard"])     # le oui n'éteint pas le regard
+
+    def test_pas_de_reponse_pas_de_photo(self):
+        t = self.demander()
+        self.la(t + vue.DEMANDE_S + 1)
+        self.assertIn(("vue_info", {"regard": True, "quoi": "photo_non"}), self.envois)
+        self.assertEqual("eteint", vue.touche(t + vue.DEMANDE_S + 2)["quoi"])   # O trop tard : il éteint
+        self.assertFalse(vue.consigne(t + 30)["photo"])
+
+    def test_moins_souvent_apres_un_refus(self):
+        t = self.demander()
+        self.la(t + vue.DEMANDE_S + 1)                    # sans réponse
+        n = self.types().count("vue_demande")
+        self.la(t + vue.ECART + 5)
+        self.assertEqual(n, self.types().count("vue_demande"))
+        self.la(t + 2 * vue.ECART + 5)
+        self.assertEqual(n + 1, self.types().count("vue_demande"))
+
+    def test_jamais_en_partie(self):
+        vue.touche(0)
+        self.la(1)
+        self.partie = True
+        self.la(200)
+        self.assertNotIn("vue_demande", self.types())
+
+    def test_coupees_dans_les_reglages(self):
+        self.root.joinpath("phospho_vue.json").write_text(json.dumps({"photos": False}), encoding="utf-8")
+        vue.touche(0)
+        self.la(1)
+        self.la(200)
+        self.assertNotIn("vue_demande", self.types())
+
+    def test_remarque_et_souvenir(self):
+        t = self.demander()
+        vue.touche(t + 1)
+        vue.consigne(t + 2)
+        vue.photo({"personne": True, "tenue": "sweat gris", "tete": "sourire", "fait": "il code",
+                   "phrase": "Hedi, encore ce sweat gris ?"}, now=t + 40)
+        self.assertIn(("vue_remarque", {"texte": "Hedi, encore ce sweat gris ?"}), self.envois)
+        self.assertEqual("Hedi, encore ce sweat gris ?", self.dit[-1])
+        self.la(t + 41)
+        texte = vue.for_prompt(t + 42)
+        self.assertIn("sweat gris", texte)
+        self.assertIn("tu le vois", texte)
+        self.assertIn("sweat gris", vue.consigne(t + 43)["avant"])
+        self.assertEqual("", vue.for_prompt(t + vue.SOUVENIR + 100))
+        lignes = self.root.joinpath("phospho_vue_log.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertTrue(any(json.loads(l)["quoi"] == "photo" for l in lignes))
+
+    def test_claude_ecrit_la_phrase(self):
+        t = self.demander()
+        vue.touche(t + 1)
+        vue.consigne(t + 2)
+        self.claude = "Hedi, ce sweat gris, c'est un uniforme ?"
+        vue.photo({"personne": True, "tenue": "sweat gris", "details": ["tasse rouge"], "phrase": "fade"}, now=t + 40)
+        self.assertIn(("vue_remarque", {"texte": self.claude}), self.envois)
+        self.assertIn("tasse rouge", vue.for_prompt(t + 41))
+
+    def test_phrase_sur_son_physique_jetee(self):
+        t = self.demander()
+        vue.touche(t + 1)
+        vue.consigne(t + 2)
+        self.claude = "T'es trop mignon, Hedi !"
+        vue.photo({"personne": True, "tenue": "sweat", "phrase": "T'as déjà mangé ?"}, now=t + 40)
+        self.assertNotIn("vue_remarque", self.types())
+        self.assertEqual("", vue.status(t + 41)["derniere"]["phrase"])
+
+    def test_photo_ratee(self):
+        self.demander()
+        vue.photo({"erreur": "Ollama absent"}, now=100)
+        self.assertEqual("photo_ratee", [d for t, d in self.envois if t == "vue_info"][-1]["quoi"])
+        self.assertIsNone(vue.status(100)["derniere"])
+
+
+class Journal(Base):
+    def test_rotation_sans_rien_effacer(self):
+        with patch.object(vue, "LOG_MAX", 5):
+            for i in range(4):
+                vue._journal({"i": i})
+        noms = sorted(p.name for p in self.root.iterdir())
+        self.assertIn("phospho_vue_log.jsonl.1", noms)
+        self.assertIn("phospho_vue_log.jsonl.2", noms)
+        self.assertIn("phospho_vue_log.jsonl.3", noms)
+
+
+if __name__ == "__main__":
+    unittest.main()

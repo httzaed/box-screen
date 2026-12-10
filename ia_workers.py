@@ -8,7 +8,7 @@ import time
 ROOT = Path(__file__).resolve().parent
 ENV = ROOT / ".phospho-ia"
 PYTHON = ENV / "Scripts" / "python.exe"
-SCRIPTS = {"karaoke": "align_worker.py", "voix": "voice_worker.py"}
+SCRIPTS = {"karaoke": "align_worker.py", "voix": "voice_worker.py", "vue": "vue_worker.py"}
 
 
 def model_env():
@@ -40,38 +40,49 @@ class Workers:
 
     def _tick(self, now):
         with self.lock:
-            for name, script in SCRIPTS.items():
-                child = self.children.get(name)
-                if child and child.poll() is None:
-                    continue
-                if child:
-                    del self.children[name]
-                    self.states[name] = f"arrêt inattendu (code {child.returncode})"
-                if not PYTHON.is_file() or not (ENV / (name + ".ready")).is_file():
-                    self.states[name] = ("installation incomplète" if
-                                         (ENV / (name + ".installing")).exists() else "absent")
-                    continue
-                if not (ROOT / script).is_file():
-                    self.states[name] = "module absent"
-                    continue
-                history = self.attempts[name]
-                history[:] = [t for t in history if now - t < 3600]
-                if len(history) >= 4 or (history and now - history[-1] < 10):
-                    continue
-                history.append(now)
-                try:
-                    env = model_env()
-                    if name == "voix":
-                        from phospho_voice import SECRET
-                        env["PHOSPHO_VOICE_KEY"] = SECRET
-                    # Le karaoké est un rattrapage de fond : priorité basse. La voix garde la priorité normale.
-                    priority = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if name == "karaoke" else 0
-                    self.children[name] = subprocess.Popen(
-                        [str(PYTHON), str(ROOT / script)], cwd=ROOT, env=env, stdin=subprocess.PIPE,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | priority)
-                    self.states[name] = "en marche"
-                except OSError as exc:
-                    self.states[name] = f"erreur : {exc}"
+            self._tick_locked(now)
+            vue = self.states.get("vue")
+        if vue != getattr(self, "_vue_dit", None):      # l'atelier des yeux, dans l'encadré YEUX de la console
+            self._vue_dit = vue
+            print(f"[VUE ATELIER] atelier : {vue}", flush=True)
+
+    def _tick_locked(self, now):
+        for name, script in SCRIPTS.items():
+            child = self.children.get(name)
+            if child and child.poll() is None:
+                continue
+            if child:
+                del self.children[name]
+                self.states[name] = f"arrêt inattendu (code {child.returncode})"
+            if not PYTHON.is_file() or not (ENV / (name + ".ready")).is_file():
+                self.states[name] = ("installation incomplète" if
+                                     (ENV / (name + ".installing")).exists() else "absent")
+                continue
+            if not (ROOT / script).is_file():
+                self.states[name] = "module absent"
+                continue
+            history = self.attempts[name]
+            history[:] = [t for t in history if now - t < 3600]
+            if len(history) >= 4 or (history and now - history[-1] < 10):
+                continue
+            history.append(now)
+            try:
+                env = model_env()
+                if name == "voix":
+                    from phospho_voice import SECRET
+                    env["PHOSPHO_VOICE_KEY"] = SECRET
+                elif name == "vue":
+                    from phospho_vue import SECRET as VUE_SECRET
+                    env["PHOSPHO_VUE_KEY"] = VUE_SECRET
+                # Le karaoké est un rattrapage de fond : priorité basse. La voix garde la priorité normale.
+                # Les yeux (vue) aussi : le jeu et la voix passent avant.
+                priority = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if name in ("karaoke", "vue") else 0
+                self.children[name] = subprocess.Popen(
+                    [str(PYTHON), str(ROOT / script)], cwd=ROOT, env=env, stdin=subprocess.PIPE,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | priority)
+                self.states[name] = "en marche"
+            except OSError as exc:
+                self.states[name] = f"erreur : {exc}"
 
     def _run(self):
         while not self.stop_event.is_set():

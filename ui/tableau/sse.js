@@ -56,7 +56,8 @@ function connectSSE() {
       const data = JSON.parse(e.data);
       if (state.beat_seq !== data.seq) state.beat_seq = data.seq;
       lastBeatTime = performance.now();
-      window.dispatchEvent(new CustomEvent('boxscreen:beat', { detail: { ts: data.timestamp, seq: data.seq } }));
+      // n et drops : seulement quand le morceau est analysé et calé (rythme_prevu.py) ; n % 4 == 0 en début de mesure
+      window.dispatchEvent(new CustomEvent('boxscreen:beat', { detail: { ts: data.timestamp, seq: data.seq, n: data.n, drops: data.drops } }));
       const dot = document.getElementById('beatdot');
       if (dot) {
         dot.style.transform = 'scale(1.8)';
@@ -71,6 +72,12 @@ function connectSSE() {
     }
   });
 
+  // Morceau analysé et calé : partie, montée, coupure, prochain drop (rythme_prevu.py), 4 fois par seconde
+  eventSource.addEventListener('structure', (e) => {
+    try { window.dispatchEvent(new CustomEvent('boxscreen:structure', { detail: JSON.parse(e.data) })); }
+    catch (err) {}
+  });
+
   eventSource.addEventListener('led_colors', (e) => {
     try {
       const data = JSON.parse(e.data);
@@ -82,6 +89,14 @@ function connectSSE() {
     } catch (err) {
       console.error('[sse] led_colors error:', err);
     }
+  });
+
+  // Les yeux de Phospho (phospho_vue.py) : regard en direct, accord, demande de photo, remarque
+  ['vue', 'vue_info', 'vue_demande', 'vue_remarque'].forEach(type => {
+    eventSource.addEventListener(type, e => {
+      try { window.dispatchEvent(new CustomEvent('boxscreen:' + type, { detail: JSON.parse(e.data) })); }
+      catch (err) {}
+    });
   });
 
   eventSource.addEventListener('phospho_voice', e => {

@@ -6,6 +6,7 @@ Panel launcher — switche entre les modes avec Ctrl+Shift+Fleche
   Ctrl+Shift+Bas    : HUD style précédent
   Ctrl+Alt+V        : simule Valorant ouvert dans les menus (écran + dashboard), re-appuyer pour revenir
   Ctrl+Alt+L        : ouvre ou ferme le labo sur le dashboard (pièce vide, copie de la chambre)
+  Ctrl+Alt+O        : les yeux de Phospho (caméra) : allume ou éteint, ou dit oui à sa demande de photo
 
 Modes    (contenu/fond) : ascii_vhs, video, image
 HUD styles (rendu HUD)  : full, terminal, clock, split, tiles, matrix
@@ -666,6 +667,16 @@ def _toggle_labo():
     except Exception as e:
         print(f"[LABO] Erreur bascule: {e}")
 
+def _vue_touche():
+    """Ctrl+Alt+O : comme la touche O du dashboard, de n'importe quelle fenêtre (phospho_vue.touche).
+    Allume ou éteint le regard de Phospho (caméra), ou dit oui à la photo qu'il demande."""
+    try:
+        import phospho_vue
+        info = phospho_vue.touche()
+        print(f"  >  yeux de Phospho -> {info['quoi']}")
+    except Exception as e:
+        print(f"[VUE] Erreur touche: {e}")
+
 def _resync_youtube():
     """Force resync via YouTube timecode via Ctrl+Shift+R"""
     try:
@@ -816,6 +827,7 @@ def _setup_hotkeys():
         (ctrl_alt, ord("V"), _toggle_valorant),
         (ctrl_alt, ord("G"), _toggle_fake_game),
         (ctrl_alt, ord("L"), _toggle_labo),
+        (ctrl_alt, ord("O"), _vue_touche),
         (ctrl_shift, 0x20, listen),
     ])
 
@@ -924,7 +936,7 @@ if __name__ == "__main__":
     with _mode_lock:
         mode, hud = MODES[_mode_idx], HUD_STYLES[_hud_idx]
     print(f"[LAUNCHER] Mode {mode} ({auto_label}) · HUD {hud} · http://localhost:7420")
-    print("[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant · Ctrl+Alt+G fausse partie · Ctrl+Alt+L labo")
+    print("[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant · Ctrl+Alt+G fausse partie · Ctrl+Alt+L labo · Ctrl+Alt+O yeux de Phospho")
 
     # App native Dear PyGui (--gui pour l'activer)
     try:

@@ -262,6 +262,7 @@
     leanS += (leanT - leanS) * Math.min(1, 0.05 * dt);
     target.rot += leanS * 6 * (1 - 0.6 * (target.sit || 0)); target.hd += leanS * 5;
     if (glanceUntil > now()) target.hd += glanceHd;
+    try { target.hd += vueTete(); } catch (e) {}                          // sa tête se tourne vers toi (caméra, regard.js)
     if (w.pose === 'attrape') { target.ll -= dragVx * 0.6; target.lr -= dragVx * 0.6; target.rot += dragVx * 0.25; }
     if (!reduce.matches && (w.pose === 'repos' || w.pose === 'salut' || w.pose === 'assis')) target.sq += Math.sin(t / 420) * 0.12;
     if (now() - lastBeat > 1500 || dragging) swayTarget = 0;

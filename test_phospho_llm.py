@@ -92,6 +92,9 @@ class Base(unittest.TestCase):
                                          API="http://127.0.0.1:11434", _state=dict(llm._state)))
         # Le journal de Phospho des tests ne touche jamais le vrai (phospho_journal.jsonl, phospho_vie.json)
         self.enterContext(patch.multiple(phospho_vie, JOURNAL=tmp / "journal.jsonl", STATE=tmp / "vie.json"))
+        # Ni la tenue du jour, ni le thérémine, ni les inventions : leurs vrais fichiers changeraient le prompt
+        self.enterContext(patch.multiple(phospho_vie, _dressing_prompt=Mock(return_value=""),
+                                         _inventions_prompt=Mock(return_value=""), _theremine=Mock(return_value="")))
         self.live = {"state": "MENUS"}
         self.valo = Mock(_lock=threading.Lock(), _state={"live": self.live, "matches": []})
         self.memory = Mock()
@@ -362,11 +365,44 @@ class Moments(Base):
             self.answer("9 à 13 sur Ascent, on se refait ça.")
             self.assertEqual(llm.tick(now=1_000_200), "9 à 13 sur Ascent, on se refait ça.")
         self.memory.speak.assert_called_once_with("9 à 13 sur Ascent, on se refait ça.", "taquin")
-        self.assertEqual(self.alerts.push.call_args.args[2], "good")
+        self.assertEqual(self.alerts.push.call_args.args[2], "bad")                     # défaite : en rouge
         entry = json.loads(llm.LOG.read_text(encoding="utf-8").splitlines()[-1])
         self.assertEqual(entry["dite"], "9 à 13 sur Ascent, on se refait ça.")
         self.assertEqual(self.alerts.push.call_args[0][:2], ("9 à 13 sur Ascent, on se refait ça.", "Phospho"))
         self.assertIsNone(llm.tick(now=1_000_210))                                   # pause entre deux
+
+    def _apres_match(self, match):
+        self.valo._state["matches"] = [dict(MATCH, match_id="m1")]
+        with patch.dict(sys.modules, lyrics_source=Mock(get_state=Mock(return_value=None))):
+            self.assertIsNone(llm.tick(now=1_000_000))                               # repère au démarrage
+            self.valo._state["matches"] = [match]
+            self.answer("Bien joué sur Ascent.")
+            return llm.tick(now=1_000_200)
+
+    def test_victoire_en_vert_sur_le_boitier(self):
+        self.assertEqual(self._apres_match(dict(MATCH, result="win", rounds_won=13, rounds_lost=9)),
+                         "Bien joué sur Ascent.")
+        self.assertEqual(self.alerts.push.call_args.args[2], "good")
+
+    def test_egalite_sans_couleur(self):
+        self._apres_match(dict(MATCH, result="draw", rounds_won=12, rounds_lost=12))
+        self.assertEqual(self.alerts.push.call_args.args[2], "")
+
+    def test_escarmouche_dans_la_bulle_seulement(self):
+        for mode in ("Escarmouche", "skirmish_2v2"):
+            with self.subTest(mode=mode):
+                self.alerts.reset_mock(); self.memory.reset_mock()
+                llm._state.update(last_gen=0.0, match=None)
+                llm.LINES.unlink(missing_ok=True)
+                self.assertEqual(self._apres_match(dict(MATCH, mode=mode)), "Bien joué sur Ascent.")
+                self.memory.speak.assert_called_once()
+                self.alerts.push.assert_not_called()
+
+    def test_escarmouche_reconnue(self):
+        self.assertTrue(llm.is_skirmish({"mode": "Escarmouche 2v2"}))
+        self.assertTrue(llm.is_skirmish({"mode": "", "queue_id": "skirmish"}))
+        self.assertFalse(llm.is_skirmish({"mode": "Compétition"}))
+        self.assertFalse(llm.is_skirmish({}))
 
     def test_jour_reessaye_apres_echec_et_enregistre_apres_la_bulle(self):
         now = time.mktime((2026, 12, 2, 10, 0, 0, 0, 0, -1))
@@ -1179,6 +1215,30 @@ class Vie(Base):
         self.assertIsNone(llm._vie(t0 + self.away))
         self.assertEqual(phospho_vie._state()["a_ecrire"]["essais"], 0)                 # pas un essai de perdu
 
+
+
+class RemarquePhoto(unittest.TestCase):
+    """La phrase de Phospho après une photo (phospho_vue.py) : Claude seulement."""
+
+    def test_claude_ecrit_sans_balises(self):
+        from unittest.mock import patch
+        import phospho_llm as llm
+        vu = {}
+        def fake(messages, schema, **k):
+            vu["m"] = messages
+            return json.dumps({"reponse": "« Hedi, cette <en>cap</en> noire, tu sors ? »"})
+        with patch.object(llm, "settings", lambda: {"enabled": True}), patch.object(llm, "_in_game", lambda: False), \
+                patch.object(llm, "_claude_ready", lambda: True), patch.object(llm, "_claude", fake):
+            self.assertEqual("Hedi, cette cap noire, tu sors ?", llm.remarque_photo({"tenue": "casquette noire", "fait": ""}, "tenue : sweat"))
+        self.assertIn("casquette noire", vu["m"][1]["content"])
+        self.assertIn("la dernière fois", vu["m"][1]["content"])
+
+    def test_sans_claude_rien(self):
+        from unittest.mock import patch
+        import phospho_llm as llm
+        with patch.object(llm, "settings", lambda: {"enabled": True}), patch.object(llm, "_in_game", lambda: False), \
+                patch.object(llm, "_claude_ready", lambda: False):
+            self.assertIsNone(llm.remarque_photo({"tenue": "x"}))
 
 if __name__ == "__main__":
     unittest.main()

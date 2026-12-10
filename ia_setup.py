@@ -10,7 +10,11 @@ PACKAGES = {
     "karaoke": ["stable-ts", "demucs", "faster-whisper", "yt-dlp[default]", "imageio-ffmpeg"],
     "voix": ["sounddevice", "numpy", "faster-whisper", "openwakeword", "piper-tts", "lingua-language-detector",
              "livekit"],  # livekit : annuleur d'écho WebRTC (musique des enceintes)
+    "vue": ["mediapipe", "numpy", "imageio-ffmpeg"],   # les yeux de Phospho (vue_worker.py), sur le processeur
 }
+# Le modèle du visage de MediaPipe (Face Landmarker), rangé dans .phospho-ia/models
+VISAGE_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/"
+              "float16/1/face_landmarker.task")
 
 
 BIG_WHISPER = "large-v3-turbo"     # le même nom que BIG_MODEL dans voice_worker.py
@@ -34,6 +38,17 @@ def update():
     print("yt-dlp à jour.")
 
 
+def analyse():
+    """Ajoute librosa à l'atelier karaoké : l'analyse de la structure sonore (analyse_calcul.py) en a besoin.
+    align_worker.py la prend en compte à son prochain lancement (relancer le launcher)."""
+    if not PYTHON.exists() or not (ENV / "karaoke.ready").is_file():
+        raise RuntimeError("Atelier karaoké absent : lance d'abord py -3.12 ia_setup.py karaoke")
+    subprocess.run([str(PYTHON), "-m", "pip", "install", "librosa"], check=True)
+    check = "import librosa, sklearn, scipy.signal\nfrom demucs.pretrained import get_model\nget_model('htdemucs')\n"
+    subprocess.run([str(PYTHON), "-c", check], check=True, env=model_env(), cwd=ENV)
+    print("Analyse prête. Relance le launcher pour qu'elle démarre.")
+
+
 def install(name):
     if sys.version_info[:2] != (3, 12):
         raise RuntimeError("Utilise Python 3.12 : py -3.12 ia_setup.py " + name)
@@ -53,6 +68,18 @@ if not shutil.which('ffmpeg'):
 get_model('htdemucs')
 stable_whisper.load_model('small', device='cpu')
 """
+    elif name == "vue":
+        check = f"""import shutil, sys, urllib.request, imageio_ffmpeg, numpy
+from pathlib import Path
+import mediapipe
+from mediapipe.tasks.python import vision
+if not shutil.which('ffmpeg'):
+    shutil.copyfile(imageio_ffmpeg.get_ffmpeg_exe(), Path(sys.executable).with_name('ffmpeg.exe'))
+modele = Path({str(ENV / "models" / "face_landmarker.task")!r})
+modele.parent.mkdir(parents=True, exist_ok=True)
+if not modele.is_file():
+    urllib.request.urlretrieve({VISAGE_URL!r}, modele)
+"""
     else:
         check = """import sounddevice, numpy, onnxruntime, piper, lingua
 from livekit.rtc import AudioProcessingModule
@@ -69,10 +96,11 @@ download_models(model_names=['hey_jarvis'])
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("chantier", choices=[*PACKAGES, "maj", "whisper"],
-                        help="karaoke, voix, maj (met yt-dlp à jour) ou whisper (gros modèle des demandes)")
+    parser.add_argument("chantier", choices=[*PACKAGES, "maj", "whisper", "analyse"],
+                        help="karaoke, voix, vue (les yeux de Phospho), maj (met yt-dlp à jour), whisper (gros modèle des demandes) "
+                             "ou analyse (librosa, pour l'analyse des morceaux)")
     try:
         chantier = parser.parse_args().chantier
-        {"maj": update, "whisper": whisper}.get(chantier, lambda: install(chantier))()
+        {"maj": update, "whisper": whisper, "analyse": analyse}.get(chantier, lambda: install(chantier))()
     except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
         raise SystemExit(f"Installation incomplète : {exc}") from exc
