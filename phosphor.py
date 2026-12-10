@@ -12,6 +12,13 @@ sys.path.insert(0, str(Path(__file__).parent / '.phosphor-deps'))
 # Dossier du Chrome à part du dashboard (hors git).
 PROFILE_DIR = Path(__file__).resolve().parent / '.phosphor-profile'
 
+# Fenêtre du prompteur : Phospho seul, en hologramme, plein écran sur l'écran le plus à gauche.
+# Pas ouverte s'il n'y a qu'un écran ou si l'écran de gauche est l'écran principal (prompteur débranché).
+# Pour ne pas l'ouvrir : python3 launcher.py --sans-prompteur
+PROMPTEUR_ADRESSE = '/phospho?vitre=1&holo=1'
+DASHBOARD_TITRE = 'Hedji’s Dashboard'
+PROMPTEUR_TITRE = 'Phospho'   # <title> de phospho_page.html
+
 
 def _find_app_browser():
     """Chrome en priorité, sinon Edge (toujours présent sur Windows)."""
@@ -29,8 +36,8 @@ def _find_app_browser():
     return None
 
 
-def _right_monitor():
-    """Rectangle (gauche, haut, droite, bas) de l'écran le plus à droite."""
+def _monitors():
+    """Rectangles (gauche, haut, droite, bas) de tous les écrans."""
     import ctypes
     from ctypes import wintypes
     try:
@@ -47,10 +54,36 @@ def _right_monitor():
         return 1
 
     ctypes.windll.user32.EnumDisplayMonitors(None, None, proc_t(_cb), 0)
+    return rects
+
+
+def _right_monitor():
+    """Rectangle (gauche, haut, droite, bas) de l'écran le plus à droite."""
+    rects = _monitors()
     return max(rects, key=lambda r: r[0]) if rects else None
 
 
-def _find_phosphor_window(timeout=20.0):
+def ecran_prompteur(rects):
+    """L'écran le plus à gauche, ou None : un seul écran, ou l'écran de gauche est l'écran principal
+    (il contient le point 0,0), ce qui veut dire que le prompteur est débranché."""
+    if len(rects) < 2:
+        return None
+    r = min(rects, key=lambda r: r[0])
+    if r[0] <= 0 < r[2] and r[1] <= 0 < r[3]:
+        return None
+    return r
+
+
+def titre_va(titre, quoi='dashboard'):
+    """Le titre d'une fenêtre Chrome est-il celui du dashboard, ou celui du prompteur ?
+    Pendant le chargement, le titre est l'adresse : on les sépare par « /phospho »."""
+    adresse = titre.startswith('127.0.0.1:7420')
+    if quoi == 'prompteur':
+        return titre == PROMPTEUR_TITRE or (adresse and '/phospho' in titre)
+    return titre == DASHBOARD_TITRE or (adresse and '/phospho' not in titre)
+
+
+def _find_phosphor_window(timeout=20.0, quoi='dashboard'):
     import ctypes
     import time
     from ctypes import wintypes
@@ -68,7 +101,7 @@ def _find_phosphor_window(timeout=20.0):
         title = ctypes.create_unicode_buffer(256)
         user32.GetWindowTextW(hwnd, title, 256)
         # Titre exact de la fenêtre app (un onglet normal finit par « - Google Chrome »)
-        if title.value == 'Hedji’s Dashboard' or title.value.startswith('127.0.0.1:7420'):
+        if titre_va(title.value, quoi):
             found.append(hwnd)
             return False
         return True
@@ -100,14 +133,14 @@ def _focus_existing_window():
         return False
 
 
-def _place_fullscreen(rect):
-    """Déplace la fenêtre Phosphor sur l'écran voulu puis la passe en plein écran (F11)."""
+def _place_fullscreen(rect, quoi='dashboard'):
+    """Déplace la fenêtre Phosphor (ou celle du prompteur) sur l'écran voulu puis la passe en plein écran (F11)."""
     try:
         import ctypes
         import time
         from ctypes import wintypes
         user32 = ctypes.windll.user32
-        hwnd = _find_phosphor_window()
+        hwnd = _find_phosphor_window(quoi=quoi)
         if not hwnd:
             return
         time.sleep(0.5)  # laisse Chrome finir d'ouvrir la fenêtre
@@ -137,6 +170,7 @@ def open_ui(url):
     if exe:
         if _focus_existing_window():
             print('[Phosphor] fenêtre déjà ouverte : je la réutilise')
+            threading.Thread(target=open_prompteur, args=(url,)).start()
             return
         rect = None
         try:
@@ -161,11 +195,43 @@ def open_ui(url):
         except OSError:
             webbrowser.open(url)
             return
-        if rect and '--windowed' not in sys.argv:
-            # Thread non-daemon : il finit son travail même si le script s'arrête juste après.
-            threading.Thread(target=_place_fullscreen, args=(rect,)).start()
+        place = rect if rect and '--windowed' not in sys.argv else None
+        # Thread non-daemon : il finit son travail même si le script s'arrête juste après.
+        # Le dashboard d'abord, puis le prompteur : deux F11 en même temps se marcheraient dessus.
+        threading.Thread(target=_dashboard_puis_prompteur, args=(url, place)).start()
         return
     webbrowser.open(url)
+
+
+def _dashboard_puis_prompteur(url, rect):
+    if rect:
+        _place_fullscreen(rect)
+    open_prompteur(url)
+
+
+def open_prompteur(url):
+    """Ouvre Phospho en hologramme (PROMPTEUR_ADRESSE) en plein écran sur l'écran de gauche, une seule fois."""
+    if '--sans-prompteur' in sys.argv:
+        return
+    exe = _find_app_browser()
+    if not exe:
+        return
+    try:
+        rect = ecran_prompteur(_monitors())
+        if not rect:
+            print('[Phosphor] pas d\'écran du prompteur à gauche : pas de fenêtre hologramme')
+            return
+        if _find_phosphor_window(timeout=0, quoi='prompteur'):
+            print('[Phosphor] fenêtre du prompteur déjà ouverte : je la garde')
+            return
+        left, top, right, bottom = rect
+        subprocess.Popen([exe, f'--app={url}{PROMPTEUR_ADRESSE}', f'--user-data-dir={PROFILE_DIR}',
+                          '--no-first-run', '--no-default-browser-check',
+                          f'--window-position={left + 50},{top + 50}',
+                          f'--window-size={right - left - 100},{bottom - top - 100}'])
+        _place_fullscreen(rect, 'prompteur')
+    except Exception as e:
+        print(f'[Phosphor] fenêtre du prompteur impossible : {e}')
 
 def main():
     url = 'http://127.0.0.1:7420'

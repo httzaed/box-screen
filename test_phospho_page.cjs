@@ -86,3 +86,58 @@ test('le mode vitre : fond noir pur, Phospho seul, et la page du téléphone ne 
   assert.ok(/#ph\{[^}]*\}/.test(html) && !/^#ph\{[^}]*filter/m.test(html), 'pas de filtre hors du mode vitre');
   assert.ok(html.includes("document.body.classList.add('vitre')"));
 });
+
+test('le mode vitre : la taille de Phospho se règle, entre 40 et 100 %', () => {
+  assert.strictEqual(vitre('?vitre=1').taille, 85);
+  assert.strictEqual(vitre('?vitre=1&taille=70').taille, 70);
+  assert.strictEqual(vitre('?taille=60&vitre=2').taille, 60);
+  assert.strictEqual(vitre('?vitre=1&taille=5').taille, 40);
+  assert.strictEqual(vitre('?vitre=1&taille=300').taille, 100);
+  assert.strictEqual(vitre('?vitre=1&taille=abc').taille, 85);
+  assert.strictEqual(vitre('?taille=70'), null, 'sans ?vitre, la taille ne fait rien');
+  assert.ok(html.includes('body.vitre #ph{height:var(--vitre-taille,85%)'));
+  assert.ok(html.includes("setProperty('--vitre-taille', modeVitre.taille + '%')"));
+});
+
+test('le mode hologramme : seulement avec le mode vitre, et dans la couleur du thème', () => {
+  assert.strictEqual(vitre('?vitre=1').holo, false);
+  assert.strictEqual(vitre('?vitre=1&holo=1').holo, true);
+  assert.strictEqual(vitre('?holo&vitre=2').holo, true);
+  assert.strictEqual(vitre('?vitre=1&holo=0').holo, false);
+  assert.strictEqual(vitre('?holo=1'), null, 'sans ?vitre, pas d\'hologramme');
+  assert.strictEqual(vitre('?vitre=1&holo=1&taille=70').taille, 70);
+  assert.ok(html.includes('body.holo #ph svg *{fill:none!important;stroke:var(--grn)!important'), 'au trait, dans la couleur du thème');
+  assert.ok(html.includes("classList.toggle('holo', modeVitre.holo)"));
+  assert.ok(/prefers-reduced-motion:reduce\)\{body\.holo/.test(html), 'pas d\'animation si le système le demande');
+});
+
+test('le rouge suit le dashboard : Valorant ouvert, pas seulement en partie', () => {
+  assert.ok(html.includes("const t = (co.valo ?? co.in_game) ? 'valo' : 'normal';"));
+});
+
+test('le mode vitre : tous les effets hors partie, coupés en partie (2 images/s)', () => {
+  assert.ok(html.includes('const VITRE_IPS_JEU = 2;'));
+  assert.ok(html.includes('const jeu = !!(modeVitre && S.co && S.co.in_game);'), 'la page du téléphone ne ralentit jamais');
+  assert.ok(html.includes("document.body.classList.toggle('repos', jeu)"));
+  assert.ok(html.includes('body.holo #ph{filter:drop-shadow(0 0 3px var(--grn))'), 'la lueur est revenue');
+  assert.ok(html.includes('body.holo.repos #ph{filter:none}'), 'plus de lueur en partie');
+  assert.ok(html.includes('body.vitre.repos #holo-balai{display:none}'), 'plus de halo qui monte en partie');
+  assert.ok(html.includes('mix-blend-mode:color-dodge'));
+});
+
+test('hologramme : bras et jambes fondus en une silhouette chacun', () => {
+  for (const id of ['bxm-arml', 'bxm-armr', 'bxm-legl', 'bxm-legr']) assert.ok(html.includes('#' + id), id);
+  assert.ok(html.includes('{filter:url(#holo-union)!important}'));
+  assert.ok(html.includes('id="holo-union"') && html.includes('operator="erode"'));
+});
+
+test('hologramme : pas de sacoche devant le kilt, l\'épingle reste', () => {
+  assert.ok(html.includes('body.holo #ph svg .kilt-sporran{display:none!important}'));
+  assert.ok(!/kilt-avant>g\[transform/.test(html));
+});
+
+test('hologramme : tête à une seule épaisseur, pas de pantalon sous le kilt', () => {
+  assert.ok(html.includes('#bxm-head>rect[fill="url(#bxm-side)"]:not([x="82"])'));
+  assert.ok(html.includes('#bxm-head>rect[fill="url(#bxm-case)"]{fill:#000!important}'));
+  assert.ok(html.includes(':is(#bxm-thighl,#bxm-thighr,#bxm-shinl>path,#bxm-shinr>path){display:none!important}'));
+});

@@ -13,7 +13,7 @@
    Servie par control_server.py (phospho_page.py). En direct, c'est le vrai Phospho du dashboard : sa pose arrive
    par /api/phospho/live (voir « Le vrai Phospho en direct »). Sinon la page l'anime elle-même avec le dessin du kit
    (/phospho/kit/<tenue>.svg), ou les images PNG du kit (/jeu/kit/). Elle ne fait que lire : aucun envoi au serveur.
-   Bouton « Ses trucs » : humeur, musique, nuits, thérémine, chambre, journée.
+   Bouton « Ses trucs » : humeur, musique, nuits, thérémine, dressing, chambre, journée.
    Mode vitre : /phospho?vitre=1, pour la vitre d'un prompteur (voir « Mode vitre » plus bas).
    Bouton ☀ : garde l'écran allumé. Seulement en https (port 7443, voir phospho_https.py) : en http, il explique quoi faire. Test : node --test test_phospho_page.cjs */
 /*POLICES*/
@@ -128,16 +128,61 @@ a.lien{color:var(--grn)}
 
 /* ── Mode vitre : /phospho?vitre=1 ──
    Pour la vitre d'un prompteur. Sur une vitre, le noir ne se voit pas et le sombre se voit mal :
-   fond noir pur, Phospho seul sur toute la hauteur, couleurs éclaircies (filtre #vitre-clair).
-   ?vitre=2 ou ?vitre=3 : encore plus clair. Le réglage est dans vitre() (script). Rien ne change sans ?vitre. */
+   fond noir pur, Phospho seul, couleurs éclaircies (filtre #vitre-clair).
+   ?vitre=2 ou ?vitre=3 : encore plus clair. Taille : 85 % de la hauteur, réglable avec &taille=70 (de 40 à 100).
+   &holo=1 : mode hologramme (plus bas). Les réglages sont dans vitre() (script). Rien ne change sans ?vitre. */
 body.vitre,body.vitre.valo{background:#000;cursor:none}
 body.vitre #haut,body.vitre #trucs,body.vitre #bulle,body.vitre #aide,body.vitre #voile,body.vitre #tiroir{display:none!important}
 body.vitre #scene{padding:4vh 0 3vh;background:none}
 body.vitre #scene::after{display:none}
-body.vitre #ph{max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-clair)}
+body.vitre #ph{height:var(--vitre-taille,85%);max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-clair)}
+
+/* Mode hologramme : /phospho?vitre=1&holo=1 (seulement avec le mode vitre).
+   Phospho au trait : chaque forme du dessin perd son remplissage et garde seulement son contour, dans la
+   couleur du thème (vert, ou rouge en Valorant). Ça marche aussi avec le dessin en direct du dashboard.
+   Autour : fines lignes qui défilent, bande de lumière qui le balaie, faisceau à ses pieds, petits sauts d'image.
+   Tout ce qui est noir reste invisible sur la vitre. */
+body.holo #scene{background:#000}
+body.holo #ph{filter:drop-shadow(0 0 3px var(--grn));animation:holo-saut 7s steps(1,end) infinite}
+body.holo #ph svg *{fill:none!important;stroke:var(--grn)!important;stroke-width:1.2px!important;vector-effect:non-scaling-stroke;filter:none!important}
+body.holo #ph svg defs *{stroke:none!important}
+/* La sacoche devant le kilt (sporran) : au trait, on aurait dit un joint. Cachée en hologramme seulement (l'épingle reste). */
+body.holo #ph svg .kilt-sporran{display:none!important}
+/* Tête : le boîtier est dessiné en 5 couches de côté + la face. Au trait, ça empilait 6 contours.
+   On garde la couche du fond (la profondeur) et la face, remplie de noir pour cacher ce qui passe derrière,
+   et on retire les doublons (reflet du bord, trait du haut, cadre noir de l'écran). */
+body.holo #ph svg #bxm-head>rect[fill="url(#bxm-side)"]:not([x="82"]),body.holo #ph svg #bxm-head>rect[x="65.5"],body.holo #ph svg #bxm-head>line,body.holo #ph svg #bxm-head>rect[x="84"]{display:none!important}
+body.holo #ph svg #bxm-head>rect[fill="url(#bxm-case)"]{fill:#000!important}
+/* Pas de pantalon sous le kilt : cuisses et haut des tibias cachés, le kilt et les chaussures restent. */
+body.holo #ph svg :is(#bxm-thighl,#bxm-thighr,#bxm-shinl>path,#bxm-shinr>path){display:none!important}
+/* Membres fondus : chaque bras (avant-bras et main compris) et chaque jambe (chaussure comprise) devient une seule
+   silhouette pleine, dont on ne garde que le contour (filtre #holo-union) ; le dedans est noir, donc invisible sur la
+   vitre, et cache ce qui passe derrière. Les groupes viennent du dessin (bxm-arml, bxm-forel dedans, etc.). */
+body.holo #ph svg :is(#bxm-arml,#bxm-armr,#bxm-legl,#bxm-legr){filter:url(#holo-union)!important}
+body.holo #ph svg :is(#bxm-arml,#bxm-armr,#bxm-legl,#bxm-legr) *{fill:#000!important;stroke:#000!important}
+body.holo #scene::before{content:"";position:absolute;left:50%;bottom:0;width:min(64vh,90vw);height:100%;transform:translateX(-50%);pointer-events:none;
+  background:radial-gradient(ellipse 44% 4% at 50% 96.6%,var(--grn),transparent 72%),
+             linear-gradient(to top,color-mix(in srgb,var(--grn) 26%,transparent),transparent 60%);
+  clip-path:polygon(36% 100%,64% 100%,100% 0,0 0);opacity:.6;animation:holo-souffle 3.2s ease-in-out infinite}
+body.holo #scene::after{display:block;inset:-8px 0;z-index:3;opacity:1;
+  background:repeating-linear-gradient(to bottom,transparent 0 3px,rgba(0,0,0,.5) 3px 4px);animation:holo-lignes 1.4s linear infinite}
+#holo-balai{display:none}
+body.holo #holo-balai{display:block;position:absolute;left:0;right:0;bottom:-20vh;height:18vh;z-index:2;pointer-events:none;
+  background:linear-gradient(to top,transparent,rgba(255,255,255,.5),transparent);mix-blend-mode:color-dodge;will-change:transform;animation:holo-balai 4.5s linear infinite}
+@keyframes holo-lignes{to{transform:translateY(-8px)}}
+@keyframes holo-souffle{50%{opacity:.42}}
+@keyframes holo-balai{to{transform:translateY(-140vh)}}
+@keyframes holo-saut{0%,100%{transform:none;opacity:1}93%{transform:translateX(-5px) skewX(1.5deg);opacity:.72}94%{transform:translateX(4px);opacity:.9}95%{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){body.holo #ph,body.holo #scene::before,body.holo #scene::after,body.holo #holo-balai{animation:none}}
+/* En partie de Valorant (classe repos, posée par suivante()) : on laisse la carte graphique au jeu.
+   Phospho redessiné 2 fois par seconde, plus de lueur autour des traits, plus de halo qui monte, effets figés.
+   Hors partie, tous les effets tournent à plein (60 images par seconde). */
+body.vitre.repos #ph,body.vitre.repos #scene::before,body.vitre.repos #scene::after{animation-play-state:paused}
+body.holo.repos #ph{filter:none}
+body.vitre.repos #holo-balai{display:none}
 </style></head><body>
-<div id="scene"><div id="ph" role="img" aria-label="Phospho"></div></div>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="vitre-clair" color-interpolation-filters="sRGB" x="-15%" y="-15%" width="130%" height="130%"><feComponentTransfer><feFuncR type="gamma" exponent="1"/><feFuncG type="gamma" exponent="1"/><feFuncB type="gamma" exponent="1"/></feComponentTransfer></filter></svg>
+<div id="scene"><div id="ph" role="img" aria-label="Phospho"></div><i id="holo-balai"></i></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="vitre-clair" color-interpolation-filters="sRGB" x="-15%" y="-15%" width="130%" height="130%"><feComponentTransfer><feFuncR type="gamma" exponent="1"/><feFuncG type="gamma" exponent="1"/><feFuncB type="gamma" exponent="1"/></feComponentTransfer></filter><filter id="holo-union" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="erode" radius="1.4" result="dedans"/><feComposite in="SourceAlpha" in2="dedans" operator="out" result="bord"/><feFlood style="flood-color:var(--grn)"/><feComposite in2="bord" operator="in" result="trait"/><feFlood flood-color="#000"/><feComposite in2="dedans" operator="in" result="plein"/><feMerge><feMergeNode in="plein"/><feMergeNode in="trait"/></feMerge></filter></svg>
 <div id="haut">
   <div id="etat" class="loin"><i></i><span>Connexion…</span></div>
   <button class="rond" id="eveil" title="Garder l'écran allumé" aria-label="Garder l'écran allumé" aria-pressed="false">☀&#xFE0E;</button>
@@ -192,12 +237,17 @@ body.vitre #ph{max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-cla
 
   // Le mode vitre (/phospho?vitre=1) : 1, 2 ou 3, de plus en plus clair. Sans ?vitre, ou ?vitre=0 : rien.
   // L'exposant éclaircit les couleurs sombres sans toucher au noir (1 = rien, plus petit = plus clair).
-  const VITRE_EXPOSANTS = [0.6, 0.45, 0.35];
+  // &taille=70 : la hauteur de Phospho, en % de celle de l'écran (de 40 à 100, 85 sans rien dire).
+  // &holo=1 : mode hologramme (une seule couleur, lignes, faisceau).
+  const VITRE_EXPOSANTS = [0.6, 0.45, 0.35], VITRE_TAILLE = 85;
   function vitre(recherche) {
     const m = /[?&]vitre(?:=([^&]*))?(?:&|$)/.exec(recherche || '');
     if (!m || m[1] === '0') return null;
     const niveau = Math.max(1, Math.min(3, parseInt(m[1], 10) || 1));
-    return { niveau, exposant: VITRE_EXPOSANTS[niveau - 1] };
+    const t = /[?&]taille=(\d+)(?:&|$)/.exec(recherche);
+    const taille = t ? Math.max(40, Math.min(100, +t[1])) : VITRE_TAILLE;
+    const h = /[?&]holo(?:=([^&]*))?(?:&|$)/.exec(recherche);
+    return { niveau, exposant: VITRE_EXPOSANTS[niveau - 1], taille, holo: !!h && h[1] !== '0' };
   }
 
   // ── Dessin ──
@@ -291,7 +341,8 @@ body.vitre #ph{max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-cla
     try {
       const co = await getJSON('/api/phospho/companion');
       S.co = co; S.vu = Date.now();
-      const t = co.in_game ? 'valo' : 'normal';
+      // Rouge en même temps que le dashboard : dès que Valorant est ouvert (co.valo), pas seulement en partie
+      const t = (co.valo ?? co.in_game) ? 'valo' : 'normal';
       document.body.classList.toggle('valo', t === 'valo');
       if (direct.actif) tenue = t;
       else if (t !== tenue || (!svg && !img) || (!svg && !dessins[t].texte && now() - dessins[t].at > 30000 && await dessin(t))) await poser(t);
@@ -357,7 +408,7 @@ body.vitre #ph{max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-cla
   }
   function boucle() {
     const t = now(), dt = Math.min(64, t - dernier); dernier = t;
-    if (direct.actif) { tickDirect(dt); if (!document.hidden) requestAnimationFrame(boucle); return; }
+    if (direct.actif) { tickDirect(dt); suivante(); return; }
     const f = etatVisage(t);
     montrer(f);
     const c = cible(t, visage || f), k = 1 - Math.exp(-dt / 90);
@@ -384,7 +435,17 @@ body.vitre #ph{max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-cla
     } else if (img) {
       img.style.transform = `translateY(${(cur.y * 0.7).toFixed(1)}px) rotate(${(cur.hd * 0.4).toFixed(2)}deg) scaleY(${(1 - cur.sq * 0.02).toFixed(3)})`;
     }
-    if (!document.hidden) requestAnimationFrame(boucle);
+    suivante();
+  }
+  // L'image suivante : à chaque image de l'écran. Mode vitre, pendant une partie de Valorant :
+  // seulement 2 images par seconde et effets coupés (classe repos), pour laisser la carte graphique au jeu.
+  const VITRE_IPS_JEU = 2;
+  function suivante() {
+    if (document.hidden) return;
+    const jeu = !!(modeVitre && S.co && S.co.in_game);
+    if (modeVitre) document.body.classList.toggle('repos', jeu);
+    if (!jeu) { requestAnimationFrame(boucle); return; }
+    setTimeout(() => requestAnimationFrame(boucle), 1000 / VITRE_IPS_JEU);
   }
 
   // Petites envies quand rien ne se passe : il regarde ailleurs, fait un signe
@@ -528,7 +589,7 @@ body.vitre #ph{max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-cla
   // ── Le tiroir « Ses trucs » ──
   const tiroir = $('tiroir'), voile = $('voile'), onglets = $('onglets'), contenu = $('contenu'), bouton = $('trucs');
   function pastille(on) { bouton.querySelector('.pastille').hidden = !on; const b = onglets.querySelector('[data-o="nuits"]'); if (b) b.classList.toggle('nouveau', on); }
-  const ONGLETS = [['humeur', 'Humeur'], ['musique', 'Musique'], ['nuits', 'Ses nuits'], ['theremine', 'Thérémine'], ['chambre', 'Chambre'], ['journee', 'Sa journée']];
+  const ONGLETS = [['humeur', 'Humeur'], ['musique', 'Musique'], ['nuits', 'Ses nuits'], ['theremine', 'Thérémine'], ['dressing', 'Dressing'], ['chambre', 'Chambre'], ['journee', 'Sa journée']];
   let onglet = 'humeur';
   try { const o = localStorage.getItem('phospho-page-onglet'); if (ONGLETS.some(x => x[0] === o)) onglet = o; } catch (e) {}
   onglets.innerHTML = ONGLETS.map(([k, n]) => `<button role="tab" data-o="${k}" aria-selected="${k === onglet}">${n}</button>`).join('');
@@ -611,6 +672,15 @@ body.vitre #ph{max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-cla
       html += bloc('Son cahier', (t.cahier || []).length ? t.cahier.slice().reverse().map(l =>
         `<div style="margin:6px 0 12px"><b>Leçon ${l.n} · ${esc(l.titre)}</b> <span class="petit">${esc(l.jour)}</span><div class="texte petit">${esc(t.prof)} : ${esc(l.prof)}</div></div>`).join('')
         : '<div class="petit">Pas encore de leçon. Il en prend une la nuit, en secret.</div>');
+      return html;
+    },
+    async dressing() {
+      const d = await getJSON('/api/phospho/dressing'), t = d.tenue || {};
+      let html = bloc('Aujourd\'hui', `<div class="gros">${esc(t.nom || '')}</div><div class="texte">« ${esc(t.raison || '')} »</div>
+        <div class="petit">${t.par === 'hedi' ? 'Choisie par toi' : 'Choisie par lui'}</div>`);
+      html += bloc('Sa garde-robe', (d.garde_robe || []).map(g => `<div class="ligne"><span>${esc(g.nom)}</span><span class="petit">${esc(g.depuis || 'de base')}</span></div>`).join('')
+        + (d.a_venir ? `<div class="petit" style="margin-top:8px">Encore ${d.a_venir} cintre${d.a_venir > 1 ? 's' : ''} vide${d.a_venir > 1 ? 's' : ''}. La surprise reste entière.</div>` : ''));
+      if (d.couture && d.couture.etape) html += bloc('Sur le métier', `<div class="petit">Un projet sous le drap · nuit ${d.couture.etape} sur ${d.couture.nuits}</div>`);
       return html;
     },
     async chambre() {
@@ -702,7 +772,9 @@ body.vitre #ph{max-height:none;max-width:100vw;cursor:none;filter:url(#vitre-cla
   const modeVitre = vitre(location.search);
   if (modeVitre) {
     document.body.classList.add('vitre');
+    document.body.style.setProperty('--vitre-taille', modeVitre.taille + '%');
     document.querySelectorAll('#vitre-clair [exponent]').forEach(n => n.setAttribute('exponent', modeVitre.exposant));
+    document.body.classList.toggle('holo', modeVitre.holo);
   }
 
   // ── Démarrage ──
