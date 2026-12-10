@@ -77,6 +77,8 @@ class MirrorHours(unittest.TestCase):
         self.enterContext(patch("phospho_journee.briefing", return_value=None))
         self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))   # le thérémine a ses tests
         self.enterContext(patch.object(memory, "_classement_waiting", return_value=False))
+        self.enterContext(patch.object(memory, "_chantier_a_dire", return_value=None))
+        self.enterContext(patch.object(memory, "_menage_a_dire", return_value=False))   # le ménage a ses tests
 
     def poll(self):
         return memory.state(dict, allow_mirror=True)
@@ -147,6 +149,8 @@ class Briefing(unittest.TestCase):
         self.text = self.enterContext(patch("phospho_journee.briefing", return_value="Salut Hedi. Hier : 2 parties."))
         self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))   # le thérémine a ses tests
         self.enterContext(patch.object(memory, "_classement_waiting", return_value=False))
+        self.enterContext(patch.object(memory, "_chantier_a_dire", return_value=None))
+        self.enterContext(patch.object(memory, "_menage_a_dire", return_value=False))   # le ménage a ses tests
 
     def poll(self, mirror=True):
         return memory.state(dict, allow_mirror=mirror)
@@ -204,6 +208,8 @@ class Offers(unittest.TestCase):
         self.enterContext(patch.object(memory, "_calm", return_value=True))
         self.concert = self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))
         self.classement = self.enterContext(patch.object(memory, "_classement_waiting", return_value=False))
+        self.chantier = self.enterContext(patch.object(memory, "_chantier_a_dire", return_value=None))
+        self.menage = self.enterContext(patch.object(memory, "_menage_a_dire", return_value=False))
         self.mood = self.enterContext(patch("phospho_humeur.record"))
         self.enterContext(patch("phospho_humeur.day_at", side_effect=lambda t: f"jour-{int(t // memory.DAY)}"))
         self.gouts = self.enterContext(patch("phospho_gouts.snapshot", return_value={
@@ -251,6 +257,39 @@ class Offers(unittest.TestCase):
         self.assertTrue(self.pet.like(self.pet.serial, self.now + 10))
         self.assertEqual(self.pet.show["what"], "classement")
         self.launch.assert_not_called()
+
+    def test_il_dit_ce_qu_il_a_vu_de_l_appart_puis_les_led_en_or_quand_c_est_range(self):
+        self.menage.return_value = True
+        with patch("menage.parler", return_value=("Hedi, ça s'entasse.", "taquin", False)) as parle, \
+                patch.object(memory, "_leds_or") as leds:
+            self.pet.autonomous(self.now)
+        parle.assert_called_once()
+        self.assertEqual((self.pet.message, self.pet.mood, self.pet.label), ("Hedi, ça s'entasse.", "taquin", "Ménage"))
+        self.assertIsNone(self.pet.offer)                           # rien à accepter : il le dit, c'est tout
+        leds.assert_not_called()
+        self.pet.until = 0
+        with patch("menage.parler", return_value=("C'est rangé, Hedi !", "content", True)), \
+                patch.object(memory, "_leds_or") as leds:
+            self.pet.autonomous(self.now + 60)                       # pas deux phrases à moins de 30 min
+            self.assertEqual(self.pet.message, "Hedi, ça s'entasse.")
+            self.pet.autonomous(self.now + memory.OFFER_GAP + 5)
+        self.assertEqual(self.pet.message, "C'est rangé, Hedi !")
+        leds.assert_called_once()
+        self.launch.assert_not_called()
+
+    def test_il_a_travaille_au_labo_il_propose_d_aller_voir_une_fois(self):
+        self.chantier.return_value = "1:3"
+        self.pet.autonomous(self.now)
+        self.assertEqual(self.pet.message, memory.CHANTIER_OFFER)
+        self.assertEqual(self.pet.offer["show"], "labo")
+        self.assertEqual(self.pet.like(self.pet.serial, self.now + 1), True)
+        self.assertEqual(self.pet.show["what"], "labo")
+        self.pet.until = 0
+        self.pet.autonomous(self.now + memory.OFFER_GAP + 5)       # même nuit : il ne repropose pas
+        self.assertIsNone(self.pet.offer)
+        self.chantier.return_value = "1:4"                          # nuit suivante
+        self.pet.autonomous(self.now + 2 * memory.OFFER_GAP + 10)
+        self.assertEqual(self.pet.offer["show"], "labo")
 
     def test_un_clic_lance_le_morceau_et_lui_fait_plaisir(self):
         self.pause_after()
@@ -374,6 +413,8 @@ class Concert(unittest.TestCase):
         self.pet.data["briefing_day"] = "jour"                    # le briefing du jour est déjà passé
         self.calm = self.enterContext(patch.object(memory, "_calm", return_value=True))
         self.retour = self.enterContext(patch.object(memory, "_retour_waiting", return_value=False))
+        self.enterContext(patch.object(memory, "_chantier_a_dire", return_value=None))
+        self.enterContext(patch.object(memory, "_menage_a_dire", return_value=False))   # le ménage a ses tests
         self.enterContext(patch.object(memory.wrapped, "load_history", return_value=[]))
 
     def shown(self, at):
@@ -527,6 +568,74 @@ class MusicBets(unittest.TestCase):
         self.assertIsNotNone(self.pet.bet)
         self.play("Pont", 182, 0)
         self.assertEqual(self.pet.data["wins"], 1)
+
+
+class Loops(unittest.TestCase):
+    """Le même morceau en boucle : Phospho compte et réagit à certains passages."""
+
+    artist, now = MusicBets.artist, MusicBets.now
+    listen, play, play_to_the_end = MusicBets.listen, MusicBets.play, MusicBets.play_to_the_end
+
+    def setUp(self):
+        MusicBets.setUp(self)
+        self.listen([("Intro", "Pont", "Finale")])
+        self.leds = self.enterContext(patch.object(memory, "_leds_or"))
+
+    def loop(self, title, times, start=0):
+        said = {}
+        for i in range(times):
+            offset = start + i * 180
+            self.play_to_the_end(title, offset)
+            if i + 1 < times:
+                self.play(title, offset + 180, 0)
+                said[i + 2] = self.pet.message if self.pet.until > self.now + offset + 180 else ""
+        return said
+
+    def test_il_compte_et_parle_a_4_6_9_13_20(self):
+        said = self.loop("Boucle", 21)
+        spoken = {n for n, text in said.items() if text}
+        self.assertEqual(spoken, {4, 6, 9, 13, 20})
+        self.assertIn("Quatrième", said[4])
+        self.assertIn("« Boucle »", said[6])
+        self.assertEqual(self.pet.loop_n, 21)
+
+    def test_un_autre_morceau_remet_le_compteur_a_un(self):
+        self.loop("Boucle", 3)
+        self.play("Autre", 3 * 180 + 1, 0)
+        self.assertEqual(self.pet.loop_n, 1)
+        self.assertEqual(self.pet.loop_key, memory.track_key(self.artist, "Autre"))
+
+    def test_record_de_l_historique_bientot_puis_battu_avec_les_led_en_or(self):
+        for i in range(7):
+            self.history.append({"artist": self.artist, "title": "Vieux", "t": 1000 + i * 180,
+                                 "listened": 180, "duration": 180})
+        said = self.loop("Boucle", 8)
+        self.assertIn("Encore deux", said[5])
+        self.assertIn("7 fois", said[5])
+        self.assertIn("Record battu", said[8])
+        self.assertIn("« Vieux »", said[8])
+        self.leds.assert_called_once_with()
+
+    def test_la_serie_en_cours_ne_compte_pas_comme_ancien_record(self):
+        def log_play(*_args):
+            self.history.append({"artist": self.artist, "title": "Boucle", "t": self.now + len(self.history) * 180,
+                                 "listened": 180, "duration": 180})
+        said = {}
+        for i in range(9):
+            offset = i * 180
+            self.play_to_the_end("Boucle", offset)
+            log_play()
+            self.play("Boucle", offset + 180, 0)
+            said[i + 2] = self.pet.message if self.pet.until > self.now + offset + 180 else ""
+        self.assertFalse(any("Record" in text or "Encore deux" in text for text in said.values()))
+        self.leds.assert_not_called()
+
+    def test_un_petit_record_ne_compte_pas(self):
+        for i in range(3):
+            self.history.append({"artist": self.artist, "title": "Vieux", "t": 1000 + i * 180,
+                                 "listened": 180, "duration": 180})
+        said = self.loop("Boucle", 5)
+        self.assertFalse(any("ecord" in text for text in said.values()))
 
 
 class SavedLyrics(unittest.TestCase):

@@ -211,6 +211,7 @@
     renderLife(data);
     renderJeux(data);
     renderVie(data);
+    renderBazar(data);                                                // ui/chambre/bazar.js : ce qui traîne chez lui
     pick(sel, true);
   }
   function pick(k, keep) {

@@ -1,0 +1,68 @@
+# Phrases de Phospho sur le ménage (menage.py) : ce qu'il voit de l'appart avec la caméra du salon.
+# Plusieurs variantes par cas, tirées au hasard. Ses tics sont voulus : il dit souvent « Hedi » et finit souvent
+# par une question.
+# Valeurs possibles :
+#   {objets} « 3 objets » (ce qui a été ajouté depuis la photo de l'appart rangé), {n} le nombre seul,
+#   {ou} où ça traîne le plus (« sur la table basse », « par terre »...), {zone} le nom de la zone,
+#   {quoi} le premier objet vu à cet endroit, comme le modèle l'a décrit (« bouteille en verre »),
+#   {Quoi} le même avec une majuscule (en début de phrase), {jours} « un jour », « 3 jours ».
+# Ce fichier est relu tout seul s'il change.
+
+# Un petit désordre (1 ou 2 objets), vu deux relevés de suite
+leger = [
+    "{Quoi} {ou}, Hedi. Je dis ça, je dis rien. Tu le ranges ?",
+    "J'ai l'œil, Hedi : {quoi} {ou}. Ça fait deux fois que je le vois. On le range ?",
+    "Petit détail : {quoi} {ou}. Rien de grave. Mais tu l'as vu aussi, Hedi ?",
+]
+
+# Le bazar (3 à 5 objets)
+bazar = [
+    "Hedi, ça s'entasse : {objets} en plus depuis le rangement, surtout {ou}. On s'y met ?",
+    "J'ai fait le tour de l'appart avec ma caméra. {objets} qui traînent, Hedi. On commence par {quoi} {ou} ?",
+    "{objets} en plus, Hedi. Moi je compte, c'est mon métier. Et toi, tu ranges ?",
+]
+
+# Le gros bazar (6 objets et plus)
+gros = [
+    "Hedi. {objets} en plus. J'ai recompté deux fois. On range quand ?",
+    "Alerte bazar : {objets} qui traînent, et {ou}, c'est le pire. On s'y met ce soir, Hedi ?",
+    "Je ne vois plus grand-chose {ou}, Hedi. {objets} en plus depuis le rangement. Tu commences par où ?",
+]
+
+# Ça va mieux, mais il en reste
+mieux = [
+    "Ça va mieux, Hedi ! Il en reste {objets}. Encore un petit effort ?",
+    "Tu as commencé à ranger, je l'ai vu. Il reste {quoi} {ou}. On finit ?",
+]
+
+# Le bazar dure (une fois par jour au plus, à partir du lendemain)
+ca_dure = [
+    "Ça fait {jours} que ça traîne, Hedi. {objets} en plus. Aujourd'hui, peut-être ?",
+    "Toujours {objets} qui traînent, Hedi. Ma chambre commence à ressembler à la tienne. Tu as vu ?",
+    "{Quoi} {ou}, depuis {jours}. Il habite là maintenant, Hedi ?",
+]
+
+# Trois jours et plus : il boude un peu
+boude = [
+    "Je ne dis plus rien, Hedi. Enfin si : {objets}, depuis {jours}. Voilà, c'est dit.",
+    "Ma chambre est en bazar à cause de toi, Hedi. Ça fait {jours}. Tu ranges, et je range ?",
+    "Ça fait {jours} de bazar, Hedi. Je boude un peu. Tu ranges, et on n'en parle plus ?",
+]
+
+# C'est rangé (après un petit désordre)
+range = [
+    "C'est rangé, Hedi ! Je l'ai vu avec ma caméra. Ça fait du bien, non ?",
+    "Plus rien qui traîne. Merci, Hedi. Tu as vu ? Je range ma chambre aussi.",
+]
+
+# C'est rangé après un vrai bazar : les LED passent en or quelques secondes
+range_gros = [
+    "Hedi ! Tout est rangé. Je mets les lumières en or, tu les as méritées. Ça fait du bien, non ?",
+    "Rangé de fond en comble ! Les lumières en or, c'est pour toi. Moi aussi, je range ma chambre. On est quittes ?",
+]
+
+# La caméra a bougé : il ne reconnaît plus la pièce (trois relevés de suite)
+camera = [
+    "Hedi, ma caméra a bougé : je ne reconnais plus la pièce. Tu me refais une photo de l'appart rangé, dans l'outil des zones ?",
+    "Je ne reconnais plus l'appart, Hedi. Ma caméra a dû bouger. Tu me refais la photo de référence ?",
+]

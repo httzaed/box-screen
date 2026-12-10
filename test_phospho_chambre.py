@@ -112,6 +112,7 @@ class SnapshotTest(unittest.TestCase):
             patches.append(mock.patch.object(ch, "vie", return_value=None))        # la vie secrète a ses propres tests
             patches.append(mock.patch("blindtest.FILE", tmp / "blindtest.json"))     # jamais les vrais fichiers de Hedi
             patches.append(mock.patch("phospho_classement.FILE", tmp / "classement.json"))
+            patches.append(mock.patch("menage.FILE", tmp / "menage.json"))
             if broken_save:
                 patches.append(mock.patch.object(ch, "_save", side_effect=OSError("plein")))
             for p in patches:
@@ -139,7 +140,7 @@ class SnapshotTest(unittest.TestCase):
         result, saved = self._run({"GOUTS": "{pas du json", "VALO": "[]"})
         self.assertEqual(result, {"disques": [], "trophee": None, "cadre": None,
                                   "aquarium": [], "capsule": None, "avis": None, "vie": None,
-                                  "blindtest": None, "disques_or": []})
+                                  "blindtest": None, "disques_or": [], "bazar": {"niveau": 0}})
         self.assertIsNone(saved)
 
     def test_snapshot_carnet_du_blind_test_et_disques_d_or(self):

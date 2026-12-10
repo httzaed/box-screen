@@ -61,16 +61,23 @@ _GROUP_ORDER = {category: index for index, group in enumerate(_CATEGORY_GROUPS) 
 # dernière phrase écrite, dernière réponse à une question.
 # IPHONE (lignes écrites par phospho_https.py et phospho_page.py) : l'adresse de la page /phospho à ouvrir,
 # le certificat à installer une fois, et si un écran regarde Phospho en direct.
+# YEUX (lignes écrites par phospho_vue.py et vue_worker.py) : la caméra (allumée ou non, Hedi vu ou non),
+# la dernière photo, et l'atelier qui filme.
+# MÉNAGE (lignes écrites par menage.py) : le dernier relevé de la caméra du salon, ce qui a été vu, le prochain
+# relevé (ou pourquoi il attend), la dernière phrase de Phospho sur le ménage.
 _BOX_GROUPS = (
     (("LAUNCHER", ("HOTKEYS", "LAUNCHER", "CASCADE")), ("PHOSPHO + VOIX", ("PHOSPHO", "VOIX"))),
     (("IPHONE", ("IPHONE", "IPHONE CERT", "IPHONE VU")),),
+    (("YEUX", ("VUE", "VUE PHOTO", "VUE ATELIER")),),
+    (("MÉNAGE", ("MENAGE", "MENAGE DETAIL", "MENAGE PROCHAIN", "MENAGE DIT")),),
     (("CLAUDE", ("CLAUDE", "CLAUDE APPEL", "CLAUDE PHRASE", "CLAUDE REPONSE")),),
     (("LED", ("LED", "LED API", "LG")),
      ("BPM + LYRICS", ("BPM", "LYRICS", "LYRICS API", "LYRICS MANAGER", "LYRICS-JP", "CALIB", "TRAD"))),
     (("ÉCRAN", ("PANEL", "SEND")), ("VALORANT", ("VALORANT", "MATCH", "VALO_HUD", "CAPTURE"))),
 )
 _BOX_TAGS = {tag for pair in _BOX_GROUPS for _, tags in pair for tag in tags}
-_STACK_ORDER = ("LAUNCHER", "IPHONE", "LED", "PHOSPHO + VOIX", "CLAUDE", "BPM + LYRICS", "ÉCRAN", "VALORANT")
+_STACK_ORDER = ("LAUNCHER", "IPHONE", "YEUX", "MÉNAGE", "LED", "PHOSPHO + VOIX", "CLAUDE", "BPM + LYRICS", "ÉCRAN",
+                "VALORANT")
 
 
 def _load_banner(name):
@@ -374,7 +381,8 @@ class ConsoleOutput:
                 return
             # Child output can contain control characters. Keep cursor movement
             # confined to the terminal renderer, with the original text on disk.
-            line = "".join(c if c.isprintable() else " " for c in line.rstrip("\r\n"))
+            # L'espace insécable reste : une ligne trop longue n'est jamais coupée à cet endroit.
+            line = "".join(c if c.isprintable() or c == "\u00a0" else " " for c in line.rstrip("\r\n"))
             if not line.strip():
                 return
             tag = _TAG.match(line)
@@ -468,7 +476,8 @@ class ConsoleOutput:
         if not wide:
             bands.sort(key=lambda band: _STACK_ORDER.index(band[0][0]))
 
-        minimum_heights = [2 + max(min(len(entries), 3 if title in ("LAUNCHER", "CLAUDE", "IPHONE") else 2)
+        minimum_heights = [2 + max(min(len(entries), 3 if title in ("LAUNCHER", "CLAUDE", "IPHONE", "YEUX", "MÉNAGE")
+                                       else 2)
                                    for title, _, entries in band) for band in bands]
         # Give the boxes room for their main lines, while always leaving an alert row.
         room = min(room + _MIN_LOG_ROWS - 1, max(room, sum(minimum_heights)))
@@ -487,7 +496,8 @@ class ConsoleOutput:
                 for position, (tag, line) in enumerate(selected):
                     message = format_line(line, styled=False)
                     spare = limit - len(lines) - (len(selected) - position)
-                    if title in ("LAUNCHER", "CLAUDE") and spare > 0:
+                    # Ligne trop longue : sur 2 lignes s'il reste de la place (IPHONE : l'adresse reste entière).
+                    if title in ("LAUNCHER", "CLAUDE", "IPHONE", "YEUX", "MÉNAGE") and spare > 0:
                         lines.extend(textwrap.wrap(message, width, max_lines=2, placeholder="…") or [""])
                     else:
                         lines.append(message)

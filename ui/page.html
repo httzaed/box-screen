@@ -130,6 +130,7 @@
      il tape sur sa télé, il essuie son écran, midi (il a faim), écoute / réflexion / réponse à la voix (gestes des mains, langue tirée après une vanne), 13 nouveaux pas de danse.
      Réactions : chaque type d'alerte Valorant, nouveau morceau, pause, clics, secousses ; petites animations d'attente toutes les 20 à 45 s.
      Thérémine : le matin, il montre la leçon prise pendant la nuit (phospho_theremine.py). window.theremine.show() pour la réentendre.
+     Ses yeux (ui/phospho/regard.js) : touche O, la caméra seulement avec ton accord (phospho_vue.py).
      Touche B : le cacher ou le remontrer. Maj + B : couper ou remettre ses petits bruits. API : window.bonhomme.react('victoire', 'victoire', 3000). -->
 <style>
 /*@inclure ui/phospho/phospho.css*/
@@ -141,12 +142,14 @@
 /*@inclure ui/phospho/sons.js*/
 /*@inclure ui/phospho/poses.js*/
 /*@inclure ui/phospho/etat.js*/
+/*@inclure ui/phospho/structure.js*/
 /*@inclure ui/phospho/occupations.js*/
 /*@inclure ui/phospho/animation.js*/
 /*@inclure ui/phospho/danse.js*/
 /*@inclure ui/phospho/ecran_paroles.js*/
 /*@inclure ui/phospho/position.js*/
 /*@inclure ui/phospho/evenements.js*/
+/*@inclure ui/phospho/regard.js*/
 /*@inclure ui/phospho/copies.js*/
 /*@inclure ui/phospho/theremine.js*/
 /*@inclure ui/phospho/tenues.js*/
@@ -236,6 +239,9 @@
      30 lignes au-dessus de l'étagère, le soleil du soir est à droite des objets, la rue est remontée pour rester visible
      au-dessus des meubles.
      Test : node --test test_phosphor_ville.cjs
+     Bazar (10 décembre) : sa chambre suit l'appart de Hedi, vu par la caméra du salon (menage.py, clé « bazar ») :
+     un sweat sur le banc, puis des canettes et une chaussette, puis un carton de pizza et un sac. Léger, jamais plus
+     de 5 objets. Test : node --test test_phosphor_menage.cjs
      Touche I : inventaire. Échap : fermer. Rien sur le boîtier, aucun appel à l'IA. Voir PLAN_PHOSPHO_CHAMBRE_DESIGN.md. -->
 <style>
 /*@inclure ui/chambre/chambre.css*/
@@ -253,7 +259,18 @@
 /*@inclure ui/chambre/murs.js*/
 /*@inclure ui/chambre/gare.js*/
 /*@inclure ui/chambre/objets.js*/
+/*@inclure ui/chambre/bazar.js*/
 /*@inclure ui/chambre/ouverture.js*/
+</script>
+<!-- ── Le chantier de Phospho, dans le labo : ses inventions, nuit après nuit (phospho_inventions.py) ──────
+     Un panneau posé dans #labo (en haut à gauche) : le plan qui se dessine, les pièces, l'indice de la nuit.
+     Le nom de l'invention n'arrive qu'à la fin. Il ne prend aucune touche. window.inventions.
+     Test : node --test test_phosphor_inventions.cjs -->
+<style>
+/*@inclure ui/inventions/inventions.css*/
+</style>
+<script>
+/*@inclure ui/inventions/inventions.js*/
 </script>
 <!--@inclure ui/autres/generique.html-->
 <!--@inclure ui/tableau/textes_techniques.html-->

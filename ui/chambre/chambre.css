@@ -181,6 +181,9 @@ body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-ov
 #chambre .ch-th-tip{filter:drop-shadow(0 0 7px rgba(var(--sr),.9));animation:ch-th-tip 2.6s ease-in-out infinite}
 @keyframes ch-th-tip{0%,100%{opacity:.7}50%{opacity:1}}
 #chambre.ch-th-away .ch-thg{visibility:hidden}
+/* Bazar (10 décembre) : un groupe par niveau, caché tant que l'appart de Hedi est rangé (ui/chambre/bazar.js) */
+#chambre .ch-bzg{position:absolute;inset:0;transform-style:preserve-3d;pointer-events:none}
+#chambre .ch-bzg.ch-baz-off{visibility:hidden}
 @media (prefers-reduced-motion:reduce){#chambre .ch-th-tip{animation:none}}
 /* Détails : ce qui bouge. Le disque tourne à 33 tours quand un morceau joue (classe ch-music, posée par drawDetails).
    Les haut-parleurs ne s'allument qu'avec la musique, puis battent avec les basses (classe ch-pulse).

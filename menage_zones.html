@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Zones du ménage</title>
+<style>
+/*POLICES*/
+*{box-sizing:border-box}
+:root{--grn:#2bff88;--dim:#83a992;--line:#153723;--pan:#06150d;--amb:#ffc24d;--txt:#d6f5e3;--bg:#020803}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font:14px/1.5 'JetBrains Mono',Consolas,monospace;display:flex;overflow:hidden}
+button,input{font:inherit;color:inherit}
+.photo{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;padding:16px;position:relative}
+canvas{display:block;cursor:crosshair;border:1px solid var(--line);border-radius:6px;background:#000}
+#vide{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--amb);text-align:center;padding:40px}
+aside{width:330px;flex:none;background:var(--pan);border-left:1px solid var(--line);padding:18px 16px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+h1{margin:0;font:600 20px/1.2 'Oxanium',Consolas,monospace;color:var(--grn);letter-spacing:.03em}
+.aide{margin:0;color:var(--dim);font-size:12px}
+.aide b{color:var(--txt);font-weight:600}
+.titre{color:var(--dim);font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin-top:4px}
+#liste{display:flex;flex-direction:column;gap:6px}
+.zone{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.zone.sel{border-color:var(--grn);background:#0a1f14}
+.pastille{width:12px;height:12px;border-radius:3px;flex:none}
+.zone input{flex:1;min-width:0;background:transparent;border:0;border-bottom:1px solid transparent;padding:2px 0}
+.zone input:focus{outline:none;border-bottom-color:var(--grn)}
+.nb{color:var(--dim);font-size:11px;flex:none}
+.nb.peu{color:var(--amb)}
+.suppr{background:none;border:0;color:var(--dim);cursor:pointer;padding:0 2px}
+.suppr:hover{color:var(--amb)}
+button.b{background:#0a1f14;border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+button.b:hover{border-color:var(--grn)}
+button.b:disabled{opacity:.5;cursor:wait}
+button.principal{background:var(--grn);color:#02140a;border-color:var(--grn);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips button{background:none;border:1px solid var(--line);border-radius:12px;padding:2px 9px;font-size:12px;cursor:pointer;color:var(--dim)}
+.chips button:hover{color:var(--grn);border-color:var(--grn)}
+label{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:12px}
+label input{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+label input:disabled{opacity:.4}
+#etat{min-height:1.5em;font-size:12px}
+#etat.ok{color:var(--grn)}
+#etat.ko{color:var(--amb)}
+.bas{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="photo"><canvas id="cv"></canvas><div id="vide">Pas de photo pour l'instant.<br>Clique sur « Nouvelle photo ».</div></div>
+<aside>
+  <h1>Zones du ménage</h1>
+  <p class="aide">Cette photo sert de référence : l'appart doit y être <b>rangé</b>. Sinon, range, puis « Nouvelle photo ».</p>
+  <p class="aide"><b>Clic</b> sur la photo : ajoute un point à la zone choisie (près d'un bord : le point s'insère dans ce bord). <b>Glisser</b> un point : le déplacer. <b>Clic droit</b> sur un point : l'enlever. <b>Ctrl+Z</b> : annuler. <b>Échap</b> : ne plus choisir de zone.</p>
+  <div class="titre">Zones</div>
+  <div id="liste"></div>
+  <button class="b" id="nouvelle">+ Nouvelle zone</button>
+  <div class="titre">Nom rapide</div>
+  <div class="chips" id="chips"></div>
+  <label>Précision pour le modèle (facultatif)<input id="precision" maxlength="200" placeholder="ce qui ne compte pas, par exemple"></label>
+  <button class="b principal" id="enregistrer">Enregistrer</button>
+  <div id="etat"></div>
+  <div class="bas">
+    <button class="b" id="photo">Nouvelle photo</button>
+    <button class="b" id="effacer">Tout effacer</button>
+    <button class="b" id="terminer">Terminer</button>
+  </div>
+</aside>
+<script>
+(function () {
+  'use strict';
+  const COULEURS = ['#2bff88', '#ffc24d', '#4dc3ff', '#ff5c8a', '#c58bff', '#ff8a3d', '#7dffe0', '#e8ff5c'];
+  const NOMS = ['bureau', 'chaise', 'table basse', 'canapé', 'sol', 'étagère', 'lit', 'meuble'];
+  const PRES = 10;        // distance (px) pour attraper un point
+  const PRES_BORD = 8;    // distance (px) pour insérer un point dans un bord
+  const $ = id => document.getElementById(id);
+  const cv = $('cv');
+  const ctx = cv.getContext('2d');
+  const img = new Image();
+  let zones = [], sel = -1, glisse = null, histo = [], modifie = false;
+  let W = 0, H = 0, dpr = 1, effacerArme = 0, terminerArme = false;
+
+  const couleur = k => COULEURS[k % COULEURS.length];
+  const borne = v => +Math.min(1, Math.max(0, v)).toFixed(4);
+
+  // ── Annuler ──
+  function memo() {
+    histo.push(JSON.stringify(zones));
+    if (histo.length > 100) histo.shift();
+    modifie = true;
+  }
+  function annuler() {
+    if (!histo.length) return;
+    zones = JSON.parse(histo.pop());
+    if (sel >= zones.length) sel = zones.length - 1;
+    modifie = true;
+    liste();
+    dessiner();
+  }
+
+  // ── Dessin ──
+  function taille() {
+    if (!img.naturalWidth) return;
+    const boite = cv.parentElement.getBoundingClientRect();
+    const s = Math.min((boite.width - 32) / img.naturalWidth, (boite.height - 32) / img.naturalHeight);
+    W = Math.max(1, Math.floor(img.naturalWidth * s));
+    H = Math.max(1, Math.floor(img.naturalHeight * s));
+    dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px';
+    cv.style.height = H + 'px';
+    dessiner();
+  }
+
+  function rgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
+  function enPixels(z) {
+    return z.points.map(([x, y]) => [x * W, y * H]);
+  }
+
+  function dessiner() {
+    if (!W) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(img, 0, 0, W, H);
+    const ordre = zones.map((_, k) => k).filter(k => k !== sel);
+    if (sel >= 0 && sel < zones.length) ordre.push(sel);        // la zone choisie par-dessus
+    for (const k of ordre) {
+      const z = zones[k], c = couleur(k), p = enPixels(z), choisie = k === sel;
+      if (p.length) {
+        ctx.beginPath();
+        ctx.moveTo(p[0][0], p[0][1]);
+        for (const [x, y] of p.slice(1)) ctx.lineTo(x, y);
+        if (p.length > 2) {
+          ctx.closePath();
+          ctx.fillStyle = rgba(c, choisie ? 0.28 : 0.14);
+          ctx.fill();
+        }
+        ctx.lineWidth = choisie ? 3 : 2;
+        ctx.strokeStyle = c;
+        ctx.stroke();
+      }
+      for (const [x, y] of p) {
+        ctx.beginPath();
+        ctx.arc(x, y, choisie ? 6 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = c;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#020803';
+        ctx.stroke();
+      }
+      if (p.length) etiquette(z.nom || ('zone ' + (k + 1)), p, c);
+    }
+  }
+
+  function etiquette(texte, p, c) {
+    const x = p.reduce((s, q) => s + q[0], 0) / p.length;
+    const y = p.reduce((s, q) => s + q[1], 0) / p.length;
+    ctx.font = "600 14px 'JetBrains Mono', Consolas, monospace";
+    const l = ctx.measureText(texte).width;
+    ctx.fillStyle = 'rgba(2,8,3,.78)';
+    ctx.fillRect(x - l / 2 - 6, y - 11, l + 12, 22);
+    ctx.fillStyle = c;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(texte, x, y);
+  }
+
+  // ── Où est la souris ──
+  function pos(e) {
+    const r = cv.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  function pointProche(x, y) {
+    let mieux = null, d0 = PRES;
+    const ordre = zones.map((_, k) => k);
+    if (sel >= 0) ordre.sort((a, b) => (b === sel) - (a === sel));  // la zone choisie d'abord
+    for (const k of ordre) {
+      enPixels(zones[k]).forEach(([a, b], i) => {
+        const d = Math.hypot(a - x, b - y);
+        if (d < d0) { d0 = d; mieux = { z: k, i: i }; }
+      });
+    }
+    return mieux;
+  }
+
+  function distSegment(x, y, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    let t = l2 ? ((x - a[0]) * dx + (y - a[1]) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy));
+  }
+
+  function bordProche(k, x, y) {
+    const p = enPixels(zones[k]), n = p.length;
+    if (n < 2) return -1;
+    let mieux = -1, d0 = PRES_BORD;
+    const fin = n > 2 ? n : n - 1;      // le bord qui referme la forme, seulement à partir de 3 points
+    for (let i = 0; i < fin; i++) {
+      const d = distSegment(x, y, p[i], p[(i + 1) % n]);
+      if (d < d0) { d0 = d; mieux = i; }
+    }
+    return mieux;
+  }
+
+  // ── Souris ──
+  cv.addEventListener('mousedown', e => {
+    if (e.button !== 0 || !W) return;
+    e.preventDefault();
+    const [x, y] = pos(e);
+    const p = pointProche(x, y);
+    if (p) {
+      glisse = { z: p.z, i: p.i, fait: false };
+      if (sel !== p.z) { sel = p.z; marquer(); }
+      dessiner();
+      return;
+    }
+    memo();
+    if (sel < 0) ajouterZone();
+    const pt = [borne(x / W), borne(y / H)];
+    const b = bordProche(sel, x, y);
+    if (b >= 0) zones[sel].points.splice(b + 1, 0, pt);
+    else zones[sel].points.push(pt);
+    compte();
+    dessiner();
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!W) return;
+    const [x, y] = pos(e);
+    if (glisse) {
+      if (!glisse.fait) { memo(); glisse.fait = true; }
+      zones[glisse.z].points[glisse.i] = [borne(x / W), borne(y / H)];
+      dessiner();
+      return;
+    }
+    if (e.target === cv) cv.style.cursor = pointProche(x, y) ? 'move' : 'crosshair';
+  });
+
+  window.addEventListener('mouseup', () => { glisse = null; });
+
+  cv.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const [x, y] = pos(e);
+    const p = pointProche(x, y);
+    if (!p) return;
+    memo();
+    zones[p.z].points.splice(p.i, 1);
+    sel = p.z;
+    marquer();
+    compte();
+    dessiner();
+  });
+
+  document.addEventListener('keydown', e => {
+    const champ = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !champ) {
+      e.preventDefault();
+      annuler();
+    } else if (e.key === 'Escape') {
+      if (champ) document.activeElement.blur();
+      sel = -1;
+      marquer();
+      dessiner();
+    }
+  });
+
+  // ── Liste des zones ──
+  function ajouterZone(nom) {
+    zones.push({ nom: nom || ('zone ' + (zones.length + 1)), precision: '', points: [] });
+    sel = zones.length - 1;
+    liste();
+  }
+
+  function champNom(k) {
+    return document.querySelector('.zone[data-k="' + k + '"] input');
+  }
+
+  function liste() {
+    const el = $('liste');
+    el.textContent = '';
+    zones.forEach((z, k) => {
+      const ligne = document.createElement('div');
+      ligne.className = 'zone';
+      ligne.dataset.k = k;
+      const pastille = document.createElement('span');
+      pastille.className = 'pastille';
+      pastille.style.background = couleur(k);
+      const nom = document.createElement('input');
+      nom.value = z.nom;
+      nom.maxLength = 40;
+      nom.spellcheck = false;
+      nom.addEventListener('input', () => { z.nom = nom.value; modifie = true; dessiner(); });
+      nom.addEventListener('focus', () => choisir(k));
+      const nb = document.createElement('span');
+      nb.className = 'nb';
+      const suppr = document.createElement('button');
+      suppr.className = 'suppr';
+      suppr.textContent = '✕';
+      suppr.title = 'Supprimer la zone';
+      suppr.addEventListener('click', ev => {
+        ev.stopPropagation();
+        memo();
+        zones.splice(k, 1);
+        if (sel === k) sel = -1;
+        else if (sel > k) sel--;
+        liste();
+        dessiner();
+      });
+      ligne.addEventListener('click', () => choisir(k));
+      ligne.append(pastille, nom, nb, suppr);
+      el.append(ligne);
+    });
+    marquer();
+    compte();
+  }
+
+  function choisir(k) {
+    if (sel === k) return;
+    sel = k;
+    marquer();
+    dessiner();
+  }
+
+  function marquer() {
+    document.querySelectorAll('.zone').forEach(l => l.classList.toggle('sel', +l.dataset.k === sel));
+    const pr = $('precision');
+    pr.disabled = sel < 0;
+    pr.value = sel >= 0 && zones[sel] ? (zones[sel].precision || '') : '';
+  }
+
+  function compte() {
+    document.querySelectorAll('.zone').forEach(l => {
+      const z = zones[+l.dataset.k];
+      if (!z) return;
+      const nb = l.querySelector('.nb');
+      nb.textContent = z.points.length + (z.points.length > 1 ? ' points' : ' point');
+      nb.classList.toggle('peu', z.points.length < 3);
+    });
+  }
+
+  $('precision').addEventListener('input', e => {
+    if (sel >= 0 && zones[sel]) { zones[sel].precision = e.target.value; modifie = true; }
+  });
+
+  $('nouvelle').addEventListener('click', () => {
+    memo();
+    ajouterZone();
+    dessiner();
+    const champ = champNom(sel);
+    if (champ) { champ.focus(); champ.select(); }
+  });
+
+  NOMS.forEach(n => {
+    const b = document.createElement('button');
+    b.textContent = n;
+    b.title = 'Donner ce nom à la zone choisie (ou en créer une)';
+    b.addEventListener('click', () => {
+      memo();
+      if (sel < 0) ajouterZone(n);
+      else {
+        zones[sel].nom = n;
+        const champ = champNom(sel);
+        if (champ) champ.value = n;
+      }
+      dessiner();
+    });
+    $('chips').append(b);
+  });
+
+  // ── Boutons ──
+  function etat(texte, ok) {
+    const el = $('etat');
+    el.textContent = texte;
+    el.className = ok ? 'ok' : 'ko';
+  }
+
+  $('enregistrer').addEventListener('click', async () => {
+    const pretes = zones.filter(z => z.points.length >= 3);
+    const laissees = zones.length - pretes.length;
+    if (!pretes.length) { etat('Aucune zone de 3 points ou plus à enregistrer.', false); return; }
+    try {
+      const r = await fetch('/enregistrer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zones: pretes.map(z => ({ nom: z.nom, precision: z.precision || '', points: z.points })) }),
+      });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.erreur || ('erreur ' + r.status));
+      d.noms.forEach((nom, i) => { pretes[i].nom = nom; });     // noms en double renommés par le serveur
+      liste();
+      dessiner();
+      modifie = false;
+      terminerArme = false;
+      const s = n => (n > 1 ? 's' : '');
+      etat('Enregistré : ' + d.noms.length + ' zone' + s(d.noms.length) + ' dans ' + d.fichier +
+        (laissees ? ' (' + laissees + ' zone' + s(laissees) + ' de moins de 3 points laissée' + s(laissees) + ' de côté)' : '') + '.' +
+        (d.reference ? ' Cette photo est maintenant la référence de l\'appart rangé.' : ''), true);
+    } catch (err) {
+      etat('Pas enregistré : ' + err.message, false);
+    }
+  });
+
+  $('photo').addEventListener('click', async () => {
+    const b = $('photo');
+    b.disabled = true;
+    etat('Photo en cours (2 secondes)...', true);
+    try {
+      const r = await fetch('/nouvelle_photo', { method: 'POST' });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.erreur || ('erreur ' + r.status));
+      chargerPhoto();
+      etat('Nouvelle photo prise.', true);
+    } catch (err) {
+      etat('Photo ratée : ' + err.message, false);
+    }
+    b.disabled = false;
+  });
+
+  $('effacer').addEventListener('click', () => {
+    const b = $('effacer');
+    if (Date.now() - effacerArme > 3000) {
+      effacerArme = Date.now();
+      b.textContent = 'Sûr ? Clique encore';
+      setTimeout(() => { b.textContent = 'Tout effacer'; }, 3000);
+      return;
+    }
+    effacerArme = 0;
+    b.textContent = 'Tout effacer';
+    memo();
+    zones = [];
+    sel = -1;
+    liste();
+    dessiner();
+    etat('', true);
+  });
+
+  $('terminer').addEventListener('click', async () => {
+    if (modifie && !terminerArme) {
+      terminerArme = true;
+      etat('Pas enregistré. Clique sur « Enregistrer », ou encore sur « Terminer » pour quitter sans enregistrer.', false);
+      return;
+    }
+    try { await fetch('/arreter', { method: 'POST' }); } catch (_) { /* serveur déjà arrêté */ }
+    modifie = false;
+    document.body.innerHTML = '<p style="margin:auto;color:#83a992">C\'est fini, tu peux fermer cet onglet.</p>';
+  });
+
+  window.addEventListener('beforeunload', e => {
+    if (modifie) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ── Chargement ──
+  function chargerPhoto() {
+    img.onload = () => {
+      $('vide').style.display = 'none';
+      cv.style.display = 'block';
+      taille();
+    };
+    img.onerror = () => {
+      W = 0;
+      cv.style.display = 'none';
+      $('vide').style.display = 'flex';
+    };
+    img.src = '/photo?t=' + Date.now();
+  }
+
+  async function chargerZones() {
+    try {
+      const d = await (await fetch('/zones')).json();
+      zones = (d.zones || []).map(z => ({
+        nom: z.nom || '',
+        precision: z.precision || '',
+        points: (z.points || []).map(p => [+p[0], +p[1]]),
+      }));
+      sel = -1;
+      liste();
+      dessiner();
+      if (d.source === 'defaut') etat('Zones de départ, à corriger : glisse les points, ou « Tout effacer » pour repartir de zéro.', true);
+    } catch (err) {
+      etat('Zones illisibles : ' + err.message, false);
+    }
+  }
+
+  window.addEventListener('resize', taille);
+  window.zonesMenage = { get zones() { return zones; } };   // pour les essais
+  chargerPhoto();
+  chargerZones();
+})();
+</script>
+</body>
+</html>

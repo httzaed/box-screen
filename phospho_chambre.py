@@ -2,6 +2,7 @@
 (aquarium des artistes du mois, capsule d'il y a un mois, avis de recherche de la bête noire).
 Et les traces de sa vie quand Hedi n'est pas là (clé "vie") : son carnet, le livre de la nuit, ses affiches,
 ses fanzines, le mot laissé sur un post-it. Tout ça vient de phospho_vie.py.
+Et son petit bazar (clé "bazar") : sa chambre suit l'appart de Hedi, vu par la caméra du salon (menage.py).
 
 Tout vient de fichiers déjà écrits par le reste du projet :
 - phospho_gouts.json   : l'artiste du mois (un disque par mois, ils s'accumulent ici)
@@ -208,7 +209,7 @@ def snapshot():
             except OSError as exc:
                 print(f"[PHOSPHO] Chambre non sauvegardée ({type(exc).__name__}).", flush=True)
         return {**view(data, clutches(_load(VALO)), last_liked(_load(MEMORY))), **extras(), "vie": vie(),
-                "blindtest": _carnet(), "disques_or": _disques_or()}
+                "blindtest": _carnet(), "disques_or": _disques_or(), "bazar": _bazar()}
 
 
 def _carnet():
@@ -220,6 +221,16 @@ def _carnet():
     except Exception as exc:
         print(f"[PHOSPHO] carnet du blind test illisible ({type(exc).__name__})", flush=True)
         return None
+
+
+def _bazar():
+    """Ce qui traîne chez Phospho : le niveau du dernier relevé de l'appart de Hedi (menage.py), de 0 à 3."""
+    try:
+        import menage
+        return {"niveau": menage.niveau_chambre()}
+    except Exception as exc:
+        print(f"[PHOSPHO] bazar de la chambre illisible ({type(exc).__name__})", flush=True)
+        return {"niveau": 0}
 
 
 def _disques_or():

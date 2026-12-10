@@ -219,6 +219,14 @@ def _sse_broadcaster():
     last_led_time = 0
     last_beat_seq = None
     last_lyrics_time = 0
+    last_prevu_n = None
+    last_structure_time = 0
+    try:
+        import rythme_prevu                 # morceau analysé : temps et structure prévus (analyse_son.py)
+        rythme_prevu.demarrer()
+    except Exception as exc:
+        rythme_prevu = None
+        print(f"[SSE] rythme prévu indisponible : {exc}")
 
     AUDIO_INTERVAL = 0.033   # ~30 FPS pour le spectre (fluidité dashboard)
     AUTO_INTERVAL = 2.0    # 0.5 FPS for auto mode (2 seconds)
@@ -248,6 +256,26 @@ def _sse_broadcaster():
                 time.sleep(0.05)
                 continue
 
+            # Morceau analysé et calé : chaque temps part pile à son heure (n : n° du temps, n % 4 == 0 en début
+            # de mesure ; drops : nombre de drops passés). Les temps détectés en direct ne partent plus.
+            prevu = None
+            if rythme_prevu is not None:
+                try:
+                    prevu = rythme_prevu.temps()
+                    if prevu is not None and prevu[1] != last_prevu_n:
+                        last_prevu_n = prevu[1]
+                        page = rythme_prevu.pour_la_page()
+                        _sse_broadcast('beat_event', {'seq': prevu[1], 'timestamp': prevu[0], 'n': prevu[1],
+                                                      'drops': page.get('drops'), 'prevu': True})
+                    elif prevu is None:
+                        last_prevu_n = None
+                    if now - last_structure_time >= 0.25:
+                        last_structure_time = now
+                        _sse_broadcast('structure', rythme_prevu.pour_la_page())
+                except Exception as exc:
+                    prevu = None
+                    print(f"[SSE] rythme prévu : {exc}")
+
             # Audio spectrum data (high frequency)
             if now - last_audio_time >= AUDIO_INTERVAL:
                 audio_data = _sse_get_audio_data()
@@ -256,7 +284,9 @@ def _sse_broadcaster():
 
                 # Also check for beat events
                 current_beat_seq = audio_data.get('beat_seq')
-                if current_beat_seq is not None and current_beat_seq != last_beat_seq:
+                if prevu is not None:
+                    last_beat_seq = current_beat_seq
+                elif current_beat_seq is not None and current_beat_seq != last_beat_seq:
                     _sse_broadcast('beat_event', {
                         'seq': current_beat_seq,
                         'timestamp': audio_data.get('beat_ts', 0),
@@ -445,6 +475,12 @@ class _Handler(BaseHTTPRequestHandler):
                 import phospho_humeur
                 result["humeur"] = phospho_humeur.snapshot()
                 result["in_game"] = phospho_humeur.in_game()
+                try:
+                    # Mode Valorant du dashboard (jeu ouvert, même dans les menus, ou simulation) : la page /phospho passe au rouge en même temps
+                    import valorant_source
+                    result["valo"] = valorant_source.dashboard_running()
+                except Exception:
+                    result["valo"] = result["in_game"]
                 import phospho_gouts
                 result["gouts"] = phospho_gouts.snapshot() if result["in_game"] else phospho_gouts.update()
                 try:
@@ -464,6 +500,10 @@ class _Handler(BaseHTTPRequestHandler):
                 # Le thérémine de Phospho : la leçon de la nuit à jouer (notes, niveau) et son cahier de leçons
                 import phospho_theremine
                 self._send(200, "application/json", json.dumps(phospho_theremine.view(), ensure_ascii=False))
+            elif p == "/api/phospho/inventions":
+                # Les inventions de Phospho : le chantier du labo (phospho_inventions). Jamais le nom avant la fin.
+                import phospho_inventions
+                self._send(200, "application/json", json.dumps(phospho_inventions.view(), ensure_ascii=False))
             elif p == "/api/phospho/dressing":
                 # Le dressing de Phospho : sa tenue du jour, sa garde-robe, sa couture (phospho_dressing)
                 import phospho_dressing
@@ -504,6 +544,21 @@ class _Handler(BaseHTTPRequestHandler):
             elif p == "/api/blindtest/carnet":
                 import blindtest
                 self._send(200, "application/json", json.dumps(blindtest.carnet(), ensure_ascii=False))
+            elif p == "/api/analyse/job":
+                # Atelier IA seulement (align_worker) : le prochain morceau à analyser (structure sonore)
+                if self.client_address[0] != "127.0.0.1" or self.headers.get("Origin"):
+                    self._send(403, "application/json", "null")
+                    return
+                import analyse_son
+                self._send(200, "application/json", json.dumps(analyse_son.job(), ensure_ascii=False))
+            elif p == "/api/rythme":
+                # Morceau analysé (rythme_prevu) : analyse trouvée ? calée sur les kicks entendus ? où en est le morceau
+                import rythme_prevu
+                self._send(200, "application/json", json.dumps(rythme_prevu.etat(), ensure_ascii=False))
+            elif p == "/api/analyse/status":
+                # Combien de morceaux sont analysés, et celui en cours
+                import analyse_son
+                self._send(200, "application/json", json.dumps(analyse_son.status(), ensure_ascii=False))
             elif p == "/api/extraits/status":
                 # Combien d'extraits sont prêts (aucun titre : le blind test ne doit rien dévoiler)
                 import extraits
@@ -529,6 +584,22 @@ class _Handler(BaseHTTPRequestHandler):
             elif p == "/api/voice/status":
                 import phospho_voice
                 self._send(200, "application/json", json.dumps(phospho_voice.status()))
+            elif p == "/api/vue/consigne":
+                # Atelier IA seulement (vue_worker) : caméra allumée ou non, photo acceptée par Hedi
+                import phospho_vue
+                if (self.client_address[0] != "127.0.0.1" or self.headers.get("Origin")
+                        or not phospho_vue.secrets.compare_digest(self.headers.get("X-Phospho-Worker", ""),
+                                                                  phospho_vue.SECRET)):
+                    self._send(403, "application/json", "{}")
+                    return
+                self._send(200, "application/json", json.dumps(phospho_vue.consigne(), ensure_ascii=False))
+            elif p == "/api/vue":
+                # Les yeux de Phospho : regard allumé, Hedi devant l'écran, dernière photo décrite
+                import phospho_vue
+                if self.client_address[0] != "127.0.0.1":
+                    self._send(403, "application/json", "{}")
+                    return
+                self._send(200, "application/json", json.dumps(phospho_vue.status(), ensure_ascii=False))
             elif p=="/api/ia/status":
                 from ia_workers import workers
                 self._send(200, "application/json", json.dumps(workers.status()))
@@ -855,6 +926,41 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     self._send(200, "application/json", json.dumps(result))
                     return
+                if len(parts) == 3 and parts[1] == "vue" and parts[2] in ("etat", "photo", "touche"):
+                    # Les yeux de Phospho. etat et photo : le worker (clé secrète). touche : la page (touche O).
+                    import phospho_vue
+                    origin = self.headers.get("Origin")
+                    if (self.client_address[0] != "127.0.0.1" or self.headers.get_content_type() != "application/json"
+                            or not 0 <= int(self.headers.get("Content-Length", 0) or 0) <= 16384):
+                        self._send(403, "application/json", "{}")
+                        return
+                    if parts[2] == "touche":
+                        if origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"):
+                            self._send(403, "application/json", "{}")
+                            return
+                        result = phospho_vue.touche()
+                    elif origin or not phospho_vue.secrets.compare_digest(
+                            self.headers.get("X-Phospho-Worker", ""), phospho_vue.SECRET):
+                        self._send(403, "application/json", "{}")
+                        return
+                    else:
+                        body = _read_json_body(self)
+                        result = {"ok": (phospho_vue.etat if parts[2] == "etat" else phospho_vue.photo)(body)}
+                    self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
+                    return
+                if parts in (["api", "analyse", "result"], ["api", "analyse", "heartbeat"]):
+                    # Atelier IA : même contrôle que les extraits juste en dessous
+                    if (self.client_address[0] != "127.0.0.1" or self.headers.get("Origin")
+                            or self.headers.get_content_type() != "application/json"
+                            or not 0 < int(self.headers.get("Content-Length", 0)) <= 100_000):
+                        self._send(403, "application/json", "false")
+                        return
+                    import analyse_son
+                    body = _read_json_body(self)
+                    ok = (analyse_son.finish(body) if parts[2] == "result"
+                          else analyse_son.heartbeat(body.get("id")))
+                    self._send(200, "application/json", json.dumps(ok))
+                    return
                 if parts in (["api", "extraits", "result"], ["api", "extraits", "heartbeat"]):
                     # Atelier IA : même contrôle que le karaoké juste en dessous
                     if (self.client_address[0] != "127.0.0.1" or self.headers.get("Origin")
@@ -889,6 +995,16 @@ class _Handler(BaseHTTPRequestHandler):
                         self._send(404, "application/json", "{}")
                         return
                     self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
+                    return
+                if parts == ["api", "phospho", "inventions", "vu"]:
+                    # Le labo a montré ce que Phospho avait à dire sur son chantier : il ne le redit pas
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import phospho_inventions
+                    body = _read_json_body(self) or {}
+                    ok = phospho_inventions.vu(str(body.get("cle") or "")[:40])
+                    self._send(200, "application/json", json.dumps({"ok": ok}))
                     return
                 if len(parts) == 3 and parts[:2] == ["api", "blindtest"]:
                     # Blind test (touche Q) : la page mène la partie, le serveur juge (blindtest.py)
@@ -1798,6 +1914,8 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
     _set_led=set_led_fn
     _auto_override=auto_override_fn
     _set_auto_enabled=set_auto_enabled_fn
+    import phospho_vue                          # les yeux de Phospho : leurs évènements partent par le SSE
+    phospho_vue.demarrer(_sse_broadcast)
 
     try:
         # Start HTTPServer
@@ -1819,6 +1937,13 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
             pc_health.start()
         except Exception as e:
             print(f"[PC] santé du PC indisponible : {e}")
+
+        # Le ménage : la caméra du salon toutes les 3 heures (menage.py). Phospho le dit, sa chambre suit.
+        try:
+            import menage
+            menage.start()
+        except Exception as e:
+            print(f"[MENAGE] indisponible : {e}")
 
         # Start SSE broadcaster for real-time state updates
         _sse_start()

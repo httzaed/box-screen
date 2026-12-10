@@ -35,8 +35,20 @@ REQUESTED_KEPT = 12               # les 12 derniers morceaux proposés ne sont p
 SHOW_WINDOW = 15                  # secondes laissées à la page pour ouvrir ce que Phospho montre (le générique)
 CONCERT_SILENCE = 45              # s sans musique pour qu'il joue son thérémine de lui-même ; sinon il propose d'abord
 CONCERT_OFFER = "J'ai appris un truc cette nuit, Hedi. Clique sur moi et je te montre ?"
+CHANTIER_OFFER = "J'ai travaillé au labo cette nuit, Hedi. Tu viens voir ? Clique sur moi."
 CONCERT_AFTER = 3 * 60            # s laissées à la phrase du retour (« va voir ma chambre ») pour passer avant lui
 VID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+# Le même morceau en boucle : Phospho compte, et réagit à certains passages (sans IA)
+LOOP_LINES = {
+    4: "Quatrième fois d'affilée. Il te fait quoi, ce morceau, Hedi ?",
+    6: "Six fois. Je commence à connaître « {titre} » par cœur.",
+    9: "Neuf. Je crois que je vais rêver de « {titre} » cette nuit, Hedi.",
+    13: "Treize fois. Je vais finir par chanter avec toi, je te préviens.",
+    20: "Vingt fois d'affilée, Hedi. Je me tais et j'écoute avec toi.",
+}
+LOOP_EVERY = 10                   # après 20 : une phrase toutes les 10 fois
+LOOP_GAP = 10 * 60                # dans l'historique, deux écoutes du même morceau à moins de 10 min se suivent
+LOOP_RECORD_MIN = 6               # en dessous, un « record » ne veut rien dire
 FILE = Path(__file__).with_name("phospho_memory.json")
 _lock = threading.Lock()
 _mirror_random = SystemRandom()
@@ -114,6 +126,25 @@ def _classement_waiting():
         return False
 
 
+def _chantier_a_dire():
+    """La clé de ce que Phospho a fait cette nuit au labo et n'a pas encore montré (phospho_inventions), ou None."""
+    try:
+        import phospho_inventions
+        said = phospho_inventions.view().get("dire")
+        return said["cle"] if said else None
+    except Exception:
+        return None
+
+
+def _menage_a_dire(now):
+    """Vrai si Phospho a quelque chose à dire sur le ménage de l'appart (menage.py : la caméra du salon)."""
+    try:
+        import menage
+        return menage.a_dire_maintenant(now)
+    except Exception:
+        return False
+
+
 def _retour_waiting(now):
     """Vrai si la phrase du retour de Hedi (phospho_vie) n'a pas encore été dite."""
     try:
@@ -121,6 +152,25 @@ def _retour_waiting(now):
         return phospho_vie.retour(now) is not None
     except Exception:
         return False
+
+
+def _leds_or():
+    """Les LED en or quelques secondes, comme pour le numéro 1 du classement (led_fans.effet)."""
+    try:
+        import led_fans
+        led_fans.effet("or")
+    except Exception:
+        pass
+
+
+def _quand(at, now):
+    """« hier », « il y a 3 jours », « il y a 2 mois » : quand a eu lieu l'ancien record."""
+    days = int((now - at) // DAY)
+    if days < 1:
+        return "aujourd'hui"
+    if days == 1:
+        return "hier"
+    return "il y a " + _ago(days)
 
 
 def _ago(days):
@@ -161,6 +211,10 @@ class Companion:
         self.counts, self.last, self.names, self.artists, self.vids = Counter(), {}, {}, {}, {}
         self.artist_last = {}
         self.sequences = defaultdict(Counter)
+        self.loop_key = None
+        self.loop_n = 0
+        self.loop_since = 0
+        self.loops = []                       # séries passées du même morceau : (fois, clé, début, fin)
 
     def save(self):
         tmp = self.path.with_suffix(".json.tmp")
@@ -255,15 +309,23 @@ class Companion:
         return {**track, "recherche": how != "lancé"}
 
     def autonomous(self, now):
-        """Au calme : le briefing du premier lancement du jour, puis le spectacle de thérémine de la nuit, puis une
-        proposition pendant une pause de musique."""
+        """Au calme : le briefing du premier lancement du jour, puis le spectacle de thérémine de la nuit, puis ce
+        qu'il a vu de l'appart (le ménage), puis une proposition pendant une pause de musique."""
         import phospho_humeur
         day = phospho_humeur.day_at(now)
         briefing = self.data.get("briefing_day") != day
         pause = PAUSE_MIN <= now - self.last_active <= PAUSE_MAX and now - self.last_offer >= OFFER_GAP
         concert = not briefing and _concert_waiting(now)
         classement = not briefing and _classement_waiting()
-        if (not (briefing or pause or concert or classement) or now < self.until or now - self.calm_checked < 3
+        chantier = None
+        if not briefing and now - self.calm_checked >= 3 and now - self.last_offer >= OFFER_GAP:
+            chantier = _chantier_a_dire()
+            if chantier == self.data.get("chantier_dit"):
+                chantier = None                    # déjà proposé : la page le dira en ouvrant le labo
+        menage_vu = (not briefing and now - self.calm_checked >= 3 and now - self.last_offer >= OFFER_GAP
+                     and _menage_a_dire(now))
+        if (not (briefing or pause or concert or classement or chantier or menage_vu) or now < self.until
+                or now - self.calm_checked < 3
                 or (self.voice_reply and now < self.voice_reply["until"]) or self.likeable(now)):
             return
         self.calm_checked = now
@@ -289,8 +351,39 @@ class Companion:
             self.offer = {"show": "classement", "titre": "le classement", "until": now + OFFER_WINDOW}
             self.last_offer = now
             return
+        if chantier:
+            # Il a avancé son invention cette nuit (phospho_inventions) : il propose d'aller voir le labo, une fois
+            self.data["chantier_dit"] = chantier
+            try:
+                self.save()
+            except OSError:
+                pass
+            self.say(CHANTIER_OFFER, now, "content", seconds=OFFER_BUBBLE)
+            self.offer = {"show": "labo", "titre": "le labo", "until": now + OFFER_WINDOW}
+            self.last_offer = now
+            return
+        if menage_vu and self.menage(now):
+            return
         if pause and self.current in self.names:   # la pause suit un vrai morceau, pas une vidéo
             self.offer_track(now, day)
+
+    def menage(self, now):
+        """Ce que Phospho a vu de l'appart avec la caméra du salon (menage.py) : une phrase dans sa bulle.
+        Les LED passent en or quand Hedi a rangé un vrai bazar. Renvoie True s'il a parlé."""
+        try:
+            import menage
+            dit = menage.parler(now)
+        except Exception as exc:
+            print(f"[PHOSPHO] ménage indisponible ({type(exc).__name__})", flush=True)
+            return False
+        if not dit:
+            return False
+        texte, humeur, lumieres = dit
+        self.say(texte, now, humeur, label="Ménage", seconds=OFFER_BUBBLE)
+        self.last_offer = now                      # pas de proposition de morceau juste après
+        if lumieres:
+            _leds_or()
+        return True
 
     def concert(self, now):
         """Le spectacle du matin : ce que Phospho a appris cette nuit au thérémine (phospho_theremine.py).
@@ -451,9 +544,19 @@ class Companion:
         self.counts, self.last, self.names, self.artists, self.vids = Counter(), {}, {}, {}, {}
         self.artist_last = {}
         self.sequences = defaultdict(Counter)
+        self.loops = []
         before = previous = None
+        run = None
         rows = wrapped._prepare({**row, "order": i} for i, row in enumerate(history))
         for row in rows:
+            end = row.get("end") or row["t"] + (row.get("listened") or 0)
+            if run and run[1] == row["tk"] and row["t"] - run[3] <= LOOP_GAP:
+                run[0] += 1
+                run[3] = end
+            else:
+                if run and run[0] >= 2:
+                    self.loops.append(tuple(run))
+                run = [1, row["tk"], row["t"], end]
             key = row["tk"]
             self.names[key] = row["ti"]
             self.artists[key] = row["a"]
@@ -465,6 +568,32 @@ class Companion:
             if before and _follows(before, previous) and _follows(previous, row):
                 self.sequences[before["tk"], previous["tk"]][key] += 1
             before, previous = previous, row
+        if run and run[0] >= 2:
+            self.loops.append(tuple(run))
+
+    def loop_line(self, key, now, title=""):
+        """La phrase de Phospho pour la n-ième écoute d'affilée du même morceau, ou "" (rien à dire).
+        Le record vient de l'historique, sans la série en cours (elle y est déjà en partie)."""
+        n = self.loop_n
+        title = self.names.get(key) or title or "ce morceau"
+        old = [run for run in self.loops if run[3] < self.loop_since - 60]
+        best = max(old, key=lambda run: (run[0], run[3]), default=None)
+        if best and best[0] >= LOOP_RECORD_MIN:
+            count, best_key, start, _end = best
+            if n == best[0] + 1:
+                _leds_or()
+                if best_key == key:
+                    return f"Record battu, Hedi ! {n} fois d'affilée. L'ancien record, c'était déjà lui : {count} fois."
+                return (f"Record battu, Hedi ! {n} fois d'affilée. L'ancien : {count} fois "
+                        f"« {self.names.get(best_key, '?')} », {_quand(start, now)}.")
+            if n == count - 2 and n >= 4:
+                return (f"Encore deux et tu bats ton record : {count} fois "
+                        f"« {self.names.get(best_key, '?')} » d'affilée. On y va ?")
+        if n in LOOP_LINES:
+            return LOOP_LINES[n].format(titre=title)
+        if n > 20 and n % LOOP_EVERY == 0:
+            return f"{n} fois. J'arrête de compter. Non, je compte encore."
+        return ""
 
     def update(self, d, now):
         gap = now - self.last_active
@@ -488,6 +617,10 @@ class Companion:
         if key != self.current or restarted:
             self.index()
             self.previous, self.current = self.current if gap <= TRACK_GAP else None, key
+            if restarted and key == self.loop_key:
+                self.loop_n += 1
+            else:
+                self.loop_key, self.loop_n, self.loop_since = key, 1, now
             request = self.data.get("request", {})
             message = ""
             if self.bet:
@@ -503,6 +636,8 @@ class Companion:
                 message = "Ah, tu l’as remis pour moi ?"
                 request.pop("key")
                 self.save()
+            if restarted and not message:
+                message = self.loop_line(key, now, wrapped.clean_title(d["title"], d["artist"])[0])
             joke = self.data.get("jokes", {}).get(key)
             if joke and not message:
                 message = joke

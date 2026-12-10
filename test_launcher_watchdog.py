@@ -221,10 +221,45 @@ class LauncherWatchdogTests(unittest.TestCase):
                 self.assertLess(phospho, box)
                 end = next(i for i in range(box + 1, len(rows)) if rows[i].startswith('└'))
                 content = [row.split('│')[1].strip() for row in rows[box + 1:end]]
-                self.assertEqual(content, ['Ouvre : https://192.168.1.23:7443/phospho',
-                                           'Certificat, une seule fois : http://192.168.1.23:7420/phospho/certificat',
-                                           'Phospho en direct sur 1 écran'])
+                expected = ['Ouvre : https://192.168.1.23:7443/phospho',
+                            'Certificat, une seule fois : http://192.168.1.23:7420/phospho/certificat',
+                            'Phospho en direct sur 1 écran']
+                if columns == 200:
+                    self.assertEqual(content, expected)
+                else:                                                     # fenêtre étroite : le certificat passe sur 2 lignes
+                    self.assertEqual(' '.join(content), ' '.join(expected))
+                    self.assertIn('http://192.168.1.23:7420/phospho/certificat', content)   # l'adresse reste entière
                 self.assertNotIn('[IPHONE', '\n'.join(rows))
+
+    def test_menage_box_shows_the_last_check_and_what_phospho_said(self):
+        detail = 'sol\u00a0: bouteille en verre · chaise\u00a0: boîte de conserve · canapé\u00a0: couverture grise'
+        history = ('[LAUNCHER] Mode audio\n'
+                   '[PHOSPHO] Humeur positive\n'
+                   '[MENAGE] 21:13 · 3 objets en plus · niveau 2 (bazar)\n'
+                   f'[MENAGE DETAIL] {detail}\n'
+                   '[MENAGE PROCHAIN] prochain relevé vers 00:13\n'
+                   "[MENAGE DIT] 21:20 « On s'y met ? »\n"
+                   '[LED] Mode beat\n')
+        for columns in (200, 80):
+            with self.subTest(columns=columns):
+                log, console = io.StringIO(), io.StringIO()
+                with (patch('sys.stdout', console),
+                      patch('launcher_console.enable_style', return_value=True),
+                      patch('launcher_console.shutil.get_terminal_size', return_value=(columns, 40))):
+                    mirror_output(io.StringIO(history), log)
+                rows = visible_log_rows(console.getvalue())
+                box = next(i for i, row in enumerate(rows) if ' MÉNAGE ' in row)
+                end = next(i for i in range(box + 1, len(rows)) if rows[i].startswith('└'))
+                content = [row.split('│')[1].strip() for row in rows[box + 1:end]]
+                expected = ['21:13 · 3 objets en plus · niveau 2 (bazar)', detail,
+                            'prochain relevé vers 00:13', "21:20 « On s'y met ? »"]
+                if columns == 200:
+                    self.assertEqual(content, expected)
+                else:                                                     # fenêtre étroite : le détail passe sur 2 lignes
+                    self.assertEqual(' '.join(content), ' '.join(expected))
+                    self.assertGreater(len(content), len(expected))
+                    self.assertFalse([line for line in content if line.startswith(':')])   # « canapé » et « : » restent ensemble
+                self.assertNotIn('[MENAGE', '\n'.join(rows))
 
     def test_launcher_and_led_boxes_follow_terminal_width(self):
         history = ('[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant\n'
