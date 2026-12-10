@@ -339,6 +339,8 @@ def observe(now, idle):
                 print(f"[PHOSPHO] vie non notée ({type(exc).__name__})", flush=True)
     if returned:
         _lecon(now)
+        _couture(now)
+        _chantier(now)
     return returned
 
 
@@ -350,6 +352,42 @@ def _lecon(now):
         phospho_theremine.nuit(now)
     except Exception as exc:
         print(f"[PHOSPHO] leçon de thérémine impossible ({type(exc).__name__})", flush=True)
+
+
+def _couture(now):
+    """Hedi revient d'une longue absence : Phospho a cousu une étape de son projet (phospho_dressing)."""
+    try:
+        import phospho_dressing
+        phospho_dressing.nuit(now)
+    except Exception as exc:
+        print(f"[PHOSPHO] nuit de couture impossible ({type(exc).__name__})", flush=True)
+
+
+def _chantier(now):
+    """Hedi revient d'une longue absence : Phospho a avancé son invention dans le labo (phospho_inventions)."""
+    try:
+        import phospho_inventions
+        phospho_inventions.nuit(now)
+    except Exception as exc:
+        print(f"[PHOSPHO] nuit au labo impossible ({type(exc).__name__})", flush=True)
+
+
+def _inventions_prompt():
+    """Son chantier secret (phospho_inventions), pour ses réponses : jamais ce que c'est."""
+    try:
+        import phospho_inventions
+        return phospho_inventions.for_prompt()
+    except Exception:
+        return ""
+
+
+def _dressing_prompt():
+    """Ce qu'il porte aujourd'hui et ce qu'il a cousu (phospho_dressing), pour ses réponses."""
+    try:
+        import phospho_dressing
+        return phospho_dressing.for_prompt()
+    except Exception:
+        return ""
 
 
 def _theremine(prompt=False):
@@ -511,7 +549,7 @@ def for_prompt(limit=900):
     """Ses dernières pages, pour ses réponses à Hedi : il a une histoire, des avis et une envie en cours. "" sans page."""
     with _lock:
         rows = entries()
-    music = _theremine(prompt=True)
+    music = "\n".join(x for x in (_theremine(prompt=True), _dressing_prompt(), _inventions_prompt()) if x)   # thérémine et tenue du jour
     if not rows:
         return music[:limit]
     limit = max(0, limit - len(music) - 1) if music else limit       # la ligne du thérémine garde sa place

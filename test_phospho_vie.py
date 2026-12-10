@@ -213,7 +213,8 @@ class Chambre(Base):
         self.assertIn("envie", shown["journal"][0])
 
     def test_ses_pages_pour_ses_reponses(self):
-        self.assertEqual(vie.for_prompt(), "")
+        with patch("phospho_dressing.for_prompt", return_value=""):      # sa tenue du jour a son propre test (Couture)
+            self.assertEqual(vie.for_prompt(), "")
         with patch.object(vie, "choose_activity", return_value="livre"):
             vie.write_page(T0, self.write(), end=T0)
         text = vie.for_prompt()
@@ -229,6 +230,35 @@ class Chambre(Base):
             f.write("{pas du json\n")
         self.assertEqual(len(vie.entries()), 1)
         self.assertEqual(len(vie.view()["affiches"]), 1)
+
+
+class Couture(Base):
+    """Au retour d'une longue absence, Phospho a aussi cousu une étape (phospho_dressing, rangé à côté de vie.json)."""
+    def test_une_etape_de_couture_au_retour(self):
+        import phospho_dressing
+        vie.observe(T0, 2)
+        self.assertTrue(vie.observe(T0 + A + H, 3))
+        rows = json.loads(vie.STATE.with_name(phospho_dressing.NAME).read_text(encoding="utf-8"))["nuits"]
+        self.assertEqual([(r["id"], r["etape"]) for r in rows], [(phospho_dressing.COUTURE[0]["id"], 1)])
+
+    def test_sa_tenue_dans_ses_reponses(self):
+        with patch("phospho_dressing.for_prompt", return_value="Aujourd'hui tu portes : la salopette."):
+            self.assertIn("la salopette", vie.for_prompt())
+
+
+
+class Chantier(Base):
+    """Au retour d'une longue absence, Phospho a aussi avancé son invention dans le labo (phospho_inventions)."""
+    def test_une_etape_du_chantier_au_retour(self):
+        import phospho_inventions
+        vie.observe(T0, 2)
+        self.assertTrue(vie.observe(T0 + A + H, 3))
+        rows = json.loads(vie.STATE.with_name(phospho_inventions.NAME).read_text(encoding="utf-8"))["nuits"]
+        self.assertEqual([r["etape"] for r in rows], [1])
+
+    def test_son_chantier_dans_ses_reponses_sans_le_nommer(self):
+        with patch("phospho_inventions.for_prompt", return_value="Tu construis en secret une invention."):
+            self.assertIn("en secret une invention", vie.for_prompt())
 
 
 if __name__ == "__main__":

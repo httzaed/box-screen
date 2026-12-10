@@ -1,0 +1,16 @@
+/* Le chantier de Phospho, dans le labo (phospho_inventions.py) : un panneau posé sur la pièce, en haut à gauche.
+   Il ne change que quand les données changent (une fois par nuit) : pas d'animation, pas de filtre. */
+#labo .lb-inv{left:24px;top:20px;width:300px;max-width:calc(100vw - 48px);box-sizing:border-box;padding:14px 16px 12px;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--l2);border-radius:2px;color:var(--txt);font-size:12px;line-height:1.45}
+#labo .lb-inv[hidden]{display:none}
+#labo .lb-inv-t{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
+#labo .lb-inv-t span{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--dim)}
+#labo .lb-inv-plan{display:block;width:100%;height:auto;aspect-ratio:200/120;background:var(--sunken);border:1px solid var(--l1)}
+#labo .lb-inv-plan .g{stroke:var(--l1);stroke-width:.4}
+#labo .lb-inv-plan .tr{fill:none;stroke:var(--sig);stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+#labo .lb-inv-plan .tr.neuf{stroke:var(--ink)}
+#labo .lb-inv-plan text{fill:var(--dim);font:6px 'JetBrains Mono',monospace}
+#labo .lb-inv-p{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 6px}
+#labo .lb-inv-p li{padding:1px 6px;border:1px solid var(--l2);color:var(--dim);font-size:11px}
+#labo .lb-inv-p li:last-child{color:var(--ink);border-color:var(--l3)}
+#labo .lb-inv-i{margin:8px 0 0;color:var(--txt);font-style:normal}
+#labo .lb-inv-f{margin:8px 0 0;color:var(--dim);font-size:11px}
