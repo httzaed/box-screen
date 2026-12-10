@@ -5,9 +5,7 @@
     return `
     <g id="bxm-shin${s}"><path d="M${x + 1} 431 Q ${x + 1} 422 ${x + 14} 422 L ${x + 30} 422 Q ${x + 43} 422 ${x + 43} 431 L ${x + 41} 466 Q ${x + 41} 470 ${x + 37} 470 L ${x + 7} 470 Q ${x + 3} 470 ${x + 3} 466 Z" fill="${U}pants)"/>
     <path d="M${seam + (s === 'l' ? 1 : -1)} 424 L ${seam + (s === 'l' ? 2 : -2)} 444" style="fill:none;stroke:#000;stroke-width:1.5" opacity=".4"/>
-    <rect x="${x + 4}" y="444" width="36" height="12" rx="4" fill="#15171c"/>
-    <rect x="${x + 4}" y="444" width="36" height="12" rx="4" fill="${U}rib)"/>
-    <rect x="${x + 6}" y="445" width="32" height="1.5" rx=".75" fill="#fff" opacity=".1"/></g>
+    </g>
     <g id="bxm-thigh${s}"><path d="M${x - 1} 401 Q ${x - 1} 392 ${x + 12} 392 L ${x + 32} 392 Q ${x + 45} 392 ${x + 45} 401 L ${x + 44} 429 Q ${x + 44} 440 ${x + 31} 440 L ${x + 13} 440 Q ${x} 440 ${x} 429 Z" fill="${U}pants)"/>
     <path d="M${seam} 395 L ${seam} 438" style="fill:none;stroke:#000;stroke-width:1.5" opacity=".4"/>
     <path d="M${x + 22} 394 L ${x + 22} 400" style="fill:none;stroke:#000;stroke-width:1.2" opacity=".3"/>
@@ -49,7 +47,7 @@
   <defs>
     <linearGradient id="bxm-suit" x1="0" y1="0" x2="1" y2="1">${stop(0, 'var(--bx-l)')}${stop(.5, 'var(--bx-m)')}${stop(1, 'var(--bx-d)')}</linearGradient>
     <linearGradient id="bxm-limb" x1="0" y1="0" x2="1" y2="0">${stop(0, 'var(--bx-l)')}${stop(.45, 'var(--bx-m)')}${stop(1, 'var(--bx-d)')}</linearGradient>
-    <linearGradient id="bxm-pants" x1="0" y1="0" x2="1" y2="0">${stop(0, '#363a45')}${stop(.5, '#1b1d23')}${stop(1, '#0c0d10')}</linearGradient>
+    <linearGradient id="bxm-pants" x1="0" y1="0" x2="1" y2="0">${stop(0, 'var(--bx-p1,#363a45)')}${stop(.5, 'var(--bx-p2,#1b1d23)')}${stop(1, 'var(--bx-p3,#0c0d10)')}</linearGradient>
     <linearGradient id="bxm-dark" x1="0" y1="0" x2="1" y2="1">${stop(0, '#3a3e48')}${stop(.5, '#1a1c22')}${stop(1, '#0b0c0f')}</linearGradient>
     <linearGradient id="bxm-case" x1="0" y1="0" x2=".35" y2="1">${stop(0, '#3d424e')}${stop(.5, '#20232b')}${stop(1, '#111318')}</linearGradient>
     <linearGradient id="bxm-side" x1="0" y1="0" x2="1" y2="1">${stop(0, '#4a4f5b')}${stop(.5, '#1b1e24')}${stop(1, '#08090b')}</linearGradient>
@@ -59,7 +57,7 @@
     <radialGradient id="bxm-ground" cx=".5" cy=".5" r=".5">${stop(0, '#000', .75)}${stop(1, '#000', 0)}</radialGradient>
     <clipPath id="bxm-torso"><path d="${TORSO}"/></clipPath>
     <clipPath id="bxm-logo"><path d="M148 318 L170 318 L170 333.4 L163.4 340 L148 340 Z"/></clipPath>
-    <linearGradient id="bxm-cargo" x1="0" y1="0" x2="1" y2="1">${stop(0, '#40444f')}${stop(1, '#23262d')}</linearGradient>
+    <linearGradient id="bxm-cargo" x1="0" y1="0" x2="1" y2="1">${stop(0, 'var(--bx-c1,#40444f)')}${stop(1, 'var(--bx-c2,#23262d)')}</linearGradient>
     <radialGradient id="bxm-lining" cx=".5" cy=".55" r=".6">${stop(.6, '#0b0c0f')}${stop(1, '#000')}</radialGradient>
     <radialGradient id="bxm-hoodsh" cx=".5" cy=".42" r=".62">${stop(.55, '#000', 0)}${stop(1, '#000', .42)}</radialGradient>
     <clipPath id="bxm-glasscl"><rect x="92" y="78" width="216" height="154" rx="22"/></clipPath>

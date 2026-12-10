@@ -42,11 +42,13 @@
         s.querySelector('#bxm-forel').setAttribute('transform', 'rotate(-95 130 342)');
         s.querySelector('#bxm-forer').setAttribute('transform', 'rotate(95 270 342)');
       }
+      // La tenue du jour (dressing). Images « valo » (le boîtier, pendant une partie) : la tenue de match, sauf si Hedi a choisi la tenue
+      habiller(s, outfit === 'normal' || parHedi() ? dress.id : null, dress.artiste, dress.bas);
       const v = OUTFITS[outfit]();
       const css = `svg{--bx-l:${v.l};--bx-m:${v.m};--bx-d:${v.d};--bx-s:${v.s};--bx-g:${v.g}}` + (face === 'veille' ? '#bxm-screen{opacity:.55}' : '');
       return new XMLSerializer().serializeToString(s).replace('<svg', `<svg width="${OW}" height="${OH}"`).replace('>', `><style>${css}</style>`);
     }
-    const version = () => [KIT_V, JSON.stringify(hoodPref), OUTFITS.normal().s, pristine.outerHTML.length].join('|');
+    const version = () => [KIT_V, JSON.stringify(hoodPref), OUTFITS.normal().s, pristine.outerHTML.length, dress.id, dress.bas, dress.artiste, parHedi()].join('|');
     let running = false;
     async function exportKit(force) {
       if (running) return;
@@ -79,6 +81,7 @@
     }
     setTimeout(() => exportKit(false), 8000);
     window.addEventListener('phospho:hood', () => setTimeout(() => exportKit(false), 600));
+    window.addEventListener('phospho:tenue', () => setTimeout(() => exportKit(false), 1500));   // nouvelle tenue : le boîtier et le bureau la reprennent
     window.phosphoKit = () => exportKit(true);
   })();
 

@@ -1,0 +1,95 @@
+#dressing{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:43,255,136;--void:#010302;--panel:#06140d;--sunken:#020b06;--screen:#010503;--l1:#123021;--l2:#1d4a31;--l3:#2b6b47;--sig:#2bff88;--alt:#2bff88;--onsig:#011006;--ink:#eafff2;--txt:#d6f5e3;--dim:#8fb39f;--faint:#6f917e;--ghost:#4d6e5c;--ml:#4fc486;--mm:#1d7347;--md:#0a2e1c;--mg:#03140b;--gh:inset 0 0 18px #2bff8847,0 0 14px #2bff884d;--ga:0 0 22px #2bff888c,inset 0 0 12px #ffffff59;--gt:0 0 14px #2bff88b3;
+  position:fixed;inset:0;z-index:9000;overflow:hidden;background:var(--void);color:var(--txt);font-family:'JetBrains Mono',Consolas,monospace;font-size:13px;line-height:1.4;perspective:900px;cursor:default;user-select:none;-webkit-user-select:none}
+/* Mode Valorant : la pièce passe au rouge, comme le dashboard (même ligne que le labo et la chambre) */
+body.valo #dressing{--t1:color-mix(in srgb,var(--sig) 10%,var(--void));--t2:color-mix(in srgb,var(--sig) 19%,var(--void));--t3:color-mix(in srgb,var(--sig) 30%,var(--void));--t4:color-mix(in srgb,var(--sig) 44%,var(--void));--t5:color-mix(in srgb,var(--sig) 60%,var(--void));--t6:color-mix(in srgb,var(--sig) 80%,var(--void));--t7:var(--sig);--t8:color-mix(in srgb,var(--sig) 45%,var(--ink));--sr:255,43,63;--void:#08080e;--panel:#14070a;--sunken:#0b0203;--screen:#0b0203;--l1:#2a1419;--l2:#3d0f14;--l3:#99414a;--sig:#ff2b3f;--alt:#d0021b;--onsig:#100203;--ink:#faf2f3;--txt:#ecdfe1;--dim:#a98387;--faint:#94767a;--ghost:#6e5256;--ml:#e0525c;--mm:#94202b;--md:#3a080e;--mg:#160407;--gh:inset 0 0 18px #ff2b3f47,0 0 14px #ff2b3f4d;--ga:0 0 22px #ff2b3f8c,inset 0 0 12px #ffffff59;--gt:0 0 14px #ff2b3fb3}
+#dressing[hidden]{display:none}
+/* Le dressing de Phospho (touche H) : une troisième pièce, même coquille que le labo, longueur de la chambre (--len : 1200 px).
+   Mêmes règles que le labo : pas de filtre CSS, un dessin posé ne change plus (seuls transform et opacity bougent),
+   faces dessinées à moitié taille puis regrossies (--zf, mémoire graphique). Classes dr- : rien de partagé avec le labo. */
+#dressing{--len:1800px;--zf:.5;--gq:calc(1px / var(--zf));--fog:var(--void)}
+#dressing .dr-world{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 50% 900px;pointer-events:none}
+#dressing .dr-face{position:absolute;box-sizing:border-box;border:1px solid var(--l3);background-color:var(--screen);overflow:hidden}
+#dressing .dr-face::before{content:'';position:absolute;inset:-80px;background-image:linear-gradient(var(--l2) var(--gq),transparent var(--gq)),linear-gradient(90deg,var(--l2) var(--gq),transparent var(--gq));background-size:80px 80px;will-change:transform;pointer-events:none}
+#dressing .dr-side{background-color:var(--sunken)}
+@keyframes dr-gl{to{transform:translateX(-80px)}}@keyframes dr-gr{to{transform:translateX(80px)}}@keyframes dr-gf{to{transform:translateY(80px)}}@keyframes dr-gc{to{transform:translateY(-80px)}}
+#dressing .dr-wl::before{animation:dr-gl 30s linear infinite}#dressing .dr-wr::before{animation:dr-gr 30s linear infinite}#dressing .dr-wf::before{animation:dr-gf 30s linear infinite}#dressing .dr-wc::before{animation:dr-gc 30s linear infinite}
+#dressing .dr-back{left:0;top:0;width:calc(50% * var(--zf));height:calc(50% * var(--zf));zoom:calc(var(--zf) / 2);transform-origin:left top;transform:translateZ(calc((500px - var(--len)) * 2 / var(--zf))) scale(calc(2 / var(--zf)))}
+#dressing .dr-wl{left:0;top:0;width:var(--len);height:calc(100% * var(--zf));zoom:var(--zf);transform-origin:left top;transform:translateZ(calc(500px / var(--zf))) rotateY(90deg) scale(calc(1 / var(--zf)))}
+#dressing .dr-wr{right:0;top:0;width:var(--len);height:calc(100% * var(--zf));zoom:var(--zf);transform-origin:right top;transform:translateZ(calc(500px / var(--zf))) rotateY(-90deg) scale(calc(1 / var(--zf)))}
+#dressing .dr-wc{left:0;top:0;width:calc(100% * var(--zf));height:var(--len);zoom:var(--zf);transform-origin:left top;transform:translateZ(calc(500px / var(--zf))) rotateX(-90deg) scale(calc(1 / var(--zf)))}
+#dressing .dr-wf{left:0;bottom:0;width:calc(100% * var(--zf));height:var(--len);zoom:var(--zf);transform-origin:left bottom;transform:translateZ(calc(500px / var(--zf))) rotateX(90deg) scale(calc(1 / var(--zf)))}
+#dressing .dr-fog{position:absolute;inset:0;pointer-events:none;opacity:.7}
+#dressing .dr-wl .dr-fog{background:linear-gradient(90deg,transparent 30%,var(--fog))}
+#dressing .dr-wr .dr-fog{background:linear-gradient(270deg,transparent 30%,var(--fog))}
+#dressing .dr-wc .dr-fog{background:linear-gradient(180deg,transparent 30%,var(--fog))}
+#dressing .dr-wf .dr-fog{background:linear-gradient(0deg,transparent 30%,var(--fog))}
+#dressing .dr-back .dr-fog{background:var(--fog);opacity:.55}
+#dressing .dr-plinthe{position:absolute;left:0;right:0;bottom:0;height:18px;background:var(--mm);border-top:3px solid var(--ml)}
+#dressing .dr-led{position:absolute;left:0;right:0;top:12px;height:6px;background:var(--sig);opacity:.55}
+#dressing .dr-led::after{content:'';position:absolute;left:0;right:0;top:100%;height:64px;background:linear-gradient(rgba(var(--sr),.5),transparent)}
+/* Les portants : une barre par mur, sur deux pieds. La barre est un plan tourné le long de la pièce (comme les murs) ;
+   les pieds sont des plans debout, face à nous. Le crochet des cintres tombe pile sur la barre (voir PORTANT dans le script). */
+#dressing .dr-barre{position:absolute;height:1.1vh;margin-top:-.55vh;transform-origin:0 50%;pointer-events:none;border-radius:.55vh;
+  background:linear-gradient(var(--ml),var(--mm) 45%,var(--md));box-shadow:0 0 1.2vh rgba(var(--sr),.35)}
+#dressing .dr-pied{position:absolute;bottom:0;width:1vh;margin-left:-.5vh;pointer-events:none;background:linear-gradient(90deg,var(--md),var(--ml) 40%,var(--mm));border-radius:.5vh .5vh 0 0}
+#dressing .dr-pied::after{content:'';position:absolute;left:-2.6vh;right:-2.6vh;bottom:0;height:1.2vh;background:var(--mm);border-top:2px solid var(--ml);border-radius:.6vh .6vh 0 0}
+/* Les tringles le long des murs, et le tapis */
+#dressing .dr-tringle{position:absolute;left:0;right:0;top:27%;height:14px;background:linear-gradient(var(--ml),var(--mm) 45%,var(--md));border-radius:7px}
+#dressing .dr-tapis{position:absolute;left:28%;width:44%;top:22%;height:56%;border:6px solid var(--l3);background:repeating-linear-gradient(0deg,var(--md) 0 40px,var(--mg) 40px 80px);opacity:.9}
+#dressing .dr-spot{position:absolute;left:30%;width:40%;top:0;height:100%;background:radial-gradient(ellipse at center,rgba(var(--sr),.18),transparent 65%)}
+/* Un cintre : un plan debout face à nous, contre un mur, à la hauteur de la tringle. Le dessin des habits est une image (aperçu). */
+#dressing .dr-cin{position:absolute;bottom:30%;height:42%;aspect-ratio:280/330;pointer-events:auto;cursor:pointer;transition:transform .35s cubic-bezier(.2,.9,.25,1)}
+#dressing .dr-cin svg.dr-crochet{position:absolute;left:0;top:0;width:100%;height:24%;overflow:visible}
+#dressing .dr-cin img{position:absolute;left:0;top:18%;width:100%;height:82%;object-fit:contain;transition:opacity .4s}
+#dressing .dr-cin.dr-vide img{opacity:0}
+#dressing .dr-halo{position:absolute;inset:-4% -6%;border:3px solid var(--sig);box-shadow:var(--gh);border-radius:10px;opacity:0;transition:opacity .2s}
+#dressing .dr-cin.dr-sel .dr-halo{opacity:1}
+#dressing .dr-etq{position:absolute;left:50%;top:56%;transform:translateX(-50%);padding:3px 8px;background:var(--panel);border:1px solid var(--sig);color:var(--sig);font:700 13px/1.2 Oxanium,'JetBrains Mono',sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;opacity:0;transition:opacity .4s}
+#dressing .dr-cin.dr-vide .dr-etq{opacity:1}
+#dressing .dr-housse{position:absolute;left:14%;right:14%;top:20%;bottom:8%;border-radius:22px 22px 8px 8px;background:linear-gradient(180deg,var(--l2),var(--md));border:2px dashed var(--l3);display:flex;align-items:center;justify-content:center;font:800 48px/1 Oxanium,sans-serif;color:var(--l3)}
+/* Le miroir au fond, avec Phospho dans sa tenue du jour, et l'atelier : la table de couture et le mannequin */
+#dressing .dr-objet{position:absolute;pointer-events:none}
+#dressing .dr-miroir{left:50%;bottom:6%;height:74%;aspect-ratio:.6}
+#dressing .dr-miroir .dr-cadre{position:absolute;inset:0;border-radius:48% 48% 10px 10px / 22% 22% 10px 10px;border:14px solid var(--mm);box-shadow:inset 0 0 0 3px var(--ml),0 0 40px rgba(var(--sr),.25);background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(var(--sr),.06) 40%,rgba(0,0,0,.35));overflow:hidden}
+#dressing .dr-miroir img{position:absolute;left:12%;width:76%;bottom:4%;height:70%;object-fit:contain;transform:scaleX(-1);opacity:.85}
+#dressing .dr-miroir .dr-reflet{position:absolute;left:8%;top:6%;width:30%;height:80%;background:linear-gradient(120deg,rgba(255,255,255,.14),transparent 60%);border-radius:40% 0 0 0}
+#dressing .dr-table{left:20%;bottom:0;height:36%;aspect-ratio:1.3}
+#dressing .dr-mannequin{left:64%;bottom:0;height:66%;aspect-ratio:.5}
+#dressing .dr-table svg,#dressing .dr-mannequin svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#dressing .dr-mannequin .dr-drap{transition:opacity .4s}
+#dressing .dr-mannequin.dr-nu .dr-drap{opacity:0}
+#dressing .dr-carnet-obj{pointer-events:auto;cursor:pointer}
+/* Panneaux par-dessus la pièce */
+#dressing .dr-hud{position:absolute;z-index:5;box-sizing:border-box;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--l3);box-shadow:0 20px 50px rgba(0,0,0,.6);color:var(--txt)}
+#dressing .dr-cap{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+#dressing .dr-nom{margin:4px 0 6px;font:800 22px/1.1 Oxanium,'JetBrains Mono',sans-serif;color:var(--sig);text-transform:uppercase;letter-spacing:.04em}
+#dressing .dr-txt{font-size:13px;line-height:1.45;color:var(--txt)}
+#dressing .dr-bas{margin-top:8px;padding-top:8px;border-top:1px solid var(--l2);font-size:13px}
+#dressing .dr-bas b{color:var(--sig);font-family:Oxanium,'JetBrains Mono',sans-serif;text-transform:uppercase;letter-spacing:.05em}
+#dressing .dr-today{left:28px;top:24px;width:min(420px,34vw);padding:14px 16px}
+#dressing .dr-fiche{left:28px;bottom:64px;width:min(520px,40vw);padding:14px 16px;display:flex;gap:14px}
+#dressing .dr-fiche img{flex:none;width:120px;height:154px;object-fit:contain;background:var(--sunken);border:1px solid var(--l2)}
+#dressing .dr-fiche .dr-info{min-width:0;display:flex;flex-direction:column}
+#dressing .dr-boutons{margin-top:auto;padding-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+#dressing .dr-btn{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;background:var(--panel);border:1px solid var(--l2);border-radius:2px;color:var(--txt);font:inherit;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+#dressing .dr-btn:hover{border-color:var(--sig);box-shadow:var(--gh)}
+#dressing .dr-btn:focus-visible{outline:2px solid var(--sig);outline-offset:3px}
+#dressing .dr-btn.dr-on{background:var(--sig);border-color:var(--sig);color:var(--onsig);box-shadow:var(--ga)}
+#dressing .dr-btn[disabled]{opacity:.4;cursor:default;box-shadow:none;border-color:var(--l2)}
+#dressing .dr-btn kbd{font:inherit;color:var(--dim)}
+#dressing .dr-aide{position:absolute;z-index:5;left:0;right:0;bottom:18px;text-align:center;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+#dressing .dr-haut{position:absolute;z-index:5;right:24px;top:20px;display:flex;gap:8px}
+#dressing .dr-ck{position:absolute;width:18px;height:18px;border:0 solid var(--l3);z-index:5;pointer-events:none}
+#dressing .dr-warp{position:absolute;left:0;right:0;top:-40%;bottom:-40%;z-index:4;pointer-events:none;opacity:0;mix-blend-mode:screen;background:linear-gradient(transparent 0 11%,rgba(var(--sr),.55) 11% 12.5%,transparent 12.5% 37%,rgba(var(--sr),.35) 37% 41%,transparent 41% 63%,rgba(var(--sr),.6) 63% 63.8%,transparent 63.8%),repeating-linear-gradient(transparent 0 3px,rgba(var(--sr),.12) 3px 4px);will-change:transform,opacity}
+/* Le carnet de couture */
+#dressing .dr-carnet{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,80vw);max-height:76vh;overflow:auto;padding:18px 20px}
+#dressing .dr-carnet[hidden]{display:none}
+#dressing .dr-carnet ol{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+#dressing .dr-carnet li{padding-left:12px;border-left:2px solid var(--l3)}
+#dressing .dr-carnet li b{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:700}
+#dressing .dr-carnet li.dr-fini{border-left-color:var(--sig)}
+/* Phospho passe au-dessus du dressing dès l'ouverture ; le dashboard est caché une fois l'écran allumé */
+body.dressing-ici #bonhomme{z-index:9002!important}
+body.dressing-ici #phospho-bulle{z-index:9003!important}
+body.dressing-open main.app,body.dressing-open .bg-floor,body.dressing-open .crt-overlay{visibility:hidden}
+@media (prefers-reduced-motion:reduce){#dressing .dr-face::before{animation:none!important}#dressing .dr-cin,#dressing .dr-cin img,#dressing .dr-halo,#dressing .dr-etq,#dressing .dr-mannequin .dr-drap{transition:none!important}}

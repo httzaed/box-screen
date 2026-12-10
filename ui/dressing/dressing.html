@@ -1,0 +1,43 @@
+<div id="dressing" hidden role="dialog" aria-modal="true" aria-labelledby="dr-title">
+  <div class="dr-warp" id="dr-warp" aria-hidden="true"></div>
+  <div class="dr-world" id="dr-world" aria-hidden="true">
+    <div class="dr-face dr-back"><div class="dr-fog"></div><div class="dr-plinthe"></div><div class="dr-led"></div></div>
+    <div class="dr-face dr-side dr-wl"><div class="dr-tringle"></div><div class="dr-fog"></div><div class="dr-plinthe"></div><div class="dr-led"></div></div>
+    <div class="dr-face dr-side dr-wr"><div class="dr-tringle"></div><div class="dr-fog"></div><div class="dr-plinthe"></div><div class="dr-led"></div></div>
+    <div class="dr-face dr-side dr-wc"><div class="dr-spot"></div><div class="dr-fog"></div></div>
+    <div class="dr-face dr-wf"><div class="dr-tapis"></div><div class="dr-fog"></div></div>
+  </div>
+  <h2 id="dr-title" hidden>Dressing de Phospho</h2>
+  <span class="dr-ck" aria-hidden="true" style="left:10px;top:10px;border-left-width:2px;border-top-width:2px"></span>
+  <span class="dr-ck" aria-hidden="true" style="right:10px;top:10px;border-right-width:2px;border-top-width:2px"></span>
+  <span class="dr-ck" aria-hidden="true" style="left:10px;bottom:10px;border-left-width:2px;border-bottom-width:2px"></span>
+  <span class="dr-ck" aria-hidden="true" style="right:10px;bottom:10px;border-right-width:2px;border-bottom-width:2px"></span>
+  <div class="dr-hud dr-today" aria-live="polite">
+    <div class="dr-cap" id="dr-today-cap">Aujourd'hui</div>
+    <div class="dr-nom" id="dr-today-nom">…</div>
+    <div class="dr-txt" id="dr-today-txt"></div>
+    <div class="dr-bas"><span class="dr-cap" id="dr-bas-cap">En bas</span> <b id="dr-bas-nom">Le pantalon</b></div>
+  </div>
+  <div class="dr-hud dr-fiche">
+    <img id="dr-fiche-img" alt="">
+    <div class="dr-info">
+      <div class="dr-cap" id="dr-fiche-cap"></div>
+      <div class="dr-nom" id="dr-fiche-nom"></div>
+      <div class="dr-txt" id="dr-fiche-txt"></div>
+      <div class="dr-boutons">
+        <button class="dr-btn" id="dr-porter" type="button">Porter <kbd>Entrée</kbd></button>
+        <button class="dr-btn" id="dr-rendre" type="button">Il choisit <kbd>Retour</kbd></button>
+      </div>
+    </div>
+  </div>
+  <div class="dr-haut">
+    <button class="dr-btn" id="dr-bas-btn" type="button" title="En bas : le pantalon ou un kilt · Raccourci : K" aria-label="Changer le bas : pantalon ou kilt">K · Kilt</button>
+    <button class="dr-btn" id="dr-carnet-btn" type="button" title="Le carnet de couture · Raccourci : N" aria-label="Carnet de couture">N</button>
+  </div>
+  <div class="dr-hud dr-carnet" id="dr-carnet" hidden role="dialog" aria-labelledby="dr-carnet-titre">
+    <div class="dr-cap">Il coud la nuit, en secret</div>
+    <div class="dr-nom" id="dr-carnet-titre">Carnet de couture</div>
+    <ol id="dr-carnet-liste"></ol>
+  </div>
+  <div class="dr-aide">← → choisir · Entrée porter · Retour : il choisit · K kilt ou pantalon · N carnet · R chambre · Échap fermer</div>
+</div>
