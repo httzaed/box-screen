@@ -9,7 +9,8 @@
     // Tête : balancement lent d'un côté à l'autre, un changement tous les 2 beats
     beatN++;
     if (beatN % 2 === 0) swayTarget = swayTarget > 0 ? -2.5 : 2.5;
-    if (typeof state !== 'undefined' && state && state.bpm >= 60 && state.bpm <= 200) beatMs = 60000 / state.bpm;
+    // Morceau analysé (n présent) : l'écart entre les vrais temps suffit ; le BPM en direct peut être doublé ou divisé par deux
+    if (!(e && e.detail && typeof e.detail.n === 'number') && typeof state !== 'undefined' && state && state.bpm >= 60 && state.bpm <= 200) beatMs = 60000 / state.bpm;
     // Grille : instant réel du beat (horodatage du serveur ramené à l'horloge de la page), moins l'avance d'affichage.
     // Sans horodatage (ancien serveur) : on estime 50 ms d'acheminement. Au 1er beat on se cale dessus, ensuite on corrige 30 % de l'écart.
     const ts = e && e.detail && typeof e.detail.ts === 'number' && e.detail.ts > 0 ? e.detail.ts * 1000 : null;
@@ -22,8 +23,17 @@
       transit += ((o - base) - transit) * 0.1;
       tt = ts + base - lead; timed = true;
     } else { tt = t - 50 - lead; timed = false; }
-    if (!gridOn || wasSilent) { const prev = gridOn ? Math.ceil(beatPos()) : 0; gridOn = true; anchorT = tt; anchorB = prev; lastPhrase = -1; }
-    else { const B = anchorB + (tt - anchorT) / beatMs, err = B - Math.round(B); anchorB = B - err * 0.3; anchorT = tt; }
+    const n = e && e.detail && typeof e.detail.n === 'number' ? e.detail.n : null;
+    if (n !== null) {                                       // morceau analysé : le n° du vrai temps, les phrases tombent sur les mesures
+      if (!gridOn || wasSilent || !prevuGrid) lastPhrase = -1;
+      gridOn = true; prevuGrid = true; anchorT = tt; anchorB = n;
+      const d = e.detail.drops;
+      if (typeof d === 'number') { if (prevuDrops !== null && d > prevuDrops) drop(n); prevuDrops = d; }
+    } else {
+      prevuGrid = false; prevuDrops = null;
+      if (!gridOn || wasSilent) { const prev = gridOn ? Math.ceil(beatPos()) : 0; gridOn = true; anchorT = tt; anchorB = prev; lastPhrase = -1; }
+      else { const B = anchorB + (tt - anchorT) / beatMs, err = B - Math.round(B); anchorB = B - err * 0.3; anchorT = tt; }
+    }
   });
   const BY_KIND = {
     epic: ['victoire', 'victoire', 4500, 4],
@@ -419,6 +429,7 @@
         if (pet.show.what === 'generique' && window.generique) window.generique.show();
         if (pet.show.what === 'blindtest' && window.blindtest) window.blindtest.show();   // « Phospho, blind test »
         if (pet.show.what === 'classement' && window.classement) window.classement.show(); // « Phospho, le classement », ou oui à sa proposition
+        if (pet.show.what === 'labo' && window.labo && !window.labo.open) window.labo.show();   // il a travaillé au labo cette nuit
         if (pet.show.what === 'theremine') thShow(false);        // sa leçon de la nuit : le spectacle du matin
       }
       document.getElementById('phospho-bets').textContent = pet.bets ? 'Paris gagnés · ' + pet.wins + '/' + pet.bets : '';

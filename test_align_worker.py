@@ -148,9 +148,62 @@ class Extraits(unittest.TestCase):
                 stop.set()
             return False
 
-        with patch.object(worker, "run_one", side_effect=one):
+        with patch.object(worker, "run_one", side_effect=one), patch.object(worker, "analyse_prete", return_value=False):
             worker.run(stop)
         self.assertEqual(calls, ["extraits", "align"])
+
+    def test_extraits_puis_analyse_puis_karaoke(self):
+        import threading
+        stop = threading.Event()
+        calls = []
+
+        def one(base, s):
+            calls.append(base)
+            if base == "align":
+                stop.set()
+            return False
+
+        with patch.object(worker, "run_one", side_effect=one), patch.object(worker, "analyse_prete", return_value=True):
+            worker.run(stop)
+        self.assertEqual(calls, ["extraits", "analyse", "align"])
+
+    def test_une_analyse_passe_avant_le_karaoke(self):
+        import threading
+        stop = threading.Event()
+        calls = []
+
+        def one(base, s):
+            calls.append(base)
+            if len(calls) >= 2:
+                stop.set()
+            return base == "analyse"
+
+        with patch.object(worker, "run_one", side_effect=one), patch.object(worker, "analyse_prete", return_value=True):
+            worker.run(stop)
+        self.assertEqual(calls, ["extraits", "analyse"])
+
+    def test_analyse_ecrit_le_fichier(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sortie = Path(directory, "abc.json")
+            job = {"id": "x", "kind": "analyse", "artist": "A", "title": "T", "duration": 200, "sortie": str(sortie)}
+            fake = SimpleNamespace(analyser=lambda path: {"duree": 200.0, "temps": [0.5], "parties": []})
+            with patch.object(worker, "download_audio", return_value=("audio.webm", "vid12345678")), \
+                    patch.dict(sys.modules, {"analyse_calcul": fake}):
+                worker.compute(job, directory)
+            report = json.loads(Path(directory, "result.json").read_text(encoding="utf-8"))
+            self.assertEqual(report, {"source": "vid12345678", "duree": 200.0})
+            data = json.loads(sortie.read_text(encoding="utf-8"))
+            self.assertEqual((data["source"], data["artist"], data["title"]), ("vid12345678", "A", "T"))
+            self.assertFalse(Path(directory, "abc.json.part").exists())
+
+    def test_analyse_echec_renvoie_une_erreur(self):
+        with tempfile.TemporaryDirectory() as directory:
+            job = {"id": "x", "kind": "analyse", "artist": "A", "title": "T", "duration": 200,
+                   "sortie": str(Path(directory, "abc.json"))}
+            with patch.object(worker, "download_audio", side_effect=worker.AudioDownloadError("403")):
+                worker.compute(job, directory)
+            report = json.loads(Path(directory, "result.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["error"], "Téléchargement audio : 403")
 
     def test_routes_des_extraits(self):
         with patch.object(worker, "urlopen", return_value=io.BytesIO(b"null")) as open_url:

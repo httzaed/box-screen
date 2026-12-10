@@ -134,6 +134,54 @@ BEAT_FLOOR = 0.06
 _beat_mix_state = {}   # zone -> dernier mélange couleur 1 / couleur 2
 
 
+# ── Rythme prévu (rythme_prevu.py) : quand le morceau a une analyse calée sur ce qui joue, les coups
+# viennent de l'analyse (sans retard), et chaque partie a sa lumière. Sinon, tout reste comme avant (le direct).
+PARTIE_LUMIERE = {"intro": 0.6, "couplet": 0.75, "pont": 0.85, "refrain": 1.0, "fin": 0.6, "morceau": 1.0}
+_drops_vus = [None, None]      # drops déjà passés et morceau : un flash blanc par nouveau drop, pas à l'arrivée en cours de morceau
+
+
+def _niveaux_rythme(bs, release):
+    """Les coups prévus par l'analyse si elle est calée, sinon ceux entendus en direct (bpm_source)."""
+    try:
+        import rythme_prevu
+        prevu = rythme_prevu.niveaux(release)
+    except Exception:
+        prevu = None
+    return prevu if prevu is not None else bs.get_rhythm_levels(release)
+
+
+def _temps_rythme(bs):
+    """Le dernier temps (heure, n°) : prévu si l'analyse est calée, sinon le direct."""
+    try:
+        import rythme_prevu
+        prevu = rythme_prevu.temps()
+    except Exception:
+        prevu = None
+    return prevu if prevu is not None else bs.get_beat_event()
+
+
+def lumiere_structure(moment, phase):
+    """(facteur de luminosité, couleurs inversées ?) selon la partie du morceau.
+    moment : rythme_prevu.moment(), phase : rythme_prevu.phase() (ou None).
+    Coupure : tout s'éteint. Montée : la lumière monte et clignote de plus en plus vite jusqu'au drop.
+    Refrain : les deux couleurs s'échangent (le même refrain revient toujours avec la même lumière)."""
+    if not moment:
+        return 1.0, False
+    if moment.get("coupure"):
+        return 0.0, False
+    p = moment.get("montee")
+    if p is not None:
+        base = 0.35 + 0.65 * p
+        if phase:
+            div = 1 if p < 0.5 else 2 if p < 0.85 else 4            # un flash par temps, puis par demi, puis par quart
+            sous = (phase[0] * div) % 1.0
+            age = sous * phase[1] / div
+            return base * (0.35 + 0.65 * math.exp(-age / 0.06)), False
+        return base, False
+    nom = moment.get("partie")
+    return PARTIE_LUMIERE.get(nom, 1.0), nom == "refrain"
+
+
 def _get_current_fan_color() -> tuple:
     """Retourne la couleur actuelle des fans pour synchronisation."""
     with _fan_color_lock:
@@ -671,6 +719,8 @@ def _run_inner(stop_event):
         import bpm_source
         bpm_source.start()
         print("[LED] BPM source démarrée")
+        import rythme_prevu
+        rythme_prevu.demarrer()
     except Exception as e:
         print(f"[LED] BPM source: {e}")
 
@@ -758,7 +808,7 @@ def _run_inner(stop_event):
         rhythm_levels = {}
         try:
             _bs.configure_rhythm(cfg["rhythm_sensitivity"])
-            rhythm_levels = _bs.get_rhythm_levels(max(0.02, min(0.5, cfg["rhythm_release"])))
+            rhythm_levels = _niveaux_rythme(_bs, max(0.02, min(0.5, cfg["rhythm_release"])))
         except Exception:
             pass
         def rhythm_level(zone):
@@ -776,6 +826,27 @@ def _run_inner(stop_event):
             keyboard_retry_at = time.monotonic() + keyboard_retry_delay
 
         bri        = cfg["brightness"]
+        # Morceau analysé et calé : lumière de la partie, montée, coupure, et un flash blanc pile au drop
+        structure = None
+        try:
+            import rythme_prevu
+            structure = rythme_prevu.moment(now, rythme_prevu.AVANCE_LED)
+            if structure is not None:
+                drops = structure["drops_passes"]
+                if (_drops_vus[0] is not None and structure["cle"] == _drops_vus[1]
+                        and drops > _drops_vus[0]):
+                    effet("place")
+                _drops_vus[:] = [drops, structure["cle"]]
+            else:
+                _drops_vus[:] = [None, None]
+        except Exception:
+            structure = None
+        audio_zones = (cfg["fan_mode"] in ("beat", "beat_pulse", "beat_pulse_dual")
+                       or cfg["case_mode"] == "beat" or cfg["rhythm_mode"] in ("impacts", "split"))
+        inverse = False
+        if structure is not None and audio_zones:
+            facteur, inverse = lumiere_structure(structure, rythme_prevu.phase(now, rythme_prevu.AVANCE_LED))
+            bri *= facteur
         case_spd   = cfg["case_speed"]
         fan_spd    = cfg["fan_speed"]
         n_case     = max(1, int(len(case_idxs) * cfg["case_length"]))
@@ -789,10 +860,10 @@ def _run_inner(stop_event):
                 # Persistance 5-100 -> traîne de ~70 à 400 ms (avant : 10 à 200 ms, souvent
                 # plus court qu'une image LED : les flashs semblaient aléatoires).
                 kick_release = 0.05 + decay * 0.35
-                beat_drums = {"kick": _bs.get_rhythm_levels(kick_release).get("kick", 0.0)}
-                fast = _bs.get_rhythm_levels(kick_release * 0.7)
+                beat_drums = {"kick": _niveaux_rythme(_bs, kick_release).get("kick", 0.0)}
+                fast = _niveaux_rythme(_bs, kick_release * 0.7)
                 beat_drums["snare"] = fast.get("snare", 0.0)
-                beat_drums["high"] = _bs.get_rhythm_levels(kick_release * 0.45).get("high", 0.0)
+                beat_drums["high"] = _niveaux_rythme(_bs, kick_release * 0.45).get("high", 0.0)
             except Exception:
                 beat_drums = {}
 
@@ -864,7 +935,7 @@ def _run_inner(stop_event):
                 try:
                     import bpm_source as _bs
                     level = pulse_level
-                    _, new_beat_seq = _bs.get_beat_event()
+                    _, new_beat_seq = _temps_rythme(_bs)
                 except Exception:
                     level = 0.0
                     new_beat_seq = _dual_state.last_beat_seq
@@ -982,6 +1053,8 @@ def _run_inner(stop_event):
             active_fan_mode = "breathe"
         fan_primary = c(cfg["fan_color"])
         fan_secondary = c(cfg["fan_color2"])
+        if inverse:
+            fan_primary, fan_secondary = fan_secondary, fan_primary
         fan_beat = 0.0
         if active_fan_mode == "beat":
             # Le clavier en « Comme les ventilateurs » suit aussi cette teinte.
@@ -994,6 +1067,8 @@ def _run_inner(stop_event):
         active_case_mode = cfg["case_mode"]
         case_primary = c(cfg["case_color"])
         case_secondary = c(cfg["case_color2"])
+        if inverse:
+            case_primary, case_secondary = case_secondary, case_primary
         case_beat = 0.0
         if active_case_mode == "beat" and not impacts_enabled:
             if now - last_sound_at >= 1.0:

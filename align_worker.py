@@ -1,7 +1,9 @@
 """Aligne un morceau dans un processus qui peut être arrêté au lancement du jeu.
 
 Fait aussi les extraits de 15 s (extraits.py, route /api/extraits/...) : même bail, même calcul à part.
-Un extrait passe avant le karaoké : il ne prend que quelques secondes, même quand le PC est utilisé."""
+Un extrait passe avant le karaoké : il ne prend que quelques secondes, même quand le PC est utilisé.
+Et l'analyse de la structure sonore (analyse_son.py, route /api/analyse/...), entre les extraits et le karaoké,
+seulement si librosa est installé (py -3.12 ia_setup.py analyse)."""
 import json
 import os
 from contextlib import redirect_stderr
@@ -268,7 +270,46 @@ def extrait(job, directory, run=subprocess.run):
     return {"source": source, "debut": debut, "duree": longueur}
 
 
+# ── Analyse de la structure sonore (analyse_calcul.py) ──────────────────────
+
+def analyse(job, directory):
+    path, source = download_audio(job, directory)
+    import analyse_calcul
+    with open(os.devnull, "w", encoding="utf-8") as quiet, redirect_stderr(quiet):
+        data = analyse_calcul.analyser(path)
+    data.update(source=source, artist=job["artist"], title=job["title"])
+    sortie = Path(job["sortie"])
+    tmp = sortie.with_name(sortie.name + ".part")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, sortie)
+    return {"source": source, "duree": data["duree"]}
+
+
+_ANALYSE_PRETE = None
+
+
+def analyse_prete():
+    """librosa est-il installé dans l'atelier ? Sinon on ne demande pas de travail d'analyse."""
+    global _ANALYSE_PRETE
+    if _ANALYSE_PRETE is None:
+        import importlib.util
+        _ANALYSE_PRETE = importlib.util.find_spec("librosa") is not None
+        if not _ANALYSE_PRETE:
+            print("[Analyse] librosa absent : py -3.12 ia_setup.py analyse", flush=True)
+    return _ANALYSE_PRETE
+
+
 def compute(job, directory):
+    if job.get("kind") == "analyse":
+        try:
+            result = analyse(job, directory)
+        except Exception as exc:
+            stage = "Téléchargement audio" if isinstance(exc, AudioDownloadError) else "Analyse"
+            detail = str(exc).strip() or type(exc).__name__
+            print(f"[Analyse] {stage} · {job['artist']} - {job['title']} : {detail[:1800]}", flush=True)
+            result = {"error": f"{stage} : {detail.splitlines()[0]}"[:240]}
+        Path(directory, "result.json").write_text(json.dumps(result), encoding="utf-8")
+        return
     if job.get("kind") == "extrait":
         try:
             result = extrait(job, directory)
@@ -296,7 +337,7 @@ def start_calculation(job, directory):
                             stdin=subprocess.DEVNULL, creationflags=flags)
 
 
-TAGS = {"extraits": "[Extraits]", "align": "[Karaoké]"}
+TAGS = {"extraits": "[Extraits]", "analyse": "[Analyse]", "align": "[Karaoké]"}
 
 
 def run_one(base, stop):
@@ -332,9 +373,10 @@ def run_one(base, stop):
 
 def run(stop):
     while not stop.is_set():
-        # Les extraits d'abord (quelques secondes chacun, PC calme seulement), puis le karaoké.
+        # Les extraits d'abord (quelques secondes chacun), puis l'analyse (PC calme seulement), puis le karaoké.
         if not run_one("extraits", stop) and not stop.is_set():
-            run_one("align", stop)
+            if not (analyse_prete() and run_one("analyse", stop)) and not stop.is_set():
+                run_one("align", stop)
         stop.wait(2)
 
 

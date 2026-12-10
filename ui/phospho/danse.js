@@ -96,6 +96,7 @@
   function poolName() {
     if (beatPos() < hypeUntilB) return 'hype';
     const bpm = half() ? bpmNow() / 2 : bpmNow(), tempo = bpm < 92 ? 'lent' : bpm < 126 ? 'moyen' : 'rapide';
+    if (prevuOn()) return tempo + (prevuFort() ? '_fort' : '_doux');   // morceau analysé : il se lâche sur les refrains
     return tempo + (eSlow < 0.22 ? '_doux' : '_fort');
   }
   let chouRun = 0;
@@ -106,7 +107,8 @@
       chouRun = 0;
     }
     const pool = POOLS[poolName()].filter(m => m !== danceMove && !(m === 'tour' && B - lastTour < 32));
-    const m = pool[Math.floor(Math.random() * pool.length)] || 'groove';
+    // Morceau analysé : la même partie redonne les mêmes pas, écoute après écoute (il connaît le morceau)
+    const m = (prevuOn() ? pool[prevuChoix(pool.length)] : pool[Math.floor(Math.random() * pool.length)]) || 'groove';
     prevMove = danceMove; danceMove = m; moveSince = B;
     if (m === 'tour') lastTour = B;
   }
@@ -123,6 +125,11 @@
     bFast += (bass - bFast) * a; bSlow += (bass - bSlow) * sl;
     const music = musicOn(), B = beatPos();
     if (!music) { section = 'normal'; return; }
+    if (prevuOn()) {                                     // morceau analysé : les coupures et les drops viennent de l'analyse
+      section = prevuCoupure() ? 'break' : 'normal';
+      if (dropJump > 0) dropJump = Math.max(0, dropJump - dt * 16.67 / (beatMs * 1.1));
+      return;
+    }
     // break : l'énergie s'effondre par rapport à la moyenne du morceau
     const settled = now() - musicStart > 8000;           // il faut quelques secondes pour connaître le niveau du morceau
     if (section !== 'break' && settled && eSlow > 0.12 && eFast < eSlow * 0.5 && B - lastDropB > 8) { section = 'break'; breakSince = now(); }
@@ -139,6 +146,7 @@
   }
   function danceState() {
     if (section === 'break' && !reduce.matches) return { face: 'surpris', pose: 'attente' };
+    if (prevuAttente() || prevuMontee() !== null) return { face: 'determine', pose: 'danse' };   // il sent venir le drop
     const B = beatPos(), lyrics = typeof state !== 'undefined' && state && state.cascade === 'lyrics';
     if (B < hypeUntilB) return { face: B < hypeUntilB - 5 ? 'victoire' : 'kiffe', pose: 'danse' };
     if (lyrics) {
@@ -172,6 +180,6 @@
     out.hd -= out.rot * 0.4;                                // la tête compense le roulis (effet bobblehead)
     out.robot = cur1.robot && mix > .5;
     out.feet = mix > 0.5 ? cur1.feet : old.feet;
-    return out;
+    return prevuPose(out);
   }
 
