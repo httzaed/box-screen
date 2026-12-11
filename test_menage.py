@@ -29,6 +29,7 @@ class Base(unittest.TestCase):
         self.enterContext(mock.patch.object(m, "ZONES_FICHIER", self.tmp / "menage_zones.json"))
         self.enterContext(mock.patch.object(m, "REFERENCE_PHOTO", self.tmp / "reference.jpg"))
         self.enterContext(mock.patch.object(m, "DERNIERE_PHOTO", self.tmp / "menage_dernier.jpg"))
+        self.enterContext(mock.patch.object(m, "REGLAGES", self.tmp / "menage_reglages.json"))
         self.enterContext(mock.patch.object(m, "liberer"))            # jamais d'appel à Ollama
 
 
@@ -328,6 +329,59 @@ class Zones(Base):
         self.assertEqual((nom, points), ("canapé", [(0, 0), (1, 0), (1, 1)]))
         self.assertIn("« canapé »", description)
         self.assertIn("les coussins ne comptent pas", description)
+
+
+class Reglages(Base):
+    """La page de réglages (touche U) : menage_reglages.json, relu quand il change."""
+
+    def regler(self, **valeurs):
+        m.REGLAGES.write_text(json.dumps(valeurs), encoding="utf-8")
+        m._reglages["cle"] = None                      # le même mtime d'un test à l'autre ne doit pas tromper
+
+    def test_sans_fichier_les_valeurs_de_base(self):
+        self.assertEqual(m.reglages(), {"actif": True, "heures": 3, "camera": "2K"})
+        self.assertEqual(m.intervalle(), 3 * 3600)
+
+    def test_valeurs_fausses_ou_hors_bornes(self):
+        self.regler(actif="non", heures=40, camera="  ")
+        self.assertEqual(m.reglages(), {"actif": True, "heures": 12, "camera": "2K"})
+        self.regler(heures=0, camera=" UGREEN 2K ")
+        self.assertEqual(m.reglages()["heures"], 1)
+        self.assertEqual(m.reglages()["camera"], "UGREEN 2K")
+        m.REGLAGES.write_text("{pas du json", encoding="utf-8")
+        m._reglages["cle"] = None
+        self.assertEqual(m.reglages(), m.REGLAGES_DEFAUT)
+
+    def test_intervalle_suit_le_reglage(self):
+        self.regler(heures=5)
+        self.assertEqual(m.intervalle(), 5 * 3600)
+        self.assertEqual(m._prochain(SOIR, SOIR + 60), SOIR + 5 * 3600)
+        self.assertEqual(m._prochain(SOIR - 10 * 3600, SOIR), SOIR + 60)       # en retard : tout de suite
+        self.assertEqual(m._prochain(0, SOIR, m.PREMIER), SOIR + m.PREMIER)
+
+    def test_coupe_il_ne_dit_rien_et_sa_chambre_est_rangee(self):
+        m.ecrire({"releves": [releve(SOIR, 7)]})
+        self.regler(actif=False)
+        self.assertFalse(m.a_dire_maintenant(SOIR + 60))
+        self.assertIsNone(m.parler(SOIR + 60))
+        self.assertEqual(m.niveau_chambre(SOIR + 60), 0)
+        self.regler(actif=True)
+        self.assertTrue(m.a_dire_maintenant(SOIR + 60))
+        self.assertEqual(m.niveau_chambre(SOIR + 60), 3)
+
+    def test_la_photo_prend_la_camera_reglee(self):
+        self.regler(camera="Salon")
+        with mock.patch.object(m.list_cameras, "lister", return_value=[("UGREEN 2K", "id-2k")]):
+            with self.assertRaisesRegex(RuntimeError, "« Salon » introuvable"):
+                m.prendre_photo(str(self.tmp / "x.jpg"))
+
+    def test_annonce_du_prochain(self):
+        with mock.patch("builtins.print") as dit:
+            m._annoncer_prochain(SOIR, None, {"actif": False})
+            self.assertEqual(m.boucle_etat(), {"prochain": None, "raison": None})
+            self.assertIn("coupé dans les réglages", dit.call_args[0][0])
+            m._annoncer_prochain(SOIR, "Valorant est ouvert", {"actif": True})
+        self.assertEqual(m.boucle_etat(), {"prochain": SOIR, "raison": "Valorant est ouvert"})
 
 
 if __name__ == "__main__":

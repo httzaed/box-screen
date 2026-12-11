@@ -131,6 +131,9 @@ menage_zones.json.*
 cameras_test/
 menage.json
 menage.json.*
+# Le ménage : réglages de la page de réglages (touche U, reglages.py)
+menage_reglages.json
+menage_reglages.json.*
 .gitignore.before-*
 # Les yeux de Phospho (phospho_vue.py) : réglages, journal, dernière photo, empreintes de ton visage (vue/mon_visage.npy)
 phospho_vue.json

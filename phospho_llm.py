@@ -278,17 +278,33 @@ def settings():
     return {**DEFAULTS, **{k: v for k, v in data.items() if k in DEFAULTS}}
 
 
+CLAUDE_DAILY_MAX = 5000       # limite du jour la plus haute que la page de réglages accepte
+
+
 def configure(body):
+    """Réglages venus du dashboard : enabled, model (Ollama), et pour Claude claude, claude_model, claude_daily,
+    claude_outils (page de réglages, touche U). La clé et le workspace ne passent jamais par ici."""
     cur = settings()
-    if "enabled" in body:
-        if not isinstance(body["enabled"], bool):
-            raise ValueError("enabled")
-        cur["enabled"] = body["enabled"]
+    for key in ("enabled", "claude", "claude_outils"):
+        if key in body:
+            if not isinstance(body[key], bool):
+                raise ValueError(key)
+            cur[key] = body[key]
     if "model" in body:
         model = str(body["model"])
         if not re.fullmatch(r"[\w.:/-]{1,60}", model):
             raise ValueError("model")
         cur["models"] = [model] + [m for m in cur["models"] if m != model]
+    if "claude_model" in body:
+        model = body["claude_model"]
+        if not isinstance(model, str) or not re.fullmatch(r"claude-[\w.-]{1,50}", model):
+            raise ValueError("claude_model")
+        cur["claude_model"] = model
+    if "claude_daily" in body:
+        daily = body["claude_daily"]
+        if type(daily) is not int or not 0 <= daily <= CLAUDE_DAILY_MAX:
+            raise ValueError("claude_daily")
+        cur["claude_daily"] = daily
     _save(CONFIG, {k: cur[k] for k in DEFAULTS})
     with _lock:
         _state["checked"] = 0.0

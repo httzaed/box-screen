@@ -56,6 +56,19 @@
 /*@inclure ui/valorant/alertes_direct.js*/
 /*@inclure ui/valorant/sante_pc.js*/
 </script>
+<!-- ── Réglages (touche U) : ce qui ne se réglait qu'en ouvrant un JSON, en six cartes ──────────────────────
+     Voix, réveil, cerveau (Claude), LED, yeux, ménage. Le serveur (reglages.py) lit chaque réglage dans son fichier
+     et le change par le module qui le possède. Rien à relancer. Jamais de clé : la page sait seulement si elle est là.
+     Placé avant le jeu de rythme : ouvert, il prend toutes les touches en premier. ↑ ↓ choisir, ← → changer,
+     Entrée oui ou non, U ou Échap fermer. Bouton « Tous les réglages » dans le panneau Journal.
+     window.reglages.show() / hide() / toggle(). Test : node --test test_phosphor_reglages.cjs -->
+<style>
+/*@inclure ui/reglages/reglages.css*/
+</style>
+<!--@inclure ui/reglages/reglages.html-->
+<script>
+/*@inclure ui/reglages/reglages.js*/
+</script>
 <!-- ── Jeu de rythme (touche J) : W pour la grosse caisse, D pour la caisse claire, façon Guitar Hero ──────────
      Le catalogue : le morceau en cours, puis tes morceaux analysés rangés Facile, Moyen, Dur (rythme.py).
      Partition (morceau analysé et calé) : les notes tombent vers la ligne. À l'oreille : les grosses caisses entendues.

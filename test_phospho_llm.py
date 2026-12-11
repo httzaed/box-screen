@@ -925,6 +925,28 @@ class Claude(Base):
         self.assertIsNone(llm.reply("Ça va ?", {}))                                 # coupé : personne ne répond
         self.assertEqual(FakeClaude.requests, [])
 
+    def test_reglages_de_claude_depuis_la_page_sans_toucher_a_la_cle(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test", "claude_workspace": "wrkspc_x"})
+        state = llm.configure({"claude": False, "claude_model": "claude-haiku-5-5", "claude_daily": 40,
+                               "claude_outils": False})
+        self.assertNotIn("sk-ant-test", json.dumps(state))
+        s = llm.settings()
+        self.assertEqual((s["claude"], s["claude_model"], s["claude_daily"], s["claude_outils"]),
+                         (False, "claude-haiku-5-5", 40, False))
+        self.assertEqual((s["claude_key"], s["claude_workspace"]), ("sk-ant-test", "wrkspc_x"))
+        self.assertFalse(llm._claude_ready())                                      # Claude coupé : Ollama seul
+        llm.configure({"claude": True})
+        self.assertTrue(llm._claude_ready())
+        for mauvais in ({"claude": "oui"}, {"claude_daily": -1}, {"claude_daily": 5001}, {"claude_daily": 2.5},
+                        {"claude_daily": True}, {"claude_model": "gpt-5"}, {"claude_model": 3},
+                        {"claude_outils": 1}, {"enabled": True, "claude_daily": "300"}):
+            with self.assertRaises(ValueError, msg=mauvais):
+                llm.configure(mauvais)
+        self.assertEqual(llm.settings()["claude_daily"], 40)                       # rien n'est gardé d'un refus
+        llm.configure({"claude_key": "sk-ant-autre", "claude_workspace": "wrkspc_y"})  # ignorés
+        self.assertEqual((llm.settings()["claude_key"], llm.settings()["claude_workspace"]),
+                         ("sk-ant-test", "wrkspc_x"))
+
     def test_moment_ecrit_et_relu_par_claude_avec_tous_les_garde_fous(self):
         FakeClaude.content = json.dumps({"phrases": [
             {"texte": "9 à 13 sur Ascent, on se refait ça.", "humeur": "taquin"},

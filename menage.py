@@ -28,6 +28,11 @@ Console du launcher : un encadré MÉNAGE (launcher_console.py) avec le dernier 
 relevé (ou pourquoi il attend) et la dernière phrase de Phospho. Lignes [MENAGE], [MENAGE DETAIL], [MENAGE PROCHAIN],
 [MENAGE DIT] (étiquettes sans accent : la console ne lit que l'ASCII).
 Essai : python3 menage.py (un relevé tout de suite), python3 menage.py --etat (les derniers relevés), dans un encadré.
+Réglages (11 décembre), dans la page de réglages du dashboard (touche U), gardés dans menage_reglages.json (hors git) :
+  actif   false : plus de photo du salon, Phospho n'en parle plus, sa chambre redevient rangée ;
+  heures  un relevé toutes les N heures, de 1 à 12 (3 de base) ;
+  camera  un bout du nom de la caméra du salon (« 2K »).
+Relus tout seuls quand le fichier change (reglages()) : pas besoin de relancer.
 Données (hors git) : menage.json, et la dernière photo dans cameras_test/. Test : python3 -m unittest test_menage
 """
 import base64
@@ -48,6 +53,7 @@ import list_cameras
 
 ROOT = Path(__file__).resolve().parent
 FILE = ROOT / "menage.json"
+REGLAGES = ROOT / "menage_reglages.json"           # la page de réglages (touche U) : actif, heures, caméra
 PHRASES = ROOT / "phospho_menage.toml"
 ZONES_FICHIER = ROOT / "menage_zones.json"
 DOSSIER = Path(list_cameras.DOSSIER)
@@ -60,6 +66,7 @@ CAMERA = "2K"                   # un bout du nom de la caméra du salon
 
 INTERVALLE = 3 * 3600           # un relevé toutes les 3 heures (choix de Hedi)
 PREMIER = 10 * 60               # au démarrage : pas de relevé avant 10 min
+HEURES = (1, 12)                # bornes du réglage « un relevé toutes les N heures »
 REESSAI = 15 * 60               # Valorant ouvert, carte graphique pleine : on réessaie dans 15 min
 REESSAI_LONG = 60 * 60          # pièce dans le noir, caméra occupée, photo pas recalée : dans 1 h
 VRAM_LIBRE = 6500               # Mo libres qu'il faut sur la carte graphique (le modèle en prend 5,8 Go)
@@ -151,6 +158,49 @@ def ecrire(data):
     tmp = FILE.with_name(FILE.name + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(tmp, FILE)
+
+
+# ── Réglages (la page de réglages du dashboard, touche U) ───────────────────
+
+REGLAGES_DEFAUT = {"actif": True, "heures": INTERVALLE // 3600, "camera": CAMERA}
+_reglages = {"cle": None, "data": dict(REGLAGES_DEFAUT)}
+_boucle_etat = {"prochain": None, "raison": None}
+
+
+def reglages():
+    """menage_reglages.json complété par REGLAGES_DEFAUT, relu seulement s'il a changé.
+    Une valeur absente ou fausse garde celle de base ; heures est ramené entre 1 et 12."""
+    try:
+        cle = (str(REGLAGES), REGLAGES.stat().st_mtime_ns)
+    except OSError:
+        return dict(REGLAGES_DEFAUT)                   # pas de fichier : les valeurs de base
+    if cle != _reglages["cle"]:
+        try:
+            data = json.loads(REGLAGES.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            data = {}
+        cfg = dict(REGLAGES_DEFAUT)
+        if isinstance(data, dict):
+            if isinstance(data.get("actif"), bool):
+                cfg["actif"] = data["actif"]
+            h = data.get("heures")
+            if isinstance(h, (int, float)) and not isinstance(h, bool) and h == h:
+                cfg["heures"] = max(HEURES[0], min(HEURES[1], h))
+            c = data.get("camera")
+            if isinstance(c, str) and c.strip():
+                cfg["camera"] = c.strip()[:40]
+        _reglages.update(cle=cle, data=cfg)
+    return dict(_reglages["data"])
+
+
+def intervalle():
+    """Secondes entre deux relevés (réglage « heures »)."""
+    return int(round(reglages()["heures"] * 3600))
+
+
+def boucle_etat():
+    """Pour la page de réglages : {"prochain": heure du prochain relevé (None si coupé), "raison": pourquoi il attend}."""
+    return dict(_boucle_etat)
 
 
 # ── Phrases ─────────────────────────────────────────────────────────────────
@@ -356,9 +406,10 @@ def niveau(n):
 
 def prendre_photo(fichier):
     """Photo de la caméra du salon, en pleine taille (on découpe les zones ensuite)."""
-    cam = next((c for c in list_cameras.lister() if CAMERA in c[0]), None)
+    camera = reglages()["camera"]
+    cam = next((c for c in list_cameras.lister() if camera in c[0]), None)
     if not cam:
-        raise RuntimeError(f"caméra « {CAMERA} » introuvable")
+        raise RuntimeError(f"caméra « {camera} » introuvable")
     os.makedirs(os.path.dirname(fichier), exist_ok=True)
     r = subprocess.run(
         [list_cameras.FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
@@ -458,7 +509,7 @@ def releve(now=None, force=False):
     now = time.time() if now is None else now
     zones = charger_zones()
     if not zones or not REFERENCE_PHOTO.exists():
-        return {"raison": "pas encore réglé (python3 menage_zones.py)", "attente": INTERVALLE}
+        return {"raison": "pas encore réglé (python3 menage_zones.py)", "attente": intervalle()}
     if not force:
         raison = empechement(_pc(), _valorant_ouvert(), modele_charge())
         if raison:
@@ -578,14 +629,20 @@ def marquer(data, info, now):
 
 
 def a_dire_maintenant(now=None):
-    """Pour phospho_memory : vrai si Phospho a quelque chose à dire sur le ménage (sans le marquer)."""
+    """Pour phospho_memory : vrai si Phospho a quelque chose à dire sur le ménage (sans le marquer).
+    Ménage coupé dans les réglages : jamais."""
+    if not reglages()["actif"]:
+        return False
     now = time.time() if now is None else now
     with _lock:
         return a_dire(lire(), now) is not None
 
 
 def parler(now=None, rng=random):
-    """Phospho le dit : renvoie (texte, humeur, lumières en or) et note que c'est dit. None s'il n'y a rien."""
+    """Phospho le dit : renvoie (texte, humeur, lumières en or) et note que c'est dit. None s'il n'y a rien
+    (ou si le ménage est coupé dans les réglages)."""
+    if not reglages()["actif"]:
+        return None
     now = time.time() if now is None else now
     with _lock:
         data = lire()
@@ -602,7 +659,10 @@ def parler(now=None, rng=random):
 
 
 def niveau_chambre(now=None):
-    """Le bazar de sa chambre : le niveau du dernier relevé, 0 s'il n'y en a pas depuis 2 jours."""
+    """Le bazar de sa chambre : le niveau du dernier relevé, 0 s'il n'y en a pas depuis 2 jours
+    ou si le ménage est coupé dans les réglages (sa chambre redevient rangée)."""
+    if not reglages()["actif"]:
+        return 0
     now = time.time() if now is None else now
     with _lock:
         releves = lire()["releves"]
@@ -680,12 +740,31 @@ def faire_releve(force=False, bavard=True):
     return r
 
 
+def _prochain(dernier, now, attente=60):
+    """Heure du prochain relevé : un intervalle après le dernier, et pas avant now + attente (secondes)."""
+    return max(now + attente, dernier + intervalle())
+
+
+def _dernier_releve():
+    """Heure du dernier relevé gardé, 0 s'il n'y en a pas."""
+    with _lock:
+        releves = lire()["releves"]
+    return releves[-1]["t"] if releves and isinstance(releves[-1].get("t"), (int, float)) else 0
+
+
+def _annoncer_prochain(prochain, raison, cfg):
+    """L'encadré MÉNAGE (ligne [MENAGE PROCHAIN]) et la page de réglages (boucle_etat)."""
+    _boucle_etat.update(prochain=prochain if cfg["actif"] else None, raison=raison if cfg["actif"] else None)
+    texte = ligne_prochain(prochain, raison) if cfg["actif"] else "coupé dans les réglages (touche U)"
+    print(f"[MENAGE PROCHAIN] {texte}", flush=True)
+
+
 def _boucle():
     with _lock:
         data = lire()
     releves = data["releves"]
     dernier = releves[-1]["t"] if releves and isinstance(releves[-1].get("t"), (int, float)) else 0
-    prochain = max(time.time() + PREMIER, dernier + INTERVALLE)
+    prochain = _prochain(dernier, time.time(), PREMIER)
     if dernier:
         annoncer(releves[-1])                         # l'encadré n'est pas vide après un redémarrage
     else:
@@ -693,17 +772,24 @@ def _boucle():
     dit = data.get("dit") or {}
     if dit.get("texte") and isinstance(dit.get("t"), (int, float)):
         print(ligne_dit(dit["t"], dit["texte"]), flush=True)
-    print(f"[MENAGE PROCHAIN] {ligne_prochain(prochain)}", flush=True)
+    vu = reglages()
+    _annoncer_prochain(prochain, None, vu)
     while True:
         time.sleep(30)
-        if time.time() < prochain:
+        cfg = reglages()
+        if cfg != vu:                                 # changé dans la page de réglages : on recale le prochain
+            if cfg["actif"]:
+                prochain = _prochain(_dernier_releve(), time.time())
+            vu = cfg
+            _annoncer_prochain(prochain, None, cfg)
+        if not cfg["actif"] or time.time() < prochain:
             continue
         try:
             r = faire_releve()
         except Exception as exc:                     # jamais d'arrêt de la boucle
             r = {"raison": f"relevé raté ({type(exc).__name__})", "attente": REESSAI_LONG}
-        prochain = time.time() + r.get("attente", INTERVALLE)
-        print(f"[MENAGE PROCHAIN] {ligne_prochain(prochain, r.get('raison'))}", flush=True)
+        prochain = time.time() + r.get("attente", intervalle())
+        _annoncer_prochain(prochain, r.get("raison"), cfg)
 
 
 def start():

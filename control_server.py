@@ -622,6 +622,15 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(403, "application/json", "{}")
                     return
                 self._send(200, "application/json", json.dumps(phospho_vue.status(), ensure_ascii=False))
+            elif p == "/api/reglages":
+                # La page de réglages (touche U, reglages.py) : le PC seulement, jamais une autre page web
+                origin = self.headers.get("Origin")
+                if (self.client_address[0] != "127.0.0.1"
+                        or (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"))):
+                    self._send(403, "application/json", "{}")
+                    return
+                import reglages
+                self._send(200, "application/json", json.dumps(reglages.etat(), ensure_ascii=False))
             elif p=="/api/ia/status":
                 from ia_workers import workers
                 self._send(200, "application/json", json.dumps(workers.status()))
@@ -947,6 +956,22 @@ class _Handler(BaseHTTPRequestHandler):
                         self._send(403, "application/json", "{}")
                         return
                     self._send(200, "application/json", json.dumps(result))
+                    return
+                if parts == ["api", "reglages"]:
+                    # La page de réglages (touche U) : un réglage à la fois, dans son fichier (reglages.py)
+                    if (not self._local_panel_post() or self.headers.get_content_type() != "application/json"
+                            or not 0 < int(self.headers.get("Content-Length", 0) or 0) <= 4096):
+                        self._send(403, "application/json", "{}")
+                        return
+                    import reglages
+                    body = _read_json_body(self)
+                    try:
+                        result = (reglages.essayer_voix() if body.get("essai") == "voix"
+                                  else reglages.changer(body.get("cle"), body.get("valeur")))
+                    except ValueError as exc:
+                        self._send(400, "application/json", json.dumps({"erreur": str(exc)}, ensure_ascii=False))
+                        return
+                    self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
                 if len(parts) == 3 and parts[1] == "vue" and parts[2] in ("etat", "photo", "tele", "touche"):
                     # Les yeux de Phospho. etat, photo et tele : le worker (clé secrète). touche : la page (touche O).
