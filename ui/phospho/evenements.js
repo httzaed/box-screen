@@ -192,12 +192,7 @@
     if (d.getHours() >= 5 && d.getHours() < 12) { react('fatigue', 'cafe', 3800, 3, false, 'cafe'); setTimeout(() => say('Bonjour !', 2600), 1600); }
     else { react('content', 'salut', 2600, 3); say(d.getHours() >= 18 ? 'Bonsoir !' : 'Salut !', 2400); }
   }, 1500);
-  // Pause en pleine danse : il est déçu (vérifié 4 fois par seconde)
-  setInterval(() => {
-    const playing = mediaKnown() && mediaPosKnown() ? mediaPlaying() : now() - lastBeat < 4000;
-    if (wasPlaying && !playing && now() - lastBeat < 4000 && !lyr.on) react('triste', 'triste', 1800, 1);
-    wasPlaying = playing && now() - lastBeat < 4000;
-  }, 250);
+  // Pause en pleine danse : il est déçu (voir ui/phospho/pause.js)
   // Connexion au serveur perdue : écran qui saute
   const connEl = document.getElementById('conn');
   if (connEl) new MutationObserver(() => { offline = connEl.classList.contains('off'); }).observe(connEl, { attributes: true, attributeFilter: ['class'] });
