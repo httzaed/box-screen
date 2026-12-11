@@ -13,7 +13,8 @@ const script = page.slice(debut).match(/<script>\r?\n([\s\S]+?)<\/script>/)[1];
 test('le bloc est avant le jeu de rythme, et U est annoncée', () => {
   assert.ok(debut > 0 && debut < page.indexOf('<!-- ── Jeu de rythme (touche J)'));
   assert.ok(page.includes('<span class="kc">U</span></dt><dd>Réglages</dd>'));
-  assert.ok(page.includes('id="rg-journal"'));
+  assert.ok(/id="help-btn"[^>]*>\?<\/button><button [^>]*id="rg-bouton"[^>]*aria-label="Réglages \(touche U\)"[^>]*><svg /.test(page));
+  // une roue dentée, sans texte, juste à côté du ? de l'en-tête
 });
 
 test('fins de ligne CRLF et pas de tiret long', () => {
@@ -91,7 +92,7 @@ function dom() {
   const mk = (tag, id, parent) => { const e = new El(tag); e.attrs.id = id; ids[id] = e; (parent || body).append(e); return e; };
   const root = mk('div', 'reglages'); root.hidden = true;
   mk('p', 'rg-etat', root); mk('button', 'rg-close', root); mk('div', 'rg-grille', root);
-  mk('button', 'rg-journal');
+  mk('button', 'rg-bouton');
   const document = { body, createElement: t => new El(t), getElementById: id => ids[id] || null,
                      querySelectorAll: s => body.querySelectorAll(s), querySelector: s => body.querySelector(s),
                      get activeElement() { return focus; } };
@@ -254,9 +255,9 @@ test('écouter sa voix : Phospho passe devant et dit sa phrase', async () => {
   assert.deepEqual(w.dits, ['Voilà ma voix. Ça te va, Hedi ?']);
 });
 
-test('le bouton du Journal ouvre la page', async () => {
+test('la roue dentée de l\'en-tête ouvre la page', async () => {
   const w = monde();
-  w.document.getElementById('rg-journal').click();
+  w.document.getElementById('rg-bouton').click();
   await w.attendre();
   assert.equal(w.rg.open, true);
 });

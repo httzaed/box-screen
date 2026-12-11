@@ -322,8 +322,8 @@
   $('rg-close').addEventListener('click', hide);
   // Un clic sur un bouton ne lui donne pas le focus : Espace et Entrée restent aux touches de la page (pas de double effet).
   root.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
-  const journal = $('rg-journal');
-  if (journal) journal.addEventListener('click', () => show());
+  const roue = $('rg-bouton');                      // la roue dentée, à côté du ? dans l'en-tête
+  if (roue) roue.addEventListener('click', () => show());
   window.reglages = { show, hide, toggle: () => (open ? hide() : show()), get open() { return open; },
                       get etat() { return etat; } };
 
