@@ -242,6 +242,7 @@ Tout tient sur une seule page, sans onglet.
   En dessous : son % de victoires, K/D, ACS, headshots, et tes deux autres mains.
 - En haut à droite : 5 phrases sur toi (ta map, ta bête noire, ton arme secrète, ton créneau, solo ou groupe),
   puis les chiffres clés (victoires, matchs, K/D, KDA, ACS, ADR, headshots, KAST, DDΔ).
+  Dans les cases K/D, ACS et headshots, la tendance de ton tir (voir « Tendance du tir » plus bas).
 - Graphiques : courbe du rang (Elo, sinon par palier, avec les noms de rang), maps et agents (% de victoires avec un repère
   à 50 %), duels (premier kill, première mort, clutchs, ratio, 3K / 4K / Ace), armes, économie, côtés,
   moments de la journée, solo ou groupe (avec tes partenaires de groupe).
@@ -283,6 +284,32 @@ Les stats se recalculent toutes les 30 minutes, dès qu'un nouveau match appara�
   Au survol : force contre full, et full contre full.
 - Faits : ta forme (20 derniers matchs comparés à ta moyenne), les prolongations avec leur marge,
   et la manche d'après le pistolet (gagnée ou perdue).
+
+### Tendance du tir (cases K/D, ACS, headshots)
+
+- Une petite courbe dans chacune des trois cases : tes 60 derniers matchs du filtre (A et C comptent),
+  chaque point étant ta moyenne sur 10 matchs. Les 20 derniers matchs en clair, ceux d'avant en gris,
+  et le pointillé = ta moyenne sur ces matchs d'avant (40 au plus).
+- Dessous : « ▲ +0,08 · 20 m. » quand les 20 derniers matchs font mieux que ceux d'avant, « ▼ » (en rouge)
+  quand ils font moins bien, « stable » sinon. La flèche n'apparaît que si l'écart dépasse la marge
+  d'erreur à 95 % (1,96 fois l'écart type de la différence, calculé match par match) : un écart plus
+  petit peut venir du hasard. Au survol : les deux moyennes et l'écart.
+- Moins de 40 matchs pour le filtre : la courbe seule, sans comparaison. Moins de 14 : pas de courbe.
+- Clic sur une de ces cases (ou Tab jusqu'à elle, puis Entrée) : une fenêtre de détail par-dessus l'écran.
+  - La phrase : en hausse, en baisse ou « dans le hasard », avec la marge d'erreur.
+  - Le graphique : un point par match (les 20 derniers en blanc, au survol : date, agent, map, résultat,
+    valeur et K/D en kills/morts), la moyenne sur 10 matchs (ligne rouge), la moyenne d'avant en
+    pointillé et celle des 20 derniers en trait plein. Les matchs hors de l'échelle (5 % des plus hauts
+    et des plus bas) sont des ronds vides au bord.
+  - Les chiffres : ce filtre, les 20 derniers, ceux d'avant, l'écart et sa marge, le meilleur et le pire
+    match (avec agent, map, date) ; pour le K/D, combien de matchs à 1 ou plus.
+  - ← → : passer au K/D, à l'ACS ou aux headshots. Échap, la croix ou un clic à côté : fermer. A et C
+    changent le filtre, la fenêtre suit.
+- Calcul : `valorant_source.trend_stats()` (clé `trend` de chaque vue de `/api/valorant`, avec `matchs` :
+  les 60 matchs un par un, et `marge` ; `STATS_VERSION` 6) ; dessin : `trendSpark()`, `trendTile()`, et pour la
+  fenêtre `trendOpen()`, `plotTrend()`, `trendVerdict()`, `trendNums()` dans `ui/valorant/courbe_rang.js`
+  (fenêtre `#vs-pop` dans `ui/valorant/stats.html`).
+  Tests : `python3 test_valorant_source.py`, `node --test test_phosphor_stats_tendance.cjs`.
 
 Touche A (ou le bouton en haut à droite de l'écran Stats) : saison en cours ou tout l'historique.
 La saison en cours est l'acte en cours d'après valorant-api.com (ex. « V26 · Act VI »),

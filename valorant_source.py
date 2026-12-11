@@ -1843,6 +1843,9 @@ def _local_slot(iso: str) -> str | None:
 SIG_GAP = 10                     # écart (en points de %) à partir duquel une différence est affichée comme un fait
 SIG_MIN = 40                     # … avec au moins autant de matchs de chaque côté
 FORM_N = 20                      # forme récente : les N derniers matchs
+TREND_N = 20                     # tendance du tir (cases K/D, ACS, headshots) : les 20 derniers matchs…
+TREND_POINTS = 60                # … contre ceux d'avant dans les 60 derniers (40 au plus) ; la courbe montre ces 60 matchs
+TREND_WIN = 10                   # … en moyenne glissante sur 10 matchs
 TEAM_ECO = (75, 195)             # équipement total de l'équipe, en centaines de crédits : éco < 7 500 ≤ force < 19 500 ≤ full
 
 
@@ -1876,6 +1879,67 @@ def _gap(a: list, b: list) -> dict:
 
 def _res(r) -> str:
     return "win" if r["rw"] > r["rl"] else "loss" if r["rw"] < r["rl"] else "draw"
+
+
+# Tendance du tir : K/D, ACS et headshots, match par match. La courbe montre les TREND_POINTS derniers matchs
+# en moyenne glissante sur TREND_WIN matchs ; la comparaison oppose les TREND_N derniers aux matchs d'avant
+# sur la courbe (de 20 à 40). L'écart n'est « net » que s'il dépasse la marge d'erreur à 95 % (1,96 fois
+# l'écart type de la différence des moyennes par match), comme les % de victoires de l'écran.
+_TREND = {
+    "kd": (lambda rs: sum(r["k"] for r in rs) / max(1, sum(r["d"] for r in rs)),
+           lambda r: r["k"] / max(1, r["d"]), 2),
+    "acs": (lambda rs: sum(r["score"] for r in rs) / max(1, sum(r["rw"] + r["rl"] for r in rs)),
+            lambda r: r["score"] / max(1, r["rw"] + r["rl"]), 0),
+    "hs": (lambda rs: (100 * sum(r["head"] for r in rs) / s) if (s := sum(r["head"] + r["body"] + r["leg"] for r in rs)) else None,
+           lambda r: (100 * r["head"] / s) if (s := r["head"] + r["body"] + r["leg"]) else None, 0),
+}
+
+
+def _arrondi(v, nd):
+    return None if v is None else (round(v) if nd == 0 else round(v, nd))
+
+
+def _ecart_net(a: list, b: list, diff: float):
+    """(net, marge) : la différence dépasse-t-elle la marge d'erreur à 95 %, et cette marge (a, b : valeurs par match)."""
+    if len(a) < 10 or len(b) < 10:
+        return False, None
+    var = lambda xs: sum((x - sum(xs) / len(xs)) ** 2 for x in xs) / (len(xs) - 1)
+    marge = 1.96 * (var(a) / len(a) + var(b) / len(b)) ** 0.5
+    return (abs(diff) > marge if marge > 0 else abs(diff) > 0), marge
+
+
+def trend_stats(rows: list[dict]) -> dict:
+    """{"kd" | "acs" | "hs": {"serie", "recent", "before", "diff", "net", "marge"}, "matchs": [...]} pour les cases
+    de l'écran Stats et leur fenêtre de détail (clic sur la case).
+    serie : moyenne glissante (TREND_WIN matchs) des TREND_POINTS derniers matchs, du plus ancien au plus récent ;
+    recent : les TREND_N derniers matchs ; before : ceux d'avant sur la courbe (before_n, de 20 à 40) ;
+    recent / before / diff / net / marge seulement avec au moins 2 × TREND_N matchs ;
+    matchs : ces TREND_POINTS matchs un par un (date, agent, map, résultat, k, d, kd, acs, hs)."""
+    n = len(rows)
+    nb = min(max(0, n - TREND_N), TREND_POINTS - TREND_N)
+    out: dict = {"n": TREND_N, "before_n": nb if n >= 2 * TREND_N else 0, "win": TREND_WIN}
+    res = {"win": "V", "loss": "D", "draw": "N"}
+    out["matchs"] = [{"at": r.get("at"), "agent": r.get("agent") or "", "map": r.get("map") or "", "res": res[_res(r)],
+                      "k": r["k"], "d": r["d"], **{k: _arrondi(one(r), max(1, nd)) for k, (_, one, nd) in _TREND.items()}}
+                     for r in rows[-TREND_POINTS:]] if n >= 5 else []
+    for key, (agg, one, nd) in _TREND.items():
+        serie = []
+        for i in range(max(TREND_WIN - 1, n - TREND_POINTS), n):
+            v = agg(rows[i - TREND_WIN + 1:i + 1])
+            if v is not None:
+                serie.append(_arrondi(v, max(1, nd)))
+        t = {"serie": serie if len(serie) >= 5 else [], "recent": None, "before": None, "diff": None, "net": False, "marge": None}
+        if n >= 2 * TREND_N:
+            ra, rb = rows[-TREND_N:], rows[-TREND_N - nb:-TREND_N]
+            a, b = agg(ra), agg(rb)
+            if a is not None and b is not None:
+                pa = [x for x in map(one, ra) if x is not None]
+                pb = [x for x in map(one, rb) if x is not None]
+                net, marge = _ecart_net(pa, pb, sum(pa) / max(1, len(pa)) - sum(pb) / max(1, len(pb)))
+                t.update(recent=_arrondi(a, nd), before=_arrondi(b, nd), diff=_arrondi(a - b, nd), net=net,
+                         marge=_arrondi(marge, nd))
+        out[key] = t
+    return out
 
 
 def _wl(rs) -> list:
@@ -1979,6 +2043,7 @@ def aggregate_stats(rows: list[dict], min_games: int | None = None, roles: dict 
         },
         "hours": hours,
         "form": form,
+        "trend": trend_stats(rows),
         "rank_history": [r["tier"] for r in ranked][-60:],
         "elo_history": [e["elo"] for e in pts] if len(pts) >= 2 else [],
         "elo_first": pts[0]["at"] if len(pts) >= 2 else None,
@@ -1986,7 +2051,7 @@ def aggregate_stats(rows: list[dict], min_games: int | None = None, roles: dict 
     }
 
 
-STATS_VERSION = 4
+STATS_VERSION = 6                # 5 : tendance du tir (trend) ; 6 : ses matchs un par un (fenêtre de détail)
 
 
 def team_buy(v) -> str:

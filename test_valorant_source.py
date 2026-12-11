@@ -643,6 +643,39 @@ def _tip_row(i, agent, mp, win, fb=1, fd=1, mates=(), at=None, mode="competitive
                        "eco": {"eco": [0, 2, 0], "force": list(force), "full": [6, 10, 8]}}}
 
 
+def test_trend_stats():
+    """Tendance du tir : courbe glissante sur 10 matchs, les 20 derniers contre ceux d'avant (40 au plus) ;
+    « net » seulement au-delà de la marge d'erreur."""
+    import random
+    rnd = random.Random(4)
+
+    def rows(n, kills, head=lambda i: 5):
+        return [{**_tip_row(i, "Reyna", "Ascent", i % 2 == 0), "k": kills(i), "d": 15, "score": 21 * (150 + 10 * kills(i)),
+                 "head": head(i), "body": 20, "detail": None} for i in range(n)]
+    up = vs.trend_stats(rows(70, lambda i: 12 if i < 50 else 20))             # 20 derniers bien meilleurs
+    kd = up["kd"]
+    assert up["n"] == 20 and up["before_n"] == 40 and len(kd["serie"]) == 60
+    assert kd["recent"] == round(20 / 15, 2) and kd["before"] == round(12 / 15, 2) and kd["net"]
+    assert up["acs"]["diff"] == 80 and up["acs"]["net"]
+    assert kd["serie"][0] == round(12 / 15, 2) and kd["serie"][-1] == round(20 / 15, 2)
+    assert kd["marge"] == 0.0 and up["acs"]["marge"] == 0                     # aucun écart d'un match à l'autre
+    m = up["matchs"]
+    assert len(m) == 60 and m[-1]["kd"] == round(20 / 15, 2) and m[-1]["acs"] == 350.0 and m[-1]["res"] in "VDN"
+    assert set(m[0]) == {"at", "agent", "map", "res", "k", "d", "kd", "acs", "hs"}
+    flat = vs.trend_stats(rows(60, lambda i: rnd.randint(8, 22)))           # du bruit : rien de net
+    assert flat["kd"]["recent"] is not None and not flat["kd"]["net"] and not flat["acs"]["net"]
+    assert flat["kd"]["marge"] > abs(flat["kd"]["diff"]) - 0.05
+    few = vs.trend_stats(rows(25, lambda i: 15))                            # moins de 40 matchs : la courbe seule
+    assert few["before_n"] == 0 and few["kd"]["recent"] is None and len(few["kd"]["serie"]) == 16
+    assert vs.trend_stats(rows(8, lambda i: 15))["kd"]["serie"] == []        # trop court pour une courbe
+    assert few["kd"]["marge"] is None and len(few["matchs"]) == 25
+    nohs = vs.trend_stats([{**r, "head": 0, "body": 0, "leg": 0} for r in rows(45, lambda i: 15)])
+    assert nohs["hs"]["serie"] == [] and nohs["hs"]["recent"] is None       # pas de tirs connus : pas de headshots
+    hs = vs.trend_stats(rows(45, lambda i: 15, head=lambda i: 2 if i < 25 else 10))
+    assert hs["before_n"] == 25 and hs["hs"]["recent"] == round(100 * 10 / 30) and hs["hs"]["net"]
+    assert vs.aggregate_stats(rows(45, lambda i: 15), min_games=2)["trend"]["kd"]["recent"] == 1.0
+
+
 def test_pregame_tips():
     roles = {"Reyna": "Duelliste", "Jett": "Duelliste", "Phoenix": "Duelliste", "Omen": "Contrôleur",
              "Sova": "Initiateur", "Killjoy": "Sentinelle", "Veto": "Sentinelle"}

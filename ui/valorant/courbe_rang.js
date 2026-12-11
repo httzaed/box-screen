@@ -1,3 +1,74 @@
+  // ── Tendance du tir dans les cases K/D, ACS et headshots (trend_stats côté serveur) ──
+  // Petite courbe : tes 60 derniers matchs en moyenne sur 10 matchs, les 20 derniers en clair, ceux d'avant en gris,
+  // le pointillé = ta moyenne d'avant. Dessous : l'écart des 20 derniers matchs, flèche seulement s'il dépasse la marge d'erreur.
+  const TREND_FMT = { kd: x => fr((+x).toFixed(2)), acs: x => String(x), hs: x => x + '%' };
+  const TREND_DIFF = { kd: x => (x > 0 ? '+' : '') + fr((+x).toFixed(2)), acs: x => sgn(x), hs: x => sgn(x) };
+  const ptsTxt = x => sgn(x) + (Math.abs(x) > 1 ? ' points' : ' point');
+  const dateCourte = iso => { const t = Date.parse(iso); return t ? new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : ''; };
+  function trendSpark(t, nNew) {
+    const NS = 'http://www.w3.org/2000/svg', s = t.serie, n = s.length;
+    const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+    const all = t.before != null ? [...s, t.before] : s, lo = Math.min(...all), hi = Math.max(...all);
+    const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.05 || 1;
+    const X = i => (i / (n - 1) * 100).toFixed(2), Y = v => (2 + (hi + pad - v) / (hi - lo + 2 * pad) * 16).toFixed(2);
+    const pts = (a, b) => s.slice(a, b).map((v, j) => X(a + j) + ',' + Y(v)).join(' ');
+    const svg = mk('svg', { class: 'vs-spark', viewBox: '0 0 100 20', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+    if (t.before != null) svg.append(mk('line', { class: 'ref', x1: 0, x2: 100, y1: Y(t.before), y2: Y(t.before) }));
+    const cut = nNew ? Math.max(0, n - nNew) : 0;
+    if (cut > 0) svg.append(mk('polyline', { class: 'old', points: pts(0, cut + 1), pathLength: 1 }));
+    svg.append(mk('polyline', { class: 'new', points: pts(cut, n), pathLength: 1 }));
+    return svg;
+  }
+  function trendTile(c, t, key, tr, sub) {
+    const f = TREND_FMT[key], nNew = t.recent != null ? Math.min(tr.n || 20, t.serie.length) : 0;
+    c.classList.add('tr');
+    c.dataset.tr = key; c.tabIndex = 0; c.setAttribute('role', 'button');
+    c.setAttribute('aria-haspopup', 'dialog'); c.setAttribute('aria-label', TREND_NOM[key] + ' : le détail de tes derniers matchs');
+    c.append(trendSpark(t, nNew));
+    const parts = ['Courbe : tes ' + t.serie.length + ' derniers matchs, chaque point est ta moyenne sur ' + (tr.win || 10) + ' matchs'];
+    if (t.recent == null) {
+      if (sub) c.append(T('em', '', sub));
+      parts.push('La comparaison arrive à ' + 2 * (tr.n || 20) + ' matchs pour ce filtre');
+    } else {
+      const d = TREND_DIFF[key](t.diff), dl = key === 'hs' ? ptsTxt(t.diff) : d;
+      c.append(T('em', t.net ? (t.diff > 0 ? 'up' : 'down') : '', (t.net ? (t.diff > 0 ? '▲ ' : '▼ ') + d : 'stable') + ' · ' + tr.n + ' m.'));
+      parts.push('En clair : tes ' + tr.n + ' derniers matchs, ' + f(t.recent) + '. En gris : les ' + tr.before_n + ' d’avant, ' + f(t.before) + ' (pointillé)',
+        'Écart ' + dl + (t.net ? ', plus grand que la marge d’erreur : une vraie tendance' : ', dans la marge d’erreur : pas encore une tendance'));
+    }
+    parts.push('Clic : le détail match par match');
+    c.title = parts.join('\n');
+  }
+  // Textes de la fenêtre de détail (sans DOM, testés à part)
+  const TREND_NOM = { kd: 'K/D', acs: 'ACS', hs: 'Headshots' };
+  const TREND_MARGE = { kd: x => fr((+x).toFixed(2)), acs: x => String(x), hs: x => x + (x > 1 ? ' points' : ' point') };
+  function trendVerdict(key, t, tr) {
+    const d = key === 'hs' ? ptsTxt(t.diff) : TREND_DIFF[key](t.diff);
+    const m = t.marge != null ? ' (marge d’erreur ±' + TREND_MARGE[key](t.marge) + ')' : '';
+    if (t.recent == null) return { cls: 'flat', text: 'Pas encore assez de matchs pour comparer : il en faut ' + 2 * (tr.n || 20) + ' pour ce filtre.' };
+    if (t.net) return { cls: t.diff > 0 ? 'up' : 'down', text: (t.diff > 0 ? '▲ En hausse : ' : '▼ En baisse : ') + d + ' sur tes ' + tr.n + ' derniers matchs. Plus que le hasard' + m + '.' };
+    return { cls: 'flat', text: 'Stable : ' + d + ' sur tes ' + tr.n + ' derniers matchs. Ça reste dans le hasard' + m + '.' };
+  }
+  function trendNums(key, d, t, tr) {
+    const f = TREND_FMT[key], out = [], ms = (tr.matchs || []).filter(m => m[key] != null);
+    const quand = m => [m.agent, m.map, dateCourte(m.at)].filter(Boolean).join(' · ');
+    out.push(['Ce filtre', d[key] != null ? f(key === 'kd' ? d[key] : Math.round(d[key])) : '—', d.games + ' matchs']);
+    if (t.recent != null) {
+      out.push([tr.n + ' derniers', f(t.recent), 'en blanc'], ['Les ' + tr.before_n + ' d’avant', f(t.before), 'en pointillé']);
+      out.push(['Écart', key === 'hs' ? ptsTxt(t.diff) : TREND_DIFF[key](t.diff), t.marge != null ? 'marge ±' + TREND_MARGE[key](t.marge) : '', t.net && t.diff < 0]);
+    }
+    if (ms.length) {
+      const best = ms.reduce((a, b) => b[key] > a[key] ? b : a), worst = ms.reduce((a, b) => b[key] < a[key] ? b : a);
+      const v = m => f(key === 'hs' || key === 'acs' ? Math.round(m[key]) : m[key]);
+      const sous = m => (key === 'kd' ? m.k + '/' + m.d + ' · ' : '') + quand(m);
+      out.push(['Meilleur match', v(best), sous(best)], ['Pire match', v(worst), sous(worst), true]);
+    }
+    if (key === 'kd' && t.recent != null && ms.length) {
+      const pos = a => a.filter(m => m.kd >= 1).length, rec = ms.slice(-tr.n), av = ms.slice(0, -tr.n);
+      out.push(['K/D de 1 ou plus', pos(rec) + ' sur ' + rec.length, 'avant : ' + pos(av) + ' sur ' + av.length]);
+    }
+    return out;
+  }
+
   // ── Courbe du rang (en pixels réels, redessinée au redimensionnement) ──
   // Avec l'Elo de chaque match : vraie courbe (100 points par palier, RR compris). Sinon : le palier, en escalier.
   let rankHist = [], rankElo = false;
@@ -108,12 +179,19 @@
     const wr = el('div', 'wr'); const ring = el('i', 'vs-ring'); ring.style.setProperty('--p', d.winrate);
     const wtx = el('div'); wtx.append(T('span', '', 'Victoires'), el('b', d.winrate < 50 ? 'hot' : '', (d.winrate ?? '—') + '%'), T('em', '', d.wins + ' V · ' + d.losses + ' D'));
     wr.append(ring, wtx); g.append(wr);
-    const dm = d.damage || {};
+    const dm = d.damage || {}, tr = d.trend || {};
+    g.classList.toggle('tr-on', ['kd', 'acs', 'hs'].some(k => tr[k] && (tr[k].serie || []).length >= 5));
     [['Matchs', d.games, d.agents_count ? d.agents_count + ' agents' : ''],
-     ['K/D', fr(d.kd), '', d.kd < 1], ['KDA', fr(d.kda)], ['ACS', d.acs, 'score de combat'], ['ADR', d.adr || '—', 'dégâts / manche'],
-     ['Headshots', d.hs != null ? d.hs + '%' : '—'], ['KAST', d.kast != null ? d.kast + '%' : '—', 'manches utiles'],
+     ['K/D', fr(d.kd), '', d.kd < 1, 'kd'], ['KDA', fr(d.kda)], ['ACS', d.acs, 'score de combat', false, 'acs'], ['ADR', d.adr || '—', 'dégâts / manche'],
+     ['Headshots', d.hs != null ? d.hs + '%' : '—', '', false, 'hs'], ['KAST', d.kast != null ? d.kast + '%' : '—', 'manches utiles'],
      ['DDΔ', dm.ddelta != null ? sgn(dm.ddelta) : '—', 'donnés − reçus', dm.ddelta < 0]]
-      .forEach(([k, v, sub, hot], i) => { const c = el('div', hot ? 'hot' : ''); c.style.setProperty('--i', i + 1); c.append(T('span', '', k), el('b', '', String(v))); if (sub) c.append(T('em', '', sub)); g.append(c); });
+      .forEach(([k, v, sub, hot, tk], i) => {
+        const c = el('div', hot ? 'hot' : ''); c.style.setProperty('--i', i + 1); c.append(T('span', '', k), el('b', '', String(v)));
+        const t = tk && tr[tk];
+        if (t && t.serie && t.serie.length >= 5) { trendTile(c, t, tk, tr, sub); g.append(c); return; }
+        if (sub) c.append(T('em', '', sub));
+        g.append(c);
+      });
     // Rang (dessiné une fois la page affichée, pour connaître sa taille)
     const eloH = d.elo_history || [];
     requestAnimationFrame(() => { eloH.length >= 2 ? drawRank(eloH, true) : drawRank(d.rank_history || []); fitRows(); });
@@ -219,7 +297,104 @@
     ].filter(Boolean).slice(0, 8);
     const fc = $('vs-facts'); fc.replaceChildren();
     facts.forEach(([k, v, sub, hot, tip], i) => { const c = el('div', hot ? 'hot' : ''); c.style.setProperty('--i', i); if (tip) c.title = tip; c.append(T('span', '', k), el('b', '', String(v))); if (sub) c.append(T('em', '', sub)); fc.append(c); });
+    if (!popEl.hidden && popKey) trendOpen(popKey);                // filtre changé (A, C) : la fenêtre suit
   }
+  // ── Fenêtre de détail d'une tendance (clic sur la case K/D, ACS ou headshots, ou Entrée) ──
+  // Un point par match, la moyenne sur 10 matchs (ligne rouge), la moyenne d'avant (pointillé) et celle des 20 derniers.
+  // ← → : la tendance voisine ; Échap, la croix ou un clic à côté : fermer.
+  const popEl = $('vs-pop'), TREND_ORDRE = ['kd', 'acs', 'hs'];
+  let popKey = '', popFrom = null;
+  function trendOpen(key, from) {
+    const d = statsData(), tr = d && d.trend, t = tr && tr[key];
+    if (!t || !(t.serie || []).length) return trendClose();
+    popKey = key; if (from) popFrom = from;
+    const sh = last && last.stats ? last.stats.season : '';
+    txt('vs-pop-k', TREND_NOM[key]);
+    txt('vs-pop-h', 'Tes ' + ((tr.matchs || []).length || t.serie.length) + ' derniers matchs');
+    txt('vs-pop-src', (seasonOnly ? seasonLabel(sh) : 'Tout l’historique') + ' · ' + (compOnly ? 'Compétition' : 'Tous les modes'));
+    const v = trendVerdict(key, t, tr), vp = $('vs-pop-verdict');
+    vp.className = 'vs-pop-verdict ' + v.cls; vp.textContent = v.text;
+    const dl = $('vs-pop-nums'); dl.replaceChildren();
+    trendNums(key, d, t, tr).forEach(([k, val, sub, hot], i) => {
+      const c = el('div', hot ? 'hot' : ''); c.style.setProperty('--i', i);
+      c.append(T('dt', '', k), el('dd', '', String(val))); if (sub) c.append(T('em', '', sub)); dl.append(c);
+    });
+    const autres = TREND_ORDRE.filter(k => k !== key && tr[k] && (tr[k].serie || []).length).map(k => TREND_NOM[k]);
+    txt('vs-pop-foot', 'Un point par match' + (t.recent != null ? ' (en blanc : tes ' + tr.n + ' derniers)' : '') + '. Ligne rouge : ta moyenne sur '
+      + (tr.win || 10) + ' matchs. Survole un point pour voir le match.' + (autres.length ? ' ← → : ' + autres.join(', ') + '.' : '') + ' Échap : fermer.');
+    const was = popEl.hidden;
+    popEl.hidden = false;
+    if (was) { popEl.classList.remove('vs-pop-in'); void popEl.offsetWidth; popEl.classList.add('vs-pop-in'); $('vs-pop-x').focus({ preventScroll: true }); }
+    requestAnimationFrame(() => plotTrend($('vs-pop-chart'), key, t, tr));
+  }
+  function trendClose() {
+    if (popEl.hidden) return;
+    popEl.hidden = true; popKey = '';
+    if (popFrom && popFrom.isConnected) popFrom.focus({ preventScroll: true });
+    else { const c = $('vs-global').querySelector('[data-tr]'); if (c) c.focus({ preventScroll: true }); }
+    popFrom = null;
+  }
+  // Le graphique, en pixels réels (comme la courbe du rang)
+  function plotTrend(b, key, t, tr) {
+    const NS = 'http://www.w3.org/2000/svg', W = b.clientWidth, H = b.clientHeight;
+    if (!W || !H) return;
+    b.replaceChildren();
+    const s = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+    const f = TREND_FMT[key], ms = tr.matchs || [], S = t.serie.length, N = ms.length || S;
+    const vals = ms.map(m => m[key]).filter(v => v != null).sort((a, b) => a - b);
+    const q = p => vals[Math.min(vals.length - 1, Math.floor(p * (vals.length - 1)))];
+    const extra = [t.before, t.recent].filter(v => v != null).concat(vals.length ? [q(0.04), q(0.96)] : [], key === 'kd' ? [1] : []);
+    let lo = Math.min(...t.serie, ...extra), hi = Math.max(...t.serie, ...extra);
+    const pad = (hi - lo) * 0.08 || 1; lo = Math.max(0, lo - pad); hi += pad;
+    const L = 52, R = 62, TP = 22, B = 24;
+    const X = i => L + (N > 1 ? i / (N - 1) : 0.5) * (W - L - R), Y = v => TP + (hi - Math.min(hi, Math.max(lo, v))) / (hi - lo) * (H - TP - B);
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
+    const raw = (hi - lo) / 4, p10 = Math.pow(10, Math.floor(Math.log10(raw))), m10 = raw / p10;
+    const step = (m10 < 1.5 ? 1 : m10 < 3 ? 2 : m10 < 7 ? 5 : 10) * p10;
+    const lab = v => key === 'kd' ? fr(v.toFixed(step < 0.1 ? 2 : 1)) : key === 'hs' ? Math.round(v) + '%' : String(Math.round(v));
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+      svg.append(s('line', { class: 'g', x1: L, x2: W - R, y1: Y(v), y2: Y(v) }), s('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, lab(v)));
+    }
+    if (key === 'kd') svg.append(s('line', { class: 'one', x1: L, x2: W - R, y1: Y(1), y2: Y(1) }));
+    const nNew = t.recent != null ? Math.min(tr.n || 20, N) : 0, cut = N - nNew;
+    if (nNew && cut > 0) {
+      const xc = (X(cut - 1) + X(cut)) / 2;
+      svg.append(s('line', { class: 'cut', x1: xc, x2: xc, y1: TP - 14, y2: H - B }), s('text', { class: 'cap', x: xc + 6, y: TP - 6 }, tr.n + ' derniers'));
+      svg.append(s('line', { class: 'avant', x1: X(0), x2: X(cut - 1), y1: Y(t.before), y2: Y(t.before) }));
+      svg.append(s('text', { class: 'val dim', x: X(0), y: Y(t.before) - 8 }, 'avant ' + f(t.before)));
+      svg.append(s('line', { class: 'recent', x1: X(cut), x2: X(N - 1), y1: Y(t.recent), y2: Y(t.recent) }));
+      svg.append(s('text', { class: 'val', x: W - R + 8, y: Y(t.recent) + 4 }, f(t.recent)));
+    }
+    const RES = { V: 'victoire', D: 'défaite', N: 'nul' };
+    ms.forEach((m, i) => {
+      const v = m[key]; if (v == null) return;
+      const clip = v > hi || v < lo;
+      const c = s('circle', { class: 'pt' + (nNew && i >= cut ? ' new' : '') + (clip ? ' clip' : ''), cx: X(i), cy: Y(v), r: 3.4 });
+      c.append(s('title', {}, [dateCourte(m.at), m.agent, m.map, RES[m.res]].filter(Boolean).join(' · ') + ' · ' + TREND_NOM[key] + ' '
+        + f(key === 'kd' ? v : Math.round(v)) + (key === 'kd' ? ' (' + m.k + '/' + m.d + ')' : '')));
+      svg.append(c);
+    });
+    svg.append(s('polyline', { class: 'moy', points: t.serie.map((v, j) => X(N - S + j).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ') }));
+    svg.append(s('text', { x: L, y: H - 6 }, 'il y a ' + N + ' matchs'), s('text', { x: W - R, y: H - 6, 'text-anchor': 'end' }, 'maintenant'));
+    b.append(svg);
+  }
+  $('vs-global').addEventListener('click', e => { const c = e.target.closest('[data-tr]'); if (c) trendOpen(c.dataset.tr, c); });
+  $('vs-global').addEventListener('keydown', e => {
+    const c = e.target.closest('[data-tr]');
+    if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); trendOpen(c.dataset.tr, c); }
+  });
+  $('vs-pop-x').addEventListener('click', trendClose);
+  popEl.addEventListener('click', e => { if (e.target === popEl) trendClose(); });
+  window.addEventListener('keydown', e => {                          // avant les autres touches de l'écran
+    if (popEl.hidden || statsEl.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); trendClose(); return; }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const d = statsData(), tr = (d && d.trend) || {}, ks = TREND_ORDRE.filter(k => tr[k] && (tr[k].serie || []).length);
+      const i = ks.indexOf(popKey);
+      if (i >= 0 && ks.length > 1) { e.preventDefault(); e.stopImmediatePropagation(); trendOpen(ks[(i + (e.key === 'ArrowRight' ? 1 : ks.length - 1)) % ks.length]); }
+    }
+  }, true);
+  window.addEventListener('resize', () => { if (!popEl.hidden && popKey) trendOpen(popKey); });
   function openStats() {
     if (statsOpen) return;
     if (recapOpen) closeRecap();
@@ -229,7 +404,7 @@
       setTimeout(() => statsEl.classList.remove('vd-enter'), 3200);
     });
   }
-  function closeStats() { statsEl.hidden = true; statsOpen = false; }
+  function closeStats() { trendClose(); statsEl.hidden = true; statsOpen = false; }
   $('vd-stats-btn').addEventListener('click', openStats);
   $('vs-close').addEventListener('click', closeStats);
   window.addEventListener('keydown', e => {
