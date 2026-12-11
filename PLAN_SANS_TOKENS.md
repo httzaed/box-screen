@@ -1,7 +1,7 @@
 # PLAN_SANS_TOKENS.md : cinq idées qui ne coûtent (presque) rien en tokens
 
 Écrit le 9 décembre. Choisies par Hedi le même jour, toutes les cinq. **Idées 0 (les extraits), 1 (le blind test) et 2 (le classement du dimanche) faites le 9
-décembre.** Le reste n'est pas commencé.
+décembre. Idée 3 (le jeu de rythme) faite le 11 décembre, revue avec Hedi (voir 5.0).** Le reste n'est pas commencé.
 
 Le point commun : tout tourne en local, avec ce que le PC fait déjà (demucs, Whisper, Piper, la détection des
 coups, l'historique d'écoute). Une seule idée appelle Claude, une fois par nuit (la radio), et elle a une
@@ -195,6 +195,22 @@ seule fois par semaine.
 ---
 
 ## 5. Idée 3 : le jeu de rythme sur le clavier
+
+### 5.0 Ce qui a changé le 11 décembre (fait, `rythme.py`, `ui/rythme/`)
+
+Depuis le 10 décembre, `analyse_son.py` connaît d'avance les coups des morceaux les plus écoutés et `rythme_prevu.py`
+les cale sur ce qui joue. Choix de Hedi :
+
+1. **Touches** : W pour la grosse caisse, D pour la caisse claire.
+2. **Un catalogue** : J ouvre la liste du morceau en cours et des morceaux analysés, rangés Facile, Moyen, Dur (niveau
+   calculé d'après les notes par seconde). Choisir un morceau le lance (la version YouTube analysée).
+3. **Deux modes** : partition (morceau analysé et calé : les notes tombent à l'avance, façon Guitar Hero, et la
+   difficulté suit les parties) ; oreille (sinon : grosse caisse seule, sur les coups détectés en direct).
+4. **Tolérance** : ±40 ms parfait, ±90 ms bien.
+5. **Deux classements séparés**, un par mode.
+6. **Calibrage au doigt** (16 frappes sur les grosses caisses), à la place des clics Web Audio.
+
+Le reste de cette partie (5.1 à 5.5) est le plan de départ, gardé pour mémoire.
 
 ### 5.1 Ce que voit Hedi
 

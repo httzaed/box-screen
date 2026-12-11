@@ -629,6 +629,15 @@ def _keyboard_hud_colors(state, mk):
     return colors
 
 
+def _rythme_clavier():
+    """Les couleurs du jeu de rythme (rythme.clavier), ou None hors partie. Ne lève jamais."""
+    try:
+        import rythme
+        return rythme.clavier()
+    except Exception:
+        return None
+
+
 def _keyboard_hud_indices(keyboard):
     if keyboard is None or hasattr(keyboard, "key_colors"):
         return {}
@@ -1179,6 +1188,20 @@ def _run_inner(stop_event):
                 for key, color in overlay.items():
                     if key in hud_indices:
                         kb_colors[hud_indices[key]] = color
+
+        # Jeu de rythme (touche J) : le clavier passe en mode jeu, prioritaire (fond sombre, W et D qui jouent)
+        if keyboard and cfg.get("keyboard_enabled", True):
+            jeu = _rythme_clavier()
+            if jeu is not None:
+                # Pleine lumière, sans le réglage de luminosité : les notes doivent se voir
+                kb_colors = [RGBColor(*jeu["fond"])] * kb_leds
+                touches = {k: RGBColor(*rgb) for k, rgb in jeu["touches"].items()}
+                if hasattr(keyboard, "key_colors"):
+                    keyboard.key_colors = touches
+                else:
+                    for key, color in touches.items():
+                        if key in hud_indices:
+                            kb_colors[hud_indices[key]] = color
 
         send_started = time.monotonic()
         error = _send_frame(

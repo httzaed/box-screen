@@ -22,7 +22,9 @@ _PERKEY_RGB = 4           # LOGI_DEVICETYPE_PERKEY_RGB : claviers RGB touche par
 _BMP_W, _BMP_H = 21, 6    # grille du SDK, 4 octets par touche (BGRA)
 _MAX_FPS = 30
 _STATIC_REFRESH_S = 2.0
-_HUD_PIXELS = {"X": 4 * _BMP_W + 3, **{f"F{i}": i for i in range(1, 13)}}
+# Place des touches dans la grille du SDK (disposition physique, clavier QWERTY). W et D : le jeu de rythme.
+# Vérifier avec : python3 rythme_touches.py
+_HUD_PIXELS = {"X": 4 * _BMP_W + 3, "W": 2 * _BMP_W + 2, "D": 3 * _BMP_W + 3, **{f"F{i}": i for i in range(1, 13)}}
 
 _dll = None
 _dll_path = None

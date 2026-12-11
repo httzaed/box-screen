@@ -1,0 +1,54 @@
+<div id="rythme" hidden role="dialog" aria-modal="true" aria-labelledby="ry-title">
+  <div class="ry-head">
+    <div class="ry-title"><span class="ry-k" id="ry-sous">Ta musique · au rythme</span><h2 id="ry-title">Jeu de rythme</h2></div>
+    <div class="ry-score"><span class="ry-k">Précision</span><b id="ry-prec">-</b></div>
+    <div class="ry-score"><span class="ry-k">Combo</span><b id="ry-combo">0</b></div>
+    <button type="button" class="ry-b" id="ry-close">Quitter · Échap</button>
+  </div>
+  <div class="ry-stage">
+    <div class="ry-menu" id="ry-menu">
+      <p class="ry-msg" id="ry-msg" role="status"></p>
+      <button type="button" class="ry-encours" id="ry-encours" hidden></button>
+      <div class="ry-cols">
+        <section class="ry-col"><h3>Facile</h3><ol id="ry-l-facile"></ol></section>
+        <section class="ry-col"><h3>Moyen</h3><ol id="ry-l-moyen"></ol></section>
+        <section class="ry-col"><h3>Dur</h3><ol id="ry-l-dur"></ol></section>
+        <section class="ry-col ry-cl" id="ry-classements" hidden>
+          <h3>Classements</h3>
+          <p class="ry-k">Partition</p><ol id="ry-cl-partition"></ol>
+          <p class="ry-k">À l'oreille</p><ol id="ry-cl-oreille"></ol>
+        </section>
+      </div>
+    </div>
+    <div class="ry-jeu" id="ry-jeu" hidden>
+      <div class="ry-side">
+        <p class="ry-k" id="ry-j-mode">Partition</p>
+        <h3 id="ry-j-titre"></h3>
+        <p class="ry-artist" id="ry-j-artiste"></p>
+        <p class="ry-tag" id="ry-j-niveau"></p>
+        <p class="ry-partie" id="ry-partie"></p>
+        <p class="ry-drop" id="ry-drop"></p>
+      </div>
+      <div class="ry-piste">
+        <canvas id="ry-canvas" aria-hidden="true"></canvas>
+        <div class="ry-etat" id="ry-etat" role="status"></div>
+        <div class="ry-big" id="ry-big" aria-live="off"></div>
+      </div>
+      <div class="ry-side ry-compte">
+        <p class="ry-k">Parfaits</p><b id="ry-n-parfait">0</b>
+        <p class="ry-k">Biens</p><b id="ry-n-bien">0</b>
+        <p class="ry-k">Ratés</p><b id="ry-n-rate">0</b>
+        <p class="ry-k">Hors temps</p><b id="ry-n-faux">0</b>
+        <p class="ry-k">Retard réglé</p><b class="ry-petit" id="ry-retard">-</b>
+      </div>
+    </div>
+    <div class="ry-fin" id="ry-fin" hidden>
+      <p class="ry-k" id="ry-f-titre">Morceau fini</p>
+      <div class="ry-bigscore" id="ry-f-prec"></div>
+      <p class="ry-sub" id="ry-f-sub"></p>
+      <ul class="ry-detail" id="ry-f-detail"></ul>
+      <div class="ry-actions"><button type="button" class="ry-b" id="ry-again">Catalogue · Entrée</button><button type="button" class="ry-b" id="ry-quit">Fermer · Échap</button></div>
+    </div>
+  </div>
+  <p class="ry-note" id="ry-note"></p>
+</div>

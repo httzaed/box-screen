@@ -56,6 +56,19 @@
 /*@inclure ui/valorant/alertes_direct.js*/
 /*@inclure ui/valorant/sante_pc.js*/
 </script>
+<!-- ── Jeu de rythme (touche J) : W pour la grosse caisse, D pour la caisse claire, façon Guitar Hero ──────────
+     Le catalogue : le morceau en cours, puis tes morceaux analysés rangés Facile, Moyen, Dur (rythme.py).
+     Partition (morceau analysé et calé) : les notes tombent vers la ligne. À l'oreille : les grosses caisses entendues.
+     Le serveur juge chaque frappe et allume le clavier (led_fans.py) ; Phospho danse mieux quand tu es précis.
+     Placé avant le blind test : ses touches passent en premier quand il est ouvert. Échap : arrêter, puis quitter.
+     window.rythme.show() / hide(). Test : node --test test_phosphor_rythme.cjs -->
+<style>
+/*@inclure ui/rythme/rythme.css*/
+</style>
+<!--@inclure ui/rythme/rythme.html-->
+<script>
+/*@inclure ui/rythme/rythme.js*/
+</script>
 <!-- ── Blind test (touche Q, ou « Phospho, blind test ») : 10 extraits de tes morceaux, tu devines ───────
      L'artiste 1 point, le titre 2, +1 en moins de 5 s. Réponse dite (le micro écoute sans le mot « Phospho »
      pendant chaque manche) ou tapée. Le serveur choisit et juge (blindtest.py, phrases dans phospho_blindtest.toml),

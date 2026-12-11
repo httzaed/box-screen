@@ -1,0 +1,75 @@
+# Phrases de Phospho pour le jeu de rythme (rythme.py, touche J). Sans IA.
+# Plusieurs variantes par cas, choisies au hasard. Relu tout seul quand il change.
+# Valeurs possibles : {titre}, {precision}, {ancien}, {rang}, {ms}.
+
+annonce = [
+  "{titre}, c'est parti. W pour la grosse caisse, D pour la caisse claire. Prêt, Hedi ?",
+  "On joue {titre}. Je danse si tu tiens le rythme, d'accord ?",
+  "{titre} ! Montre-moi tes mains, Hedi. On y va ?",
+]
+
+calibrage = [
+  "Petit réglage avant de jouer, une seule fois : écoute la musique et tape W sur chaque temps, comme si tu tapais du pied. 16 fois. Prêt, Hedi ?",
+  "D'abord un réglage : tape W en rythme sur chaque temps, 16 fois, comme un pied qui bat la mesure. On y va ?",
+]
+
+calibrage_oreille = [
+  "Pour jouer à l'oreille, je règle d'abord : tape W sur chaque grosse caisse que tu entends, 16 fois. Prêt ?",
+]
+
+calibrage_fini = [
+  "Réglé : {ms} ms de retard, je les retire de chaque frappe. On joue maintenant ?",
+  "C'est noté, {ms} ms. Maintenant ça compte pour de vrai, Hedi, prêt ?",
+]
+
+calibrage_rate = [
+  "Tes frappes partent un peu dans tous les sens. On recommence les 16, Hedi ?",
+  "Pas assez régulier pour que je mesure. Tu retentes, en suivant bien le kick ?",
+]
+
+oreille = [
+  "Je n'arrive pas à caler ce morceau. On joue à l'oreille : W sur les grosses caisses que tu entends, ça te va ?",
+  "Pas de partition cette fois. À l'oreille, Hedi : W sur chaque kick. On y va ?",
+]
+
+en_partie = [
+  "Tu es en partie, Hedi. On joue après, d'accord ?",
+  "Pas pendant une game ! Tu reviens après ?",
+]
+
+rien_ne_joue = [
+  "Rien ne joue en ce moment. Tu choisis un morceau dans la liste ?",
+]
+
+introuvable = [
+  "Je ne retrouve pas ce morceau. Tu en prends un autre ?",
+]
+
+pas_lance = [
+  "Le morceau ne s'est pas lancé. YouTube est bien ouvert, Hedi ?",
+  "Je n'arrive pas à lancer la vidéo. Tu peux vérifier l'onglet YouTube ?",
+]
+
+trop_court = [
+  "Trop court pour compter, Hedi. On en refait une vraie ?",
+]
+
+fin_record = [
+  "Nouveau record, Hedi ! {precision} %, tu faisais {ancien} avant. On en refait une ?",
+  "{precision} % ! Ton ancien record ({ancien}) est battu. Tu me laisses danser encore ?",
+]
+
+fin_bien = [
+  "{precision} %, propre ! Tu es numéro {rang} de ton classement. Une autre ?",
+  "Joli, Hedi : {precision} %. Tu veux tenter plus dur ?",
+]
+
+fin_moyen = [
+  "{precision} %. Pas mal, mais je sais que tu peux mieux. On la rejoue ?",
+  "{precision} %, ça tient. Les refrains t'ont piégé, non ?",
+]
+
+fin_bof = [
+  "{precision} %... J'ai dansé de travers, Hedi. On réessaie ?",
+  "Dur, celui-là : {precision} %. Tu prends un plus facile pour te chauffer ?",
+]

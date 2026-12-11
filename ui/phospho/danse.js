@@ -180,6 +180,22 @@
     out.hd -= out.rot * 0.4;                                // la tête compense le roulis (effet bobblehead)
     out.robot = cur1.robot && mix > .5;
     out.feet = mix > 0.5 ? cur1.feet : old.feet;
-    return prevuPose(out);
+    return rythmeForme(prevuPose(out));
+  }
+  // Jeu de rythme (ui/rythme/) : il danse plus grand quand Hedi est précis, et trébuche quand Hedi rate
+  function rythmeForme(out) {
+    const r = window.rythme;
+    if (!r || !r.joue) return out;
+    const f = clamp(r.forme, 0, 1), k = 0.55 + 0.75 * f;
+    for (const c of ['x', 'rot', 'y', 'hd']) out[c] *= k;
+    out.sq *= 0.6 + 0.6 * f;
+    const age = now() - (r.rateAt || 0);
+    if (age >= 0 && age < 450) {                            // faux pas : il part de travers, un bras en l'air
+      const m = 1 - age / 450, cote = r.rateCote || 1;
+      out.rot += 14 * m * cote; out.x -= 9 * m * cote; out.hd += 10 * m * cote;
+      out.al = out.al * (1 - m) + 70 * m; out.ar = out.ar * (1 - m) - 150 * m; out.sq += 0.5 * m;
+      out.robot = false;
+    }
+    return out;
   }
 

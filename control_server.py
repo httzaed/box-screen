@@ -551,6 +551,21 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 import analyse_son
                 self._send(200, "application/json", json.dumps(analyse_son.job(), ensure_ascii=False))
+            elif p in ("/api/rythme/catalogue", "/api/rythme/classement", "/api/rythme/jeu"):
+                # Jeu de rythme (touche J, rythme.py) : le catalogue, les deux classements, et la partie en cours
+                import rythme
+                if p == "/api/rythme/catalogue":
+                    result = rythme.catalogue()
+                elif p == "/api/rythme/classement":
+                    result = rythme.classements()
+                else:
+                    q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    try:
+                        apres = int((q.get("apres") or ["0"])[0])
+                    except ValueError:
+                        apres = 0
+                    result = rythme.etat((q.get("id") or [""])[0][:40], apres)
+                self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
             elif p == "/api/rythme":
                 # Morceau analysé (rythme_prevu) : analyse trouvée ? calée sur les kicks entendus ? où en est le morceau
                 import rythme_prevu
@@ -1005,6 +1020,30 @@ class _Handler(BaseHTTPRequestHandler):
                     body = _read_json_body(self) or {}
                     ok = phospho_inventions.vu(str(body.get("cle") or "")[:40])
                     self._send(200, "application/json", json.dumps({"ok": ok}))
+                    return
+                if len(parts) == 3 and parts[:2] == ["api", "rythme"]:
+                    # Jeu de rythme (touche J) : la page envoie chaque frappe tout de suite, le serveur juge (rythme.py)
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import rythme
+                    body = _read_json_body(self) or {}
+                    pid, action = str(body.get("id") or "")[:40], parts[2]
+                    if action == "frappe":
+                        try:
+                            age = float(body.get("age") or 0)
+                        except (TypeError, ValueError):
+                            age = 0.0
+                        result = rythme.frappe(pid, str(body.get("piste") or ""), age)
+                    elif action == "nouvelle":
+                        result = rythme.nouvelle(cle=str(body.get("cle") or "")[:200] or None,
+                                                 en_cours=bool(body.get("en_cours")), calibrer=bool(body.get("calibrer")))
+                    elif action == "abandon":
+                        result = rythme.abandon(pid)
+                    else:
+                        self._send(404, "application/json", "{}")
+                        return
+                    self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
                 if len(parts) == 3 and parts[:2] == ["api", "blindtest"]:
                     # Blind test (touche Q) : la page mène la partie, le serveur juge (blindtest.py)
