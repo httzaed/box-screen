@@ -6,6 +6,9 @@ body.chambre-open #bonhomme{z-index:9002!important}
 /* Sa bulle le suit au-dessus de la chambre et du Wrapped (elle restait derrière, à 8001) */
 body.chambre-open #phospho-bulle,body:has(#bonhomme.over-wrapped) #phospho-bulle{z-index:9003!important}
 body.chambre-open main.app,body.chambre-open .bg-floor,body.chambre-open .crt-overlay{visibility:hidden}
+/* Phospho dort dans son lit (ui/phospho/lit.js, classe phospho-au-lit sur body) : la chambre baisse ses lumières. Les boutons restent clairs. */
+#chambre::after{content:'';position:absolute;inset:0;z-index:3;pointer-events:none;background:rgba(0,0,0,.45);opacity:0;transition:opacity 2.5s ease}
+body.phospho-au-lit #chambre::after{opacity:1}
 #chambre .ch-world{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 50% 900px}
 #chambre .ch-face{position:absolute;box-sizing:border-box;border:1px solid var(--l3);background-color:var(--screen);overflow:hidden}
 #chambre .ch-face::before{content:'';position:absolute;inset:-80px;background-image:linear-gradient(var(--l2) 2px,transparent 2px),linear-gradient(90deg,var(--l2) 2px,transparent 2px);background-size:80px 80px;will-change:transform;pointer-events:none}

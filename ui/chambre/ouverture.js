@@ -101,7 +101,15 @@
     root.classList.toggle('ch-th-away', playing);
     if (open && !playing) setTimeout(load, 600);
   });
-  window.chambre = { show, hide, get open() { return open; }, flapWrap, flapTitle, ville: villePixels };
+  // Le lit, pour Phospho (ui/phospho/lit.js) : en points de l'écran, le milieu et le haut de l'oreiller (x, y), la largeur de
+  // sa tête (w) et la ligne de la couette (couette). null tant que la chambre n'est pas posée (fermée, ouverture ou sortie en cours).
+  function lit() {
+    if (!open || busy || root.hidden || anims.some(a => a.playState === 'running')) return null;
+    const t = litTete.getBoundingClientRect(), c = litCouette.getBoundingClientRect();
+    if (!t.width || !c.width) return null;
+    return { x: (t.left + t.right) / 2, y: t.top, w: t.width, couette: c.top };
+  }
+  window.chambre = { show, hide, get open() { return open; }, flapWrap, flapTitle, ville: villePixels, lit };
   // La ville du mur est calculée une première fois au calme, après le chargement : l'ouverture de la chambre ne l'attend pas.
   (window.requestIdleCallback || (f => setTimeout(f, 3000)))(() => { try { villePrete(document.body.classList.contains('valo'), phase()); } catch (_) {} }, { timeout: 10000 });
   window.addEventListener('keydown', e => {

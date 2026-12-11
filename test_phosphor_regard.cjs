@@ -22,6 +22,7 @@ function charger() {
     const faces = { neutre: { t: null, setAttribute(k, v) { this.t = v; }, removeAttribute() { this.t = null; } } };
     let dragging = false, lyr = { on: false }, root = { hidden: false }, lastActivity = 0, shownFace = 'neutre', wokeAt = 0, trust = 10;
     const gameForMood = () => false, musicOn = () => ici.musique, idlePose = () => 'repos';
+    const litDort = () => !!ici.dort;                                  // au lit (lit.js) : il ne te suit pas des yeux
     const react = (face, pose) => ici.reactions.push(face + '/' + pose);
     const say = t => ici.bulles.push(t);
     const wakeUp = () => ici.reactions.push('reveil');
@@ -128,4 +129,15 @@ test("éteint : il ne te suit plus", () => {
   ici.la({ x: 0.5 });
   ici.envoyer('vue_info', { quoi: 'eteint' });
   assert.equal(ici.api.vueRegard(), null);
+});
+
+test('au lit (lit.js) : il ne te suit pas des yeux et ne te salue pas', () => {
+  const ici = charger();
+  ici.dort = true;
+  ici.t += 1000; ici.la({ x: 0.4 });
+  for (let i = 0; i < 40; i++) { ici.t += 100; ici.la({ x: 0.4 }); ici.api.vueVisage('neutre'); }
+  assert.equal(ici.faces.neutre.t, null, 'son visage ne glisse pas');
+  ici.envoyer('vue', { present: false }); ici.t += 4 * 60000; ici.la();
+  assert.deepEqual(ici.bulles, [], 'pas de « Te revoilà » ni de réveil');
+  assert.ok(!ici.reactions.includes('reveil'));
 });

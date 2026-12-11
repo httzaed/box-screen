@@ -251,6 +251,7 @@
     if (sitNow && SIT_OK.has(w.pose)) target.sit = 1;                     // les petites réactions se font assis
     if (w.pose === 'assis' && w.face === 'veille') { target.hd += 7; target.al = 4; target.ar = -4; }   // il pique du nez sur son boîtier
     if (w.pose === 'assis' && w.face === 'dodo') { target.hd += 11 + 1.5 * Math.sin(t / 1100); target.nd = 0.5 + 0.2 * Math.sin(t / 1100); target.al = 3; target.ar = -3; target.sq += 0.1 * Math.sin(t / 1100); }   // gros dodo : il ronfle
+    if (w.pose === 'couche') { const br = Math.sin(t / 1500); target.sq += 0.06 * br; target.hd += 1.2 * br; }   // au lit (lit.js) : il respire doucement
     if (w.pose === 'cordons') { const tug = Math.pow(Math.max(0, Math.sin(t / 700)), 10); target.el += 7 * tug; target.er += 7 * tug; target.sq += 0.06 * tug; }
     if (w.pose === 'hoche' && reaction) { const e = (now() - reaction.at) / 1000; target.nd = e > 0.2 && e < 1 ? Math.sin(Math.PI * (e - 0.2) / 0.8) : 0; target.sq += 0.12 * target.nd; }
     // confiance : une fois en confiance, c'est lui qui se penche vers ton curseur
@@ -267,7 +268,7 @@
     if (!reduce.matches && (w.pose === 'repos' || w.pose === 'salut' || w.pose === 'assis')) target.sq += Math.sin(t / 420) * 0.12;
     if (now() - lastBeat > 1500 || dragging) swayTarget = 0;
     sway += (swayTarget - sway) * Math.min(1, 0.045 * dt);
-    if (!reduce.matches && w.pose !== 'attente') target.hd += sway;
+    if (!reduce.matches && w.pose !== 'attente' && w.pose !== 'couche') target.hd += sway;   // au lit, sa tête ne suit pas la musique
     for (const k of KEYS) {
       if (k === 'spin') { cur.spin = target.spin || 0; continue; }          // le tour n'est pas amorti (il ne doit jamais tourner à l'envers)
       if (reduce.matches) { cur[k] = target[k]; vel[k] = 0; continue; }

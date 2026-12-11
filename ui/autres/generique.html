@@ -2,7 +2,9 @@
 <!-- ── Le générique de fin (touche G, ou « Phospho, bonne nuit ») ─────────────────────────────
      La journée défile comme à la fin d'un film : les artistes écoutés, le morceau du jour, les parties,
      quelques chiffres, l'humeur de Phospho. Données : GET /api/phospho/generique (phospho_journee.py).
-     Échap, G ou un clic pour fermer. Rien sur le boîtier, aucun appel à l'IA. -->
+     Échap, G ou un clic pour fermer. Rien sur le boîtier, aucun appel à l'IA.
+     Vu jusqu'à la dernière carte (« Bonne nuit »), il envoie l'évènement « generique-fin » (detail.fin = true) :
+     Phospho va se coucher dans son lit (ui/phospho/lit.js). Fermé avant, detail.fin = false : il reste debout. -->
 <style>
 #generique{position:fixed;inset:0;z-index:9600;overflow:hidden;background:#010302;color:var(--ink);font-family:var(--font-terminal);cursor:pointer;user-select:none;-webkit-user-select:none}
 body.valo #generique{background:#08080e}
@@ -34,7 +36,7 @@ body.valo #generique{background:#08080e}
   const SPEED = 78;                                  // pixels par seconde, la vitesse d'un générique de cinéma
   const HOLD = 4500;                                 // la dernière carte reste 4,5 s au milieu de l'écran
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let open = false, loading = false, anim = null, timer = 0;
+  let open = false, loading = false, anim = null, timer = 0, fini = false;   // fini : la dernière carte est arrivée
   const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text != null) e.textContent = text; return e; };
   function build(d) {
     roll.textContent = '';
@@ -58,10 +60,12 @@ body.valo #generique{background:#08080e}
   function hide() {
     if (!open) return;
     open = false;
+    const fin = fini; fini = false;
     clearTimeout(timer);
     if (anim) { anim.cancel(); anim = null; }
     root.getAnimations().forEach(a => a.cancel());
     root.hidden = true;
+    window.dispatchEvent(new CustomEvent('generique-fin', { detail: { fin } }));   // vu jusqu'au bout : Phospho va se coucher
   }
   async function show() {
     if (open || loading) return;
@@ -73,7 +77,7 @@ body.valo #generique{background:#08080e}
     } catch (_) {}
     loading = false;
     if (!d || open) return;
-    open = true;
+    open = true; fini = still.matches;                // mouvement réduit : tout est affiché d'un coup
     const end = build(d);
     root.classList.toggle('gq-still', still.matches);
     root.hidden = false;
@@ -84,6 +88,7 @@ body.valo #generique{background:#08080e}
     anim = roll.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-travel}px)` }],
       { duration: travel / SPEED * 1000, easing: 'linear', fill: 'forwards' });
     anim.finished.then(() => {
+      fini = true;
       timer = setTimeout(() => {
         if (!open) return;
         root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, fill: 'forwards' }).finished.then(hide, () => {});

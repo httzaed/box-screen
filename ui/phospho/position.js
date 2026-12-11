@@ -22,11 +22,11 @@
   window.addEventListener('resize', place);
   root.addEventListener('wheel', e => {
     e.preventDefault();
-    if (root.classList.contains('lyr')) return;
+    if (root.classList.contains('lyr') || litDort()) return;          // au lit : sa taille vient du lit
     setSize(W * (e.deltaY < 0 ? 1.1 : 1 / 1.1), true);
     saveSize();
   }, { passive: false });
-  root.addEventListener('dblclick', () => { if (!root.classList.contains('lyr')) { setSize(120, true); saveSize(); } });
+  root.addEventListener('dblclick', () => { if (!root.classList.contains('lyr') && !litDort()) { setSize(120, true); saveSize(); } });
   root.addEventListener('contextmenu', e => {
     e.preventDefault();
     if (root.classList.contains('lyr')) return;
@@ -41,7 +41,7 @@
   // Chatouilles : le curseur qui gigote sur lui (6 allers-retours en une seconde, sans cliquer) le fait rire
   const tk = { x: null, dir: 0, flips: [], last: 0 };
   root.addEventListener('pointermove', e => {
-    if (start || dragging || root.classList.contains('lyr')) return;
+    if (start || dragging || root.classList.contains('lyr') || litDort()) return;
     const n = now();
     if (tk.x === null) { tk.x = e.clientX; return; }
     const dx = e.clientX - tk.x;
@@ -78,12 +78,14 @@
   let start = null, lastPet = 0;
   root.addEventListener('pointerdown', e => {
     if (e.button !== 0 || root.classList.contains('lyr')) return;
+    // Il dort (lit.js) : pas de glisser, un clic le réveille
+    if (litDort()) { start = { px: e.clientX, py: e.clientY, x: pos.x, y: pos.y, moved: false, lx: e.clientX, dort: true }; e.preventDefault(); return; }
     start = { px: e.clientX, py: e.clientY, x: pos.x, y: pos.y, moved: false, lx: e.clientX };
     root.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
   root.addEventListener('pointermove', e => {
-    if (!start) return;
+    if (!start || start.dort) return;
     const dx = e.clientX - start.px, dy = e.clientY - start.py;
     if (!start.moved && Math.hypot(dx, dy) < 4) return;
     if (!start.moved) { start.moved = true; dragging = true; root.classList.add('drag'); }
@@ -94,7 +96,8 @@
   });
   async function release(e) {
     if (!start) return;
-    const moved = start.moved; start = null;
+    const moved = start.moved, dort = start.dort; start = null;
+    if (dort) { if (e.type === 'pointerup') litClic(); return; }   // tu le réveilles (lit.js)
     dragging = false; root.classList.remove('drag');
     try { root.releasePointerCapture(e.pointerId); } catch (err) {}
     if (moved) {

@@ -53,6 +53,7 @@
     applaudit: { al: -10, ar: 10,  el: 80, er: 80, sq: 0.15 },                           // il applaudit
     garde:    { al: -4,  ar: 4,    el: 128, er: 128, sq: 0.45 },                         // garde de boxeur, il sautille
     theremine: { al: 42, ar: 14,   el: 0,  er: -118, hd: -3, sq: 0.08 },                 // au thérémine : une main près de l'antenne, l'autre au-dessus de la boucle
+    couche:   { al: 6,   ar: -6,   el: 14, er: 14, hd: 12, rot: 3, so: 0, sq: 0.05 },   // au lit (lit.js) : la tête penchée sur l'oreiller, le reste sous la couette
     // break avant un drop : il se ramasse, bras prêts, il ne bouge plus
     attente:  { al: 34,  ar: -34,  el: 70, er: 70, ll: 0,  lr: 0,   hd: 0,   y: 0,   rot: 0, sh: 128, so: 1, sq: 0.85 }
   };

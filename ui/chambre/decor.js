@@ -91,6 +91,12 @@
   box('52px', 104, 26, 54, -600, 60, 'var(--t7)', 'var(--t6)', 'var(--t5)');
   box('170px', 104, 26, 54, -600, 60, 'var(--t7)', 'var(--t6)', 'var(--t5)');
   box('92px', 70, 22, 40, -560, 60, 'var(--t6)', FABRIC('var(--t4)'), 'var(--t4)');
+  // Repères du lit (11 décembre), invisibles : Phospho s'y couche après le générique de bonne nuit (ui/phospho/lit.js).
+  // litTete : posé sur l'oreiller de gauche, de la largeur de sa tête (à côté de sa peluche) ;
+  // litCouette : le haut du revers de la couette, ce qui est plus bas que lui à l'écran est sous la couette.
+  // window.chambre.lit() lit leur place à l'écran (ouverture.js).
+  const litRepere = (left, y, w, z) => mk({ left, bottom: y + 'px', width: w + 'px', height: '1px', transform: `translateZ(${z}px)`, visibility: 'hidden' }, 'ch-flat ch-litrep');
+  const litTete = litRepere('32px', 86, 138, -627), litCouette = litRepere('38px', 84, 248, -566);
   // ── Table de chevet en bois et lampe à abat-jour ──
   box('310px', 86, 68, 74, -594, 0, 'var(--t4)', `linear-gradient(transparent 0 30px,var(--t2) 30px 32px,transparent 32px),${WOOD}`, WOODH);
   box('338px', 30, 26, 30, -616, 68, 'var(--t4)', 'var(--t3)');

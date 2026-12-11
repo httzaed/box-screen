@@ -31,7 +31,7 @@
   // Tout son visage glisse vers toi, quel que soit le visage (appelé par animFace à chaque image)
   let vueFaceSet = false;
   function vueVisage(face) {
-    const c = dragging || lyr.on ? null : vueCible();
+    const c = dragging || lyr.on || litDort() ? null : vueCible();          // il dort : il ne te suit pas des yeux
     vue.fx += ((c ? c.nx * VUE_FX : 0) - vue.fx) * 0.1;
     vue.fy += ((c ? c.ny * VUE_FY : 0) - vue.fy) * 0.1;
     const actif = Math.abs(vue.fx) > 0.05 || Math.abs(vue.fy) > 0.05;
@@ -44,7 +44,7 @@
   function vueTete() { return vue.fx / VUE_FX * VUE_TETE; }
   window.addEventListener('pointermove', () => { vue.mouseAt = now(); }, { passive: true });
 
-  function vueLibre() { return !dragging && !lyr.on && !root.hidden && !gameForMood(); }
+  function vueLibre() { return !dragging && !lyr.on && !root.hidden && !gameForMood() && !litDort(); }
 
   window.addEventListener('boxscreen:vue', e => {
     const d = e.detail || {}, n = now();

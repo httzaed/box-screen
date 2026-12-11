@@ -8,7 +8,7 @@
   const thLater = (fn, ms) => { const id = setTimeout(fn, ms); th.timers.push(id); return id; };
   const thReady = () => !muted && actx && actx.state === 'running' && !root.hidden && !visiting && !document.hidden;
   async function thShow(replay) {
-    if (th.on || root.hidden || visiting) return false;
+    if (th.on || root.hidden || visiting || litDort()) return false;    // il dort : il le montrera à son réveil (lit.js)
     let data = null;
     try { const r = await fetch('/api/phospho/theremine', { cache: 'no-store' }); if (r.ok) data = await r.json(); } catch (e) {}
     const show = data && data.spectacle;
@@ -27,7 +27,7 @@
     const armed = th.armed = { show, until: now() + 3 * 3600000, id: 0 };
     armed.id = setInterval(() => {
       if (th.armed !== armed || now() > armed.until) { clearInterval(armed.id); if (th.armed === armed) th.armed = null; return; }
-      if (!th.on && thReady() && !dragging && !splash && !lyr.on) { const s = armed.show; thDisarm(); thAnnounce(s); }
+      if (!th.on && thReady() && !dragging && !splash && !lyr.on && !litDort()) { const s = armed.show; thDisarm(); thAnnounce(s); }
     }, 400);
     return false;
   }

@@ -310,7 +310,7 @@
   }, 5000);
   // Survol : timide au début (il rougit), content une fois en confiance
   root.addEventListener('pointerenter', () => {
-    const busy = () => dragging || root.classList.contains('lyr') || musicOn() || (inRound && document.body.classList.contains('valo'));
+    const busy = () => dragging || root.classList.contains('lyr') || musicOn() || (inRound && document.body.classList.contains('valo')) || litDort();
     if (busy()) return;                                                       // pas pendant la danse ni pendant une manche
     hoverAt = now();
     if (trust < 30) { blushUntil = now() + 1600; react('gene', idlePose(), 1400, 1, true); }
@@ -323,7 +323,7 @@
   });
   root.addEventListener('pointerleave', () => { hoverAt = 0; clearTimeout(hoverTimer); });
   ['pointermove', 'keydown'].forEach(t => window.addEventListener(t, () => {
-    if (shownFace === 'dodo' && now() - wokeAt > 4000 && !lyr.on) { wokeAt = now(); wakeUp(); }   // tu le réveilles en plein gros dodo
+    if (shownFace === 'dodo' && now() - wokeAt > 4000 && !lyr.on && !litDort()) { wokeAt = now(); wakeUp(); }   // tu le réveilles en plein gros dodo (au lit, seul un clic le réveille : lit.js)
     lastActivity = now();
   }, { passive: true }));
   // Midi (entre 12 h 15 et 13 h 30, une fois par jour, hors partie) : il regarde l'heure et il a faim
@@ -341,7 +341,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = now(); return; }
     const away = hiddenAt ? now() - hiddenAt : 0; hiddenAt = 0;
-    if (away > 10 * 60000 && !document.body.classList.contains('valo') && !lyr.on && !root.hidden) setTimeout(() => { react('content', 'salut', 2600, 2); say('Te revoilà !', 2400); }, 700);
+    if (away > 10 * 60000 && !document.body.classList.contains('valo') && !lyr.on && !root.hidden && !litDort()) setTimeout(() => { react('content', 'salut', 2600, 2); say('Te revoilà !', 2400); }, 700);
   });
 
   // La visite déplace uniquement sa présence à l'écran. Le miroir continue à dessiner le SVG.
@@ -424,7 +424,7 @@
         if (pet.show.what === 'generique' && window.generique) window.generique.show();
         if (pet.show.what === 'blindtest' && window.blindtest) window.blindtest.show();   // « Phospho, blind test »
         if (pet.show.what === 'classement' && window.classement) window.classement.show(); // « Phospho, le classement », ou oui à sa proposition
-        if (pet.show.what === 'labo' && window.labo && !window.labo.open) window.labo.show();   // il a travaillé au labo cette nuit
+        if (pet.show.what === 'labo' && window.labo && !window.labo.open) { if (litDort()) litGarder({ labo: true }); else window.labo.show(); }   // il a travaillé au labo cette nuit (il dort : à son réveil, lit.js)
         if (pet.show.what === 'theremine') thShow(false);        // sa leçon de la nuit : le spectacle du matin
       }
       document.getElementById('phospho-bets').textContent = pet.bets ? 'Paris gagnés · ' + pet.wins + '/' + pet.bets : '';
@@ -437,7 +437,10 @@
         speechId = pet.id;
         speechMood = pet.mood || null;
         if (!visiting) {
-          if (!pet.voice_ms) say(pet.text, pet.ms || 6000, pet.label);   // briefing et propositions restent plus longtemps
+          if (!pet.voice_ms) {                                                // briefing et propositions restent plus longtemps
+            if (litDort()) litGarder({ bulle: { text: pet.text, ms: pet.ms || 6000, label: pet.label } });   // il dort : il te le dira à son réveil (lit.js)
+            else say(pet.text, pet.ms || 6000, pet.label);
+          }
           const face = {content: 'content', taquin: 'clin', encourage: 'supporter', fatigue: 'fatigue'}[pet.mood];
           if (face && !gameForMood()) {
             react(face, wanted().pose, 1800, 2, true, null);
