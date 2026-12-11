@@ -9,8 +9,15 @@ function connectSSE() {
 
   eventSource = new EventSource('/api/events');
 
-  eventSource.addEventListener('connected', () => {
+  eventSource.addEventListener('connected', (e) => {
     log('[sse] real-time connection established');
+    // Le launcher a redémarré avec une page changée (ui/) : la fenêtre restée ouverte se recharge toute seule.
+    // La première connexion donne la version de cette page ; une autre version plus tard : on recharge.
+    try {
+      const v = JSON.parse(e.data).page;
+      if (v && !window.__versionPage) window.__versionPage = v;
+      else if (v && v !== window.__versionPage) location.reload();
+    } catch (err) {}
   });
 
   // Ctrl+Alt+V (simulation Valorant dans les menus) : relit l'état tout de suite, sans attendre les 3 s

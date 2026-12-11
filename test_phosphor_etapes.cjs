@@ -91,3 +91,24 @@ test('plusieurs à la fois : l\'une après l\'autre, 9 s chacune, un clic ferme'
   assert.equal(w.root.children.length, 0);
   assert.equal(w.et.ouverte, false);
 });
+
+test('une page restée ouverte se recharge si le launcher revient avec une autre page', () => {
+  const sse = lire('ui/tableau/sse.js');
+  const sources = [];
+  class EventSource { constructor() { this.l = {}; sources.push(this); } addEventListener(t, f) { this.l[t] = f; } close() {} }
+  let recharges = 0;
+  const window = { dispatchEvent() {} };
+  const ctx = { EventSource, window, location: { reload: () => { recharges++; } }, log() {}, console,
+                CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
+                setTimeout() {}, JSON, document: { getElementById: () => null } };
+  vm.runInNewContext(sse + '\nconnectSSE();', ctx);
+  const connecte = page => sources[sources.length - 1].l.connected({ data: JSON.stringify({ status: 'ok', page }) });
+  connecte('aaa');                                  // la page vient d'être chargée : c'est sa version
+  connecte('aaa');                                  // le SSE se reconnecte, même page : rien
+  assert.equal(recharges, 0);
+  connecte('bbb');                                  // le launcher a redémarré avec une page changée
+  assert.equal(recharges, 1);
+  vm.runInNewContext("window.__versionPage = undefined;", ctx);
+  connecte(undefined);                              // un vieux serveur sans version : rien
+  assert.equal(recharges, 1);
+});

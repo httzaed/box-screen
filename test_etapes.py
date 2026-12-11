@@ -160,13 +160,16 @@ class Montrer(unittest.TestCase):
                                                    "phrase": "Bravo, Hedi ?", "essai": None})
         led.effet.assert_called_once_with("or")
 
-    def test_essai_avec_ton_morceau_le_plus_ecoute(self):
-        with mock.patch.object(wrapped, "load_history", return_value=historique(42)), \
-                mock.patch.object(et, "montrer") as montre:
-            d = et.essai(rng=random.Random(0))
-        self.assertEqual(d["texte"], "42e écoute de «\u00a0Witchy\u00a0»")
-        self.assertTrue(d["essai"])
-        montre.assert_called_once()
+    def test_essai_avec_tes_morceaux_les_plus_ecoutes_l_un_apres_l_autre(self):
+        plays = historique(42) + [ecoute(MIDI - 40 * JOUR + i, titre="Second") for i in range(5)]
+        with mock.patch.object(wrapped, "load_history", return_value=plays), \
+                mock.patch.object(et, "_essais", [0]), mock.patch.object(et, "montrer") as montre:
+            textes = [et.essai(rng=random.Random(0)) for _ in range(4)]
+        self.assertEqual([d["texte"] for d in textes],
+                         ["42e écoute de «\u00a0Witchy\u00a0»", "5e écoute de «\u00a0Second\u00a0»",
+                          "1e écoute de «\u00a0Autre 0\u00a0»", "42e écoute de «\u00a0Witchy\u00a0»"])
+        self.assertTrue(all(d["essai"] for d in textes))
+        self.assertEqual(montre.call_count, 4)
 
 
 class Phrases(unittest.TestCase):

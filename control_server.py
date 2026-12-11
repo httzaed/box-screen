@@ -1495,7 +1495,8 @@ class _Handler(BaseHTTPRequestHandler):
 
             # Send initial connection message
             try:
-                self.wfile.write(b"event: connected\ndata: {\"status\":\"ok\"}\n\n")
+                connecte = json.dumps({"status": "ok", "page": _version_de_la_page()})
+                self.wfile.write(f"event: connected\ndata: {connecte}\n\n".encode())
             except Exception:
                 _sse_unregister_client(client_queue)
                 return
@@ -1764,6 +1765,23 @@ def _do_lyrics_manual_search(self):
     except Exception as e:
         print(f"[LYRICS API] Manual search error: {e}")
         self._send(500, "application/json", json.dumps({"ok": False, "error": str(e)}))
+
+
+_version_page = {"octets": None, "v": ""}
+
+
+def _version_de_la_page():
+    """Empreinte de la page du dashboard (ui/). Envoyée à chaque connexion SSE : une page ouverte avant un
+    redémarrage du launcher se recharge toute seule si la page a changé (tableau/sse.js, 11 décembre)."""
+    try:
+        import hashlib
+        import ui_assemble
+        data = ui_assemble.octets()
+        if data is not _version_page["octets"]:
+            _version_page.update(octets=data, v=hashlib.sha1(data).hexdigest()[:12])
+        return _version_page["v"]
+    except Exception:
+        return ""
 
 
 def _read_json_body(self) -> dict:

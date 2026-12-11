@@ -44,6 +44,7 @@ MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août
 _lock = threading.Lock()
 _diffuser = None
 _demarre = False
+_essais = [0]                   # chaque essai prend le morceau suivant de ton top 5 (le boîtier ignore un texte répété)
 
 
 # ── Les paliers ─────────────────────────────────────────────────────────────
@@ -279,14 +280,17 @@ def montrer(e):
 
 
 def essai(rng=random):
-    """Une étape pour de faux, tout de suite (même en partie) : ton morceau le plus écouté, avec son vrai compte."""
+    """Une étape pour de faux, tout de suite (même en partie) : un de tes 5 morceaux les plus écoutés, avec son
+    vrai compte. Chaque essai prend le suivant : panel_alerts ignore le même texte pendant 60 s."""
     import wrapped
     rows = wrapped._prepare(wrapped.load_history())
     if rows:
         compte = {}
         for x in rows:
             compte.setdefault(x["tk"], []).append(x)
-        morceaux = max(compte.values(), key=len)
+        top = sorted(compte.values(), key=len, reverse=True)[:5]
+        morceaux = top[_essais[0] % len(top)]
+        _essais[0] += 1
         x, n = morceaux[-1], len(morceaux)
         e = {"cle": "essai", "sorte": "morceau", "n": n, "texte": f"{n}e écoute de {_g(x['ti'])}",
              "sous_titre": f"{x['a']} · première écoute le {_date(morceaux[0]['t'])}",
