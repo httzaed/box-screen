@@ -573,6 +573,58 @@ def read_abilities(rgb):
     return out
 
 
+# Lettres sous les sorts : C, Q et E ne sont pas dans le même ordre selon l'agent (Clove : Q C E, Hush : C Q E).
+# Modèles relevés sur une capture 1920 x 1080 (29/11) ; l'ulti est toujours X.
+KEY_Y = 1066                          # milieu des lettres
+KEY_DX = -3                           # les lettres sont un peu à gauche du centre de la case
+KEY_MIN = 0.5                         # ressemblance minimale (part des pixels en commun) pour chaque lettre
+KEY_MARGE = 0.25                      # la meilleure répartition doit battre la suivante d'autant
+KEY_MODELES = {
+    "Q": (".#####.", ".######", "###..##", "##...##", "###..##", "###.###", ".######", "..#####", "......#"),
+    "C": (".####", "##.##", "#....", "#....", "#....", "#....", "##.##", ".####"),
+    "E": ("#####", "##...", "#....", "#####", "####.", "#....", "##...", "#####"),
+}
+# Chaque modèle a une bordure vide d'un pixel : un pixel blanc juste à côté de la lettre compte contre elle
+# (sinon le C, plus petit, ressemble autant au Q que le Q lui-même).
+_KEY_MASKS = {k: np.pad(np.array([[c == "#" for c in r] for r in v]), 1) for k, v in KEY_MODELES.items()}
+
+
+def _key_scores(rgb, x):
+    """Ressemblance de la lettre sous la case (centre x) avec Q, C et E (0 à 1)."""
+    cx = x + KEY_DX
+    g = _whiteness(rgb[KEY_Y - 10:KEY_Y + 11, cx - 10:cx + 11])
+    m = g > max(_otsu(g), 120)
+    out = {}
+    for k, t in _KEY_MASKS.items():
+        th, tw = t.shape
+        best = 0.0
+        for y0 in range(0, m.shape[0] - th + 1):
+            for x0 in range(0, m.shape[1] - tw + 1):
+                win = m[y0:y0 + th, x0:x0 + tw]
+                union = int((win | t).sum())
+                if union:
+                    best = max(best, float((win & t).sum()) / union)
+        out[k] = best
+    return out
+
+
+def read_keys(rgb):
+    """Lettre affichée sous chaque case de sort : {"Q": "C", "E": "Q", "C": "E", "X": "X"} (noms de cases →
+    lettres), ou None si la lecture n'est pas sûre. Les trois lettres sont toujours C, Q et E, une par case :
+    on garde la répartition qui ressemble le plus, si elle est nette."""
+    cases = ("Q", "E", "C")
+    sc = {c: _key_scores(rgb, ABILITY_X[c]) for c in cases}
+    perms = []
+    for p in itertools.permutations("CQE"):
+        vals = [sc[c][l] for c, l in zip(cases, p)]
+        perms.append((sum(vals), min(vals), p))
+    perms.sort(reverse=True)
+    tot, low, best = perms[0]
+    if low < KEY_MIN or tot - perms[1][0] < KEY_MARGE:
+        return None
+    return {**dict(zip(cases, best)), "X": "X"}
+
+
 def read_charges(rgb):
     """Charges prêtes de chaque sort : nombre de segments verts dans la barre sous la case."""
     out = {}
@@ -668,6 +720,7 @@ def read_frame(rgb, agents=None, moi=None):
         out["ult"] = read_ult(rgb)
         out["abilities"] = read_abilities(rgb)
         out["charges"] = read_charges(rgb)
+        out["keys"] = read_keys(rgb)
         if in_match:
             out["killfeed"] = read_killfeed(rgb, agents, moi)
     return out

@@ -5,8 +5,37 @@
   const IG_ECO = [7500, 19500];                           // repères de TEAM_ECO (valorant_source) : éco < 7 500 ≤ force < 19 500 ≤ achat complet
   const igMem = { key: null, spikeAt: {}, minNext: {}, lastP: null, lastPKey: '', lastPRound: null, delta: null, alive: null, chMax: {} };
   // Cases des sorts, de gauche à droite (noms de valo_hud) → touches de Hedi affichées dessous dans le jeu.
-  // L'ordre des cases ne change pas ; si Hedi change ses touches, ne changer que la 2e lettre.
+  // L'ordre des cases ne change pas. La 2e lettre ne sert que si la lecture des lettres (igLettres) n'a rien donné pour cet agent.
   const IG_KEYS = [['Q', 'C'], ['E', 'Q'], ['C', 'E'], ['X', 'X']];
+  // Charges au plus de chaque sort, par agent, rangées par lettre : [C, Q, E] (l'ulti n'en a qu'une).
+  // Une case à 2 charges est coupée en deux, à 3 en trois. Si le jeu en montre plus pendant le match, c'est lui qui a raison.
+  // Source : bloxodes (wiki Valorant, 24 novembre 2026), touches vérifiées avec valorant-api. Astra (étoiles), Chamber (balles) : pas coupées.
+  const IG_CHARGES = {
+    phoenix: [1, 1, 2], jett: [2, 1, 1], reyna: [2, 1, 1], raze: [1, 2, 1], yoru: [1, 1, 2], neon: [1, 1, 1],
+    iso: [1, 1, 1], waylay: [1, 1, 1], hush: [1, 1, 1],
+    sova: [1, 2, 1], breach: [1, 2, 1], skye: [1, 1, 2], kayo: [1, 2, 1], fade: [2, 1, 1], gekko: [1, 1, 1], tejo: [1, 1, 2],
+    brimstone: [1, 1, 3], viper: [1, 1, 1], omen: [2, 1, 2], astra: [1, 1, 1], harbor: [1, 1, 1], clove: [1, 1, 2], miks: [2, 1, 2],
+    killjoy: [2, 1, 1], cypher: [2, 2, 1], sage: [1, 2, 1], chamber: [1, 1, 1], deadlock: [1, 2, 1], vyse: [2, 1, 1], veto: [2, 1, 1]
+  };
+  const igSlugAg = agent => String(agent || '').toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
+  const igKit = agent => IG_CHARGES[igSlugAg(agent)] || null;
+  // Lettres sous les cases : l'ordre de C, Q, E change selon l'agent. valo_hud les lit à l'écran (`keys`) ;
+  // une lecture sûre est gardée par agent (localStorage « valo-touches »), pour les moments où elle rate.
+  let igTouches = null;
+  function igLettres(agent, keys, spec) {
+    const ok = keys && ['Q', 'E', 'C'].every(c => /^[CQE]$/.test(keys[c])) && new Set([keys.Q, keys.E, keys.C]).size === 3;
+    if (spec) return ok ? keys : null;                    // un coéquipier : seulement ce qu'on lit maintenant
+    const slug = igSlugAg(agent);
+    if (igTouches == null) { try { igTouches = JSON.parse(localStorage.getItem('valo-touches') || '{}') || {}; } catch (e) { igTouches = {}; } }
+    const k = ok ? { Q: keys.Q, E: keys.E, C: keys.C } : null, txt = k ? slug + JSON.stringify(k) : '';
+    // Gardée seulement si deux lectures de suite disent la même chose (une lecture ratée ne remplace rien)
+    if (k && slug && txt === igMem.touches && JSON.stringify(igTouches[slug]) !== JSON.stringify(k)) {
+      igTouches[slug] = k;
+      try { localStorage.setItem('valo-touches', JSON.stringify(igTouches)); } catch (e) {}
+    }
+    if (k) igMem.touches = txt;
+    return slug && igTouches[slug] || k;
+  }
   let igView = null;                                      // dernière vue calculée (pour le chrono)
   let igNames = {};                                       // slug → nom d'agent (client Riot), pour les lignes du tableau Tab
   const igAg = p => p && p.agent ? igNames[p.agent] || p.agent : '';
@@ -234,11 +263,12 @@
     });
   }
   // Ton HUD sous ton agent ; quand tu regardes un coéquipier, ce sont SES chiffres
-  function igHudBox(V) {
-    const box = $('vi-hud'), H = V.H;
+  function igHudBox(V, agent) {
+    const box = $('vi-hud'), H = V.H, kit = H && !H.spectating ? igKit(agent) : null;
+    const lettres = H ? igLettres(agent, H.keys, !!H.spectating) : null;
     const show = !!H && (V.mode !== 'off');
     const ab = H && H.abilities || null, ch = H && H.charges || null;
-    const key = show ? [V.mode, V.stale, H.spectating, H.health, H.shield, H.ammo, H.reserve, H.credits, H.ult, ab, ch, igMem.minNext[V.n], Math.round(V.age)] : null;
+    const key = show ? [V.mode, V.stale, H.spectating, H.health, H.shield, H.ammo, H.reserve, H.credits, H.ult, ab, ch, kit, lettres, igMem.minNext[V.n], Math.round(V.age)] : null;
     if (!igChanged('hud', key)) return;
     const wasHidden = box.hidden;
     box.hidden = !show;
@@ -272,11 +302,14 @@
       u.append(dias); r.append(u);
       const k = el('div'); k.append(T('span', 'vi-lbl', 'Compétences prêtes'));
       const keys = el('div', 'vi-keys');
-      IG_KEYS.forEach(([x, label]) => {
-        const lit = ab && ab[x], n = ch && Number.isFinite(ch[x]) ? ch[x] : lit ? 1 : 0;
-        // Nombre de charges du sort : le plus haut vu pendant ce match (le jeu ne montre que les prêtes)
-        if (!H.spectating) igMem.chMax[x] = Math.max(igMem.chMax[x] || 1, n);
-        const total = ch && !H.spectating ? Math.min(igMem.chMax[x] || 1, 4) : 1;
+      IG_KEYS.forEach(([x, defaut]) => {
+        const label = x === 'X' ? 'X' : lettres ? lettres[x] : defaut, i = 'CQE'.indexOf(label);
+        const lit = ab && ab[x], seen = ch && Number.isFinite(ch[x]) ? ch[x] : null;
+        // Nombre de charges du sort : celui de l'agent (IG_CHARGES), ou le plus haut vu pendant ce match s'il est plus grand
+        if (!H.spectating && seen != null) igMem.chMax[x] = Math.max(igMem.chMax[x] || 1, seen);
+        const total = H.spectating || x === 'X' ? 1 : Math.min(Math.max(kit && lettres && i >= 0 ? kit[i] : 1, ch ? igMem.chMax[x] || 1 : 1), 4);
+        // Charges prêtes : lues si le jeu les donne, sinon toute la case allumée ou éteinte
+        const n = seen != null ? Math.min(seen, total) : lit ? total : 0;
         const sq = el('i', (ab == null || ab[x] == null ? 'na' : lit ? 'lit' : '') + (total > 1 ? ' split' : ''));
         if (total > 1) {
           const parts = el('span', 'ch');
@@ -337,7 +370,7 @@
     const bandC = V.mode === 'shop' || V.mode === 'off'
       ? { title: 'Prochaine manche', pct: Math.round(100 * pPre), why: V.mode === 'off' && V.why ? V.why : igNextLabel(kn.i, half, kn.prev, kn.f2), delta: null, preWhy: igNextLabel(kn.i, half, kn.prev, kn.f2) }
       : { title: pLive != null ? 'Chances de la manche' : 'Avant la manche', pct: Math.round(100 * pRound), why: pLive != null ? spikeTxt : 'ne bouge pas encore : réglage « manche en cours » absent', delta: pLive != null ? igMem.delta : null };
-    igBand(V, bandC); igEco(V); igUlts(V); igHudBox(V); igClock();
+    igBand(V, bandC); igEco(V); igUlts(V); igHudBox(V, L.agent); igClock();
     txt('vi-eco-src', V.board && !V.old ? 'Tab lu il y a ' + Math.max(0, Math.round(Date.now() / 1000 - V.board.at)) + ' s · en face : début de manche' : V.mode === 'shop' ? 'tiens Tab' : '');
     txt('vi-ult-src', V.board ? (V.old ? 'Tab de la manche ' + V.board.round : 'dernier Tab') : '');
     // Série de manches, avance et retard max
