@@ -29,6 +29,13 @@ def visible_log_rows(output):
     return rows[bottom + 1:]
 
 
+def overflow_rows(rows):
+    """Le contenu de la boîte OVERFLOW (les lignes qui n'ont pas de boîte à elles)."""
+    top = max(i for i, row in enumerate(rows) if ' OVERFLOW ' in row)
+    end = next(i for i, row in enumerate(rows[top:], start=top) if row.startswith('└'))
+    return [row.strip('│ ') for row in rows[top + 1:end]]
+
+
 class LauncherWatchdogTests(unittest.TestCase):
     def test_stale_launcher_dirs_are_removed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -107,7 +114,8 @@ class LauncherWatchdogTests(unittest.TestCase):
         rows = visible_log_rows(console.getvalue())
         self.assertIn(' ÉCRAN ', rows[0])
         self.assertIn('720 images / 30 s', rows[1])
-        self.assertEqual(rows[-1], 'Error sending response: délai dépassé')
+        self.assertTrue(rows[-1].startswith('└'))
+        self.assertEqual(overflow_rows(rows)[-1], 'Error sending response: délai dépassé')
         self.assertNotRegex('\n'.join(rows), r'pos=|123\.4s|Client connected|10054|607 images')
         self.assertNotIn('\n', console.getvalue())
         self.assertIn('\x1b[?1049h', console.getvalue())
@@ -154,7 +162,7 @@ class LauncherWatchdogTests(unittest.TestCase):
         self.assertIn('Écran connecté', rows[valorant + 1].split('│')[1])
         self.assertIn('Score mis à jour', rows[valorant + 1])
         self.assertIn('Round terminé', rows[valorant + 2])
-        self.assertEqual(rows[-3:], ['Image prête', 'Vidéo synchronisée', 'Alerte récente'])
+        self.assertEqual(overflow_rows(rows)[-3:], ['Image prête', 'Vidéo synchronisée', 'Alerte récente'])
         visible = '\n'.join(rows)
         self.assertNotRegex(visible, r'\[[A-Z ]+\]|\b\d{2}:\d{2}:\d{2}\b')
         self.assertIn('Dernière réponse', visible)
@@ -295,7 +303,8 @@ class LauncherWatchdogTests(unittest.TestCase):
                     self.assertIn(content, frame)
                 self.assertEqual(frame.count('simule'), 1)
                 self.assertLess(max(map(len, rows)), columns)
-                self.assertTrue(rows[-1].endswith('Une alerte'))
+                self.assertEqual(overflow_rows(rows)[-1], 'Une alerte')
+                self.assertEqual(len(rows[-1]), expected_width)
                 self.assertEqual(log.getvalue(), history)
 
     def test_display_respects_terminal_height_and_replaces_the_device_list(self):
@@ -305,12 +314,15 @@ class LauncherWatchdogTests(unittest.TestCase):
         log, console = io.StringIO(), io.StringIO()
         with (patch('sys.stdout', console),
               patch('launcher_console.enable_style', return_value=True),
-              patch('launcher_console.shutil.get_terminal_size', return_value=(100, 5))):
+              patch('launcher_console.shutil.get_terminal_size', return_value=(100, 10))):
             mirror_output(io.StringIO(history), log)
 
-        visible = visible_log_rows(console.getvalue())
-        self.assertEqual(len(visible), 4)
-        self.assertTrue(visible[-1].endswith('Nouveau clavier'))
+        rows = visible_console_rows(console.getvalue())
+        self.assertEqual(len(rows), 10)
+        self.assertTrue(rows[-1].startswith('└'))
+        self.assertEqual(overflow_rows(rows), ['vidéo'])
+        self.assertIn('1 devices détectés', '\n'.join(rows))
+        self.assertNotIn('Ancien clavier', '\n'.join(rows))
         self.assertEqual(log.getvalue(), history)
 
     def test_vhs_moves_the_top_border_even_without_new_logs(self):
@@ -353,7 +365,8 @@ class LauncherWatchdogTests(unittest.TestCase):
         rows = visible_console_rows(console.getvalue())
         self.assertEqual(len(banner), 9)
         self.assertEqual([row[2:-2].rstrip() for row in rows[1:10]], banner)
-        self.assertTrue(rows[11].endswith('paroles'))
+        self.assertIn(' OVERFLOW ', rows[11])
+        self.assertEqual(overflow_rows(rows), ['paroles'])
         self.assertEqual(log.getvalue(), history)
 
     def test_smaller_terminals_get_a_reduced_banner_that_fits(self):
@@ -455,6 +468,20 @@ class LauncherWatchdogTests(unittest.TestCase):
                 self.assertTrue(cleared_track.wait(timeout=2))
             finally:
                 console.finish()
+
+    def test_lines_without_a_box_go_in_the_overflow_box_with_their_color(self):
+        history = '[YT] Vidéo synchronisée\n[DASHBOARD] Page prête\n[ERROR] Plus de réseau\n'
+        log, console = io.StringIO(), io.StringIO()
+        with (patch('sys.stdout', console),
+              patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=(120, 30))):
+            mirror_output(io.StringIO(history), log)
+
+        rows = visible_console_rows(console.getvalue())
+        self.assertEqual(overflow_rows(rows), ['Vidéo synchronisée', 'Page prête', 'Plus de réseau'])
+        top = next(i for i, row in enumerate(rows) if ' OVERFLOW ' in row)
+        self.assertEqual({len(row) for row in rows[top:top + 5]}, {len(rows[top])})
+        self.assertIn('\x1b[91mPlus de réseau', console.getvalue())
 
     def test_console_highlights_an_error_without_the_category(self):
         rendered = format_line('[LED] Erreur de connexion\n')

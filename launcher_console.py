@@ -332,14 +332,28 @@ def _pad_cells(text, width):
     return text + ' ' * (width - used)
 
 
-def _framed_box(title, lines, width, valorant):
+def _framed_box(title, lines, width, valorant, colors=None):
     border, accent, _ = _BANNER_PALETTES[valorant]
     label = f" {title} "
+    colors = colors or [""] * len(lines)
     return (
         f"{border}┌─{accent}{label}{border}{'─' * (width + 1 - len(label))}┐{_RESET}",
-        *(f"{border}│ {_RESET}{_pad_cells(line, width)} {border}│{_RESET}" for line in lines),
+        *(f"{border}│ {_RESET}{color}{_pad_cells(line, width)}{_RESET} {border}│{_RESET}"
+          for line, color in zip(lines, colors)),
         f"{border}└{'─' * (width + 2)}┘{_RESET}",
     )
+
+
+def _line_color(line):
+    """Rouge pour une erreur, jaune pour un avertissement (comme format_line), sinon rien."""
+    styled = format_line(line)
+    return styled[:styled.index("m") + 1] if styled.startswith("\x1b[") else ""
+
+
+def _overflow_box(lines, width, valorant):
+    """Les lignes qui n'ont pas de boîte à elles, rangées dans une boîte OVERFLOW."""
+    messages = [format_line(line, styled=False) for line in lines]
+    return _framed_box("OVERFLOW", messages, width, valorant, [_line_color(line) for line in lines])
 
 
 class ConsoleOutput:
@@ -416,16 +430,26 @@ class ConsoleOutput:
         provisional_boxes, _ = self._boxes(columns, height, columns - 1)
         self._reserved_box_height = len(provisional_boxes)
         banner = self._banner(columns, height)
-        boxes, boxed_tags = self._aligned_boxes(columns, height, banner)
+        # Des lignes sans boîte : garder la place de la boîte OVERFLOW (cadre + une ligne au moins).
+        loose_lines = self._alert or any(key not in _BOX_TAGS for key in self._categories)
+        boxes, boxed_tags = self._aligned_boxes(columns, height, banner, reserve=3 if loose_lines else 1)
         budget = min(_MAX_ROWS, max(0, height - len(banner) - len(boxes)))
+        # Les lignes sans boîte vont dans la boîte OVERFLOW (2 lignes de cadre), s'il y a la place.
+        box_width = self._box_width(columns, banner) - 4
+        framed = budget >= 3 and box_width >= 16
+        inner = budget - 2 if framed else budget
         alert = [self._alert] if self._alert else []
-        devices = [] if "LED" in boxed_tags else self._devices[:min(6, max(0, budget - len(alert) - 2))]
-        available = budget - len(devices) - len(alert)
+        devices = [] if "LED" in boxed_tags else self._devices[:min(6, max(0, inner - len(alert) - 2))]
+        available = inner - len(devices) - len(alert)
         # Select by recency when space is limited, then keep related rows together.
-        categories = [key for key in self._categories if key not in boxed_tags][-available:] if available else []
+        categories = [key for key in self._categories if key not in boxed_tags][-available:] if available > 0 else []
         categories.sort(key=lambda category: (_GROUP_ORDER.get(category, _GROUP_ORDER["SYSTEM"]), category))
-        entries = [self._categories[key] for key in categories] + devices + alert
-        rows = [*banner, *boxes, *(format_line(line, columns=columns - 1) for line in entries[:budget])]
+        entries = ([self._categories[key] for key in categories] + devices + alert)[:max(0, inner)]
+        if framed and entries:
+            loose = _overflow_box(entries, box_width, self._valorant)
+        else:
+            loose = [format_line(line, columns=columns - 1) for line in entries]
+        rows = [*banner, *boxes, *loose]
 
         prefix = "" if self._active else _ENTER_SCREEN
         self._active = True
@@ -440,11 +464,18 @@ class ConsoleOutput:
     def _banner(self, columns, height):
         return _header(columns, height - self._reserved_box_height, self._phase, self._valorant)
 
-    def _aligned_boxes(self, columns, height, banner):
+    @staticmethod
+    def _box_width(columns, banner):
+        """Largeur des boîtes : celle de la bannière, ou tout l'écran si la bannière est réduite."""
+        if not banner:
+            return columns - 1
         visible_title = _SGR.sub("", banner[min(1, len(banner) - 1)])
         compact = len(banner) == 1 or _COMPACT_TITLE in visible_title
-        width = columns - 1 if compact else len(_SGR.sub("", banner[0]))
-        return self._boxes(columns, height, width, max_rows=height - len(banner) - 1)
+        return columns - 1 if compact else len(_SGR.sub("", banner[0]))
+
+    def _aligned_boxes(self, columns, height, banner, reserve=1):
+        width = self._box_width(columns, banner)
+        return self._boxes(columns, height, width, max_rows=height - len(banner) - reserve)
 
     def _boxes(self, columns, height, width, *, max_rows=None):
         rows = ()
