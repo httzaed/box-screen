@@ -4,14 +4,14 @@ import subprocess
 import sys
 import venv
 
-from ia_workers import ENV, PYTHON, model_env
+from ia_workers import ENV, PYTHON, ROOT, model_env
 
 PACKAGES = {
     "karaoke": ["stable-ts", "demucs", "faster-whisper", "yt-dlp[default]", "imageio-ffmpeg"],
     "voix": ["sounddevice", "numpy", "faster-whisper", "openwakeword", "piper-tts", "lingua-language-detector",
              "livekit"],  # livekit : annuleur d'écho WebRTC (musique des enceintes)
     "vue": ["mediapipe", "numpy", "imageio-ffmpeg"],   # les yeux de Phospho (vue_worker.py), sur le processeur
-}
+}                                                       # (mediapipe apporte OpenCV : la reconnaissance s'en sert)
 # Le modèle du visage de MediaPipe (Face Landmarker), rangé dans .phospho-ia/models
 VISAGE_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/"
               "float16/1/face_landmarker.task")
@@ -79,6 +79,13 @@ modele = Path({str(ENV / "models" / "face_landmarker.task")!r})
 modele.parent.mkdir(parents=True, exist_ok=True)
 if not modele.is_file():
     urllib.request.urlretrieve({VISAGE_URL!r}, modele)
+# reconnaissance du visage (vue_visage.py) : OpenCV, venu avec mediapipe, et le modele SFace (39 Mo)
+import cv2
+if not hasattr(cv2, 'FaceRecognizerSF'):
+    raise SystemExit('OpenCV trop ancien pour la reconnaissance : ' + cv2.__version__)
+sys.path.insert(0, {str(ROOT)!r})
+import vue_visage
+vue_visage.telecharger_modele()
 """
     else:
         check = """import sounddevice, numpy, onnxruntime, piper, lingua

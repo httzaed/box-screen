@@ -170,6 +170,71 @@ class Photo(Base):
         self.assertIsNone(vue.status(100)["derniere"])
 
 
+class Autres(Base):
+    """Il te reconnaît (11 décembre) : le worker compte les visages qui ne sont pas toi."""
+
+    def demander(self):
+        vue.touche(0)
+        self.la(1)
+        self.la(1 + vue.PRESENT_AVANT + 1)
+        self.assertIn("vue_demande", self.types())
+        return 1 + vue.PRESENT_AVANT + 1
+
+    def test_pas_de_demande_si_quelqu_un_d_autre_est_la(self):
+        vue.touche(0)
+        self.la(1, autres=1)
+        self.la(1 + vue.PRESENT_AVANT + 1, autres=1)
+        self.assertNotIn("vue_demande", self.types())
+        self.la(1 + vue.PRESENT_AVANT + 2)                  # il est reparti : Phospho peut demander
+        self.assertIn("vue_demande", self.types())
+
+    def test_o_pendant_la_demande_avec_quelqu_un(self):
+        t = self.demander()
+        self.la(t + 1, autres=1)
+        info = vue.touche(t + 2)
+        self.assertEqual("photo_non", info["quoi"])
+        self.assertTrue(info["regard"])                     # le regard reste allumé
+        self.assertFalse(vue.consigne(t + 3)["photo"])
+        self.assertTrue(vue.consigne(t + 3)["regard"])
+
+    def test_arrive_entre_le_oui_et_la_photo(self):
+        t = self.demander()
+        self.assertEqual("photo_oui", vue.touche(t + 1)["quoi"])
+        self.la(t + 1.5, autres=1)
+        self.assertFalse(vue.consigne(t + 2)["photo"])
+        self.assertIn(("vue_info", {"regard": True, "quoi": "photo_non"}), self.envois)
+        self.assertFalse(vue.consigne(t + 3)["photo"])
+
+    def test_quelqu_un_d_autre_seul(self):
+        vue.touche(0)
+        vue.etat({"present": False, "autres": 1}, now=1)
+        self.assertFalse(vue.status(1)["present"])
+        self.assertEqual(1, vue.status(1)["autres"])
+        self.assertFalse([d for t, d in self.envois if t == "vue"][-1]["present"])
+        self.assertNotIn("tu le vois", vue.for_prompt(1))
+
+    def test_oublies_si_le_worker_se_tait(self):
+        vue.touche(0)
+        self.la(1, autres=2)
+        self.assertEqual(2, vue.status(2)["autres"])
+        self.assertEqual(0, vue.status(1 + vue.VU_EN_DIRECT + 1)["autres"])
+
+    def test_valeurs_bornees(self):
+        vue.touche(0)
+        self.la(1, autres="beaucoup")
+        self.assertEqual(0, vue.status(1)["autres"])
+        self.la(2, autres=99)
+        self.assertEqual(vue.NB_AUTRES, vue.status(2)["autres"])
+
+    def test_seuil_transmis_et_borne(self):
+        self.assertEqual(0.6, vue.consigne(0)["seuil"])
+        self.root.joinpath("phospho_vue.json").write_text(json.dumps({"seuil": 0.2}), encoding="utf-8")
+        self.assertEqual(0.4, vue.consigne(0)["seuil"])
+        vue._cfg_cache[:] = [None, None]
+        self.root.joinpath("phospho_vue.json").write_text(json.dumps({"seuil": "abc"}), encoding="utf-8")
+        self.assertEqual(0.6, vue.consigne(0)["seuil"])
+
+
 class Journal(Base):
     def test_rotation_sans_rien_effacer(self):
         with patch.object(vue, "LOG_MAX", 5):

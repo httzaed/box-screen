@@ -5,8 +5,12 @@ Rien ne tourne sans l'accord de Hedi : le worker demande au serveur toutes les s
 (touche O) et hors partie de Valorant ; sinon elle est fermée (son voyant s'éteint).
 
 Regard en direct : la caméra (UGREEN 4K, réglage « camera » de phospho_vue.json) est lue par ffmpeg,
-10 images par seconde en 480 x 270. MediaPipe (Face Landmarker, sur le processeur) trouve le visage :
-sa place, le sourire, la bouche ouverte, les yeux. Envoyé à POST /api/vue/etat. Aucune image n'est gardée.
+10 images par seconde en 480 x 270. MediaPipe (Face Landmarker, sur le processeur) trouve les visages (3 au plus) :
+leur place, le sourire, la bouche ouverte, les yeux. Envoyé à POST /api/vue/etat. Aucune image n'est gardée.
+
+Il te reconnaît (11 décembre, vue_visage.py) : chaque visage est comparé au tien (SFace), l'image passe alors en
+960 x 540 (en 480 x 270, ton visage est trop petit). Seul ton visage compte (présence, regard) ; les autres sont
+seulement comptés (champ « autres »). Sans modèle ou sans visage enregistré : le plus grand visage, comme avant.
 
 Photo : seulement après le oui de Hedi (O pendant la demande). Une image en 1280 px, décrite par Ollama
 (modèle qui voit les images, en local, déchargé juste après). La photo est gardée dans vue/derniere.jpg
@@ -26,6 +30,8 @@ import threading
 import time
 from pathlib import Path
 from urllib.request import Request, urlopen
+
+import vue_visage
 
 ROOT = Path(__file__).resolve().parent
 SERVEUR = "http://127.0.0.1:7420/api/vue/"
@@ -207,10 +213,11 @@ class Consigne(threading.Thread):
 # ── Caméra ───────────────────────────────────────────────────────────────────
 
 class Flux:
-    """La caméra en continu, en petites images RGB, lues par ffmpeg."""
+    """La caméra en continu, en images RGB de l x h pixels, lues par ffmpeg."""
 
-    def __init__(self, camera):
+    def __init__(self, camera, l=L, h=H):
         self.camera = camera
+        self.l, self.h = l, h
         self.proc = None
         self.taille_fixe = True                    # on essaie d'abord 1280 x 720 (moins de travail pour ffmpeg)
 
@@ -219,15 +226,15 @@ class Flux:
         if self.taille_fixe:
             entree += ["-video_size", "1280x720"]
         args = [ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", *entree, "-i", "video=" + self.camera,
-                "-vf", f"fps={IPS},scale={L}:{H}", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
+                "-vf", f"fps={IPS},scale={self.l}:{self.h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
         self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                     stdin=subprocess.DEVNULL, creationflags=CREATION, bufsize=L * H * 3)
+                                     stdin=subprocess.DEVNULL, creationflags=CREATION, bufsize=self.l * self.h * 3)
 
     def image(self):
         """Une image (octets RGB) ou None si la caméra ne donne rien."""
         if self.proc is None:
             self.ouvrir()
-        n = L * H * 3
+        n = self.l * self.h * 3
         data = self.proc.stdout.read(n)
         if data is None or len(data) < n:
             premiere = self.taille_fixe
@@ -254,25 +261,41 @@ def detecteur(etapes=False):
     from mediapipe.tasks.python import BaseOptions, vision
     options = vision.FaceLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=str(MODELE_VISAGE)),
-        running_mode=vision.RunningMode.VIDEO, num_faces=1, output_face_blendshapes=True)
+        running_mode=vision.RunningMode.VIDEO, num_faces=vue_visage.NB_VISAGES, output_face_blendshapes=True)
     landmarker = vision.FaceLandmarker.create_from_options(options)
     dire("modèle du visage chargé")
-    import numpy as np
     debut = time.monotonic()
     dernier = [-1]
 
-    def analyser(octets):
-        image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.frombuffer(octets, np.uint8).reshape(H, L, 3))
+    def analyser(image):
+        """image : tableau RGB (hauteur, largeur, 3). Renvoie les visages vus (vue_visage.visage), peut-être aucun."""
         ts = max(dernier[0] + 1, int((time.monotonic() - debut) * 1000))
         dernier[0] = ts
-        r = landmarker.detect_for_video(image, ts)
-        if not r.face_landmarks:
-            return None
-        points = [(p.x, p.y) for p in r.face_landmarks[0]]
-        formes = {c.category_name: c.score for c in r.face_blendshapes[0]} if r.face_blendshapes else {}
-        return mesure(points, formes)
+        r = landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=image), ts)
+        visages = []
+        for i, reperes in enumerate(r.face_landmarks or []):
+            points = [(p.x, p.y) for p in reperes]
+            formes = {c.category_name: c.score for c in r.face_blendshapes[i]} \
+                if r.face_blendshapes and i < len(r.face_blendshapes) else {}
+            visages.append(vue_visage.visage(points, mesure(points, formes)))
+        return visages
 
     return analyser
+
+
+def image_rgb(octets, flux):
+    """Les octets lus par Flux → tableau RGB (hauteur, largeur, 3)."""
+    import numpy as np
+    return np.frombuffer(octets, np.uint8).reshape(flux.h, flux.l, 3)
+
+
+def nombre(v, defaut, lo, hi):
+    """Un réglage reçu du serveur, borné ; le défaut s'il est illisible."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return defaut
+    return defaut if v != v else max(lo, min(hi, v))
 
 
 def prendre_photo(camera, fichier):
@@ -357,7 +380,8 @@ def main():
     consigne = Consigne(stop)
     consigne.start()
     print("[VUE ATELIER] atelier : prêt · caméra fermée tant que tu n'appuies pas sur O", flush=True)
-    camera, nom, flux, suivi = None, None, None, Suivi()
+    camera, nom, flux, suivi, pistes = None, None, None, Suivi(), vue_visage.Pistes()
+    reco, reco_dit = vue_visage.Reconnaissance(), None
     dernier_envoi = 0.0
     while not stop.is_set():
         c, photo = consigne.lire()
@@ -386,24 +410,38 @@ def main():
             if flux:
                 flux.fermer()
                 flux = None
-                suivi = Suivi()
+                suivi, pistes = Suivi(), vue_visage.Pistes()
                 print("[VUE ATELIER] atelier : caméra éteinte", flush=True)
             stop.wait(0.5)
             continue
+        t = time.monotonic()
+        reco_ok = reco.pret(t)                      # relit le fichier de ton visage toutes les 5 s au plus
+        if flux is not None and reco_ok != (flux.l == vue_visage.GL):
+            flux.fermer()                           # visage enregistré (ou perdu) caméra allumée : autre taille
+            flux = None
         if flux is None:
-            flux = Flux(camera)
-            print("[VUE ATELIER] atelier : caméra allumée", flush=True)
+            flux = Flux(camera, *((vue_visage.GL, vue_visage.GH) if reco_ok else (L, H)))
+            reco_dit = reco.raison
+            print(f"[VUE ATELIER] atelier : caméra allumée · reconnaissance {reco.raison}", flush=True)
+        elif reco.raison != reco_dit:
+            reco_dit = reco.raison
+            print(f"[VUE ATELIER] atelier : reconnaissance {reco.raison}", flush=True)
         octets = flux.image()
         if octets is None:
             stop.wait(2)                            # caméra prise par une autre appli, ou débranchée
             continue
         t = time.monotonic()
         try:
-            m = analyser(octets)
+            image = image_rgb(octets, flux)
+            visages = analyser(image)
         except Exception as e:                      # une image abîmée ne doit pas tout arrêter
             print("[VUE ATELIER] atelier : analyse :", e, flush=True)
-            m = None
-        envoi = suivi.image(m, t)
+            visages = []
+        reconnaitre = (lambda v: reco.score(image, v["points"])) if reco_ok else None
+        seuil = nombre(c.get("seuil"), vue_visage.SEUIL, 0.3, 0.95)
+        hedi, autres = vue_visage.choisir(pistes, visages, t, reconnaitre, seuil)
+        envoi = suivi.image(hedi["mesure"] if hedi else None, t)
+        envoi["autres"] = autres
         if envoi["present"] or t - dernier_envoi >= 1:
             dernier_envoi = t
             try:
@@ -421,14 +459,22 @@ def essai():
     if not camera:
         print("caméra introuvable")
         return 1
-    analyser, flux, suivi = detecteur(), Flux(camera), Suivi()
+    reco = vue_visage.Reconnaissance()
+    reco_ok = reco.pret()
+    print("reconnaissance", reco.raison)
+    analyser, suivi, pistes = detecteur(), Suivi(), vue_visage.Pistes()
+    flux = Flux(camera, *((vue_visage.GL, vue_visage.GH) if reco_ok else (L, H)))
     fin = time.monotonic() + 10
     while time.monotonic() < fin:
         octets = flux.image()
         if octets is None:
             time.sleep(1)
             continue
-        print(suivi.image(analyser(octets), time.monotonic()), flush=True)
+        t = time.monotonic()
+        image = image_rgb(octets, flux)
+        reconnaitre = (lambda v: reco.score(image, v["points"])) if reco_ok else None
+        hedi, autres = vue_visage.choisir(pistes, analyser(image), t, reconnaitre)
+        print({**suivi.image(hedi["mesure"] if hedi else None, t), "autres": autres}, flush=True)
     flux.fermer()
     return 0
 

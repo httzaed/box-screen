@@ -10,6 +10,10 @@ Rien ne s'allume sans l'accord de Hedi (choix du 10 décembre) :
      Phospho en fait une remarque. Rien ne part sur Internet ; seule la dernière photo est gardée
      (vue/derniere.jpg, hors git).
 
+Il te reconnaît (11 décembre, vue_visage.py) : seul ton visage compte comme « Hedi » (présence, regard, photo).
+Les autres visages sont seulement comptés (« autres ») : Phospho ne demande pas de photo et n'en prend pas
+quand quelqu'un d'autre est devant la caméra.
+
 Le travail sur les images est fait par vue_worker.py (atelier IA .phospho-ia, py -3.12 ia_setup.py vue).
 Ce module tient l'état et décide : le worker lit /api/vue/consigne, envoie /api/vue/etat (10 fois par seconde
 quand Hedi est là) et /api/vue/photo (la description). La page reçoit les évènements SSE vue, vue_info,
@@ -22,6 +26,8 @@ Réglages (facultatifs) dans phospho_vue.json :
   photos    false : Phospho ne demande jamais de photo
   decor     la pièce derrière Hedi, qui ne change pas (en anglais ou en français) : le modèle d'images n'en parle
             plus et ne se trompe plus dessus (10 décembre : il prenait l'enseigne bleue pour un néon)
+  seuil     score à partir duquel un visage est le tien, de 0.4 à 0.9 ; défaut 0.6 (une photo de toi sur un
+            téléphone passait à 0.36). Plus haut : plus strict.
 Test : python3 -m unittest test_phospho_vue
 """
 import json
@@ -37,7 +43,8 @@ LOG = ROOT / "phospho_vue_log.jsonl"
 LOG_MAX = 5 * 1024 * 1024
 SECRET = secrets.token_urlsafe(32)              # donné au worker par ia_workers.py (PHOSPHO_VUE_KEY)
 
-DEFAUTS = {"camera": "4K", "modele": "qwen3-vl:8b-instruct", "decalage": -0.3, "photos": True, "decor": ""}
+DEFAUTS = {"camera": "4K", "modele": "qwen3-vl:8b-instruct", "decalage": -0.3, "photos": True, "decor": "",
+           "seuil": 0.6}
 DEMANDE_S = 20                  # s pour dire oui à une photo
 PRESENT_AVANT = 60              # s devant l'écran avant qu'il demande une photo
 ECART = 60 * 60                 # s entre deux demandes
@@ -47,6 +54,7 @@ DEMANDES_JOUR = 6
 ABSENT_FIN = 20 * 60            # parti depuis 20 min : le regard s'éteint (il faudra rappuyer sur O)
 VU_EN_DIRECT = 3                # s : sans nouvelle du worker depuis plus longtemps, on ne sait pas
 PHOTO_MAX = 5 * 60              # une photo en cours depuis plus longtemps est abandonnée
+NB_AUTRES = 5                   # autres visages comptés au plus
 SOUVENIR = 3 * 3600             # s pendant lesquels sa dernière photo nourrit ses réponses
 CHAMPS = ("tenue", "tete", "fait")
 # Jamais dans sa bouche, quelle que soit la source : son physique, sa santé (choix de Hedi, 10 décembre)
@@ -70,7 +78,7 @@ _cfg_cache = [None, None]       # (mtime, réglages)
 def _nouvel_etat():
     return dict(regard=False, present=False, vu=None, present_depuis=None, absent_depuis=None, maj=None,
                 demande=None, photo_ok=False, photo_en_cours=None, derniere_demande=0.0, refus=0,
-                jour=None, demandes=0, retour=False, derniere=None)
+                jour=None, demandes=0, retour=False, derniere=None, autres=0)
 
 
 _etat = _nouvel_etat()
@@ -97,6 +105,12 @@ def reglages():
             cfg["decalage"] = max(-1.0, min(1.0, float(cfg["decalage"])))
         except (TypeError, ValueError):
             cfg["decalage"] = DEFAUTS["decalage"]
+        try:
+            cfg["seuil"] = max(0.4, min(0.9, float(cfg["seuil"])))
+        except (TypeError, ValueError):
+            cfg["seuil"] = DEFAUTS["seuil"]
+        if cfg["seuil"] != cfg["seuil"]:
+            cfg["seuil"] = DEFAUTS["seuil"]
         _cfg_cache[:] = [mtime, cfg]
     return dict(_cfg_cache[1])
 
@@ -160,12 +174,32 @@ def _jour(now):
     return time.strftime("%Y-%m-%d", time.localtime(now))
 
 
+def _autres(now):
+    """Sous _lock. Combien d'autres visages que le tien le worker voit en ce moment (0 s'il ne dit plus rien)."""
+    maj = _etat["maj"]
+    return _etat["autres"] if maj and now - maj < VU_EN_DIRECT else 0
+
+
+def _ligne_vue(present, autres):
+    """La ligne de l'encadré YEUX quand la caméra est allumée."""
+    if present:
+        return "tu es là" + ("" if not autres else " · quelqu'un d'autre aussi" if autres == 1
+                             else f" · {autres} autres visages")
+    if autres:
+        return "quelqu'un d'autre devant la caméra, pas toi" if autres == 1 else f"{autres} visages, pas toi"
+    return "personne devant la caméra"
+
+
 def touche(now=None):
     """Touche O (page) ou Ctrl+Alt+O (launcher). Une photo est demandée : c'est oui.
     Sinon : allume ou éteint le regard en direct. Renvoie ce qui s'est passé."""
     now = time.time() if now is None else now
     with _lock:
-        if _etat["demande"] is not None and now - _etat["demande"] <= DEMANDE_S:
+        if _etat["demande"] is not None and now - _etat["demande"] <= DEMANDE_S and _autres(now):
+            _etat.update(demande=None)                     # quelqu'un est arrivé : pas de photo de lui
+            info = {"regard": _etat["regard"], "quoi": "photo_non"}
+            _afficher("VUE PHOTO", "pas de photo : quelqu'un d'autre est devant la caméra")
+        elif _etat["demande"] is not None and now - _etat["demande"] <= DEMANDE_S:
             _etat.update(demande=None, photo_ok=True, refus=0)
             info = {"regard": _etat["regard"], "quoi": "photo_oui"}
             _afficher("VUE PHOTO", "oui · photo en cours…")
@@ -188,9 +222,13 @@ def consigne(now=None):
     now = time.time() if now is None else now
     cfg = reglages()
     partie = _en_partie()
+    annulee = False
     with _lock:
         if _etat["photo_en_cours"] and now - _etat["photo_en_cours"] > PHOTO_MAX:
             _etat["photo_en_cours"] = None
+        if _etat["photo_ok"] and _autres(now):
+            _etat["photo_ok"] = False                  # quelqu'un est arrivé entre le oui et la photo
+            annulee = True
         photo = bool(_etat["photo_ok"] and _etat["regard"] and not partie)
         if photo:
             _etat.update(photo_ok=False, photo_en_cours=now)
@@ -200,8 +238,14 @@ def consigne(now=None):
             _afficher("VUE", "en pause : partie en cours (reprend après)")
         d = _etat["derniere"]
         avant = "; ".join(f"{k} : {d[k]}" for k in CHAMPS if d and d.get(k)) if d else ""
-        return {"regard": _etat["regard"] and not partie, "photo": photo, "camera": str(cfg["camera"]),
-                "modele": str(cfg["modele"]), "avant": avant, "decor": str(cfg["decor"] or "")[:600]}
+        reponse = {"regard": _etat["regard"] and not partie, "photo": photo, "camera": str(cfg["camera"]),
+                   "modele": str(cfg["modele"]), "avant": avant, "decor": str(cfg["decor"] or "")[:600],
+                   "seuil": cfg["seuil"]}
+    if annulee:
+        _afficher("VUE PHOTO", "pas de photo : quelqu'un d'autre est devant la caméra")
+        _journal({"at": round(now), "quoi": "photo_pas_seul"})
+        _envoyer("vue_info", {"regard": True, "quoi": "photo_non"})
+    return reponse
 
 
 def _nombre(v, lo, hi):
@@ -220,6 +264,8 @@ def etat(body, now=None):
     if not isinstance(body, dict):
         return False
     present = body.get("present") is True
+    autres = _nombre(body.get("autres"), 0, NB_AUTRES)
+    autres = int(autres) if autres is not None else 0
     mesure = {"present": present}
     if present:
         for k, lo, hi in (("x", -1, 1), ("y", -1, 1), ("sourire", 0, 1), ("baille", 0, 1), ("yeux", 0, 1)):
@@ -232,6 +278,7 @@ def etat(body, now=None):
         if not _etat["regard"]:
             return False
         _etat["maj"] = now
+        _etat["autres"] = autres
         if present:
             if not _etat["present"]:
                 absence = now - _etat["absent_depuis"] if _etat["absent_depuis"] else 0
@@ -245,7 +292,7 @@ def etat(body, now=None):
             _etat.update(_nouvel_etat(), **garde)
             parti = True
         if not parti:
-            _afficher("VUE", "allumée · " + ("tu es là" if _etat["present"] else "personne devant la caméra"))
+            _afficher("VUE", "allumée · " + _ligne_vue(_etat["present"], autres))
             envois.append(("vue", {**mesure, "decalage": cfg["decalage"]}))
             demande = _demande(now, cfg)
     if parti:
@@ -274,6 +321,7 @@ def _demande(now, cfg):
     if e["jour"] != _jour(now):
         e.update(jour=_jour(now), demandes=0)
     if (not cfg["photos"] or not e["regard"] or not e["present"] or e["photo_ok"] or e["photo_en_cours"]
+            or e["autres"]                                     # quelqu'un d'autre est là : pas de photo
             or e["demandes"] >= DEMANDES_JOUR or now - (e["present_depuis"] or now) < PRESENT_AVANT or _en_partie()):
         return None
     ecart = ECART * 2 ** min(e["refus"], 2)                # pas de réponse : il demande moins souvent
@@ -370,6 +418,7 @@ def status(now=None):
         e = dict(_etat)
     d = e["derniere"]
     return {"regard": e["regard"], "present": e["present"], "en_partie": _en_partie(),
+            "autres": e["autres"] if e["maj"] and now - e["maj"] < VU_EN_DIRECT else 0,
             "worker": bool(e["maj"] and now - e["maj"] < VU_EN_DIRECT),
             "demande": e["demande"] is not None, "photo_en_cours": bool(e["photo_en_cours"]),
             "demandes_aujourdhui": e["demandes"] if e["jour"] == _jour(now) else 0,

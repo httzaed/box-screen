@@ -30,6 +30,37 @@ class Mesures(unittest.TestCase):
         self.assertTrue(0 < e["x"] < 1)
 
 
+class Flux(unittest.TestCase):
+    def test_taille_demandee_a_ffmpeg(self):
+        vus = []
+
+        class Faux:
+            def __init__(self, args, **k):
+                vus.append((args, k))
+        with patch.object(w.subprocess, "Popen", Faux):
+            w.Flux("cam", 960, 540).ouvrir()
+            w.Flux("cam").ouvrir()
+        self.assertIn(f"fps={w.IPS},scale=960:540", vus[0][0])
+        self.assertEqual(960 * 540 * 3, vus[0][1]["bufsize"])
+        self.assertIn(f"fps={w.IPS},scale={w.L}:{w.H}", vus[1][0])   # sans reconnaissance : comme avant
+
+    def test_image_rgb(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy absent")
+        f = w.Flux("cam", 4, 2)
+        self.assertEqual((2, 4, 3), w.image_rgb(bytes(4 * 2 * 3), f).shape)
+
+
+class Reglage(unittest.TestCase):
+    def test_nombre_borne(self):
+        self.assertEqual(0.6, w.nombre(None, 0.6, 0.3, 0.95))
+        self.assertEqual(0.7, w.nombre("0.7", 0.6, 0.3, 0.95))
+        self.assertEqual(0.95, w.nombre(3, 0.6, 0.3, 0.95))
+        self.assertEqual(0.6, w.nombre(float("nan"), 0.6, 0.3, 0.95))
+
+
 class Reponse(unittest.TestCase):
     def test_propre(self):
         r = w.lire_reponse(json.dumps({"personne": True, "tenue": " chemise   noire ", "tete": "x" * 200,
