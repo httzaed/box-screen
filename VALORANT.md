@@ -583,7 +583,13 @@ Les cartes en attente expirent aussi au changement de score, de match ou de phas
     prolongation), 2 ultimes prêts ou plus en face, 3 ou plus chez vous, 20 et 30 kills, top frag du
     serveur (à partir de la manche 10), 8 morts de plus que de kills, meilleur joueur du serveur chez
     eux (menace, avec son agent) ou chez vous (carry), à partir de 15 kills et 5 de plus que toi ;
-  - menu d'achat : 8 000 crédits ou plus (pense au drop).
+  - menu d'achat : 8 000 crédits ou plus (pense au drop) ;
+  - kill feed (voir plus bas, « Kill feed ») : pendant que tu es mort, « Vengé » (un allié tue ton
+    tueur dans les 5 s) et « Bête noire » (le même joueur t'a tué 3 ou 5 fois) ; à la fin de la manche,
+    ton 3K, 4K ou ace, puis un seul autre moment de tes kills, le plus rare d'abord : couteau, à
+    travers un mur, premier sang, trade (tu tues dans les 5 s celui qui vient de tuer un allié), ton
+    client (le même joueur tué 4 ou 6 fois), 3 ou 5 headshots de suite. Ton 4e kill de la manche fait
+    flasher les LED en blanc, ton 5e (ace) les met en or (`led_fans.effet`, tout de suite).
 - Au verrouillage de l'agent : ton main, ton meilleur agent, un agent rare, la combo agent × map, ta
   meilleure ou pire map.
 - Après le match : ace, 4K, clutch 1v3 ou plus, MVP du match ou de l'équipe, note de perf S ou D,
@@ -717,4 +723,43 @@ Branchement dans `valorant_source.py` (fil `valorant_screen`) :
   - `team_summary()` donne l'argent total et les ultimes prêts de chaque équipe.
   - Vérifié sur 13 tableaux (663 valeurs) : 3 cases vides, aucun faux chiffre ; sur un
     match jamais vu, 196 justes sur 204, 8 vides, aucun faux.
-- Pas encore lu : armes et boucliers du tableau, kill feed.
+- Kill feed (en haut à droite) : `valo_killfeed.py`, lu par `valo_hud.read_frame` pendant la
+  manche (pas au menu d'achat). Clé `killfeed` : une ligne par élimination affichée, de haut en bas.
+  - Lignes : cases fixes de 34 px tous les 39 px à partir de y = 96 (10 cases ; une ligne garde sa case
+    jusqu'à disparaître). La pointe entre les deux couleurs pleines (vert allié 102,194,169, rouge
+    ennemi 240,92,86) donne la ligne et les équipes : tueur à gauche, victime à droite. Toutes les
+    lignes finissent à x = 1899.
+  - Formes blanches de la pointe vers la gauche : icônes de 24 x 24 (headshot, à travers un mur,
+    comparées à leur dessin dans le fichier), puis l'arme, puis le nom du tueur. Le bord gauche de la
+    ligne est 68 px avant le nom ; le portrait du tueur commence 1 px avant ce bord (64 x 34), celui
+    de la victime finit à 1899 (retourné). Un nom collé au portrait (cheveux blancs de Jett) est
+    recoupé plus finement. Une forme qui touche la pointe (graphique de perf par-dessus) : ligne écartée.
+  - Toi : cadre jaune (231,236,119) autour du portrait du tueur (`moi: "tueur"`) ou de la victime
+    (`"victime"`) ; petit portrait jaune à gauche de la ligne : tu as aidé (`aide`).
+  - Même joueur : son nom s'écrit pareil des deux côtés ; la forme du texte est comparée (70 % de
+    recouvrement au moins, même équipe). Marche aussi avec les noms cachés (le jeu écrit l'agent).
+  - Agent : le portrait est comparé aux modèles de `killfeed_portraits/` (écart moyen sur le
+    personnage, le fond aux couleurs des équipes est ignoré). 23 agents de départ (portraits découpés
+    dans le jeu par le projet valoscribe, licence MIT, `LICENSE-valoscribe.txt`), nommés
+    `<slug>_<allie|ennemi>.png`. Avec les 5 agents de chaque équipe du client Riot, seuls ceux-là
+    sont essayés. Les autres agents s'apprennent en jouant, dans `killfeed_portraits/appris/` (hors
+    git) : ton agent sur tes lignes (`valorant_source.screen_my_agent()`), et le seul agent d'une
+    équipe sans modèle quand les 4 autres sont trop loin. Un portrait appris ne sert qu'une fois vu
+    deux fois pareil (il prend alors `_ok` dans son nom), 3 au plus par agent et par couleur.
+  - Arme : la forme est comparée aux icônes de valorant-api.com (armes et compétences), à télécharger
+    une fois : `python3 valo_killfeed.py --icones` (dossier `killfeed_icons/`, hors git). Sans elles,
+    `arme` reste `None`.
+  - Une ligne n'est lue en entier (portraits, arme) qu'à sa première apparition : environ 25 ms par
+    ligne avec la liste du client Riot ; ensuite 4 ms par image.
+  - Vérifié sur les captures du 29/11 : 75 lignes lues sur 77 (2 cachées par le graphique de perf),
+    équipes, toi, aide, headshot, mur et même joueur justes partout ; agents justes pour ceux qui ont
+    un modèle de départ.
+  - `valorant_source` suit la partie (`valo_killfeed.Suivi`) : une ligne vue deux lectures de suite
+    devient une élimination, gardée dans `/api/valorant/screen` (`kills`, 150 au plus, remis à zéro à
+    chaque partie ; `killfeed` = les lignes affichées) et notée au journal (`type: "kill"`). Chaque
+    élimination dit ce qu'elle veut dire pour toi : `premier`, `serie`, `fois`, `hs_serie`, `venge`,
+    `me_venge` (détail dans `Suivi`).
+  - `python3 valo_killfeed.py --test image.png` lit une capture ; `--verifie` lit `captures_valo/`
+    et fait une planche (`killfeed_verifie.png`, une ligne par élimination lue avec ce qui a été compris).
+  - Les fiches de coaching ne changent pas : après le match, Riot donne déjà tous les kills.
+- Pas encore lu : armes et boucliers du tableau.

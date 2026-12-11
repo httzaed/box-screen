@@ -529,6 +529,63 @@
       'Note D, {p} points. Petite pause avant la suivante ?',
       '{p}/1000. Note D. On oublie et on relance.',
     ],
+    // Kill feed (valo_killfeed.py) : tes kills et tes morts lus en direct
+    kfAce: [
+      'ACE. Les cinq, tout seul. Le lobby entier va vouloir le replay.',
+      'ACE à la manche {r}. Personne en face n’a eu le temps de comprendre.',
+      'Un ace. Cinq sur cinq. Fais tourner le clip.',
+      'ACE ! Il y a des manches qui restent, celle-ci en fait partie.',
+    ],
+    kf4k: [
+      '4K à la manche {r}. Il en manquait un pour l’ace.',
+      'Quatre kills dans la manche. Le cinquième s’est bien caché.',
+      '4K. Tu as fait le travail de toute l’équipe.',
+    ],
+    kf3k: [
+      '3K à la manche {r}. Propre.',
+      'Trois kills dans la manche. Ça commence à se voir.',
+      'Triplé à la manche {r}. En face, ils comptent leurs morts.',
+    ],
+    kfFirstBlood: [
+      'Premier sang de la manche {r}, pour toi{hs}.',
+      'Tu ouvres la manche {r} : premier kill{hs}.',
+      'Premier kill de la manche{hs}. L’entrée parfaite.',
+    ],
+    kfKnife: [
+      'Au couteau ! Il ne s’en remettra pas.',
+      'Kill au couteau. L’humiliation, en toute élégance.',
+      'Couteau. Celui-là, il ne le racontera à personne.',
+    ],
+    kfWallbang: [
+      'À travers le mur ! Il se croyait à l’abri.',
+      'Wallbang. Le mur n’a servi à rien.',
+      'Tué à travers le décor. Tu l’avais bien senti.',
+    ],
+    kfTrade: [
+      'Tu as vengé ton {agent} en {s} s.',
+      'Ton {agent} est tombé, son tueur aussi, {s} s plus tard. Trade propre.',
+      'Échange immédiat : {s} s pour venger ton {agent}.',
+    ],
+    kfAvenged: [
+      'Vengé ! Ton {agent} a eu ton tueur, {s} s après.',
+      'Ton {agent} t’a vengé en {s} s. Un merci en vocal ?',
+      'Tu es tombé, mais ton {agent} a puni ton tueur juste derrière.',
+    ],
+    kfNemesis: [
+      'Le {agent} d’en face t’a eu {n} fois. Change d’angle, il te connaît.',
+      '{n}e fois que ce {agent} te tue. Il devient ta bête noire.',
+      'Encore lui : le {agent} adverse, {n} fois. Va le chercher avec un coéquipier.',
+    ],
+    kfClient: [
+      '{n} fois que tu tues ce {agent}. Il devrait changer de couloir.',
+      'Le {agent} d’en face, {n} fois par toi. Il commence à te détester.',
+      'Ton client du soir : le {agent} adverse, {n} kills sur lui.',
+    ],
+    kfHsStreak: [
+      '{n} headshots de suite. La tête, rien que la tête.',
+      '{n} kills d’affilée en headshot. Ton viseur est bien réglé.',
+      'Encore un headshot. {n} de suite.',
+    ],
     // Fun facts : un groupe de variantes par stat (même ordre que les conditions plus bas)
     fact: [
       ['Tu gagnes {pistol} % de tes manches pistolet. Le Classic te dit merci.', '{pistol} % de manches pistolet gagnées. Le premier round, c’est ton truc. Ou pas.', 'Manches pistolet : {pistol} % de réussite. Tout se joue dès la première seconde.'],

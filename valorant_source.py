@@ -46,6 +46,7 @@ import datetime as _dt
 import json
 import os
 import ssl
+import sys
 import threading
 import time
 import urllib.error
@@ -803,7 +804,8 @@ _state: dict = {
     "henrik": {"ok": False, "error": None, "updated": 0.0, "next": 0.0},
     # Lecture de l'écran (valo_hud) : rien n'est affiché, les données sont publiées pour la suite.
     "screen": {"active": False, "updated": 0.0, "error": None, "hud": None,
-               "scoreboard": None, "match": None, "round": None, "rounds": {}},
+               "scoreboard": None, "match": None, "round": None, "rounds": {},
+               "killfeed": None, "kills": []},
 }
 
 _LIVE_STALE_S = 12.0
@@ -3966,7 +3968,7 @@ def _screen_apply_locked(reading: dict, now: float, match_id, lines: list) -> No
     """Partie de _screen_apply faite sous le verrou ; remplit `lines` pour le journal des événements."""
     scr = _state["screen"]
     if match_id != scr.get("match"):
-        scr.update({"match": match_id, "round": None, "rounds": {}, "scoreboard": None})
+        scr.update({"match": match_id, "round": None, "rounds": {}, "scoreboard": None, "killfeed": None, "kills": []})
         _screen_stab_reset()
         lines.append({"t": _dt.datetime.fromtimestamp(now).isoformat(timespec="milliseconds"),
                       "match": match_id, "type": "match"})
@@ -3977,7 +3979,7 @@ def _screen_apply_locked(reading: dict, now: float, match_id, lines: list) -> No
         return
     scr["active"], scr["error"] = True, None
     live = _state["live"]
-    raw = {k: v for k, v in reading.items() if k not in ("ok", "scoreboard")}
+    raw = {k: v for k, v in reading.items() if k not in ("ok", "scoreboard", "killfeed")}
     hud, fixed = _screen_stabilize(raw, now)
     sb = reading.get("scoreboard")
     scr["hud"] = hud
@@ -4006,6 +4008,42 @@ def _screen_apply_locked(reading: dict, now: float, match_id, lines: list) -> No
     if fixed:
         ev_hud["ecarte"] = fixed             # valeurs lues mais écartées par la stabilisation
     lines += _screen_event_lines(now, match_id, rnd, ev_hud, scr["scoreboard"] if sb else None, None)
+    if reading.get("killfeed") is not None:
+        _screen_killfeed_locked(reading["killfeed"], now, match_id, rnd, lines)
+
+
+# Kill feed (valo_killfeed.py) : les lignes lues deviennent des éliminations (une ligne vue deux lectures de
+# suite), gardées pour la partie dans _state["screen"]["kills"] (les alertes du dashboard les lisent) et
+# notées au journal (type « kill »). 4 kills dans une manche : flash blanc des LED ; 5 (ace) : or.
+SCREEN_KILLS_KEEP = 150
+_kf_rt = {"suivi": None}
+
+
+def _screen_killfeed_locked(kf: list, now: float, match_id, rnd, lines: list) -> None:
+    mod = sys.modules.get("valo_killfeed")
+    if mod is None:
+        return
+    if _kf_rt["suivi"] is None:
+        _kf_rt["suivi"] = mod.Suivi()
+    new = _kf_rt["suivi"].maj(kf, now, manche=rnd, match=match_id)
+    scr = _state["screen"]
+    scr["killfeed"] = [mod.public(l) for l in kf]
+    if not new:
+        return
+    kills = scr.setdefault("kills", [])
+    kills.extend(new)
+    del kills[:-SCREEN_KILLS_KEEP]
+    stamp = _dt.datetime.fromtimestamp(now).isoformat(timespec="milliseconds")
+    for ev in new:
+        lines.append({"t": stamp, "match": match_id, "round": rnd, "type": "kill",
+                      **{k: v for k, v in ev.items() if k != "t"}})
+        if ev.get("moi") == "tueur" and ev.get("serie") in (4, 5):
+            led = sys.modules.get("led_fans")           # seulement si les LED tournent dans ce programme
+            if led is not None and hasattr(led, "effet"):
+                try:
+                    led.effet("or" if ev["serie"] == 5 else "place")
+                except Exception:
+                    pass
 
 
 def _screen_log_note(match_id, rnd: int, summary: dict, now: float) -> None:
@@ -4054,6 +4092,16 @@ def screen_agents():
         slugs = [agent_slug(p.get("agent")) for p in players if p.get("team") == team and p.get("agent")]
         out.append(slugs if len(slugs) == 5 and len(set(slugs)) == 5 else None)
     return tuple(out)
+
+
+def screen_my_agent():
+    """Slug de ton agent d'après le client Riot (pour le kill feed : tes lignes ont un cadre jaune), ou None."""
+    with _lock:
+        players = list(_state["live"].get("players") or [])
+    for p in players:
+        if p.get("self") and p.get("agent"):
+            return agent_slug(p["agent"])
+    return None
 
 
 def screen_round_mode(live: dict) -> bool:
@@ -4108,7 +4156,9 @@ def _screen_step(now: float | None = None) -> float:
         frame = _screen_rt["cap"].grab()
         if frame is None:
             return SCREEN_PERIOD
-        if getattr(mod, "READS_AGENTS", False):
+        if getattr(mod, "READS_KILLFEED", False):
+            reading = mod.read_frame(frame, agents=screen_agents(), moi=screen_my_agent())
+        elif getattr(mod, "READS_AGENTS", False):
             reading = mod.read_frame(frame, agents=screen_agents())
         else:
             reading = mod.read_frame(frame)
@@ -4234,7 +4284,7 @@ def fake_game() -> bool:
 def _fake_stop() -> None:
     with _lock:
         _state["screen"].update({"active": False, "hud": None, "scoreboard": None, "match": None,
-                                 "round": None, "post_round": False})
+                                 "round": None, "post_round": False, "killfeed": None, "kills": []})
     _set_live_off()                      # le vrai client reprend au tour suivant
     _wake.set()
 

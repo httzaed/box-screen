@@ -64,6 +64,12 @@ test_media.ps1
 # Lecture d'écran Valorant (captures et mesures locales)
 captures_valo/
 valo_hud_bench.txt
+# Kill feed (valo_killfeed.py) : les portraits de départ sont suivis, pas ceux appris en jouant ni les icônes téléchargées
+!killfeed_portraits/*.png
+killfeed_portraits/appris/
+killfeed_icons/
+killfeed_verifie.png
+killfeed_verifie.json
 valorant_screen_log.jsonl*
 alerts_log.jsonl*
 

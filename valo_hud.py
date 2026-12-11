@@ -5,7 +5,8 @@ joueurs en vie de chaque côté, vie, bouclier, munitions, crédits, points
 d'ultime, compétences dispo, si tu regardes un coéquipier après ta mort, et
 dans le menu d'achat tes crédits et le « minimum à la prochaine manche ».
 Dans le tableau Tab : ultime, K/D/A, crédits et agent de chaque ligne (icône
-comparée aux images de agents_icons/).
+comparée aux images de agents_icons/). En haut à droite, le kill feed
+(valo_killfeed.py : qui tue qui, toi, headshot, arme, agents).
 
 Les chiffres sont reconnus par comparaison avec des modèles de la police du
 jeu (valo_hud_glyphs.json), sans OCR lourd. Une valeur douteuse donne None
@@ -609,11 +610,38 @@ def shop_open(rgb):
     return iou >= SHOP_MIN_IOU
 
 
+# ---------------------------------------------------------------- kill feed
+# Lu par valo_killfeed.py (à part : le kill feed a ses propres modèles et sa mémoire des lignes vues).
+READS_KILLFEED = True                # read_frame accepte moi= (slug de ton agent), pour le kill feed
+_kf = {"mod": None, "err": None}
+
+
+def read_killfeed(rgb, agents=None, moi=None):
+    """Lignes du kill feed (liste, de haut en bas), ou None si valo_killfeed manque ou plante."""
+    if _kf["mod"] is None and _kf["err"] is None:
+        try:
+            import valo_killfeed
+            _kf["mod"] = valo_killfeed
+        except Exception as e:                            # noqa: BLE001
+            _kf["err"] = str(e)
+            print(f"[valo_hud] kill feed indisponible : {e}", file=sys.stderr)
+    if _kf["mod"] is None:
+        return None
+    try:
+        return _kf["mod"].lire(rgb, agents, moi)
+    except Exception as e:                                # noqa: BLE001
+        if _kf["err"] != str(e):
+            _kf["err"] = str(e)
+            print(f"[valo_hud] kill feed : {e}", file=sys.stderr)
+        return None
+
+
 # ---------------------------------------------------------------- lecture complète
 
-def read_frame(rgb, agents=None):
+def read_frame(rgb, agents=None, moi=None):
     """Lit une image RGB (numpy H x W x 3). Renvoie un dict.
-    agents : (slugs alliés, slugs ennemis) du client Riot, pour les agents du tableau Tab."""
+    agents : (slugs alliés, slugs ennemis) du client Riot, pour les agents du tableau Tab et du kill feed.
+    moi : slug de ton agent, pour le kill feed."""
     h, w = rgb.shape[:2]
     if (w, h) != (BASE_W, BASE_H):
         return {"ok": False, "error": f"résolution {w}x{h} non gérée (1920x1080 seulement)"}
@@ -640,6 +668,8 @@ def read_frame(rgb, agents=None):
         out["ult"] = read_ult(rgb)
         out["abilities"] = read_abilities(rgb)
         out["charges"] = read_charges(rgb)
+        if in_match:
+            out["killfeed"] = read_killfeed(rgb, agents, moi)
     return out
 
 
@@ -752,6 +782,12 @@ def _fmt(r):
         parts += [f"vie {r.get('health')}", f"bouclier {r.get('shield')}",
                   f"munitions {r.get('ammo')}/{r.get('reserve')}",
                   f"ultime {u[0]}/{u[1]}" if u else "ultime ?", f"compétences {ab}"]
+        for l in r.get("killfeed") or []:
+            qui = {"tueur": "toi", "victime": "toi"}
+            t = qui.get(l.get("moi")) if l.get("moi") == "tueur" else (l.get("agent_tueur") or l["tueur"])
+            v = qui.get(l.get("moi")) if l.get("moi") == "victime" else (l.get("agent_victime") or l["victime"])
+            parts.append(f"kill feed {t} > {v}" + (" HS" if l.get("headshot") else "")
+                         + (f" ({l['arme']})" if l.get("arme") else ""))
     return " | ".join(parts)
 
 

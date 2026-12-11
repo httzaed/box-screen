@@ -5,7 +5,7 @@
   const newRound = (a, b) => ({ a, b, sampleAt: 0, prev: '', last: null, maxAdv: null, maxAt: null, minAdv: null, minAt: null,
     clutch: 0, deadAfterClutch: false, over: false, dead: false, deathAlive: null, hp: null, keptWeapon: false,
     spike: false, timer: null, ultFull: null });
-  let sr = { key: '', a: 0, b: 0, r: null, fdStreak: 0, ultStreak: 0, eco: {}, threat: {} };
+  let sr = { key: '', a: 0, b: 0, r: null, fdStreak: 0, ultStreak: 0, eco: {}, threat: {}, kills: [], kfT: null };
   function clutchCurrent(event) {
     const L = last?.live, r = sr.r;
     return !!(event && r && !r.over && !r.dead && event.match === sr.key && event.round === r.a + r.b + 1
@@ -13,6 +13,7 @@
       && +L.score_ally === r.a && +L.score_enemy === r.b && Date.now() / 1000 - r.sampleAt < 4);
   }
   function screenRoundEnd(r, won, side) {
+    kfRoundEnd(r.a + r.b + 1);                                // tes kills de la manche (kill feed)
     if (!r.last) return;                                      // manche pas vue à l'écran
     const id = sr.key + ':' + r.a + '-' + r.b, event = { match: sr.key, round: r.a + r.b + 1 };
     const endQuip = (key, list, vars, kind, cooldown, label, minor) =>
@@ -83,13 +84,55 @@
     const hit = (L.players || []).find(p => p.agent && slugAgent(p.agent) === slug);
     return hit ? hit.agent : slug.charAt(0).toUpperCase() + slug.slice(1);
   }
+  // ── Kill feed (valo_killfeed.py) : les éliminations lues à l'écran (« kills » de /api/valorant/screen) ──
+  // Chacune n'est lue qu'une fois. Pendant que tu es mort : vengé par un allié, bête noire (le même t'a tué
+  // 3 ou 5 fois). À la fin de la manche : ton multi-kill (3K, 4K, ace), puis un seul autre moment, le plus
+  // rare d'abord : couteau, à travers un mur, premier sang, trade, ton client (4 ou 6 fois le même), headshots de suite.
+  const KF_KNIFE = /m[eê]l[eé]e|couteau|knife|melee/i;
+  const kfAgent = (slug, L, fallback) => (slug ? agentName(slug, L) : '') || fallback;
+  const kfSec = s => String(Math.round((+s || 0) * 10) / 10).replace('.', ',');
+  function watchKills(S, L, key) {
+    const K = Array.isArray(S.kills) ? S.kills : [];
+    if (sr.kfT === null) { sr.kfT = K.length ? +K[K.length - 1].t : 0; return; }   // page ouverte en pleine partie : pas de rattrapage
+    for (const k of K) {
+      if (!(+k.t > sr.kfT)) continue;
+      sr.kfT = +k.t;
+      sr.kills.push(k);
+      if (sr.kills.length > 200) sr.kills.shift();
+      const ev = { match: key, round: k.manche }, id = key + ':' + k.t;
+      if (k.me_venge) quip('kav' + id, Q.kfAvenged, { agent: kfAgent(k.me_venge.agent, L, 'coéquipier'), s: kfSec(k.me_venge.s) },
+        'good', 0, 'Vengé', false, 20000, ev);
+      if (k.moi === 'victime' && (k.fois === 3 || k.fois === 5))
+        quip('kne' + id, Q.kfNemesis, { agent: kfAgent(k.agent_tueur, L, 'joueur'), n: k.fois }, 'bad', 0, 'Bête noire', false, 20000, ev);
+    }
+  }
+  function kfRoundEnd(n) {
+    const mine = sr.kills.filter(k => k.manche === n && k.moi === 'tueur');
+    if (!mine.length) return;
+    const L = (last && last.live) || {}, id = sr.key + ':' + n;
+    const q = (key, list, vars, kind, label) => quip(key + id, list, vars, kind, 0, label, false, 20000, { match: sr.key, round: n });
+    const serie = Math.max(...mine.map(k => +k.serie || 0));
+    if (serie >= 5) q('kace', Q.kfAce, { r: n }, 'epic', 'ACE');
+    else if (serie === 4) q('k4', Q.kf4k, { r: n }, 'epic', '4K');
+    else if (serie === 3) q('k3', Q.kf3k, { r: n }, 'good', '3K');
+    const knife = mine.find(k => KF_KNIFE.test(k.arme || '')), wall = mine.find(k => k.mur), fb = mine.find(k => k.premier);
+    const trade = mine.find(k => k.venge), client = mine.find(k => k.fois === 4 || k.fois === 6);
+    const hs = mine.find(k => k.hs_serie === 3 || k.hs_serie === 5);
+    if (knife) q('kkn', Q.kfKnife, {}, 'epic', 'Couteau');
+    else if (wall) q('kwb', Q.kfWallbang, {}, 'good', 'Wallbang');
+    else if (fb) q('kfb', Q.kfFirstBlood, { r: n, hs: fb.headshot ? ' en headshot' : '' }, 'good', 'Premier sang');
+    else if (trade) q('ktr', Q.kfTrade, { agent: kfAgent(trade.venge.agent, L, 'coéquipier'), s: kfSec(trade.venge.s) }, 'good', 'Trade');
+    else if (client) q('kcl', Q.kfClient, { agent: kfAgent(client.agent_victime, L, 'joueur'), n: client.fois }, '', 'Ton client');
+    else if (hs) q('khs', Q.kfHsStreak, { n: hs.hs_serie }, 'good', 'Headshots');
+  }
   function watchScreen(v) {
     const L = v.live || {}, S = v.screen;
     if (quipMode(L) !== 'rounds' || !igOk(L)) { sr.key = ''; return; }
     const key = String(L.match_id || S?.match || '');
     if (!key) { sr.key = ''; return; }
     const a = +L.score_ally || 0, b = +L.score_enemy || 0, half = (igTarget(L) || 13) - 1, n = a + b + 1;
-    if (sr.key !== key) sr = { key, a, b, r: newRound(a, b), fdStreak: 0, ultStreak: 0, eco: {}, threat: {} };
+    if (sr.key !== key) sr = { key, a, b, r: newRound(a, b), fdStreak: 0, ultStreak: 0, eco: {}, threat: {}, kills: [], kfT: null };
+    if (S && S.match === key) watchKills(S, L, key);
     if (a !== sr.a || b !== sr.b) {
       // Fin de manche : seulement si une seule manche s'est jouée depuis la dernière lecture
       if (a + b === sr.a + sr.b + 1 && a >= sr.a && b >= sr.b) screenRoundEnd(sr.r, a > sr.a, igSideAt(L.side, sr.a + sr.b, half));

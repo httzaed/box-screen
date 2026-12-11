@@ -1562,6 +1562,70 @@ def test_screen_events_log():
         vs._screen_log.clear(); vs._screen_log.update(lg)
 
 
+def test_screen_killfeed():
+    """Kill feed : une ligne vue deux lectures de suite devient une élimination (gardée pour la partie,
+    notée au journal sans écraser l'heure) ; ton 4e kill de la manche fait flasher les LED."""
+    import copy
+    import tempfile
+    import time
+    from pathlib import Path
+    import numpy as np
+    import valo_killfeed
+    saved = (vs.SCREEN_EVENTS_PATH, vs.SCREEN_LOG_PATH, dict(vs._screen_rt), dict(vs._screen_ev),
+             copy.deepcopy(vs._stab), copy.deepcopy(vs._state["screen"]), copy.deepcopy(vs._state["live"]),
+             dict(vs._cfg), dict(vs._kf_rt), sys.modules.get("led_fans"))
+    d = Path(tempfile.mkdtemp())
+    effets = []
+    try:
+        vs.SCREEN_EVENTS_PATH, vs.SCREEN_LOG_PATH = d / "events.jsonl", d / "rounds.json"
+        vs._screen_ev.update(last=None, tab=None, err=None)
+        vs._kf_rt["suivi"] = None
+        vs._state["screen"]["match"] = None
+        vs._state["live"].update({"score_ally": 2, "score_enemy": 1, "custom": False,
+                                  "players": [{"team": "ally", "agent": "Reyna", "self": True}]})
+        vs._cfg["screen_log"] = True
+        sys.modules["led_fans"] = types.SimpleNamespace(effet=effets.append)
+        assert vs.screen_my_agent() == "reyna"
+
+        def ligne(case, nv, moi="tueur"):
+            m = np.zeros((11, 30), bool)
+            m[:, nv * 4:nv * 4 + 3] = True
+            return {"case": case, "x": 1780 - case, "gauche": 1500, "tueur": "allie", "victime": "ennemi",
+                    "moi": moi, "aide": False, "headshot": True, "mur": False, "icones": 0, "arme_forme": [60, 20],
+                    "arme": "Vandal", "agent_tueur": "reyna", "agent_victime": None,
+                    "_nom_t": np.ones((11, 20), bool), "_nom_v": m}
+        now = time.time()
+        hud = {"ok": True, "score": [2, 1], "timer": 80, "spike": False, "alive": [5, 5], "shop": False}
+        vus = []
+        for i in range(4):
+            vus.append(ligne(i, i))
+            vs._screen_apply(dict(hud, killfeed=list(vus)), now + 2 * i, "m1")
+            vs._screen_apply(dict(hud, killfeed=list(vus)), now + 2 * i + 0.5, "m1")
+        snap = vs.screen_snapshot()
+        assert [k["serie"] for k in snap["kills"]] == [1, 2, 3, 4], snap["kills"]
+        assert snap["kills"][0]["premier"] and snap["kills"][0]["manche"] == 4
+        assert len(snap["killfeed"]) == 4 and "_nom_t" not in snap["killfeed"][0]
+        assert effets == ["place"]
+        lines = [json.loads(x) for x in vs.SCREEN_EVENTS_PATH.read_text(encoding="utf-8").splitlines()]
+        kills = [x for x in lines if x["type"] == "kill"]
+        assert len(kills) == 4 and kills[0]["round"] == 4 and kills[0]["t"].startswith("20"), kills[0]
+        vs._screen_apply(dict(hud, killfeed=[]), now + 30, "m2")       # nouvelle partie : on repart de zéro
+        assert vs.screen_snapshot()["kills"] == []
+    finally:
+        (vs.SCREEN_EVENTS_PATH, vs.SCREEN_LOG_PATH, rt, ev, stab, scr, live, cfg, kfrt, led) = saved
+        vs._screen_rt.clear(); vs._screen_rt.update(rt)
+        vs._screen_ev.clear(); vs._screen_ev.update(ev)
+        vs._stab.clear(); vs._stab.update(stab)
+        vs._state["screen"] = scr
+        vs._state["live"].clear(); vs._state["live"].update(live)
+        vs._cfg.clear(); vs._cfg.update(cfg)
+        vs._kf_rt.clear(); vs._kf_rt.update(kfrt)
+        if led is None:
+            sys.modules.pop("led_fans", None)
+        else:
+            sys.modules["led_fans"] = led
+
+
 def test_screen_stabilize_ult_and_mode():
     """Ultime : ne redescend qu'à 0, total stable ; lecture coupée hors parties à manches."""
     import copy
