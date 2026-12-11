@@ -83,6 +83,21 @@ class StatsTests(unittest.TestCase):
         self.assertEqual(s["comeback"]["date"], "2026-11-25")
         self.assertIsNone(wrapped.stats("all", now=datetime(2026, 11, 27))["comeback"])
 
+    def test_depuis_le_debut_meme_quand_windows_refuse_1970(self):
+        # Sous Windows, datetime(1970, 1, 2).timestamp() lève OSError 22 : la vue « Depuis le début » plantait
+        class Refuse(datetime):
+            def timestamp(self):
+                raise OSError(22, "Invalid argument")
+        wrapped.append_play({"t": datetime(2026, 11, 10).timestamp(), "artist": "Little Simz",
+                             "title": "Open Arms (Official Video)", "listened": 180})
+        self.assertEqual(wrapped._secondes(Refuse(1970, 1, 2)), 0.0)
+        debut, fin, label = wrapped._period_bounds("all", 0, datetime(2026, 11, 27))
+        self.assertEqual(debut, datetime(1970, 1, 2))
+        with patch.object(wrapped, "_period_bounds", return_value=(Refuse(1970, 1, 2), fin, label)):
+            s = wrapped.stats("all", now=datetime(2026, 11, 27))
+        self.assertGreaterEqual(s["totals"]["plays"], 1)                    # rien n'est perdu, et pas d'OSError
+        self.assertEqual(s["totals"]["plays"], len(wrapped._prepare(wrapped.load_history())))
+
     def test_vs_previous_compares_same_elapsed_time(self):
         # Semaine d'avant : une écoute le mardi 17, une le samedi 21
         for d in (17, 21):

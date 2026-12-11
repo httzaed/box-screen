@@ -91,8 +91,9 @@ function connectSSE() {
     }
   });
 
-  // Les yeux de Phospho (phospho_vue.py) : regard en direct, accord, demande de photo, remarque
-  ['vue', 'vue_info', 'vue_demande', 'vue_remarque'].forEach(type => {
+  // Les yeux de Phospho (phospho_vue.py) : regard en direct, accord, demande de photo, remarque.
+  // etape : une étape de ton écoute (etapes.py), montrée par ui/etapes/.
+  ['vue', 'vue_info', 'vue_demande', 'vue_remarque', 'etape'].forEach(type => {
     eventSource.addEventListener(type, e => {
       try { window.dispatchEvent(new CustomEvent('boxscreen:' + type, { detail: JSON.parse(e.data) })); }
       catch (err) {}

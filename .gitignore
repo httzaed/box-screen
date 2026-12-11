@@ -131,6 +131,8 @@ menage_zones.json.*
 cameras_test/
 menage.json
 menage.json.*
+# Les étapes de ton écoute (etapes.py) : déjà vues, en attente, les 100 dernières
+etapes.json
 # Le ménage : réglages de la page de réglages (touche U, reglages.py)
 menage_reglages.json
 menage_reglages.json.*

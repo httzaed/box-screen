@@ -1,0 +1,19 @@
+#etapes{position:fixed;left:50%;top:18px;z-index:9400;width:min(860px,92vw);transform:translateX(-50%);pointer-events:none;font-family:var(--font-terminal)}
+#etapes .et-carte{position:relative;overflow:hidden;padding:16px 26px 20px 28px;background:rgba(18,12,4,.97);border:1px solid #ffc83c;border-left:6px solid #ffc83c;color:#f0ede8;
+  clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);box-shadow:0 0 40px rgba(255,200,60,.45),0 14px 40px rgba(0,0,0,.6);
+  pointer-events:auto;cursor:pointer;animation:et-in .55s cubic-bezier(.2,.9,.2,1.15) both}
+#etapes .et-carte.out{animation:et-out .45s cubic-bezier(.6,0,.8,.2) both}
+#etapes .et-label{display:block;margin-bottom:6px;font-size:12px;font-weight:700;letter-spacing:.32em;text-transform:uppercase;color:#ffc83c}
+#etapes .et-texte{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(26px,2.4vw,40px);line-height:1.1;color:#fff8e6;text-shadow:0 0 18px rgba(255,200,60,.35)}
+#etapes .et-sous{margin:8px 0 0;font-size:15px;color:rgba(240,237,232,.72)}
+#etapes .et-vie{position:absolute;left:0;bottom:0;width:100%;height:3px;background:#ffc83c;transform-origin:left;animation:et-vie linear both;animation-duration:var(--vie,9s)}
+#etapes .et-eclats{position:absolute;inset:0;pointer-events:none}
+#etapes .et-eclats i{position:absolute;left:var(--x);top:var(--y);width:3px;height:16px;border-radius:2px;background:#ffc83c;opacity:0;
+  transform:rotate(var(--r)) translateY(0);animation:et-eclat 1.4s var(--d) cubic-bezier(.15,.7,.3,1) both}
+#etapes .et-flash{position:absolute;inset:0;background:#ffc83c;opacity:0;animation:et-flash .5s ease-out both;pointer-events:none}
+@keyframes et-in{from{opacity:0;transform:translateY(-40px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes et-out{to{opacity:0;transform:translateY(-30px)}}
+@keyframes et-vie{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes et-flash{0%{opacity:.55}100%{opacity:0}}
+@keyframes et-eclat{0%{opacity:0;transform:rotate(var(--r)) translateY(0)}20%{opacity:1}100%{opacity:0;transform:rotate(var(--r)) translateY(-70px)}}
+@media (prefers-reduced-motion:reduce){#etapes .et-carte,#etapes .et-carte.out,#etapes .et-eclats i,#etapes .et-flash{animation:none}#etapes .et-eclats{display:none}}

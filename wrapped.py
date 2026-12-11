@@ -351,6 +351,15 @@ def _period_bounds(kind, offset, now=None):
     return start, end, label
 
 
+def _secondes(d):
+    """d.timestamp(), sans planter : Windows refuse les heures du tout début de 1970 (OSError 22), et
+    « Depuis le début » commence le 2 janvier 1970. Une date trop ancienne vaut 0."""
+    try:
+        return d.timestamp()
+    except (OSError, OverflowError, ValueError):
+        return 0.0
+
+
 def _timeline(kind, start, end, plays, now=None):
     """Minutes par jour (semaine, mois) ou par mois (année, tout).
 
@@ -415,7 +424,7 @@ def stats(period="week", offset=0, now=None):
     now = now or datetime.now()
     start, end, label = _period_bounds(period, offset, now)
     all_music = _prepare(load_history())
-    t0, t1 = start.timestamp(), end.timestamp()
+    t0, t1 = _secondes(start), _secondes(end)
     plays = [p for p in all_music if t0 <= p["t"] < t1]
 
     # Noms affichés : la forme la plus fréquente sur tout l'historique
@@ -623,7 +632,7 @@ def _vs_previous(period, offset, minutes, n_plays, now, all_music=None, a_names=
     partial = offset == 0 and now < cur_end
     cut = min(end, start + (now - cur_start)) if partial else end
     prev = [p for p in (all_music if all_music is not None else _prepare(load_history()))
-            if start.timestamp() <= p["t"] < cut.timestamp()]
+            if _secondes(start) <= p["t"] < _secondes(cut)]
     pm = sum(p["listened"] for p in prev) / 60
     top = Counter()
     for p in prev:
@@ -643,6 +652,9 @@ def _vs_previous(period, offset, minutes, n_plays, now, all_music=None, a_names=
 class Tracker:
     def __init__(self):
         self.play = None
+        # Appelé (dans un fil à part) quand une écoute commence à compter : on_compte(morceau, début).
+        # Branché par etapes.demarrer (les étapes de ton écoute) ; None : rien.
+        self.on_compte = None
         self.last_tick = time.monotonic()
         self._thread = None
         self._stop = threading.Event()
@@ -689,14 +701,35 @@ class Tracker:
                      "last_pos": cur.get("position"), "max_pos": cur.get("position") or 0.0,
                      "bpm_sum": 0.0, "bpm_n": 0, "lyrics": None}
 
+    @staticmethod
+    def _need(p):
+        """Secondes à écouter pour que ça compte : 30 s, ou la moitié d'un morceau de moins d'une minute."""
+        dur = p["cur"].get("duration")
+        return MIN_LISTEN if not dur or dur >= 60 else dur * 0.5
+
+    def _counts(self, p):
+        """L'écoute vient de passer le seuil : on prévient on_compte une fois (les étapes)."""
+        if p.get("counted") or p["listened"] < self._need(p):
+            return
+        p["counted"] = True
+        if self.on_compte is None:
+            return
+        cur = {**p["cur"], "lyrics": p["lyrics"]}
+
+        def run():
+            try:
+                self.on_compte(cur, p["t"])
+            except Exception as e:
+                print(f"[WRAPPED] étapes : {type(e).__name__}: {e}")
+        threading.Thread(target=run, daemon=True, name="wrapped-compte").start()
+
     def _finish(self):
         p, self.play = self.play, None
         if not p:
             return
         cur = p["cur"]
         dur = cur.get("duration")
-        need = MIN_LISTEN if not dur or dur >= 60 else dur * 0.5
-        if p["listened"] < need:
+        if p["listened"] < self._need(p):
             return
         rec = {"t": round(p["t"]), "end": round(p["t"] + p["listened"]), "artist": cur["artist"],
                "title": cur["title"], "src": cur["src"], "app": cur["app"],
@@ -762,6 +795,7 @@ class Tracker:
                 self.play["t"] = time.time() - extra
                 return
             self._sample_extras()
+            self._counts(p)
             return
         self._finish()
         self._start(cur)

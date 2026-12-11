@@ -957,6 +957,14 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     self._send(200, "application/json", json.dumps(result))
                     return
+                if parts == ["api", "etapes", "essai"]:
+                    # Une étape pour de faux, tout de suite (python3 etapes.py --essai) : le PC seulement
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import etapes
+                    self._send(200, "application/json", json.dumps(etapes.essai(), ensure_ascii=False))
+                    return
                 if parts == ["api", "reglages"]:
                     # La page de réglages (touche U) : un réglage à la fois, dans son fichier (reglages.py)
                     if (not self._local_panel_post() or self.headers.get_content_type() != "application/json"
@@ -1988,6 +1996,11 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
     _set_auto_enabled=set_auto_enabled_fn
     import phospho_vue                          # les yeux de Phospho : leurs évènements partent par le SSE
     phospho_vue.demarrer(_sse_broadcast)
+    try:
+        import etapes                           # les étapes de ton écoute : boîtier, dashboard (SSE « etape »), LED
+        etapes.demarrer(_sse_broadcast)
+    except Exception as e:
+        print(f"[ETAPE] indisponible : {e}")
 
     try:
         # Start HTTPServer

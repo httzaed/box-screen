@@ -1,0 +1,30 @@
+# Phrases de Phospho pour les étapes de ton écoute (etapes.py) : il les dit dans sa bulle sur le dashboard,
+# pendant que la carte dorée passe sur le boîtier. Pas à voix haute : la musique joue.
+# Plusieurs variantes par sorte, tirées au hasard. Ses tics sont voulus : il dit souvent « Hedi » et finit
+# souvent par une question. Valeurs possibles : {n}, {titre}, {artiste}, et pour l'artiste {morceaux}
+# (morceaux différents écoutés). Ce fichier est relu tout seul s'il change.
+
+morceau = [
+    "{n} fois « {titre} », Hedi. On le fait encadrer ?",
+    "« {titre} », {n}e écoute. Tu le connais par cœur maintenant, non ?",
+    "{n} écoutes de « {titre} ». Moi aussi je connais les paroles, Hedi. On chante ?",
+    "Hedi, « {titre} » vient de passer la barre des {n}. Tu l'avais vu venir ?",
+]
+
+artiste = [
+    "{artiste}, {n} écoutes. Il sait que tu existes, Hedi ?",
+    "{n} fois {artiste}, sur {morceaux} morceaux différents. C'est de l'amour, non ?",
+    "Hedi, {artiste} vient de passer les {n} écoutes. On lui écrit ?",
+]
+
+total = [
+    "{n} morceaux écoutés ensemble, Hedi. On fête ça comment ?",
+    "Le {n}e morceau, c'était « {titre} ». Joli choix pour un anniversaire, non ?",
+    "{n} écoutes, Hedi. Je les ai toutes entendues. Tu veux mon avis ?",
+]
+
+jours = [
+    "{n} jours d'affilée avec de la musique, Hedi. Tu tiens jusqu'où ?",
+    "{n} jours sans silence. Respect, Hedi. Demain aussi ?",
+    "Hedi, {n} jours de suite. Le silence te fait peur ou quoi ?",
+]
