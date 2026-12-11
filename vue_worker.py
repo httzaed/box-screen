@@ -12,6 +12,10 @@ Il te reconnaît (11 décembre, vue_visage.py) : chaque visage est comparé au t
 960 x 540 (en 480 x 270, ton visage est trop petit). Seul ton visage compte (présence, regard) ; les autres sont
 seulement comptés (champ « autres »). Sans modèle ou sans visage enregistré : le plus grand visage, comme avant.
 
+La télé de la chambre (11 décembre) : quand la page la regarde (consigne « tele »), l'image est réduite en 48 x 36 cases
+(un chiffre de luminosité par case, en miroir, cadre 4/3 au centre) et envoyée à POST /api/vue/tele, 5 fois par seconde.
+Rien n'est gardé, ni ici ni sur le serveur (seulement la dernière image en cases, en mémoire).
+
 Photo : seulement après le oui de Hedi (O pendant la demande). Une image en 1280 px, décrite par Ollama
 (modèle qui voit les images, en local, déchargé juste après). La photo est gardée dans vue/derniere.jpg
 (remplacée à chaque fois, hors git) ; la description part à POST /api/vue/photo.
@@ -43,6 +47,7 @@ LISSAGE = 0.35                               # 0 : immobile, 1 : pas de lissage
 VU_APRES = 0.3                               # s de visage pour dire « il est là »
 PARTI_APRES = 4                              # s sans visage pour dire « il n'est plus là » (tête tournée, main devant)
 CREATION = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+TELE_L, TELE_H, TELE_IPS = 48, 36, 5         # la télé de la chambre : cases (4/3) et images par seconde
 
 CONSIGNE = (
     "This photo was taken by the webcam on Hedi's desk, with his permission. Hedi is the man in front of the camera. "
@@ -289,6 +294,27 @@ def image_rgb(octets, flux):
     return np.frombuffer(octets, np.uint8).reshape(flux.h, flux.l, 3)
 
 
+def tele_grille(image, l=TELE_L, h=TELE_H):
+    """L'image pour la télé de la chambre : l x h cases, un chiffre par case (0 noir, 9 clair), en miroir comme
+    une webcam, cadre 4/3 au centre. Canal le plus clair de chaque pixel (sous les lampes rouges, le rouge
+    porte l'image), contraste étiré sur l'image entière. None si l'image est trop petite."""
+    import numpy as np
+    img = np.asarray(image)
+    if img.ndim != 3 or img.shape[2] < 3:
+        return None
+    hauteur, largeur = img.shape[:2]
+    b = min(hauteur // h, largeur // l)              # cases carrées : b x b pixels
+    if b < 1:
+        return None
+    y0, x0 = (hauteur - h * b) // 2, (largeur - l * b) // 2
+    zone = img[y0:y0 + h * b, x0:x0 + l * b, :3].max(axis=2)
+    cases = zone.reshape(h, b, l, b).mean(axis=(1, 3))[:, ::-1]
+    lo, hi = np.percentile(cases, (3, 97))
+    hi = max(hi, lo + 12)                            # image presque unie : pas de bruit gonflé
+    n = np.clip((cases - lo) / (hi - lo), 0, 0.999)
+    return ((n * 10).astype(np.uint8) + 48).tobytes().decode("ascii")
+
+
 def nombre(v, defaut, lo, hi):
     """Un réglage reçu du serveur, borné ; le défaut s'il est illisible."""
     try:
@@ -382,7 +408,7 @@ def main():
     print("[VUE ATELIER] atelier : prêt · caméra fermée tant que tu n'appuies pas sur O", flush=True)
     camera, nom, flux, suivi, pistes = None, None, None, Suivi(), vue_visage.Pistes()
     reco, reco_dit = vue_visage.Reconnaissance(), None
-    dernier_envoi = 0.0
+    dernier_envoi = dernier_tele = 0.0
     while not stop.is_set():
         c, photo = consigne.lire()
         if (c.get("camera") or "4K") != nom:
@@ -431,6 +457,7 @@ def main():
             stop.wait(2)                            # caméra prise par une autre appli, ou débranchée
             continue
         t = time.monotonic()
+        image = None
         try:
             image = image_rgb(octets, flux)
             visages = analyser(image)
@@ -446,6 +473,14 @@ def main():
             dernier_envoi = t
             try:
                 api("etat", envoi, timeout=1)
+            except (OSError, ValueError):
+                pass
+        if c.get("tele") and image is not None and t - dernier_tele >= 1 / TELE_IPS:
+            dernier_tele = t                        # la télé de la chambre : la page la regarde
+            try:
+                g = tele_grille(image)
+                if g:
+                    api("tele", {"g": g}, timeout=1)
             except (OSError, ValueError):
                 pass
     if flux:

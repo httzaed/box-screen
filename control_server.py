@@ -608,6 +608,13 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(403, "application/json", "{}")
                     return
                 self._send(200, "application/json", json.dumps(phospho_vue.consigne(), ensure_ascii=False))
+            elif p == "/api/vue/tele":
+                # La télé de la chambre (ui/chambre/tele.js) : Hedi en direct, en 48 x 36 cases, ou rien (neige)
+                import phospho_vue
+                if self.client_address[0] != "127.0.0.1":
+                    self._send(403, "application/json", "{}")
+                    return
+                self._send(200, "application/json", json.dumps(phospho_vue.tele()))
             elif p == "/api/vue":
                 # Les yeux de Phospho : regard allumé, Hedi devant l'écran, dernière photo décrite
                 import phospho_vue
@@ -941,8 +948,8 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     self._send(200, "application/json", json.dumps(result))
                     return
-                if len(parts) == 3 and parts[1] == "vue" and parts[2] in ("etat", "photo", "touche"):
-                    # Les yeux de Phospho. etat et photo : le worker (clé secrète). touche : la page (touche O).
+                if len(parts) == 3 and parts[1] == "vue" and parts[2] in ("etat", "photo", "tele", "touche"):
+                    # Les yeux de Phospho. etat, photo et tele : le worker (clé secrète). touche : la page (touche O).
                     import phospho_vue
                     origin = self.headers.get("Origin")
                     if (self.client_address[0] != "127.0.0.1" or self.headers.get_content_type() != "application/json"
@@ -960,7 +967,8 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     else:
                         body = _read_json_body(self)
-                        result = {"ok": (phospho_vue.etat if parts[2] == "etat" else phospho_vue.photo)(body)}
+                        recoit = {"etat": phospho_vue.etat, "photo": phospho_vue.photo, "tele": phospho_vue.tele_recue}
+                        result = {"ok": recoit[parts[2]](body)}
                     self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
                 if parts in (["api", "analyse", "result"], ["api", "analyse", "heartbeat"]):

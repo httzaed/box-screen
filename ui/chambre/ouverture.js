@@ -16,8 +16,8 @@
   const play = (el, frames, opts) => { const a = el.animate(frames, opts); anims.push(a); return a; };
   function start() {
     open = true; root.hidden = false;
-    artTheme = null; lyrKey = null; drawArt(); drawLyrics(); drawFlap(); drawDetails(); load();
-    timer = setInterval(() => { drawArt(); drawLyrics(); drawFlap(); drawDetails(); }, 250);
+    artTheme = null; lyrKey = null; drawArt(); drawLyrics(); drawFlap(); drawDetails(); drawTele(); load();
+    timer = setInterval(() => { drawArt(); drawLyrics(); drawFlap(); drawDetails(); drawTele(); }, 250);   // drawTele : ui/chambre/tele.js
     if (!raf) raf = requestAnimationFrame(pulse);
     dataTimer = setInterval(load, 60000);
   }

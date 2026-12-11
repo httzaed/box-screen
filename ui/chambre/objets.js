@@ -212,6 +212,7 @@
     renderJeux(data);
     renderVie(data);
     renderBazar(data);                                                // ui/chambre/bazar.js : ce qui traîne chez lui
+    renderFigurine(data);                                             // ui/chambre/figurine.js : ton agent du mois en hologramme
     pick(sel, true);
   }
   function pick(k, keep) {

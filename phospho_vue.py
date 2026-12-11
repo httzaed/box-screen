@@ -14,6 +14,11 @@ Il te reconnaît (11 décembre, vue_visage.py) : seul ton visage compte comme «
 Les autres visages sont seulement comptés (« autres ») : Phospho ne demande pas de photo et n'en prend pas
 quand quelqu'un d'autre est devant la caméra.
 
+La télé de la chambre (11 décembre, ui/chambre/tele.js) : quand la chambre est ouverte, la page lit GET /api/vue/tele
+toutes les 250 ms. Le worker envoie alors l'image en 48 x 36 cases (un chiffre de luminosité par case, POST /api/vue/tele),
+5 fois par seconde. Seulement regard allumé, hors partie et Hedi devant l'écran ; sinon la télé montre de la neige.
+Rien n'est gardé : seule la dernière image en cases reste en mémoire, 1,5 s au plus.
+
 Le travail sur les images est fait par vue_worker.py (atelier IA .phospho-ia, py -3.12 ia_setup.py vue).
 Ce module tient l'état et décide : le worker lit /api/vue/consigne, envoie /api/vue/etat (10 fois par seconde
 quand Hedi est là) et /api/vue/photo (la description). La page reçoit les évènements SSE vue, vue_info,
@@ -55,6 +60,9 @@ ABSENT_FIN = 20 * 60            # parti depuis 20 min : le regard s'éteint (il 
 VU_EN_DIRECT = 3                # s : sans nouvelle du worker depuis plus longtemps, on ne sait pas
 PHOTO_MAX = 5 * 60              # une photo en cours depuis plus longtemps est abandonnée
 NB_AUTRES = 5                   # autres visages comptés au plus
+TELE_L, TELE_H = 48, 36         # la télé de la chambre : 48 x 36 cases (4/3, comme un vieux poste)
+TELE_DEMANDE = 3                # s : la page a regardé la télé il y a moins de 3 s, le worker envoie des images
+TELE_FRAIS = 1.5                # s : une image plus vieille ne passe plus (neige)
 SOUVENIR = 3 * 3600             # s pendant lesquels sa dernière photo nourrit ses réponses
 CHAMPS = ("tenue", "tete", "fait")
 # Jamais dans sa bouche, quelle que soit la source : son physique, sa santé (choix de Hedi, 10 décembre)
@@ -82,6 +90,7 @@ def _nouvel_etat():
 
 
 _etat = _nouvel_etat()
+_tele = {"vu": None, "g": None, "at": 0.0}     # la télé : dernière demande de la page, dernière image (en mémoire)
 
 
 def reglages():
@@ -240,7 +249,9 @@ def consigne(now=None):
         avant = "; ".join(f"{k} : {d[k]}" for k in CHAMPS if d and d.get(k)) if d else ""
         reponse = {"regard": _etat["regard"] and not partie, "photo": photo, "camera": str(cfg["camera"]),
                    "modele": str(cfg["modele"]), "avant": avant, "decor": str(cfg["decor"] or "")[:600],
-                   "seuil": cfg["seuil"]}
+                   "seuil": cfg["seuil"],
+                   "tele": bool(_etat["regard"] and not partie and _tele["vu"] is not None
+                                and now - _tele["vu"] < TELE_DEMANDE)}
     if annulee:
         _afficher("VUE PHOTO", "pas de photo : quelqu'un d'autre est devant la caméra")
         _journal({"at": round(now), "quoi": "photo_pas_seul"})
@@ -395,6 +406,34 @@ def _remarque(d, locale, avant, now):
         _dire(phrase)
 
 
+def tele_recue(body, now=None):
+    """Une image pour la télé de la chambre (worker) : {"g": 48 x 36 chiffres, de 0 noir à 9 clair}."""
+    now = time.time() if now is None else now
+    g = body.get("g") if isinstance(body, dict) else None
+    if not isinstance(g, str) or len(g) != TELE_L * TELE_H or not g.isascii() or not g.isdigit():
+        return False
+    with _lock:
+        if not _etat["regard"]:
+            return False
+        _tele.update(g=g, at=now)
+    return True
+
+
+def tele(now=None):
+    """Pour la page (la télé de la chambre) : l'image en cases si Hedi est devant l'écran, sinon de la neige.
+    Chaque demande dit au worker de continuer à envoyer des images (TELE_DEMANDE)."""
+    now = time.time() if now is None else now
+    partie = _en_partie()
+    with _lock:
+        _tele["vu"] = now
+        signal = bool(_etat["regard"] and not partie and _etat["present"] and _tele["g"]
+                      and now - _tele["at"] < TELE_FRAIS)
+        if not _etat["regard"]:
+            _tele.update(g=None, at=0.0)
+        return {"signal": signal, "l": TELE_L, "h": TELE_H, "g": _tele["g"] if signal else None,
+                "regard": _etat["regard"], "partie": partie}
+
+
 def for_prompt(now=None):
     """Pour les réponses de Claude : ce que Phospho a vu de Hedi (photo récente), et s'il le voit en ce moment."""
     now = time.time() if now is None else now
@@ -432,3 +471,4 @@ def _remise_a_zero():
     with _lock:
         _etat.clear()
         _etat.update(_nouvel_etat())
+        _tele.update(vu=None, g=None, at=0.0)

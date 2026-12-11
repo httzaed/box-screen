@@ -7,6 +7,7 @@ Et son petit bazar (clé "bazar") : sa chambre suit l'appart de Hedi, vu par la 
 Tout vient de fichiers déjà écrits par le reste du projet :
 - phospho_gouts.json   : l'artiste du mois (un disque par mois, ils s'accumulent ici)
 - valorant_cache.json  : le nombre de clutchs gagnés (le trophée)
+- valorant_history.json : l'agent le plus joué du mois (la figurine, en hologramme ASCII)
 - phospho_memory.json  : le dernier échange gardé (le cadre)
 Seuls les disques ont besoin d'une mémoire à eux : phospho_chambre.json, hors git.
 L'aquarium et la capsule viennent de l'historique d'écoute, l'avis de recherche des récaps Valorant.
@@ -16,13 +17,16 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 _DIR = Path(__file__).parent
 FILE = _DIR / "phospho_chambre.json"
 GOUTS = _DIR / "phospho_gouts.json"
 VALO = _DIR / "valorant_cache.json"
+VALO_HIST = _DIR / "valorant_history.json"
 MEMORY = _DIR / "phospho_memory.json"
 CADRE_MAX = 160          # longueur maximale de la phrase du cadre
 VID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")   # identifiant de vidéo YouTube
@@ -131,6 +135,56 @@ def last_liked(memory):
     return None
 
 
+def _quand(v):
+    """Heure d'un match de l'historique (texte ISO de HenrikDev, ou nombre) en secondes, ou None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return v / 1000 if v > 1e12 else float(v)
+    if isinstance(v, str) and v.strip():
+        try:
+            d = datetime.fromisoformat(v.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return d.timestamp()
+    return None
+
+
+def agent_slug(name):
+    """'KAY/O' → 'kay-o' : le nom du fichier agents_ascii/<slug>.txt (comme valorant_source.agent_slug)."""
+    s = unicodedata.normalize("NFD", str(name or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
+def figurine(rows, now):
+    """La figurine : l'agent le plus joué depuis le 1er du mois (heure du PC). {"agent", "slug", "parties"} ou None.
+    À égalité, celui joué le plus récemment."""
+    debut = datetime.fromtimestamp(now).replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
+    compte, dernier = {}, {}
+    for r in rows.values() if isinstance(rows, dict) else rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        agent, at = r.get("agent"), _quand(r.get("at"))
+        if not isinstance(agent, str) or not agent.strip() or at is None or not debut <= at <= now + 60:
+            continue
+        agent = agent.strip()
+        compte[agent] = compte.get(agent, 0) + 1
+        dernier[agent] = max(dernier.get(agent, 0), at)
+    if not compte:
+        return None
+    agent = max(compte, key=lambda a: (compte[a], dernier[a]))
+    return {"agent": agent, "slug": agent_slug(agent), "parties": compte[agent]}
+
+
+def _figurine():
+    try:
+        data = _load(VALO_HIST)
+        return figurine(data.get("rows"), time.time())
+    except Exception as exc:
+        print(f"[PHOSPHO] figurine illisible ({type(exc).__name__})", flush=True)
+        return None
+
+
 def view(data, clutch_count, liked):
     discs = data.get("disques")
     rows = [{"month": month, "artist": disc.get("artist"), "ecoutes": disc.get("ecoutes", 0),
@@ -209,7 +263,8 @@ def snapshot():
             except OSError as exc:
                 print(f"[PHOSPHO] Chambre non sauvegardée ({type(exc).__name__}).", flush=True)
         return {**view(data, clutches(_load(VALO)), last_liked(_load(MEMORY))), **extras(), "vie": vie(),
-                "blindtest": _carnet(), "disques_or": _disques_or(), "bazar": _bazar()}
+                "blindtest": _carnet(), "disques_or": _disques_or(), "bazar": _bazar(),
+                "figurine": _figurine()}
 
 
 def _carnet():

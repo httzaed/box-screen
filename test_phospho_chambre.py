@@ -103,7 +103,7 @@ class SnapshotTest(unittest.TestCase):
     def _run(self, files, broken_save=False):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            paths = {name: tmp / (name.lower() + ".json") for name in ("FILE", "GOUTS", "VALO", "MEMORY")}
+            paths = {name: tmp / (name.lower() + ".json") for name in ("FILE", "GOUTS", "VALO", "MEMORY", "VALO_HIST")}
             for name, content in files.items():
                 paths[name].write_text(content, encoding="utf-8")
             patches = [mock.patch.object(ch, name, path) for name, path in paths.items()]
@@ -136,11 +136,15 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(result["cadre"], {"text": "Je garde ça.", "at": 5})
         self.assertEqual(saved["disques"]["2026-12"]["artist"], "Peggy Gou")
 
+    def test_snapshot_lit_la_figurine_dans_l_historique_valorant(self):
+        result, _ = self._run({"VALO_HIST": json.dumps({"rows": {"m1": {"agent": "Omen", "at": time.time() - 60}}})})
+        self.assertEqual(result["figurine"], {"agent": "Omen", "slug": "omen", "parties": 1})
+
     def test_snapshot_piece_vide_et_fichiers_abimes(self):
         result, saved = self._run({"GOUTS": "{pas du json", "VALO": "[]"})
         self.assertEqual(result, {"disques": [], "trophee": None, "cadre": None,
                                   "aquarium": [], "capsule": None, "avis": None, "vie": None,
-                                  "blindtest": None, "disques_or": [], "bazar": {"niveau": 0}})
+                                  "blindtest": None, "disques_or": [], "bazar": {"niveau": 0}, "figurine": None})
         self.assertIsNone(saved)
 
     def test_snapshot_carnet_du_blind_test_et_disques_d_or(self):
@@ -218,6 +222,45 @@ class VieSecreteTest(unittest.TestCase):
         import phospho_vie
         with mock.patch.object(phospho_vie, "view", side_effect=OSError("disque")), mock.patch("builtins.print"):
             self.assertIsNone(ch.vie())
+
+
+class FigurineTest(unittest.TestCase):
+    """La figurine de la chambre : l'agent le plus joué du mois, en hologramme ASCII."""
+
+    def at(self, jour, heure=20):
+        from datetime import datetime
+        return datetime(2026, 12, jour, heure).timestamp()
+
+    def test_l_agent_le_plus_joue_depuis_le_premier_du_mois(self):
+        now = self.at(11)
+        rows = {"a": {"agent": "Hush", "at": self.at(2)}, "b": {"agent": "Hush", "at": self.at(5)},
+                "c": {"agent": "Omen", "at": self.at(10)},
+                "d": {"agent": "Omen", "at": self.at(28) - 40 * 86400},       # novembre : ne compte pas
+                "e": {"agent": "Omen", "at": self.at(29) - 40 * 86400}}
+        self.assertEqual(ch.figurine(rows, now), {"agent": "Hush", "slug": "hush", "parties": 2})
+
+    def test_heure_iso_de_henrikdev_et_millisecondes(self):
+        from datetime import datetime, timezone
+        now = self.at(11)
+        iso = datetime.fromtimestamp(self.at(3), timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        rows = [{"agent": "KAY/O", "at": iso}, {"agent": "KAY/O", "at": self.at(4) * 1000}, {"agent": "Sova", "at": self.at(4)}]
+        self.assertEqual(ch.figurine(rows, now), {"agent": "KAY/O", "slug": "kay-o", "parties": 2})
+
+    def test_a_egalite_le_plus_recent(self):
+        now = self.at(11)
+        rows = [{"agent": "Hush", "at": self.at(2)}, {"agent": "Reyna", "at": self.at(9)}]
+        self.assertEqual(ch.figurine(rows, now)["agent"], "Reyna")
+
+    def test_rien_ce_mois_ci_ou_lignes_abimees(self):
+        now = self.at(11)
+        self.assertIsNone(ch.figurine({}, now))
+        self.assertIsNone(ch.figurine(None, now))
+        self.assertIsNone(ch.figurine([{"agent": "", "at": self.at(3)}, {"agent": "Hush"}, {"agent": "Hush", "at": "pas une date"},
+                                       {"agent": "Hush", "at": True}, "ligne", {"agent": "Hush", "at": self.at(12)}], now))
+
+    def test_une_panne_ne_vide_pas_la_chambre(self):
+        with mock.patch.object(ch, "_load", side_effect=OSError("disque")), mock.patch("builtins.print"):
+            self.assertIsNone(ch._figurine())
 
 
 if __name__ == "__main__":

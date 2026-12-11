@@ -215,3 +215,20 @@ body.vie-nouveau:not(.chambre-open) #bonhomme::after{content:'R';position:absolu
 #chambre .ch-gold b{font-size:7px;line-height:1.1;font-weight:700;text-align:center;color:var(--ink);overflow:hidden;max-height:32px;overflow-wrap:anywhere}
 #chambre .ch-gold small{font-size:6px;line-height:1;color:var(--dim)}
 #chambre .ch-obj.ch-ghost .ch-or-row{border:1px dashed var(--ghost)}
+/* Figurine (11 décembre) : l'agent du mois en hologramme ASCII, au-dessus du projecteur posé sur le pouf (figurine.js).
+   Seuls transform et opacity bougent (le dessin du canvas est fait une fois par agent et par thème). */
+#chambre .ch-holo.ch-ghost{visibility:hidden}
+#chambre .ch-holo canvas{position:absolute;left:0;top:0;width:100%;height:100%;opacity:.9;animation:ch-holo 3.4s ease-in-out infinite}
+#chambre .ch-holo-cone{position:absolute;left:32px;right:32px;bottom:-4px;height:32px;background:linear-gradient(to top,rgba(var(--sr),.5),transparent);clip-path:polygon(42% 100%,58% 100%,100% 0,0 0)}
+#chambre .ch-holo-scan{position:absolute;left:0;right:0;top:0;height:14px;background:linear-gradient(transparent,rgba(var(--sr),.3),transparent);animation:ch-holo-scan 2.6s linear infinite}
+@keyframes ch-holo{0%,100%{transform:translateY(0);opacity:.88}44%{transform:translateY(-4px);opacity:.95}46%{opacity:.5}47%{opacity:.95}78%{opacity:.8}}
+@keyframes ch-holo-scan{from{transform:translateY(-14px)}to{transform:translateY(165px)}}
+/* Télé de Phospho (tele.js) : vieux poste, écran 4/3 en caractères, lignes de balayage et coins sombres par-dessus. */
+#chambre .ch-tele{pointer-events:auto;cursor:pointer;transition:box-shadow .15s}
+#chambre .ch-tele:hover,#chambre .ch-tele.ch-sel{box-shadow:var(--ga)}
+#chambre .ch-tele-ecran{position:absolute;left:12px;top:14px;width:132px;height:99px;border-radius:14px/18px;overflow:hidden;background:#000;box-shadow:inset 0 0 0 3px var(--t1),0 0 16px rgba(var(--sr),.35)}
+#chambre .ch-tele-ecran canvas{display:block;width:100%;height:100%}
+#chambre .ch-tele-lignes{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 2px,rgba(0,0,0,.3) 2px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6))}
+#chambre .ch-tele-bouton{position:absolute;right:13px;width:16px;height:16px;border-radius:50%;background:var(--t5);box-shadow:inset 0 0 0 3px var(--t2)}
+#chambre .ch-tele-grille{position:absolute;right:11px;top:92px;width:20px;height:22px;background:repeating-linear-gradient(0deg,var(--t1) 0 2px,transparent 2px 4px)}
+@media (prefers-reduced-motion:reduce){#chambre .ch-holo canvas,#chambre .ch-holo-scan{animation:none}}

@@ -258,6 +258,10 @@
      Bazar (10 décembre) : sa chambre suit l'appart de Hedi, vu par la caméra du salon (menage.py, clé « bazar ») :
      un sweat sur le banc, puis des canettes et une chaussette, puis un carton de pizza et un sac. Léger, jamais plus
      de 5 objets. Test : node --test test_phosphor_menage.cjs
+     Figurine (11 décembre, figurine.js) : ton agent du mois en hologramme ASCII, sur un projecteur posé sur le pouf
+     (clé « figurine » : l'agent le plus joué depuis le 1er). Télé (tele.js) : un vieux poste sur un petit meuble, entre les deux plantes de droite ;
+     dessus, toi en direct en caractères (GET /api/vue/tele, regard allumé avec O), sinon de la neige.
+     Test : node --test test_phosphor_tele.cjs
      Touche I : inventaire. Échap : fermer. Rien sur le boîtier, aucun appel à l'IA. Voir PLAN_PHOSPHO_CHAMBRE_DESIGN.md. -->
 <style>
 /*@inclure ui/chambre/chambre.css*/
@@ -276,6 +280,8 @@
 /*@inclure ui/chambre/gare.js*/
 /*@inclure ui/chambre/objets.js*/
 /*@inclure ui/chambre/bazar.js*/
+/*@inclure ui/chambre/figurine.js*/
+/*@inclure ui/chambre/tele.js*/
 /*@inclure ui/chambre/ouverture.js*/
 </script>
 <!-- ── Le chantier de Phospho, dans le labo : ses inventions, nuit après nuit (phospho_inventions.py) ──────

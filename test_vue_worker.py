@@ -82,5 +82,31 @@ class Photo(unittest.TestCase):
         self.assertIn("erreur", envois[0][1])
 
 
+class Tele(unittest.TestCase):
+    """La télé de la chambre : l'image en 48 x 36 cases de luminosité."""
+
+    def image(self, hauteur, largeur):
+        import numpy as np
+        img = np.zeros((hauteur, largeur, 3), np.uint8)
+        img[:, : largeur // 2, 0] = 200                       # moitié gauche claire (en rouge seulement)
+        return img
+
+    def test_taille_miroir_et_lampes_rouges(self):
+        for h, l in ((540, 960), (270, 480)):
+            g = w.tele_grille(self.image(h, l))
+            self.assertEqual(len(g), 48 * 36)
+            self.assertTrue(g.isdigit())
+            ligne = g[:48]
+            self.assertEqual(ligne[0], "0")                   # en miroir : le clair passe à droite
+            self.assertEqual(ligne[-1], "9")
+
+    def test_image_unie_ou_trop_petite(self):
+        import numpy as np
+        g = w.tele_grille(np.full((540, 960, 3), 90, np.uint8))
+        self.assertEqual(set(g), {"0"})                       # pas de bruit inventé sur une image unie
+        self.assertIsNone(w.tele_grille(np.zeros((20, 20, 3), np.uint8)))
+        self.assertIsNone(w.tele_grille(np.zeros((540, 960), np.uint8)))
+
+
 if __name__ == "__main__":
     unittest.main()

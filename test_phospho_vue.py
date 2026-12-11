@@ -246,5 +246,60 @@ class Journal(Base):
         self.assertIn("phospho_vue_log.jsonl.3", noms)
 
 
+class Tele(Base):
+    """La télé de la chambre : Hedi en direct, en cases de luminosité, seulement avec son accord."""
+    G = "5" * (vue.TELE_L * vue.TELE_H)
+
+    def test_rien_sans_le_regard(self):
+        self.assertFalse(vue.tele_recue({"g": self.G}, now=1))
+        t = vue.tele(now=1)
+        self.assertFalse(t["signal"])
+        self.assertIsNone(t["g"])
+        self.assertFalse(vue.consigne(2)["tele"])
+
+    def test_la_page_demande_le_worker_envoie_la_page_recoit(self):
+        vue.touche(0)
+        self.assertFalse(vue.consigne(1)["tele"])           # chambre fermée : pas d'images
+        vue.tele(now=1)                                      # la chambre regarde la télé
+        self.assertTrue(vue.consigne(2)["tele"])
+        self.la(2)
+        self.assertTrue(vue.tele_recue({"g": self.G}, now=2))
+        t = vue.tele(now=2.5)
+        self.assertTrue(t["signal"])
+        self.assertEqual(t["g"], self.G)
+        self.assertEqual((t["l"], t["h"]), (48, 36))
+        self.assertFalse(vue.consigne(6)["tele"])            # plus de demande depuis 3 s : le worker arrête
+
+    def test_neige_si_hedi_part_si_l_image_est_vieille_ou_en_partie(self):
+        vue.touche(0)
+        self.la(1)
+        vue.tele_recue({"g": self.G}, now=1)
+        self.assertFalse(vue.tele(now=3)["signal"])          # image de plus de 1,5 s
+        vue.tele_recue({"g": self.G}, now=3)
+        self.partie = True
+        self.assertFalse(vue.tele(now=3.2)["signal"])
+        self.assertFalse(vue.consigne(3.2)["tele"])
+        self.partie = False
+        vue.etat({"present": False, "autres": 0}, now=4)
+        vue.tele_recue({"g": self.G}, now=4)
+        self.assertFalse(vue.tele(now=4.1)["signal"])        # parti : neige
+
+    def test_images_abimees_refusees(self):
+        vue.touche(0)
+        for g in (None, 12, "5" * 10, "x" * (48 * 36), "5" * (48 * 36 - 1) + "a", "٥" * (48 * 36)):
+            self.assertFalse(vue.tele_recue({"g": g}, now=1), repr(g)[:20])
+        self.assertFalse(vue.tele_recue("pas un dict", now=1))
+
+    def test_o_eteint_efface_l_image(self):
+        vue.touche(0)
+        self.la(1)
+        vue.tele_recue({"g": self.G}, now=1)
+        vue.touche(1.2)                                      # éteint
+        self.assertIsNone(vue.tele(now=1.3)["g"])
+        vue.touche(1.4)                                      # rallumé : l'ancienne image ne revient pas
+        self.la(1.5)
+        self.assertFalse(vue.tele(now=1.5)["signal"])
+
+
 if __name__ == "__main__":
     unittest.main()
