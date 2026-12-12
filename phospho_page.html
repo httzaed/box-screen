@@ -13,7 +13,7 @@
    Servie par control_server.py (phospho_page.py). En direct, c'est le vrai Phospho du dashboard : sa pose arrive
    par /api/phospho/live (voir « Le vrai Phospho en direct »). Sinon la page l'anime elle-même avec le dessin du kit
    (/phospho/kit/<tenue>.svg), ou les images PNG du kit (/jeu/kit/). Elle ne fait que lire : aucun envoi au serveur.
-   Bouton « Ses trucs » : humeur, musique, nuits, thérémine, dressing, chambre, journée.
+   Bouton « Ses trucs » : humeur, musique, nuits, thérémine, dressing, chambre, journée, sa ville (l'arrêté du jour).
    Mode vitre : /phospho?vitre=1, pour la vitre d'un prompteur (voir « Mode vitre » plus bas).
    Bouton ☀ : garde l'écran allumé. Seulement en https (port 7443, voir phospho_https.py) : en http, il explique quoi faire. Test : node --test test_phospho_page.cjs */
 /*POLICES*/
@@ -589,7 +589,7 @@ body.vitre.repos #holo-balai{display:none}
   // ── Le tiroir « Ses trucs » ──
   const tiroir = $('tiroir'), voile = $('voile'), onglets = $('onglets'), contenu = $('contenu'), bouton = $('trucs');
   function pastille(on) { bouton.querySelector('.pastille').hidden = !on; const b = onglets.querySelector('[data-o="nuits"]'); if (b) b.classList.toggle('nouveau', on); }
-  const ONGLETS = [['humeur', 'Humeur'], ['musique', 'Musique'], ['nuits', 'Ses nuits'], ['theremine', 'Thérémine'], ['dressing', 'Dressing'], ['chambre', 'Chambre'], ['journee', 'Sa journée']];
+  const ONGLETS = [['humeur', 'Humeur'], ['musique', 'Musique'], ['nuits', 'Ses nuits'], ['theremine', 'Thérémine'], ['dressing', 'Dressing'], ['chambre', 'Chambre'], ['journee', 'Sa journée'], ['ville', 'Sa ville']];
   let onglet = 'humeur';
   try { const o = localStorage.getItem('phospho-page-onglet'); if (ONGLETS.some(x => x[0] === o)) onglet = o; } catch (e) {}
   onglets.innerHTML = ONGLETS.map(([k, n]) => `<button role="tab" data-o="${k}" aria-selected="${k === onglet}">${n}</button>`).join('');
@@ -698,6 +698,22 @@ body.vitre.repos #holo-balai{display:none}
       for (const s of g.sections || []) html += bloc(s.titre, lignes(s.lignes || []));
       if (g.fin) html += `<div class="petit" style="text-align:center;margin-top:14px">${esc(g.fin)}</div>`;
       return html;
+    },
+    async ville() {                                                     // sa ville (ville.py, l'écran Y du dashboard)
+      const v = await getJSON('/api/ville'), m = v.mairie || {}, j = v.jardins || {}, a = v.arene || {}, b = v.boulevard || {};
+      let html = '';
+      if (m.phrase || m.texte) html += bloc('Arrêté du jour' + (m.numero ? ' · n° ' + m.numero : ''), `<div class="texte">${esc(m.phrase || m.texte)}</div>`);
+      const chiffres = [];
+      if (j.serie != null) chiffres.push(['Jours de musique d\'affilée', String(j.serie)]);
+      if (j.pousse != null) chiffres.push(['Les jardins ont poussé', j.pousse + ' jour' + (j.pousse > 1 ? 's' : '')]);
+      if ((j.disques || []).length) chiffres.push(['Disques d\'or', String(j.disques.length)]);
+      if (a.statue) chiffres.push(['Statue devant l\'arène', a.statue.agent]);
+      if (a.montees != null) chiffres.push(['Drapeaux sur l\'arène', String(a.montees)]);
+      if (b.lecons) chiffres.push(['Au kiosque', 'leçon ' + b.lecons + (b.kiosque ? ', il y joue ce matin' : '')]);
+      if (chiffres.length) html += bloc('En ville', lignes(chiffres));
+      const tours = ((v.artistes || {}).tours || []).slice().sort((x, y) => y.ecoutes - x.ecoutes).slice(0, 3);
+      if (tours.length) html += bloc('Les plus hautes tours', lignes(tours.map(t => [t.artiste, t.ecoutes + ' écoutes'])));
+      return html || '<div class="vide">La ville dort encore.</div>';
     }
   };
   let demande = 0;

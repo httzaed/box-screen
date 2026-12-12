@@ -109,9 +109,11 @@
     if (!t.width || !c.width) return null;
     return { x: (t.left + t.right) / 2, y: t.top, w: t.width, couette: c.top };
   }
-  window.chambre = { show, hide, get open() { return open; }, flapWrap, flapTitle, ville: villePixels, lit };
+  window.chambre = { show, hide, get open() { return open; }, flapWrap, flapTitle,
+    villePrete, villeRue, villeRuePrete, villeRame, villeTablier, villeEscalators, villeMarches, villeSprite, villeVehicules, villeTrafic, villeTraficRegles: VILLE_TRAFIC, villeArene: VILLE_ARENE, villeBoulevard: VILLE_BOULEVARD, villePalette, villePhase: phase, villeTaille: { W: VILLE_W, H: VILLE_H },   // pour l'écran de la ville (ui/ville/)
+    ville: villePixels, lit };
   // La ville du mur est calculée une première fois au calme, après le chargement : l'ouverture de la chambre ne l'attend pas.
-  (window.requestIdleCallback || (f => setTimeout(f, 3000)))(() => { try { villePrete(document.body.classList.contains('valo'), phase()); } catch (_) {} }, { timeout: 10000 });
+  (window.requestIdleCallback || (f => setTimeout(f, 3000)))(() => { try { villePrete(phase()); } catch (_) {} }, { timeout: 10000 });
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
     if (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;

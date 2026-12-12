@@ -14,8 +14,10 @@
       for (let x = 4; x < W; x += 8) VL(x, DECK - 3, 3, 4);
       HL(0, DECK - 3, W, 5);
     };
-    const train = (DECK, x0, cars, rv) => {
-      const y = DECK - 15, vitre = dark ? GR1 : 6;
+    // o.eteint : la même rame, lumières éteintes (fenêtres sombres, ni halo ni phare) : l'écran de la ville la montre en pause.
+    const train = (DECK, x0, cars, rv, o = {}) => {
+      const y = DECK - 15, off = !!o.eteint, vitre = off ? (dark ? 1 : 3) : dark ? GR1 : 6;
+      const halo = (...a) => { if (!off) glow(...a); };
       for (let c = 0; c < cars; c++) {
         const cx = x0 + c * 66;
         R(cx, y + 2, 64, 12, 6); HL(cx + 1, y + 1, 62, 7); HL(cx + 2, y, 60, GR0);
@@ -23,12 +25,12 @@
         R(cx + 8, y - 1, 10, 1, 4); R(cx + 40, y - 1, 12, 1, 4);
         for (let wxx = cx + 3; wxx < cx + 60; wxx += 10) {
           const n = (wxx - cx - 3) / 10;
-          if (n === 1 || n === 4) { R(wxx, y + 3, 8, 10, 4); VL(wxx + 4, y + 3, 10, 2); R(wxx + 1, y + 4, 2, 4, vitre); R(wxx + 5, y + 4, 2, 4, vitre); P(wxx + 1, y + 4, dark ? INK : 7); }
+          if (n === 1 || n === 4) { R(wxx, y + 3, 8, 10, 4); VL(wxx + 4, y + 3, 10, 2); R(wxx + 1, y + 4, 2, 4, vitre); R(wxx + 5, y + 4, 2, 4, vitre); P(wxx + 1, y + 4, off ? vitre : dark ? INK : 7); }
           else {
-            R(wxx, y + 3, 8, 5, vitre); HL(wxx, y + 3, 8, dark ? GR2 : 7);
+            R(wxx, y + 3, 8, 5, vitre); HL(wxx, y + 3, 8, off ? 2 : dark ? GR2 : 7);
             if (rv() < .7) { const hx = wxx + rv.int(1, 5); R(hx, y + 5, 2, 2, 3); HL(hx - 1, y + 7, 4, 3); }
             if (rv() < .3) { const hx = wxx + rv.int(1, 5); R(hx, y + 4, 2, 3, 2); }
-            glow(wxx, y + 3, 8, 5, 5, .35);
+            halo(wxx, y + 3, 8, 5, 5, .35);
           }
         }
         for (const bx of [cx + 6, cx + 46]) { R(bx, y + 14, 12, 2, 1); P(bx + 2, y + 15, 5); P(bx + 9, y + 15, 5); }
@@ -36,11 +38,11 @@
       }
       const nx = x0 + cars * 66 - 2;                              // nez de la rame et phare
       for (let i = 0; i < 7; i++) VL(nx + i, y + 2 + (i >> 1), 12 - (i >> 1), 6);
-      R(nx, y + 3, 4, 5, vitre); HL(nx, y + 3, 4, dark ? GR2 : 7); P(nx + 5, y + 10, INK); P(nx + 6, y + 10, INK); P(nx + 5, y + 11, AMB);
+      R(nx, y + 3, 4, 5, vitre); HL(nx, y + 3, 4, off ? 2 : dark ? GR2 : 7); P(nx + 5, y + 10, off ? 5 : INK); P(nx + 6, y + 10, off ? 5 : INK); P(nx + 5, y + 11, off ? 4 : AMB);
       HL(nx, y + 9, 6, dark ? SIG : 8);
-      glow(nx + 6, y + 10, 1, 1, 16, 1.3);
-      if (dark) for (let k = 0; k < 34; k++) for (let j = -Math.floor(k / 5); j <= Math.floor(k / 5); j++) if (bay(nx + 8 + k, y + 10 + j) < .55 * (1 - k / 34)) lift(nx + 8 + k, y + 10 + j, 1, 7);
-      P(x0 - 1, y + 10, RED); P(x0 - 1, y + 11, RED); VL(x0, y + 2, 12, 5);
+      halo(nx + 6, y + 10, 1, 1, 16, 1.3);
+      if (dark && !off) for (let k = 0; k < 34; k++) for (let j = -Math.floor(k / 5); j <= Math.floor(k / 5); j++) if (bay(nx + 8 + k, y + 10 + j) < .55 * (1 - k / 34)) lift(nx + 8 + k, y + 10 + j, 1, 7);
+      P(x0 - 1, y + 10, off ? 2 : RED); P(x0 - 1, y + 11, off ? 2 : RED); VL(x0, y + 2, 12, 5);
     };
     const guirlande = (x0, y0, x1, y1, sag, cols) => {
       const n = x1 - x0;

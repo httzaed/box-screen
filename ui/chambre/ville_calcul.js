@@ -7,11 +7,134 @@
   // Chaque plan se répète bord à bord : tout ce qui dépasse à droite revient à gauche.
   // Rend la couleur de chaque pixel de chaque plan : 0 pour un pixel vide, sinon le numéro de la couleur plus 1.
   // Sans page ni toile : la fonction se teste seule (test_phosphor_ville.cjs).
+  // quartier (0 à 7) : pour l'écran de la ville (ui/ville/), seulement le plan de la rue de ce quartier (ville_quartiers.js) ;
+  // les plans 0 à 2 restent vides ; donnees : ce que ville.py donne à ce quartier (GET /api/ville). Sans quartier : la ville du mur.
   const VILLE_W = 640, VILLE_H = 360;
   const VILLE_ETAGERE = 222;                  // ligne de l'étagère des objets, en pixels du dessin
   const VILLE_METRO = 192;                    // ligne du tablier du métro aérien (vert) et de la voie rapide (rouge)
+  const VILLE_METRO_ECRAN = 82;               // écran de la ville (touche Y) : la ligne où la rame est dessinée, avant d'être posée sur le tablier
+  // Le tablier dans l'écran de la ville monte et descend d'un quartier à l'autre (demande de Hedi, 11 décembre) : haut là où il
+  // faut passer au-dessus (les tours des artistes, le drapeau de la mairie), bas là où la ville s'ouvre (la place de la gare,
+  // l'arène, la serre des jardins). VILLE_TABLIER : sa ligne à la station de chaque quartier, dans l'ordre du tour (labo, artistes,
+  // gare, mairie, arène, boulevard, jardins, chez Phospho). Il est plat autour de chaque station (VILLE_PALIER, en pixels du
+  // quartier : la rame arrêtée y tient à plat), et entre deux stations il monte ou descend en douceur (pente de 21° au plus).
+  const VILLE_TABLIER = [84, 58, 150, 60, 160, 100, 176, 118];
+  const VILLE_PALIER = [200, 440];
+  // La ligne du tablier (après le décalage du dessin) à la colonne x du tour (les 8 quartiers bout à bout, 5120 pixels ; x peut
+  // sortir du tour, il y revient). Rend un nombre à virgule : le dessin l'arrondit, la page pose la rame dessus.
+  function villeTablier(x) {
+    const L = VILLE_W, n = VILLE_TABLIER.length, T = L * n, [p0, p1] = VILLE_PALIER, montee = L - (p1 - p0);
+    x = ((x % T) + T) % T;
+    const k = Math.floor(x / L), u = x - k * L;
+    if (u >= p0 && u <= p1) return VILLE_TABLIER[k];
+    const de = u > p1 ? k : (k + n - 1) % n, t = u > p1 ? (u - p1) / montee : (u + L - p1) / montee;
+    const a = VILLE_TABLIER[de], b = VILLE_TABLIER[(de + 1) % n];
+    return a + (b - a) * (1 - Math.cos(Math.PI * t)) / 2;
+  }
+  // La rame de l'écran de la ville : 3 voitures de 66 pixels à partir de la colonne 40 du dessin, roues à 12 et 52 pixels du
+  // début de chaque voiture (ville_quartiers.js la dessine, murs.js la découpe en voitures, ui/ville/ville.js les pose sur la pente).
+  const VILLE_RAME = { x0: 40, pas: 66, voitures: 3, roues: [12, 52] };
+  // Les escalators des stations (demande de Hedi, 11 décembre) : un seul modèle, un module de 56 x 40 pixels (une volée de
+  // 10 marches entre deux paliers, à 45°), répliqué en zigzag du trottoir jusqu'au quai, juste à droite de chaque station ; en
+  // bas, l'entrée (sa hauteur rattrape le reste). Le dessin fixe (rampes, verre, poutres) est dans la rue (ville_quartiers.js) ;
+  // les marches qui bougent sont une seule planche de 4 images (villeMarches), la même pour tous les modules, que la page fait
+  // défiler par transform, tous sur la même horloge (ui/ville/ville.js). Lignes après le décalage du dessin ; sol : le pied
+  // des immeubles.
+  // gauche : les quartiers où il est à gauche du quai (le boulevard : à droite, il cacherait le cinéma).
+  const VILLE_ESCALATOR = { x: 368, w: 56, haut: 40, palier: 8, marche: 4, sol: 268, entreeMin: 10, gauche: [5] };
+  // L'arène (étape 6) : ce que la page pose par-dessus la rue pendant un match (ville_quartiers.js dessine, ui/ville/ville.js
+  // allume). Lignes après le décalage du dessin. tableau : l'écran du score, sur la façade ; entree : la grande porte, où entre
+  // la foule ; sol : la ligne des pieds sur le trottoir ; tranches : les arcades s'éteignent par tranches, une à une ;
+  // feu : une planche de 8 images de 64 x 64 par couleur (3 couleurs, l'une sous l'autre) ; foule : 6 passants côte à côte,
+  // 2 images chacun (la marche, l'une sous l'autre).
+  const VILLE_ARENE = { tableau: { x: 262, y: 202, w: 56, h: 16 }, entree: 290, sol: 274, tranches: 8,
+    feu: { w: 64, h: 64, images: 8, couleurs: 3 }, foule: { w: 6, h: 12, images: 2, gens: 6 } };
+  // Les modules du quartier k, du haut vers le bas : [{ x, y : coin en haut à gauche, sens : 1 monte vers la droite, -1 vers la
+  // gauche }] ; le plus haut monte vers le quai et arrive à son bout. entree : { x, y, h }, la boîte du bas.
+  function villeEscalators(k) {
+    const E = VILLE_ESCALATOR, q = ((k % VILLE_TABLIER.length) + VILLE_TABLIER.length) % VILLE_TABLIER.length, dk = VILLE_TABLIER[q];
+    const gauche = E.gauche.includes(q), x = gauche ? 320 - 46 - E.w : E.x, haut = gauche ? 1 : -1;   // à gauche : il finit au début du quai (274)
+    const n = Math.max(1, Math.floor((E.sol - dk - E.entreeMin) / E.haut)), modules = [];
+    for (let i = 0; i < n; i++) modules.push({ x, y: dk + i * E.haut, sens: i % 2 ? -haut : haut });
+    return { modules, entree: { x, y: dk + n * E.haut, h: E.sol - dk - n * E.haut } };
+  }
+  // Le boulevard (étape 9) : marquise : le texte de la marquise du cinéma (la page le repeint le soir) ; file : où attendent les
+  // gens devant le cinéma ; vitrine : la tenue du jour dans la vitrine de l'atelier de couture (la page y pose l'aperçu de la
+  // tenue, en petit) ; kiosque : le kiosque à musique, à la place des étals du marché ; notes : d'où montent ses notes.
+  const VILLE_BOULEVARD = { marquise: { x: 356, y: 234, w: 56, h: 8 }, file: { x: 338, n: 6, pas: 8 }, vitrine: { x: 103, y: 248, w: 12, h: 18 },
+    kiosque: { x: 176, w: 38 }, notes: [[190, 210], [197, 214], [184, 216]] };
+  // La circulation de l'écran de la ville (demande de Hedi, 11 décembre) : les véhicules roulent et font le tour des 8 quartiers.
+  // Ils ne sont plus dans le dessin des rues : chaque sorte est dessinée une fois sur une planche (ville_quartiers.js, découpée
+  // par murs.js), et la page les fait rouler (ui/ville/ville.js), tous sur la même horloge. Deux voies : celle du haut va vers
+  // la gauche, celle du bas vers la droite, chacune à sa vitesse (pixels du dessin par seconde) : sur une voie, tout le monde
+  // roule à la même vitesse, personne ne rattrape personne. yb : la ligne des roues avant le décalage du dessin (decalage).
+  // types : comment ville_quartiers.js dessine chaque sorte (car, bus, van, scooter, cyclist), long : sa longueur, voies : où
+  // il peut rouler (le cycliste ne sait aller que vers la droite), poids : sa part dans la circulation. ecart : l'écart le plus
+  // petit entre deux véhicules d'une voie (les phares de celui de derrière tiennent dedans). marge : de quoi sortir de l'écran
+  // avant de revenir de l'autre côté du tour (la page).
+  const VILLE_TRAFIC = {
+    voies: [{ yb: 313, sens: -1, vitesse: 34 }, { yb: 333, sens: 1, vitesse: 42 }], parVoie: 16, ecart: 80, marge: 200, decalage: -22,
+    types: {
+      voiture: { long: 26, poids: 4, dessin: ['car', 6, 7, 5] }, grise: { long: 26, poids: 3, dessin: ['car', 5, 6, 3] },
+      sombre: { long: 26, poids: 2, dessin: ['car', 4, 5, 3] }, taxi: { long: 26, poids: 3, dessin: ['car', 7, 16, 6, { taxi: true }] },
+      bus38: { long: 64, poids: 1, dessin: ['bus', '38'], yb: 1 }, bus72: { long: 64, poids: 1, dessin: ['bus', '72'], yb: 1 },
+      labo: { long: 34, poids: 1, dessin: ['van', 'LABO'] }, bio: { long: 34, poids: 1, dessin: ['van', 'BIO'] }, pain: { long: 34, poids: 1, dessin: ['van', 'PAIN'] },
+      scooter: { long: 9, poids: 2, dessin: ['scooter'] }, velo: { long: 15, poids: 2, dessin: ['cyclist'], voies: [1] } } };
+  // La planche : une case par sorte et par voie (cle « sorte|voie »), rangées en lignes : { x, yb : où le véhicule est dessiné,
+  // boite : { x, y, w, h } la case, de quoi tenir ses phares, son toit, ses traînées sur la chaussée }.
+  function villeTraficPlanche() {
+    const T = VILLE_TRAFIC, cases = {}, LIGNE = 40, AVANT = 50, ARRIERE = 4;
+    let cx = 2, yb = 30;
+    for (const [nom, t] of Object.entries(T.types)) for (let v = 0; v < T.voies.length; v++) {
+      if (t.voies && !t.voies.includes(v)) continue;
+      const w = t.long + AVANT + ARRIERE;
+      if (cx + w > VILLE_W - 2) { cx = 2; yb += LIGNE; }
+      const x = T.voies[v].sens < 0 ? cx + AVANT : cx + ARRIERE;
+      cases[nom + '|' + v] = { x, yb, boite: { x: cx, y: yb - 25, w, h: 37 } };
+      cx += w + 4;
+    }
+    return cases;
+  }
+  // Les véhicules du tour : [{ voie, type, x : son bout gauche à l'heure 0, en pixels du tour }]. Toujours les mêmes (graine fixe).
+  // Sur chaque voie, parVoie véhicules ; la place qui reste après les écarts les plus petits est partagée au hasard.
+  function villeTrafic() {
+    const T = VILLE_TRAFIC, TOUR = VILLE_W * VILLE_TABLIER.length, out = [];
+    let a = 4242;
+    const rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    T.voies.forEach((voie, v) => {
+      const sortes = Object.entries(T.types).filter(([, t]) => !t.voies || t.voies.includes(v)), total = sortes.reduce((s, [, t]) => s + t.poids, 0);
+      const pris = [];
+      for (let i = 0; i < T.parVoie; i++) {
+        let r = rnd() * total, nom = sortes[0][0];
+        for (const [n, t] of sortes) { r -= t.poids; if (r < 0) { nom = n; break; } }
+        if (pris.length && T.types[pris[pris.length - 1]].long > 40 && T.types[nom].long > 40) nom = 'voiture';   // jamais deux bus de suite
+        pris.push(nom);
+      }
+      const poids = pris.map(() => .2 + rnd()), somme = poids.reduce((s, p) => s + p, 0);
+      const libre = TOUR - pris.reduce((s, n) => s + T.types[n].long, 0) - T.parVoie * T.ecart;
+      let x = Math.floor(rnd() * VILLE_W);
+      pris.forEach((nom, i) => { out.push({ voie: v, type: nom, x: Math.round(x) % TOUR }); x += T.types[nom].long + T.ecart + libre * poids[i] / somme; });
+    });
+    return out;
+  }
+  // La planche des marches : 4 images de 40 x 44 l'une sous l'autre (la volée d'un module qui monte vers la droite, décalée d'un
+  // pixel en diagonale à chaque image : 4 images = une marche). px : la couleur de chaque pixel plus 1 (0 vide), comme les plans.
+  // x0, y0 : sa place dans le module. Marche : nez ambre (la bande de sécurité), dessus clair, contremarche, dessous sombre.
+  function villeMarches() {
+    const E = VILLE_ESCALATOR, w = E.haut, h = E.haut + 4, n = E.marche, px = new Uint8Array(w * h * n);
+    for (let f = 0; f < n; f++) for (let x = 0; x < w; x++) {
+      const u = (((x - f) % n) + n) % n, ys = E.haut - x;              // ys : la ligne des marches dans la planche (le module commence 3 lignes plus haut)
+      for (let r = 0; r <= n; r++) {
+        const y = ys - n + r + 3;
+        if (y < 0 || y >= h || r < u) continue;                          // au-dessus de la marche : vide (on voit la rampe derrière)
+        const c = r === u ? (u === 0 ? 11 : 6) : u === 0 ? 5 : 3;
+        px[(f * h + y) * w + x] = c + 1;
+      }
+    }
+    return { px, w, h, images: n, x0: E.palier, y0: -3 };
+  }
   const VILLE_SOLEIL = 523;                   // colonne du soleil du soir : à droite des objets de l'étagère
-  function villePixels(valo, ph) {
+  function villePixels(valo, ph, quartier, donnees) {
     const W = VILLE_W, H = VILLE_H, nuit = ph === 'nuit', soir = ph === 'couchant', dark = nuit || soir;
     const SIG = 9, INK = 10, AMB = 11, RED = 12, SAT = 13, GR1 = 14, GR2 = 15, GR0 = 16, RMAX = 10;
     const plans = [0, 1, 2, 3].map(() => new Uint8Array(W * H)), lum = new Float32Array(W * H);
@@ -112,7 +235,8 @@
       U: '101 101 101 101 111', V: '101 101 101 101 010', W: '101 101 111 111 101', X: '101 101 010 101 101', Y: '101 101 010 010 010',
       Z: '111 001 010 100 111', 0: '111 101 101 101 111', 1: '010 110 010 010 111', 2: '110 001 010 100 111', 3: '110 001 010 001 110',
       4: '101 101 111 001 001', 5: '111 100 110 001 110', 6: '011 100 111 101 111', 7: '111 001 010 010 010', 8: '111 101 111 101 111',
-      9: '111 101 111 001 110', ' ': '000 000 000 000 000', '.': '000 000 000 000 010', '-': '000 000 111 000 000' };
+      9: '111 101 111 001 110', ' ': '000 000 000 000 000', '.': '000 000 000 000 010', '-': '000 000 111 000 000',
+      "'": '010 010 000 000 000', ',': '000 000 000 010 100', ':': '000 010 000 010 000', '!': '010 010 010 000 010', '?': '110 001 010 000 010' };   // (le panneau de la mairie)
     const glyph = (F, ch, x, y, c) => (F[ch] || F[' ']).split(' ').forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '1') P(x + i, y + j, c); });
     const T5 = (x, y, s, c, sp = 1) => { for (let k = 0; k < s.length; k++) glyph(F5, s[k], x + k * (5 + sp), y, c); };
     const T3 = (x, y, s, c) => { for (let k = 0; k < s.length; k++) glyph(F3, s[k], x + k * 4, y, c); };

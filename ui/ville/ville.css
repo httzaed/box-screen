@@ -1,0 +1,62 @@
+#ville{--void:#010302;--panel:#06140d;--sunken:#020b06;--l1:#123021;--l2:#1d4a31;--l3:#2b6b47;--sig:#2bff88;--onsig:#011006;--ink:#eafff2;--txt:#d6f5e3;--dim:#8fb39f;--faint:#6f917e;--ghost:#4d6e5c;--ml:#4fc486;--mm:#1d7347;--md:#0a2e1c;
+  position:fixed;inset:0;z-index:9000;overflow:hidden;background:var(--void);color:var(--txt);font-family:'JetBrains Mono',Consolas,monospace;font-size:13px;line-height:1.4;cursor:default;user-select:none;-webkit-user-select:none}
+/* Mode Valorant : la même ville, en rouge (les couleurs du dessin viennent de ces variables, comme le mur de la chambre) */
+body.valo #ville{--void:#08080e;--panel:#14070a;--sunken:#0b0203;--l1:#2a1419;--l2:#3d0f14;--l3:#99414a;--sig:#ff2b3f;--onsig:#100203;--ink:#faf2f3;--txt:#ecdfe1;--dim:#a98387;--faint:#94767a;--ghost:#6e5256;--ml:#e0525c;--mm:#94202b;--md:#3a080e}
+#ville[hidden]{display:none}
+/* La ville de Phospho (touche Y) : 4 plans, chacun une toile de 4 dessins bout à bout, à la hauteur de l'écran.
+   Seul transform bouge (le défilement, posé par le script), pas de filtre CSS. Classes vl- (vi- est pris par Valorant). */
+#ville .vl-par{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#ville .vl-pl{position:absolute;left:0;top:0;height:100%;will-change:transform}
+#ville .vl-art{display:block;height:100%;width:auto;image-rendering:pixelated}
+/* La rue : trois cases d'un quartier chacune, côte à côte (le quartier à l'écran et ses voisins de droite).
+   Le tablier du métro est derrière, sur son propre plan (.vl-viaduc) : la rame (.vl-rame) roule entre lui et les immeubles. */
+#ville .vl-rue,#ville .vl-viaduc,#ville .vl-devant{display:flex}
+#ville .vl-rue .vl-art,#ville .vl-viaduc .vl-art,#ville .vl-devant .vl-art{flex:none}
+#ville .vl-rame{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+/* Une voiture : posée sur la pente du tablier par son seul transform (translate et skewY, origine en haut à gauche).
+   Deux toiles l'une sur l'autre : éteinte dessous, allumée dessus ; en pause, seule l'opacité de l'allumée bouge. */
+#ville .vl-voit{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#ville .vl-voit canvas{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated}
+/* Les marches des escalators (ui/ville/ville.js) : par-dessus la rue, trois cases comme elle, en pixels du dessin (640 x 360)
+   agrandis par le transform du plan. Chaque volée montre une seule planche de 4 images (la même partout), qui défile par
+   transform ; une volée qui monte vers la gauche est la même, retournée. */
+#ville .vl-escal{width:640px;height:360px;transform-origin:0 0}
+#ville .vl-slot{position:absolute;top:0;left:0;width:640px;height:360px}
+#ville .vl-slot:nth-child(2){left:640px}
+#ville .vl-slot:nth-child(3){left:1280px}
+#ville .vl-esc{position:absolute;overflow:hidden}
+#ville .vl-esc.vl-gauche{transform:scaleX(-1)}
+#ville .vl-esc img{display:block;image-rendering:pixelated;will-change:transform}
+/* La circulation (demande de Hedi, 11 décembre) : les véhicules font le tour de la ville. Un plan en pixels du dessin, agrandi
+   par son transform comme les escalators, entre la rue et le premier plan (.vl-devant : le trottoir d'en face et ses potelets).
+   Chaque véhicule est un morceau de la même planche (--planche), qui roule par son seul transform. */
+#ville .vl-trafic{position:absolute;left:0;top:0;width:640px;height:360px;transform-origin:0 0;pointer-events:none}
+#ville .vl-auto{position:absolute;left:0;top:0;background-image:var(--planche);background-repeat:no-repeat;image-rendering:pixelated;will-change:transform}
+/* L'arène (étape 6) : ses lumières, le score, la foule et le feu d'artifice, par-dessus sa rue. Éteint au départ ; seule
+   l'opacité les allume, la foule et les éclats ne bougent que par transform. */
+#ville .vl-arene{position:absolute;left:0;top:0;width:640px;height:360px}
+#ville .vl-arene canvas{position:absolute;image-rendering:pixelated}
+#ville .vl-lum{opacity:0}
+#ville .vl-feux{position:absolute;inset:0;opacity:0}
+#ville .vl-feu,#ville .vl-pas{position:absolute;left:0;overflow:hidden}
+#ville .vl-pas{opacity:0;will-change:transform}
+#ville .vl-feu img,#ville .vl-pas img{display:block;position:absolute;left:0;top:0;image-rendering:pixelated;will-change:transform}
+#ville .vl-l0{opacity:.9}
+#ville .vl-l1{opacity:.85;animation:vl-drift 160s linear infinite}
+#ville .vl-l2{opacity:.95}
+#ville .vl-l3{opacity:1}
+@keyframes vl-drift{to{transform:translateX(-25%)}}
+/* Les quartiers, en bas : le quartier où l'on est est allumé */
+#ville .vl-bas{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:7px 12px;background:var(--sunken);border:1px solid var(--l3);white-space:nowrap}
+#ville .vl-quartiers{display:flex;gap:4px;margin:0;padding:0;list-style:none}
+#ville .vl-quartiers li{padding:3px 8px;border:1px solid transparent;color:var(--faint);font:600 12px/1.3 Oxanium,'JetBrains Mono',sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+#ville .vl-quartiers li b{color:var(--ghost);font-weight:600;margin-right:5px}
+#ville .vl-quartiers li:hover{border-color:var(--l3);color:var(--txt)}
+#ville .vl-quartiers li.vl-ici{background:var(--sig);border-color:var(--sig);color:var(--onsig)}
+#ville .vl-quartiers li.vl-ici b{color:var(--onsig)}
+#ville .vl-aide{color:var(--ghost);font-size:11px}
+/* Phospho passe au-dessus de la ville ; le dashboard est caché derrière une fois l'écran allumé */
+body.ville-ici #bonhomme{z-index:9002!important}
+body.ville-ici #phospho-bulle{z-index:9003!important}
+body.ville-open main.app,body.ville-open .bg-floor,body.ville-open .crt-overlay{visibility:hidden}
+@media (prefers-reduced-motion:reduce){#ville .vl-l1{animation:none}}

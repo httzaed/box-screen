@@ -508,6 +508,10 @@ class _Handler(BaseHTTPRequestHandler):
                 # Le dressing de Phospho : sa tenue du jour, sa garde-robe, sa couture (phospho_dressing)
                 import phospho_dressing
                 self._send(200, "application/json", json.dumps(phospho_dressing.view(), ensure_ascii=False))
+            elif p == "/api/ville":
+                # La ville de Phospho (touche Y) : ce que les quartiers de l'écran de la ville lisent (ville.py, PLAN_VILLE.md)
+                import ville
+                self._send(200, "application/json", json.dumps(ville.etat(), ensure_ascii=False))
             elif p == "/api/phospho/generique":
                 # Générique de fin : la journée en cours en rubriques (« Phospho, bonne nuit », ou touche G)
                 import phospho_journee

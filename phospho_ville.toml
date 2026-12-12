@@ -1,0 +1,94 @@
+# Les arrêtés du jour de la mairie de la ville de Phospho (écran Y, quartier 3, ville.py : mairie()).
+# Un par jour (la journée commence à 6 h, comme celle de Phospho), dans l'ordre du fichier, puis on recommence.
+# Écrits à l'avance, sans IA. Court : 110 lettres au plus (le panneau tient 5 lignes de 23 lettres).
+# Les accents sont retirés à l'affichage (police en pixels). Relu quand le fichier change.
+
+[[arrete]]
+texte = "Le métro est gratuit. Tout le monde monte."
+
+[[arrete]]
+texte = "Les loyers sont gelés jusqu'au printemps."
+
+[[arrete]]
+texte = "La pub de la tour de verre devient un mur d'expression libre."
+
+[[arrete]]
+texte = "La cantine des jardins est gratuite pour tout le monde, le midi comme le soir."
+
+[[arrete]]
+texte = "Les logements vides sont réquisitionnés. Les clés sont à la mairie."
+
+[[arrete]]
+texte = "Le boulevard est piéton le dimanche. Les voitures dorment."
+
+[[arrete]]
+texte = "Les ascenseurs et les escalators marchent toute la nuit. Pour tout le monde."
+
+[[arrete]]
+texte = "La semaine de travail passe à 4 jours. Le 5e, on fait de la musique."
+
+[[arrete]]
+texte = "Chaque quartier a sa bibliothèque ouverte jusqu'à minuit."
+
+[[arrete]]
+texte = "Les factures d'eau et d'électricité des 100 premiers litres et kWh : gratuites."
+
+[[arrete]]
+texte = "L'arène est ouverte aux clubs de quartier le matin. Entrée libre."
+
+[[arrete]]
+texte = "Les toits plats deviennent des potagers. Les graines sont à la coop."
+
+[[arrete]]
+texte = "Personne ne dort dehors cette nuit. Le gymnase et la mairie sont ouverts."
+
+[[arrete]]
+texte = "Les grandes surfaces donnent leurs invendus à la cantine. Rien ne se jette."
+
+[[arrete]]
+texte = "Le conseil municipal se tient dans la rue. Tout le monde a la parole."
+
+[[arrete]]
+texte = "Les arbres du boulevard sont protégés. Le parking aussi devient un parc."
+
+[[arrete]]
+texte = "Les concerts sur la place sont gratuits. Le son est coupé à 23 h, sauf le samedi."
+
+[[arrete]]
+texte = "Les loyers des boutiques sont plafonnés. Le disquaire reste ouvert."
+
+[[arrete]]
+texte = "Les vélos de la ville sont gratuits. Les réparations aussi."
+
+[[arrete]]
+texte = "Un médecin dans chaque quartier, sans dépassement d'honoraires."
+
+[[arrete]]
+texte = "La lumière des bureaux vides s'éteint à 20 h. Les étoiles reviennent."
+
+[[arrete]]
+texte = "Les écoles ouvrent le soir pour les cours de langue. Toutes les langues."
+
+[[arrete]]
+texte = "La ville accueille. Chaque personne arrivée cette semaine a un toit."
+
+[[arrete]]
+texte = "Le marché de nuit est autorisé tous les vendredis, sur le boulevard."
+
+[[arrete]]
+texte = "Les noms des rues changent : place des Grévistes, rue des Mères de famille."
+
+[[arrete]]
+texte = "Les plus grosses fortunes de la ville paient le métro de tout le monde."
+
+[[arrete]]
+texte = "Les jardins partagés s'agrandissent sur l'ancien parking de la gare."
+
+[[arrete]]
+texte = "Les chats du quartier sont recensés et nourris par la mairie."
+
+[[arrete]]
+texte = "Le dimanche, la radio de la ville passe les morceaux des habitants."
+
+[[arrete]]
+texte = "Le maire prend le métro comme tout le monde. Sans chauffeur ni passe-droit."

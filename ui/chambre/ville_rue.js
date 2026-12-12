@@ -235,6 +235,48 @@
 
     const DY = -22;                             // la ville est remontée de 22 lignes : la rue reste visible au-dessus des meubles
     const DECK = VILLE_METRO - DY;              // ligne du tablier, avant le décalage
+    // La rue du mur (plan 3) : métro aérien, marché, immeubles, trottoir, chaussée. C'est aussi le boulevard de l'écran de la ville
+    // (quartier 5), sans le train : là-bas, la rame suit le morceau en cours. planViaduc : pour l'écran de la ville, le tablier
+    // et ses lianes vont sur leur propre plan (la rame passe entre le tablier et les immeubles). tablier : sa ligne, ou pour
+    // l'écran de la ville une fonction de la colonne (le tablier en pente).
+    const rueDuMur = (avecTrain, planViaduc, tablier = DECK, o = {}) => {   // o.sansEtals : l'écran de la ville (le kiosque à musique)
+      const pente = typeof tablier === 'function', D = pente ? tablier : () => tablier;
+      on(planViaduc ?? 3, DY);                  // la rue : métro aérien, marché, immeubles, trottoir, chaussée
+      if (pente) viaducPente(tablier); else viaduct(tablier);
+      const rl = RNG(9);                        // lianes qui pendent du tablier
+      for (let k = 0; k < 46; k++) { const vx = rl.int(0, W - 1), len = rl.int(4, 18), d = D(vx); if (rl() < .5) ELL(vx, d - 1, rl.int(1, 2), 1, 5); for (let j = 0; j < len; j++) P(vx + (j % 5 === 4 ? 1 : 0), d + 9 + j, j < 2 ? 8 : j % 3 ? SAT : 5); }
+      if (planViaduc != null) { quai(QUAI, QUARTIERS_NOMS[5], D(QUAI)); applyGlow(); on(3, DY); }
+      if (!o.sansEtals) { stall(202, 30); stall(246, 34); }
+      else { on(0, DY); stall(202, 30); stall(246, 34); lum.fill(0); plans[0].fill(0); on(3, DY); }   // dessinés puis effacés : les passants gardent leurs couleurs
+      if (avecTrain && o.texte != null) rame(o.texte, o.eteint, DECK, 118);   // le mur de la chambre : la rame du morceau en cours (étape 11)
+      else if (avecTrain) train(DECK, 118, 3, RNG(5));
+      applyGlow();
+      f1(); f2(); f3(); f4(); f5(); f6(); tabacSign();
+      guirlande(173, 240, 327, 236, 12, [AMB, INK, SIG]); guirlande(173, 252, 327, 250, 7, [INK, AMB, AMB, SIG]);
+      for (const ax of [94, 418, 514, 600]) for (let yy = 262; yy < BASE; yy++) for (let xx = ax; xx < ax + 4; xx++) { const c = G(xx, yy); if (c < 0 || (c >= 3 && c <= 7)) P(xx, yy, 2); }   // ruelles
+      sidewalk(); terrasse(); jardinieres(); cordons(); bacs(); cageots();
+      tree(190, 30, 11, 1); tree(316, 32, 12, 2); tree(506, 30, 11, 3);
+      for (const [lx, sd] of [[50, -1], [134, -1], [178, 1], [422, 1], [492, -1], [560, -1], [634, -1]]) lamp(lx, sd);
+      traffic(193, 'R'); traffic(238, 'R');
+      metro(246); morris(298); shelter(432); kiosk(470); bin(240); bin(520); bin(160);
+      bike(404, SW + 1, 7); bike(410, SW + 1, GR1);
+      for (const x of [5, 19, 33]) person(x, 294, { walk: false });
+      for (const x of [58, 68, 104, 118, 150, 166, 184, 214, 222, 268, 286, 312]) person(x, SW, { umb: x === 118 || x === 268 });
+      for (let x = 342; x < 378; x += 6) person(x, SW, { walk: false });   // la file du cinéma
+      for (const x of [392, 424, 440, 446, 458, 500, 512, 528, 612, 626]) person(x, SW, { umb: x === 512 });
+      dog(228); dog(618, SW, 7);
+      LN(226, SW - 6, 231, SW - 4, GR1);
+      applyGlow();
+      road({ passage: 196, mot: 'BUS', motX: 560 }); reflections();
+      if (o.sansVehicules) { devantSepare(() => devant(190, 240)); return; }   // l'écran de la ville : les véhicules roulent (la page), personne sur le passage
+      bus(532, 314, -1);
+      car(240, 313, -1, 6, 7, 5); scooter(306, 313, -1); van(64, 313, -1);
+      car(140, 333, 1, 7, GR0, 6, { taxi: true }); car(372, 333, 1, 5, 6, 3); cyclist(300, 333); car(600, 334, 1, 6, 7, 5);
+      person(208, 310, { walk: true, umb: true }); person(218, 322, { walk: true }); person(224, 324, { walk: true, coat: RED });
+      devant(190, 240);
+      applyGlow();
+    };
+    if (quartier != null) { rueQuartier(quartier, DECK, DY, rueDuMur, donnees); return plans; }   // l'écran de la ville : seulement la rue d'un quartier (ville_quartiers.js)
     if (!valo) {
       // ── Ville verte ──
       on(0); sky(7);
@@ -255,36 +297,7 @@
       midSkyline(21, ['RADIO', 'NEON', '24H', 'SYNC', 'LIVE', 'ZONE', 'BPM'], r => ({ topk: r.pick([0, 1, 2, 3, 4, 5, 6, 7, 7]) }));
       radioTower(262);
       applyGlow();
-      on(3, DY);                                // la rue : métro aérien, marché, immeubles, trottoir, chaussée
-      viaduct(DECK);
-      const rl = RNG(9);                        // lianes qui pendent du tablier
-      for (let k = 0; k < 46; k++) { const vx = rl.int(0, W - 1), len = rl.int(4, 18); if (rl() < .5) ELL(vx, DECK - 1, rl.int(1, 2), 1, 5); for (let j = 0; j < len; j++) P(vx + (j % 5 === 4 ? 1 : 0), DECK + 9 + j, j < 2 ? 8 : j % 3 ? SAT : 5); }
-      stall(202, 30); stall(246, 34);
-      train(DECK, 118, 3, RNG(5));
-      applyGlow();
-      f1(); f2(); f3(); f4(); f5(); f6(); tabacSign();
-      guirlande(173, 240, 327, 236, 12, [AMB, INK, SIG]); guirlande(173, 252, 327, 250, 7, [INK, AMB, AMB, SIG]);
-      for (const ax of [94, 418, 514, 600]) for (let yy = 262; yy < BASE; yy++) for (let xx = ax; xx < ax + 4; xx++) { const c = G(xx, yy); if (c < 0 || (c >= 3 && c <= 7)) P(xx, yy, 2); }   // ruelles
-      sidewalk(); terrasse(); jardinieres(); cordons(); bacs(); cageots();
-      tree(190, 30, 11, 1); tree(316, 32, 12, 2); tree(506, 30, 11, 3);
-      for (const [lx, sd] of [[50, -1], [134, -1], [178, 1], [422, 1], [492, -1], [560, -1], [634, -1]]) lamp(lx, sd);
-      traffic(193, 'R'); traffic(238, 'R');
-      metro(246); morris(298); shelter(432); kiosk(470); bin(240); bin(520); bin(160);
-      bike(404, SW + 1, 7); bike(410, SW + 1, GR1);
-      for (const x of [5, 19, 33]) person(x, 294, { walk: false });
-      for (const x of [58, 68, 104, 118, 150, 166, 184, 214, 222, 268, 286, 312]) person(x, SW, { umb: x === 118 || x === 268 });
-      for (let x = 342; x < 378; x += 6) person(x, SW, { walk: false });   // la file du cinéma
-      for (const x of [392, 424, 440, 446, 458, 500, 512, 528, 612, 626]) person(x, SW, { umb: x === 512 });
-      dog(228); dog(618, SW, 7);
-      LN(226, SW - 6, 231, SW - 4, GR1);
-      applyGlow();
-      road({ passage: 196, mot: 'BUS', motX: 560 }); reflections();
-      bus(532, 314, -1);
-      car(240, 313, -1, 6, 7, 5); scooter(306, 313, -1); van(64, 313, -1);
-      car(140, 333, 1, 7, GR0, 6, { taxi: true }); car(372, 333, 1, 5, 6, 3); cyclist(300, 333); car(600, 334, 1, 6, 7, 5);
-      person(208, 310, { walk: true, umb: true }); person(218, 322, { walk: true }); person(224, 324, { walk: true, coat: RED });
-      devant(190, 240);
-      applyGlow();
+      rueDuMur(true, undefined, DECK, donnees && donnees.texte != null ? { texte: donnees.texte, eteint: !!donnees.eteint } : {});
     } else {
       // ── Ville rouge : la dystopie ──
       on(0); sky(7);

@@ -141,3 +141,20 @@ test('hologramme : tête à une seule épaisseur, pas de pantalon sous le kilt',
   assert.ok(html.includes('#bxm-head>rect[fill="url(#bxm-case)"]{fill:#000!important}'));
   assert.ok(html.includes(':is(#bxm-thighl,#bxm-thighr,#bxm-shinl>path,#bxm-shinr>path){display:none!important}'));
 });
+
+test("« Sa ville » : l'arrêté du jour en clair, et la ville en quelques lignes", async () => {
+  assert.match(html, /\['ville', 'Sa ville'\]\];/);
+  const corps = html.slice(html.indexOf('async ville() {') + 'async ville() {'.length, html.indexOf('\n  };', html.indexOf('async ville() {')));
+  const c = { esc: s => String(s).replace(/</g, '&lt;'), bloc: (t, h) => `<h3>${t}</h3>${h}`, lignes: r => r.map(([a, b]) => `${a}=${b}`).join(';'), lu: null };
+  c.getJSON = async url => { c.lu = url; return c.donnees; };
+  vm.runInNewContext('globalThis.vue = async function () {' + corps.replace(/\}\s*,?\s*$/, '') + '};', c);
+  c.donnees = { mairie: { numero: 3, texte: 'LE METRO', phrase: 'Le métro est gratuit.' }, jardins: { serie: 18, pousse: 31, disques: [] },
+    arene: { statue: { agent: 'Hush' }, montees: 15 }, boulevard: { lecons: 7, kiosque: true }, artistes: { tours: [{ artiste: 'Theodora', ecoutes: 239 }, { artiste: 'B', ecoutes: 300 }] } };
+  const h = await c.vue();
+  assert.equal(c.lu, '/api/ville', 'elle lit seulement /api/ville');
+  assert.ok(h.includes('Arrêté du jour · n° 3') && h.includes('Le métro est gratuit.'), h);
+  assert.ok(h.includes("Jours de musique d'affilée=18") && h.includes("Statue devant l'arène=Hush") && h.includes('leçon 7, il y joue ce matin'));
+  assert.ok(h.indexOf('B=300') < h.indexOf('Theodora=239'), 'les tours, de la plus haute');
+  c.donnees = {};
+  assert.match(await c.vue(), /La ville dort encore/);
+});

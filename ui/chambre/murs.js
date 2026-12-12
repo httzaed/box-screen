@@ -14,19 +14,117 @@
   }
   // Le calcul prend environ un dixième de seconde : il est gardé, et fait une première fois au calme après le chargement
   // de la page (voir à la fin du bloc), pour que l'ouverture de la chambre ne se fige pas.
+  // La même ville en vert et en rouge (choix de Hedi, 11 décembre) : seule la palette suit le thème. Le dessin ne dépend
+  // que du moment de la journée, et sert aussi à l'écran de la ville (touche Y, ui/ville/). La dystopie
+  // (villePixels(true, ...), ui/chambre/ville_rouge.js) n'est plus dessinée.
   let villeMemo = null;
-  function villePrete(valo, ph) {
-    const key = (valo ? 'valo-' : 'vert-') + ph;
-    if (!villeMemo || villeMemo.key !== key) villeMemo = { key, plans: villePixels(valo, ph) };
+  function villePrete(ph) {
+    if (!villeMemo || villeMemo.key !== ph) villeMemo = { key: ph, plans: villePixels(false, ph) };
     return villeMemo.plans;
   }
+  // La rue d'un des 8 quartiers de l'écran de la ville (ui/ville/) : seulement le plan de la rue, gardé par moment de la journée
+  // et par version des données du quartier (GET /api/ville, ville.py ; null pour un quartier qui n'en a pas).
+  const rueMemo = new Map();
+  const rueCle = (ph, k, d) => ph + '|' + k + '|' + (d && d.version || '');
+  function villeRue(ph, k, d) {
+    const key = rueCle(ph, k, d);
+    if (!rueMemo.has(key)) {
+      for (const c of [...rueMemo.keys()]) { const [p, q] = c.split('|'); if (p !== ph || q === String(k)) rueMemo.delete(c); }   // autre moment, ou anciennes données
+      const plans = villePixels(false, ph, k, d || null);
+      rueMemo.set(key, { viaduc: plans[2], rue: plans[3], devant: plans[1] });                     // le tablier derrière la rame, la rue, le premier plan devant la circulation
+    }
+    return rueMemo.get(key);
+  }
+  const villeRuePrete = (ph, k, d) => rueMemo.has(rueCle(ph, k, d));
+  // La rame de l'écran de la ville (le morceau en cours, son texte sur le flanc), allumée et éteinte (en pause), découpée au plus
+  // juste : { allumee, eteinte : la couleur de chaque pixel (0 vide), w, h, x, y : sa place dans le dessin, dessinée à plat sur
+  // la ligne ref (VILLE_METRO_ECRAN) ; voitures : [{ x, w : sa tranche, a, b : ses deux bogies }], en pixels de la découpe }.
+  // La page pose chaque voiture sur la pente du tablier. Gardée pour le dernier texte.
+  let rameMemo = null;
+  function villeRame(ph, texte) {
+    const key = ph + '|' + texte;
+    if (rameMemo && rameMemo.key === key) return rameMemo.r;
+    const W = VILLE_W, H = VILLE_H, deux = [false, true].map(eteint => villePixels(false, ph, 'rame', { texte, eteint })[3]);
+    let x0 = W, x1 = -1, y0 = H, y1 = -1;
+    for (const P3 of deux) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (P3[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const w = Math.max(0, x1 - x0 + 1), h = Math.max(0, y1 - y0 + 1);
+    const [allumee, eteinte] = deux.map(P3 => { const px = new Uint8Array(w * h); for (let y = 0; y < h; y++) px.set(P3.subarray((y + y0) * W + x0, (y + y0) * W + x0 + w), y * w); return px; });
+    const { x0: r0, pas, voitures: n, roues } = VILLE_RAME, voitures = [];
+    for (let c = 0; c < n; c++) {
+      const de = c ? r0 + c * pas - x0 : 0, a = c < n - 1 ? r0 + (c + 1) * pas - x0 : w;
+      voitures.push({ x: de, w: a - de, a: r0 + c * pas + roues[0] - x0, b: r0 + c * pas + roues[1] - x0 });
+    }
+    rameMemo = { key, r: { allumee, eteinte, w, h, x: x0, y: y0, voitures, ref: VILLE_METRO_ECRAN } };
+    return rameMemo.r;
+  }
+  // La planche de la circulation de l'écran de la ville (villeTraficPlanche, ville_calcul.js) : dessinée deux fois, sur deux fonds
+  // unis. Un pixel qui ne change pas avec le fond est le véhicule ; un pixel qui suit le fond est la lumière de ses phares (gardée
+  // telle qu'elle tombe sur la chaussée, le fond 1) ; un pixel égal au fond les deux fois est vide.
+  // { px : la planche (la couleur plus 1, 0 vide), w, h, sprites : { « sorte|voie » : { x, y, w, h : sa place dans la planche,
+  // dx, dy : son coin par rapport au point où le véhicule est dessiné (son bout gauche, la ligne des roues) } } }. Gardée par moment.
+  let vehiculesMemo = null;
+  function villeVehicules(ph) {
+    if (vehiculesMemo && vehiculesMemo.key === ph) return vehiculesMemo.r;
+    const W = VILLE_W, H = VILLE_H, [A, B] = [1, 2].map(fond => villePixels(false, ph, 'vehicules', { fond })[3]), px = new Uint8Array(W * H), sprites = {};
+    for (let i = 0; i < W * H; i++) if (A[i] !== 2 || B[i] !== 3) px[i] = A[i];          // le fond 1 est rangé 2, le fond 2 rangé 3
+    for (const [cle, c] of Object.entries(villeTraficPlanche())) {
+      const b = c.boite;
+      let x0 = W, x1 = -1, y0 = H, y1 = -1;
+      for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (px[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) continue;
+      sprites[cle] = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, dx: x0 - c.x, dy: y0 - c.yb };
+    }
+    vehiculesMemo = { key: ph, r: { px, w: W, h: H, sprites } };
+    return vehiculesMemo.r;
+  }
+  // Un dessin seul de l'écran de la ville (les lumières de l'arène, le feu d'artifice, la foule : villePixels(false, ph, nom,
+  // donnees)), découpé au plus juste, ou à la boîte donnée (les planches d'images) : { px, w, h, x, y }. Les 24 derniers sont gardés.
+  const spriteMemo = new Map();
+  function villeSprite(ph, nom, donnees, boite) {
+    const key = [ph, nom, JSON.stringify(donnees || null), JSON.stringify(boite || null)].join('|');
+    if (spriteMemo.has(key)) return spriteMemo.get(key);
+    const P3 = villePixels(false, ph, nom, donnees || null)[3], W = VILLE_W, H = VILLE_H;
+    let x0 = W, x1 = -1, y0 = H, y1 = -1;
+    if (boite) { x0 = boite.x; y0 = boite.y; x1 = boite.x + boite.w - 1; y1 = boite.y + boite.h - 1; }
+    else for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (P3[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const w = Math.max(0, x1 - x0 + 1), h = Math.max(0, y1 - y0 + 1), px = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) px.set(P3.subarray((y + y0) * W + x0, (y + y0) * W + x0 + w), y * w);
+    const r = { px, w, h, x: x0, y: y0 };
+    spriteMemo.set(key, r);
+    if (spriteMemo.size > 24) spriteMemo.delete(spriteMemo.keys().next().value);
+    return r;
+  }
+  // La rame du mur (étape 11 du plan de la ville) : celle du morceau en cours, son titre sur le flanc ; en pause ou rien ne
+  // joue, lumières éteintes. Même texte que la rame de l'écran de la ville (texteRame, ui/ville/ville.js). Seul le plan de la
+  // rue est redessiné quand le morceau change (gardé pour le dernier).
+  let murMemo = null;
+  function villeMur(ph, texte, eteint) {
+    const key = ph + '|' + texte + '|' + eteint;
+    if (!murMemo || murMemo.key !== key) murMemo = { key, plan: villePixels(false, ph, undefined, { texte, eteint })[3] };
+    return murMemo.plan;
+  }
+  function morceauMur() {
+    let s = null, l = null;
+    try { s = state; } catch (_) {}
+    try { l = liveLyrics; } catch (_) {}
+    const titre = l && l.active !== false ? (l.title || '') : '';
+    if (!titre) return { texte: '', eteint: true };
+    let t = titre;
+    try { t = shortTrack(titre); } catch (_) {}
+    const texte = [l.artist || '', t].filter(Boolean).join(' - ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+      .replace(/\$/g, 'S').replace(/[^A-Z0-9 .-]/g, ' ').replace(/\s+/g, ' ').trim();
+    return { texte, eteint: !(s && (s.music_on === true || (s.music_on == null && !!s.playing))) };
+  }
   function drawArt() {
-    const valo = document.body.classList.contains('valo'), ph = phase(), key = (valo ? 'valo-' : 'vert-') + ph;
-    if (artTheme === key) return;
-    artTheme = key;
-    const W = VILLE_W, H = VILLE_H, layers = villePrete(valo, ph), pal = villePalette(getComputedStyle(root));
+    const valo = document.body.classList.contains('valo'), ph = phase(), m = morceauMur();
+    const key = (valo ? 'valo-' : 'vert-') + ph, cle = key + '|' + m.texte + '|' + m.eteint;
+    if (artTheme === cle) return;
+    const tout = !artTheme || artTheme.split('|')[0] !== key;                       // thème ou moment : tout ; sinon la rue seule
+    artTheme = cle;
+    const W = VILLE_W, H = VILLE_H, layers = villePrete(ph), pal = villePalette(getComputedStyle(root));
     par.querySelectorAll('canvas').forEach((cv, n) => {
-      const ctx = cv.getContext('2d'), L = layers[n], img = ctx.createImageData(W, H), d = img.data;
+      if (n < 3 && !tout) return;
+      const ctx = cv.getContext('2d'), L = n === 3 ? villeMur(ph, m.texte, m.eteint) : layers[n], img = ctx.createImageData(W, H), d = img.data;
       for (let i = 0; i < W * H; i++) { if (!L[i]) continue; const c = pal[L[i] - 1]; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; }
       ctx.clearRect(0, 0, cv.width, H);
       ctx.putImageData(img, 0, 0);

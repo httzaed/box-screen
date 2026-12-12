@@ -192,6 +192,20 @@
 <!--@inclure ui/tableau/bandeau_ecran.html-->
 <!--@inclure ui/tableau/etat_ia.html-->
 <!--@inclure ui/phospho/reglages_voix.html-->
+<!-- ── La ville de Phospho (touche Y) : un long panorama en pixel art qu'on fait défiler (PLAN_VILLE.md) ──────────────
+     La même ville que le mur de la chambre (villePixels, ui/chambre/ville_*.js), lue par window.chambre.villePrete :
+     calculée une fois par moment de la journée, peinte aux couleurs du thème (la même ville en vert et en rouge).
+     8 quartiers sur un tour. Étape 1 du plan : chacun montre encore la ville du mur. Le ciel ne bouge pas, la rue passe
+     d'un écran entier par quartier, le fond moins vite.
+     Touches : Y ouvrir ou fermer, ← → quartier voisin, 1 à 8 un quartier, R chambre, Échap fermer. Molette, clic sur un quartier.
+     Une seule pièce à la fois avec la chambre, le labo et le dressing. Test : node --test test_phosphor_ville_ecran.cjs -->
+<style>
+/*@inclure ui/ville/ville.css*/
+</style>
+<!--@inclure ui/ville/ville.html-->
+<script>
+/*@inclure ui/ville/ville.js*/
+</script>
 <!-- ── Le dressing de Phospho (touche H) : sa troisième pièce, même coquille que le labo ────────────────────
      Ses tenues sur des cintres le long des deux murs (aperçus dessinés par ui/phospho/tenues.js), les housses des tenues à venir,
      un miroir au fond avec sa tenue du jour, la table de couture et le mannequin (sous un drap tant qu'il coud).
@@ -288,6 +302,7 @@
 /*@inclure ui/chambre/ville_metro.js*/
 /*@inclure ui/chambre/ville_immeubles.js*/
 /*@inclure ui/chambre/ville_rouge.js*/
+/*@inclure ui/chambre/ville_quartiers.js*/
 /*@inclure ui/chambre/ville_rue.js*/
 /*@inclure ui/chambre/murs.js*/
 /*@inclure ui/chambre/gare.js*/
