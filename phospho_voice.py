@@ -309,7 +309,7 @@ def command(action, body, read_music):
             # La réponse peut passer par le modèle local (quelques secondes) : on libère le verrou pendant
             # ce temps pour que le dashboard puisse continuer à lire l'état.
             asked = ticket
-            text = str(body.get("text", ""))[:400]
+            text = nom_phospho(str(body.get("text", ""))[:400])
             import blindtest
             if asked == quiz["ticket"] or blindtest.ecoute():
                 # Blind test : la phrase est une réponse (artiste, titre). Juste : il réagit. Sinon : il se tait.
@@ -378,7 +378,13 @@ def command(action, body, read_music):
             # La fenêtre de réponse s'ouvre après une vraie réponse, pas après une commande sans suite
             window = (settings["suite"] and not blush and bool(display) and not hide_after_reply
                       and route["last"] in ("commande", "claude", "ollama") and route.get("question") not in SUITE_SANS)
-            return {**settings, "text": display, "speech_text": reply, "voie": route["last"],
+            speech = reply
+            if route["last"] == "claude" and reply:
+                import phospho_llm
+                humeur = phospho_llm.derniere_humeur()
+                if humeur:
+                    speech = f"[{humeur}] {reply}"           # le ton de la voix Kyutai (voice_worker.py), pas affiché
+            return {**settings, "text": display, "speech_text": speech, "voie": route["last"],
                     "spoken": spoken, "suite": settings["suite_s"] if window else 0,
                     "journal": journal_on(), "length_scale": phospho_humeur.voice_speed()}
         if action == "done":
@@ -403,6 +409,16 @@ def command(action, body, read_music):
 # plus celles vues pendant le blind test du 9 décembre)
 SUITE_GHOSTS = re.compile(r"sous ?titr|amara org|merci d avoir regarde|abonnez vous|a bientot pour une nouvelle video"
                           r"|^merci( a tous)?$|^c est parti$")
+
+
+# Whisper écrit souvent son nom « Fosfo », « Fosso », « Phosfo »… Corrigé avant de répondre : sinon Claude
+# commentait l'orthographe à voix haute (« Fosfo ou Phospho, je réponds aux deux », 13 décembre).
+NOM_PHOSPHO = re.compile(r"\b(?:ph|f)os{1,2}(?:ph|f)?o\b", re.IGNORECASE)
+
+
+def nom_phospho(text):
+    """Son nom tel qu'il s'écrit, quelle que soit la façon dont Whisper l'a entendu."""
+    return NOM_PHOSPHO.sub("Phospho", text)
 
 
 def _words(text):

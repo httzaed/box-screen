@@ -614,12 +614,12 @@ class AccentSynthesis(unittest.TestCase):
         english = self.voice_at(4, [0, 1])
         speech = Speech()
         speech.voices.update({self.settings["voice"]: french, EN_VOICE: english})
-        with patch.object(voice_worker, "radio_band", side_effect=lambda samples, rate: samples.copy()) as radio:
+        with patch.object(voice_worker, "effet", side_effect=lambda samples, rate: samples.copy()) as radio:
             audio, rate = speech.synth("Écoute <en>hello</en>", {**self.settings, "radio": True})
         expected = np.array([1, 1, 1, 1, 0, 0.5, 1, 1])
         np.testing.assert_array_equal(radio.call_args.args[0], expected)
         self.assertEqual(radio.call_args.args[1], 8)
-        np.testing.assert_allclose(audio, expected * 0.5 * (0.88 + 0.12 * np.cos(2 * np.pi * 42 * np.arange(8) / 8)))
+        np.testing.assert_allclose(audio, expected * 0.5)
         self.assertEqual(rate, 8)
         self.assertEqual(audio.dtype, np.float32)
         french.synthesize.assert_called_once_with("Écoute")
@@ -658,6 +658,122 @@ class AccentSynthesis(unittest.TestCase):
         print_message.assert_called_once_with("[Voix] voix anglaise indisponible", flush=True)
         self.assertEqual([call.args for call in french.synthesize.call_args_list],
                          [("Écoute hello.",), ("Écoute hello.",)])
+
+
+class VoixKyutai(unittest.TestCase):
+    """La voix de Kyutai (13 décembre, voix_serveur.py à part) : humeur au début du texte, Piper en secours."""
+    settings = {"voice": "fr_FR-tom-medium", "volume": 0.5, "radio": False}
+
+    def kyutai(self):
+        k = voice_worker.Kyutai(dossier="nulle-part")
+        k.ok = True
+        k._demander = Mock(side_effect=lambda texte, humeur: (np.full(10, 0.4 if humeur == "agace" else 0.2,
+                                                                      np.float32), 24000))
+        return k
+
+    def test_mot_d_humeur(self):
+        self.assertEqual(voice_worker.extraire_humeur("[agace] Range ta table !"), ("agace", "Range ta table !"))
+        self.assertEqual(voice_worker.extraire_humeur("  [Excité] Cent !"), ("excite", "Cent !"))
+        self.assertEqual(voice_worker.extraire_humeur("Bonne nuit [calme]"), (None, "Bonne nuit [calme]"))
+        self.assertEqual(voice_worker.extraire_humeur("[pizza] non"), (None, "[pizza] non"))
+
+    def test_kyutai_parle_avec_l_humeur_demandee(self):
+        k = self.kyutai()
+        with patch.object(voice_worker, "KYUTAI", k):
+            audio, rate = Speech().synth("[agace] Hedi, la pizza !", self.settings)
+        self.assertEqual(rate, 24000)
+        k._demander.assert_called_once_with("Édi, la pizza !", "agace")
+        np.testing.assert_allclose(audio, np.full(10, 0.4 * 0.5))      # puis le volume
+
+    def test_sans_humeur(self):
+        k = self.kyutai()
+        with patch.object(voice_worker, "KYUTAI", k):
+            Speech().synth("Salut <titre>Witchy</titre>", self.settings)
+        k._demander.assert_called_once_with("Salut Witchy", None)
+
+    def test_kyutai_coupe_dans_les_reglages_piper_parle(self):
+        k = self.kyutai()
+        french = AccentSynthesis.voice_at(None, 8, [1, 1])
+        speech = Speech()
+        speech.voices[self.settings["voice"]] = french
+        with patch.object(voice_worker, "KYUTAI", k):
+            speech.synth("[agace] Coucou", {**self.settings, "kyutai": False})
+        k._demander.assert_not_called()
+        french.synthesize.assert_called_once_with("Coucou")
+
+    def test_kyutai_en_panne_piper_prend_la_phrase(self):
+        k = self.kyutai()
+        k._demander.side_effect = OSError("serveur parti")
+        french = AccentSynthesis.voice_at(None, 8, [1, 1])
+        speech = Speech()
+        speech.voices[self.settings["voice"]] = french
+        with patch.object(voice_worker, "KYUTAI", k), patch("builtins.print"):
+            audio, rate = speech.synth("[calme] Coucou", self.settings)
+        self.assertEqual(rate, 8)
+        french.synthesize.assert_called_once_with("Coucou")
+
+    def test_pret(self):
+        self.assertFalse(voice_worker.Kyutai(dossier="nulle-part").pret())
+        k = self.kyutai()
+        self.assertTrue(k.pret())
+        k.processus = Mock(**{"poll.return_value": 1})           # le serveur s'est arrêté
+        self.assertFalse(k.pret())
+
+    def test_attend_whisper_avant_de_charger(self):
+        appels = []
+        def attendre():
+            appels.append(1)
+            return len(appels) >= 3
+        k = voice_worker.Kyutai(dossier="nulle-part")
+        with patch.object(voice_worker.time, "sleep"), patch("builtins.print") as dit:
+            k._charger(attendre, delai=60)
+        self.assertEqual(len(appels), 3)
+        self.assertIn("aucun extrait", dit.call_args.args[0])
+
+    def test_deux_morceaux(self):
+        dm = voice_worker.deux_morceaux
+        self.assertEqual(dm("Salut."), ("Salut.", ""))
+        self.assertEqual(dm("À quel point ? Niveau 3 sur 3, gros bazar. Relevé de 14 h 09."),
+                         ("À quel point ? Niveau 3 sur 3, gros bazar.", "Relevé de 14 h 09."))
+        self.assertEqual(dm("Trois victoires d'affilée, bravo ! Tu continues ?"),
+                         ("Trois victoires d'affilée, bravo !", "Tu continues ?"))
+
+    def test_premiere_phrase_lue_pendant_que_le_reste_se_fabrique(self):
+        k = self.kyutai()
+        speech = Speech()
+        lus = []
+        response = {**self.settings, "text": "x", "speech_text": "[agace] Dix objets en trop, Hedi ! Range le canapé."}
+        with patch.object(voice_worker, "KYUTAI", k), \
+                patch.object(voice_worker, "speak_response", side_effect=lambda r, t, s, sp, d: lus.append(d) or True):
+            self.assertTrue(voice_worker.parler(response, "jeton", threading.Event(), speech))
+        self.assertEqual([c.args for c in k._demander.call_args_list],
+                         [("Dix objets en trop, Édi !", "agace"), ("Range le canapé.", "agace")])
+        self.assertEqual(len(lus), 2)
+
+    def test_coupe_apres_la_premiere_phrase(self):
+        k = self.kyutai()
+        response = {**self.settings, "text": "x", "speech_text": "Une phrase assez longue pour compter. Et la suite."}
+        with patch.object(voice_worker, "KYUTAI", k), \
+                patch.object(voice_worker, "speak_response", return_value=False) as lit:
+            self.assertFalse(voice_worker.parler(response, "jeton", threading.Event(), Speech()))
+        lit.assert_called_once()
+
+    def test_sans_kyutai_une_seule_lecture(self):
+        response = {**self.settings, "text": "x", "speech_text": "Une phrase assez longue pour compter. Et la suite."}
+        speech = Mock(**{"synth.return_value": (np.full(8, 0.1, np.float32), 8)})
+        with patch.object(voice_worker, "speak_response", return_value=True) as lit:
+            voice_worker.parler(response, "jeton", threading.Event(), speech)
+        speech.synth.assert_called_once_with(response["speech_text"], response)
+        lit.assert_called_once()
+
+    def test_effet_jarvis(self):
+        audio = np.sin(np.arange(2400) / 5).astype(np.float32)
+        sortie = voice_worker.effet(audio, 24000)
+        self.assertGreater(len(sortie), len(audio))                   # la réverbération laisse une queue
+        self.assertLess(len(sortie), len(audio) + 24000 * 1.2)
+        self.assertEqual(sortie.dtype, np.float32)
+        self.assertAlmostEqual(float(np.max(np.abs(sortie))), 0.95, places=4)
+        self.assertEqual(len(voice_worker.effet(np.zeros(0, np.float32), 24000)), 0)
 
 
 if __name__ == "__main__":

@@ -43,6 +43,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np
 
 from phospho_text import TAG, strip_tags
+import voix_holo
 from windows_input import user_idle
 
 ROOT = Path(__file__).resolve().parent
@@ -423,7 +424,7 @@ def split_lang(text: str) -> list[tuple[str, str]]:
 # carte graphique marche : « small » écrivait « Bouloré », « Baskia », « Tu m'en peux te boulonner »
 # (5 décembre). La vérification du réveil reste sur « small », plus rapide.
 # Mettre "" pour garder « small » partout.
-BIG_MODEL = "large-v3-turbo"
+BIG_MODEL = "large-v3"          # depuis la 4090 (13 décembre) ; avant : large-v3-turbo
 # Réveil déjà confirmé : l'indice fait écrire « Phospho » correctement en tête, et split_wake le retire.
 ASK_HINT = "Phospho ?"
 EN_MIN = 0.75               # anglais seulement si le gros Whisper en est sûr, sinon français
@@ -435,6 +436,7 @@ class Speech:
         self.whisper = None
         self.big = None                       # le gros Whisper des demandes, ou None
         self.big_tried = False
+        self.big_fini = False                 # vrai quand l'essai du gros Whisper est fini (chargé ou non)
         self.gpu = False
         self.voices = {}
         self.english_unavailable = False
@@ -471,6 +473,7 @@ class Speech:
         self.load()
         self.big_tried = True
         if not self.gpu:
+            self.big_fini = True
             return
         try:
             from faster_whisper import WhisperModel
@@ -484,6 +487,8 @@ class Speech:
             print(f"[Voix] Whisper {BIG_MODEL} pas chargé, les demandes restent sur small "
                   f"({type(exc).__name__}: {str(exc)[:120]}). Pour l'installer : py -3.12 ia_setup.py whisper",
                   flush=True)
+        finally:
+            self.big_fini = True
 
     def language(self, audio):
         """(« en » si le gros Whisper est sûr d'entendre de l'anglais, sinon « fr » ; note de l'anglais)."""
@@ -576,6 +581,14 @@ class Speech:
         return self.voices[name]
 
     def synth(self, text, settings):
+        humeur, text = extraire_humeur(text)
+        if settings.get("kyutai", True) and KYUTAI.pret():
+            try:
+                audio, rate = KYUTAI.dire(prononcer(strip_tags(text)), humeur)
+                return self._finir(audio, rate, settings)
+            except Exception as exc:          # Piper prend le relais
+                print(f"[Voix] Kyutai en panne ({type(exc).__name__}: {str(exc)[:120]}), Piper prend la phrase",
+                      flush=True)
         french = self.load_voice(settings["voice"])
         parts = split_lang(text)
         english = self.load_voice(EN_VOICE) if any(language == "en" for language, _ in parts) else None
@@ -610,11 +623,124 @@ class Speech:
             sounds.append(audio)
         if not sounds:
             raise RuntimeError("Réponse sonore vide")
-        audio = np.concatenate(sounds)
+        return self._finir(np.concatenate(sounds), rate, settings)
+
+    @staticmethod
+    def _finir(audio, rate, settings):
+        """L'effet (l'hologramme, réglage « radio »), puis le volume."""
         if settings["radio"]:
-            audio = radio_band(audio, rate)
-            audio *= 0.88 + 0.12 * np.cos(2 * np.pi * 42 * np.arange(len(audio)) / rate)
-        return np.asarray(audio * settings["volume"], dtype=np.float32), rate
+            audio = effet(audio, rate)
+        return np.asarray(np.asarray(audio, dtype=np.float32) * settings["volume"], dtype=np.float32), rate
+
+
+def effet(audio, rate):
+    """La voix de Phospho en hologramme (13 décembre ; avant : l'effet radio, radio_band)."""
+    return voix_holo.hologramme(audio, rate)
+
+
+# ── Kyutai (Pocket TTS) : la voix de Phospho depuis le 13 décembre ──────────────────────────────────────────
+# Pocket TTS copie la voix ET le ton d'un extrait de quelques secondes. Les extraits de Phospho sont dans
+# models/voix_phospho/ (hors git), un par fichier : le début du nom donne l'humeur (calme1.wav, excite3.wav,
+# agace2.wav). Pour chaque phrase, un extrait de l'humeur voulue est tiré au hasard (la voix varie un peu).
+# Humeur : un mot entre crochets au tout début du texte, [calme], [excite] ou [agace] ; sans mot, calme.
+# Kyutai tourne dans son propre processus (voix_serveur.py, environnement .phospho-voix/, port 7424), sur le
+# processeur : la carte graphique reste au ménage et à Valorant. Sans .phospho-voix, sans extrait, ou en panne :
+# Piper, comme avant. Installé par : .phospho-voix/Scripts/python.exe -m pip install pocket-tts (le modèle qui
+# copie les voix demande un compte Hugging Face : hf auth login, avec .phospho-voix/Scripts/hf.exe).
+VOIX_DOSSIER = ROOT / "models" / "voix_phospho"
+HUMEURS = ("calme", "excite", "agace")
+HUMEUR_DEFAUT = "calme"
+VOIX_PYTHON = ROOT / ".phospho-voix" / "Scripts" / "python.exe"
+VOIX_URL = "http://127.0.0.1:7424"
+ATTENTE_KYUTAI = 240        # s : chargement de voix_serveur.py (le premier lancement télécharge le modèle)
+ATTENTE_WHISPER = 180       # s : Kyutai se charge après Whisper (voir Kyutai.demarrer), au plus tard après ce délai
+HUMEUR_TAG = re.compile(r"^\s*\[(calme|excite|excité|agace|agacé)\]\s*", re.IGNORECASE)
+
+
+def extraire_humeur(text):
+    """(humeur, texte sans le mot d'humeur). Sans mot : (None, texte)."""
+    match = HUMEUR_TAG.match(text or "")
+    if not match:
+        return None, text
+    mot = unicodedata.normalize("NFKD", match.group(1).lower()).encode("ascii", "ignore").decode()
+    return mot, text[match.end():]
+
+
+class Kyutai:
+    """Le service vocal parle à voix_serveur.py, lancé avec l'environnement .phospho-voix/ (port 7424).
+    Chargé ici même, pocket_tts restait bloqué à l'import de scipy (13 décembre) : il vit donc à part."""
+
+    def __init__(self, dossier=VOIX_DOSSIER):
+        self.dossier = Path(dossier)
+        self.processus = None
+        self.ok = False
+        self.essai = False
+
+    def pret(self):
+        return self.ok and (self.processus is None or self.processus.poll() is None)
+
+    def demarrer(self, attendre=None, delai=ATTENTE_WHISPER):
+        """Lance voix_serveur.py une fois Whisper chargé (delai secondes au plus), dans un fil à part :
+        Piper parle en attendant."""
+        if self.essai:
+            return
+        self.essai = True
+        threading.Thread(target=self._charger, args=(attendre, delai), daemon=True).start()
+
+    def _charger(self, attendre=None, delai=ATTENTE_WHISPER):
+        fin = time.monotonic() + delai
+        while attendre is not None and not attendre() and time.monotonic() < fin:
+            time.sleep(0.5)
+        if not (self.dossier.is_dir() and any(self.dossier.glob("*.wav"))):
+            print(f"[Voix] Kyutai : aucun extrait dans {self.dossier}, Piper garde la parole", flush=True)
+            return
+        if not VOIX_PYTHON.exists():
+            print(f"[Voix] Kyutai : {VOIX_PYTHON} absent, Piper garde la parole", flush=True)
+            return
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("HF_HOME", "XDG_CACHE_HOME", "TORCH_HOME", "OPENBLAS_NUM_THREADS")}
+        atelier = str(ROOT / ".phospho-ia").lower()       # pas les programmes de l'atelier IA dans son PATH
+        env["PATH"] = os.pathsep.join(d for d in env.get("PATH", "").split(os.pathsep)
+                                      if not d.lower().startswith(atelier))
+        print("[Voix] Kyutai : lancement de voix_serveur.py…", flush=True)
+        try:
+            self.processus = subprocess.Popen([str(VOIX_PYTHON), str(ROOT / "voix_serveur.py"),
+                                               "--parent", str(os.getpid())], cwd=ROOT, env=env,
+                                              stdin=subprocess.DEVNULL,
+                                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except OSError as exc:
+            print(f"[Voix] Kyutai pas lancé ({exc}), Piper garde la parole", flush=True)
+            return
+        fin = time.monotonic() + ATTENTE_KYUTAI
+        while time.monotonic() < fin and self.processus.poll() is None:
+            try:
+                with urlopen(VOIX_URL + "/etat", timeout=2) as reponse:
+                    if json.load(reponse).get("pret"):
+                        self.ok = True
+                        return
+            except (OSError, ValueError):
+                pass
+            time.sleep(1)
+        code = self.processus.poll()
+        print(f"[Voix] Kyutai pas prêt à temps ({'arrêté, code ' + str(code) if code is not None else 'toujours en route'})"
+              ", Piper garde la parole", flush=True)
+
+    def dire(self, texte, humeur=None):
+        if not any(c.isalnum() for c in texte):
+            raise RuntimeError("Réponse sonore vide")
+        return self._demander(texte, humeur)
+
+    def _demander(self, texte, humeur):
+        corps = json.dumps({"texte": texte, "humeur": humeur}).encode()
+        demande = Request(VOIX_URL + "/dire", corps, {"Content-Type": "application/json"})
+        with urlopen(demande, timeout=30) as reponse:
+            donnees = reponse.read()
+        with wave.open(io.BytesIO(donnees), "rb") as w:
+            son = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32767
+            return son, w.getframerate()
+
+
+KYUTAI = Kyutai()
 
 
 def radio_band(audio, rate, low=300, high=3400):
@@ -695,18 +821,19 @@ def play_native(response):
 
 
 def speak_response(response, token, stop, speech=None, data=None):
+    """Lit la réponse. Renvoie True si elle a été lue jusqu'au bout, False si elle a été coupée."""
     for attempt in range(3):
         if stop.is_set():
-            return
+            return False
         try:
             if not api("check", timeout=1, id=token).get("spoken"):
-                return
+                return False
             break
         except API_ERRORS:
             if attempt == 2:
                 raise
             if stop.wait(0.25):
-                return
+                return False
     if not data:
         text = response.get("speech_text", response["text"])
         data = to_wav(*(speech or Speech()).synth(text, response))
@@ -720,8 +847,8 @@ def speak_response(response, token, stop, speech=None, data=None):
         limit = time.monotonic() + 40
         failures = 0
         while child.poll() is None:
-            if stop.wait(0.25):
-                return
+            if stop.wait(0.1):
+                return False
             if time.monotonic() > limit:
                 raise TimeoutError("Lecture Windows")
             try:
@@ -732,10 +859,11 @@ def speak_response(response, token, stop, speech=None, data=None):
                     raise
                 continue
             if not allowed:
-                return
+                return False
             failures = 0
         if child.returncode:
             raise RuntimeError(f"Lecture Windows interrompue (code {child.returncode})")
+        return True
     finally:
         try:
             if child is not None:
@@ -747,6 +875,54 @@ def speak_response(response, token, stop, speech=None, data=None):
         finally:
             if args[-1] == token:
                 _voice_levels(token, stop=True)
+
+
+# Parler plus tôt (13 décembre) : avec Kyutai, la première phrase est fabriquée seule et lue tout de suite,
+# pendant que le reste se fabrique. Avant, Phospho attendait toute la réponse (4 s pour 10 s de voix).
+PREMIER_MIN = 25            # caractères au moins dans le premier morceau (« À quel point ? » seul serait trop court)
+FIN_PHRASE = re.compile(r"(?<=[.!?…])\s+")
+
+
+def deux_morceaux(texte):
+    """(première phrase, le reste) ; le reste vaut "" s'il n'y a qu'une phrase."""
+    phrases = [p for p in FIN_PHRASE.split(texte.strip()) if p]
+    premier = []
+    while phrases and (not premier or len(" ".join(premier)) < PREMIER_MIN):
+        premier.append(phrases.pop(0))
+    return " ".join(premier), " ".join(phrases)
+
+
+def parler(response, token, stop, speech, times=None):
+    """Fabrique la voix et la lit. Avec Kyutai et plusieurs phrases : la première d'abord (lue dès qu'elle est
+    prête), le reste fabriqué pendant ce temps. times : on y ajoute ("lecture", heure) au début de la lecture."""
+    texte = response.get("speech_text", response["text"])
+    humeur, corps = extraire_humeur(texte)
+    premier, reste = deux_morceaux(corps)
+    if not reste or not (response.get("kyutai", True) and KYUTAI.pret()):
+        data = to_wav(*speech.synth(texte, response))
+        if times is not None:
+            times.append(("lecture", time.monotonic()))
+        return speak_response(response, token, stop, speech, data)
+    mot = f"[{humeur}] " if humeur else ""
+    suite = {}
+    def fabriquer():
+        try:
+            suite["data"] = to_wav(*speech.synth(mot + reste, response))
+        except Exception as exc:
+            suite["erreur"] = exc
+    fil = threading.Thread(target=fabriquer, daemon=True)
+    data = to_wav(*speech.synth(mot + premier, response))
+    fil.start()                                   # après le premier : le serveur de voix fait une phrase à la fois
+    if times is not None:
+        times.append(("lecture", time.monotonic()))
+    if not speak_response(response, token, stop, speech, data):
+        return False
+    fil.join(timeout=60)
+    if "data" not in suite:
+        if "erreur" in suite:
+            print(f"[Voix] fin de la réponse pas lue ({type(suite['erreur']).__name__})", flush=True)
+        return False
+    return speak_response(response, token, stop, speech, suite["data"])
 
 
 SMOOTH = 3                  # blocs de 80 ms pour lisser le niveau du son (fin de phrase)
@@ -960,10 +1136,8 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None, suite=None
         if response.get("spoken"):
             stage = "voix"
             times.append(("voix", time.monotonic()))
-            data = to_wav(*speech.synth(response.get("speech_text", response["text"]), response))
-            times.append(("lecture", time.monotonic()))
             stage = "lecture Windows"
-            speak_response(response, token, stop, speech, data)
+            parler(response, token, stop, speech, times)
         follow = float(response.get("suite") or 0)    # la fenêtre de réponse, si le serveur en veut une
     except Exception as exc:
         note = f"Erreur {stage} ({type(exc).__name__})"
@@ -1279,6 +1453,7 @@ def main():
     orders = queue.Queue()
     threading.Thread(target=poll_orders, args=(orders, stop), daemon=True).start()
     speech = Speech()
+    KYUTAI.demarrer(lambda: speech.big_fini)
     try:
         settings = api("settings")
         if settings.get("spoken") and settings.get("voice"):

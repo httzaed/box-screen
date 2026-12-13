@@ -55,7 +55,7 @@ class Niveaux(unittest.TestCase):
 
 
 class Empechements(unittest.TestCase):
-    PC = {"gpu": {"util": 10, "vram_used_mb": 3000, "vram_total_mb": 12288}, "game": None}
+    PC = {"gpu": {"util": 10, "vram_used_mb": 3000, "vram_total_mb": 24564}, "game": None}
 
     def test_valorant_ouvert_meme_dans_les_menus(self):
         self.assertIn("Valorant", m.empechement(self.PC, True, False))
@@ -65,10 +65,10 @@ class Empechements(unittest.TestCase):
         self.assertIsNone(m.empechement(self.PC, False, False))
         occupee = {"gpu": {**self.PC["gpu"], "util": 97}}
         self.assertIn("occupée", m.empechement(occupee, False, False))
-        pleine = {"gpu": {**self.PC["gpu"], "vram_used_mb": 11099}}
+        pleine = {"gpu": {**self.PC["gpu"], "vram_used_mb": 23300}}
         self.assertIn("place", m.empechement(pleine, False, False))
         # modèle déjà chargé : il ne faut que la place de lire les images
-        presque = {"gpu": {**self.PC["gpu"], "vram_used_mb": 10500}}
+        presque = {"gpu": {**self.PC["gpu"], "vram_used_mb": 22500}}
         self.assertIsNone(m.empechement(presque, False, True))
         self.assertIn("place", m.empechement(pleine, False, True))
 
@@ -382,6 +382,29 @@ class Reglages(Base):
             self.assertIn("coupé dans les réglages", dit.call_args[0][0])
             m._annoncer_prochain(SOIR, "Valorant est ouvert", {"actif": True})
         self.assertEqual(m.boucle_etat(), {"prochain": SOIR, "raison": "Valorant est ouvert"})
+
+
+class PourClaude(Base):
+    """Ce que Claude reçoit quand Hedi parle du ménage (for_prompt)."""
+    def test_dernier_releve_en_clair(self):
+        data = {"releves": [releve(SOIR - 6 * 3600, 2),
+                            releve(SOIR - 3600, 7, {"canapé": 4, "sol": 3},
+                                   {"canapé": [["canette de bière", 4]], "sol": [["chaussette", 3]]})],
+                "depuis": SOIR - 3 * JOUR}
+        m.ecrire(data)
+        texte = m.for_prompt(SOIR)
+        self.assertIn("à 19:00 (il y a 1 h)", texte)
+        self.assertIn("Niveau 3 sur 3 (gros bazar), 7 objets en plus", texte)
+        self.assertIn("canapé : canette de bière ×4 · sol : chaussette ×3", texte)
+        self.assertIn("depuis 3 jours", texte)
+        self.assertIn("il y avait 2 objets : il y en a plus maintenant", texte)
+        self.assertNotIn("vieux", texte)
+        self.assertIn("vieux", m.for_prompt(SOIR + 2 * JOUR))
+
+    def test_sans_releve_ou_coupe(self):
+        self.assertEqual(m.for_prompt(SOIR), "Pas encore de relevé du salon.")
+        m.REGLAGES.write_text(json.dumps({"actif": False}), encoding="utf-8")
+        self.assertEqual(m.for_prompt(SOIR), "")
 
 
 if __name__ == "__main__":

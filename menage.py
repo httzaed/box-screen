@@ -60,7 +60,7 @@ DOSSIER = Path(list_cameras.DOSSIER)
 REFERENCE_PHOTO = DOSSIER / "reference.jpg"       # l'appart rangé : les zones sont dessinées dessus
 DERNIERE_PHOTO = DOSSIER / "menage_dernier.jpg"   # la photo du dernier relevé (écrasée à chaque fois)
 
-MODELE = "qwen3-vl:8b-instruct"
+MODELE = "qwen3-vl:30b-a3b-instruct"   # depuis la 4090 (13 décembre) ; avant : qwen3-vl:8b-instruct
 OLLAMA = "http://127.0.0.1:11434"
 CAMERA = "2K"                   # un bout du nom de la caméra du salon
 
@@ -69,8 +69,9 @@ PREMIER = 10 * 60               # au démarrage : pas de relevé avant 10 min
 HEURES = (1, 12)                # bornes du réglage « un relevé toutes les N heures »
 REESSAI = 15 * 60               # Valorant ouvert, carte graphique pleine : on réessaie dans 15 min
 REESSAI_LONG = 60 * 60          # pièce dans le noir, caméra occupée, photo pas recalée : dans 1 h
-VRAM_LIBRE = 6500               # Mo libres qu'il faut sur la carte graphique (le modèle en prend 5,8 Go)
+VRAM_LIBRE = 20000              # Mo libres qu'il faut sur la carte graphique (le modèle en prend 19 Go)
 VRAM_IMAGE = 1500               # Mo libres qu'il faut quand le modèle est déjà chargé (pour lire les images)
+CONTEXTE = 8192                 # mémoire de travail du modèle (Ollama en donne 32 768 : 8 Go de plus sur la carte)
 GPU_OCCUPE = 75                 # % d'utilisation de la carte au-delà duquel on attend
 SOMBRE = 40                     # luminosité moyenne (0 à 255) en dessous de laquelle la pièce est trop sombre
 RATES_CAMERA = 3                # relevés de suite pas recalés : la caméra a bougé, Phospho le dit
@@ -433,7 +434,7 @@ def noter(morceaux, consigne):
     corps = json.dumps({
         "model": MODELE, "prompt": consigne, "images": images,
         "format": SCHEMA, "stream": False,
-        "options": {"temperature": 0, "num_predict": 800, "repeat_penalty": 1.1},
+        "options": {"temperature": 0, "num_predict": 800, "repeat_penalty": 1.1, "num_ctx": CONTEXTE},
     }).encode()
     req = urllib.request.Request(OLLAMA + "/api/generate", corps, {"Content-Type": "application/json"})
     debut = time.time()
@@ -669,6 +670,38 @@ def niveau_chambre(now=None):
     if not releves or not isinstance(releves[-1].get("t"), (int, float)) or now - releves[-1]["t"] > CHAMBRE_OUBLI:
         return 0
     return int(releves[-1].get("niveau", 0))
+
+
+def for_prompt(now=None):
+    """Le dernier relevé en quelques lignes, pour les réponses de Claude (phospho_llm, quand Hedi parle du ménage).
+    "" si le ménage est coupé dans les réglages."""
+    if not reglages()["actif"]:
+        return ""
+    now = time.time() if now is None else now
+    with _lock:
+        data = lire()
+    releves = [r for r in data["releves"] if isinstance(r.get("t"), (int, float))]
+    if not releves:
+        return "Pas encore de relevé du salon."
+    r = releves[-1]
+    heures = (now - r["t"]) / 3600
+    quand = "il y a moins d'une heure" if heures < 1 else f"il y a {round(heures)} h"
+    lignes = [f"Dernier relevé : à {_heure(r['t'])} ({quand}). Niveau {r.get('niveau', 0)} sur 3 "
+              f"({NOMS_NIVEAU.get(r.get('niveau', 0), '?')}), {_objets(r.get('total', 0))} en plus que sur la "
+              "photo du salon rangé.",
+              "Ce que la caméra a vu en plus : " + ligne_detail(r).replace("\u00a0", " ") + "."]
+    if r.get("niveau", 0) and data.get("depuis"):
+        jours = int((now - data["depuis"]) // 86400)
+        if jours >= 1:
+            lignes.append(f"Le bazar dure depuis {_jours(jours)}.")
+    if len(releves) >= 2 and releves[-2].get("total") is not None:
+        avant = releves[-2]["total"]
+        sens = "plus" if r.get("total", 0) > avant else "moins" if r.get("total", 0) < avant else None
+        if sens:
+            lignes.append(f"Au relevé d'avant, il y avait {_objets(avant)} : il y en a {sens} maintenant.")
+    if now - r["t"] > FRAIS:
+        lignes.append("Ce relevé est vieux : l'appart a pu changer depuis.")
+    return "\n".join(lignes)
 
 
 # ── En fond ─────────────────────────────────────────────────────────────────

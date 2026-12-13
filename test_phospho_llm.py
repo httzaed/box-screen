@@ -654,7 +654,7 @@ class Claude(Base):
         self.say("Ça va, et toi ?")
         self.assertEqual(llm.reply("Ça va ?", {}), "Ça va, et toi ?")
         system = FakeClaude.requests[-1]["body"]["system"]
-        self.assertTrue(system.startswith(llm.REPLY_SYSTEM_CLAUDE + llm.TOOLS_RULE + llm.CULTURE_RULE))
+        self.assertTrue(system.startswith(llm.REPLY_SYSTEM_CLAUDE + llm.TOOLS_RULE + llm.HUMEUR_RULE + llm.CULTURE_RULE))
         self.assertTrue(system.endswith("Tu es de gauche radicale.\n- Sans Transition est le média de Hedi."))
         self.assertNotIn("note pour Hedi", system)                                  # les commentaires restent sur le PC
         llm._save(llm.CONFIG, {})                                                   # sans clé : Ollama reste neutre
@@ -665,10 +665,33 @@ class Claude(Base):
     def test_sans_fichier_de_culture_le_prompt_ne_change_pas(self):
         self.say("Ça va, et toi ?")
         llm.reply("Ça va ?", {})
-        self.assertEqual(FakeClaude.requests[-1]["body"]["system"], llm.REPLY_SYSTEM_CLAUDE + llm.TOOLS_RULE)
+        self.assertEqual(FakeClaude.requests[-1]["body"]["system"],
+                         llm.REPLY_SYSTEM_CLAUDE + llm.TOOLS_RULE + llm.HUMEUR_RULE)
         llm.CULTURE.write_text("# rien que des notes\n\n", encoding="utf-8")
         llm.reply("Ça va ?", {})
-        self.assertEqual(FakeClaude.requests[-1]["body"]["system"], llm.REPLY_SYSTEM_CLAUDE + llm.TOOLS_RULE)
+        self.assertEqual(FakeClaude.requests[-1]["body"]["system"],
+                         llm.REPLY_SYSTEM_CLAUDE + llm.TOOLS_RULE + llm.HUMEUR_RULE)
+
+    def test_humeur_de_la_voix(self):
+        FakeClaude.content = json.dumps({"reponse": "Range ton canapé !", "humeur": "agace"})
+        self.assertEqual(llm.reply("Ça va ?", {}), "Range ton canapé !")
+        self.assertEqual(llm.derniere_humeur(), "agace")
+        self.say("Ça va, et toi ?")                                                 # sans humeur
+        llm.reply("Ça va ?", {})
+        self.assertIsNone(llm.derniere_humeur())
+        FakeClaude.content = json.dumps({"reponse": "Ça va.", "humeur": "furieux"})  # inconnue : ignorée
+        llm.reply("Ça va ?", {})
+        self.assertIsNone(llm.derniere_humeur())
+
+    def test_menage_donne_quand_hedi_en_parle(self):
+        self.say("Trois canettes sur le canapé, Hedi.")
+        with patch("menage.for_prompt", return_value="Dernier relevé : à 14:09. Canapé : canette ×3.") as releve:
+            llm.reply("Ça va ?", {})
+            self.assertNotIn(llm.MENAGE_RULE, FakeClaude.requests[-1]["body"]["system"])
+            releve.assert_not_called()
+            llm.reply("À quel point c'est le bordel chez moi ?", {})
+        system = FakeClaude.requests[-1]["body"]["system"]
+        self.assertIn(llm.MENAGE_RULE + "Dernier relevé : à 14:09. Canapé : canette ×3.", system)
 
     def test_culture_plafonnee(self):
         llm.CULTURE.write_text("a" * (llm.CULTURE_MAX + 500), encoding="utf-8")
@@ -878,7 +901,7 @@ class Claude(Base):
         self.assertEqual(llm.reply("Ça va ?", {}), "Je vais bien !")
         body = FakeClaude.requests[0]["body"]
         self.assertNotIn("tools", body)
-        self.assertEqual(body["system"], llm.REPLY_SYSTEM_CLAUDE)
+        self.assertEqual(body["system"], llm.REPLY_SYSTEM_CLAUDE + llm.HUMEUR_RULE)
 
     def test_ollama_n_a_pas_d_outils(self):
         llm._save(llm.CONFIG, {})
@@ -1085,7 +1108,8 @@ class Claude(Base):
         self.assertRegex(lines[6], r"^\[Claude\] en pause jusqu'à \d\d h \d\d : crédits Claude épuisés · Ollama prend le relais$")
         self.assertNotIn("sk-ant-test", "\n".join(lines))
         self.assertIn("écorche souvent les noms propres", FakeClaude.requests[0]["body"]["system"])
-        self.assertTrue(FakeClaude.requests[0]["body"]["system"].endswith("Réponds uniquement en JSON." + llm.TOOLS_RULE))
+        self.assertTrue(FakeClaude.requests[0]["body"]["system"].endswith(
+            "Réponds uniquement en JSON." + llm.TOOLS_RULE + llm.HUMEUR_RULE))
 
     def test_essai_montre_les_deux_series_sans_rien_retenir(self):
         FakeClaude.content = json.dumps({"phrases": [{"texte": "9 à 13 sur Ascent, c'est pas la honte."}], "notes": [4]})

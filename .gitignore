@@ -151,3 +151,6 @@ phospho_vue.json
 phospho_vue_log.jsonl*
 vue/
 gpu_led_log.jsonl*
+# Essai de la nouvelle voix de Phospho (voix_test.py) : son environnement et les fichiers son
+.phospho-voix/
+voix_essais/

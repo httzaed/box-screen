@@ -345,6 +345,17 @@ class Conversation(Dialogue):
         self.command("done", id=token)
         return result
 
+    def test_humeur_de_claude_dans_la_voix_pas_dans_la_bulle(self):
+        self.reply.return_value = "Dix objets sur le canapé, Hedi !"
+        with patch("phospho_llm.last_brain", return_value="claude"), \
+                patch("phospho_llm.derniere_humeur", return_value="agace"):
+            result = self.ask("C'est le bordel chez moi ?")
+        self.assertEqual(result["text"], "Dix objets sur le canapé, Hedi !")
+        self.assertEqual(result["speech_text"], "[agace] Dix objets sur le canapé, Hedi !")
+        with patch("phospho_llm.last_brain", return_value="ollama"), \
+                patch("phospho_llm.derniere_humeur", return_value="agace"):
+            self.assertEqual(self.ask("Et maintenant ?")["speech_text"], "Dix objets sur le canapé, Hedi !")
+
     def test_chaque_echange_est_garde_avec_sa_voie(self):
         self.reply.return_value = "Basquiat, c'est un peintre de New York."
         with patch("phospho_llm.last_brain", return_value="claude"):
@@ -529,3 +540,14 @@ class MotDeReveil(Dialogue):
         voice.settings.update(hidden=False, wake=False)
         self.assertFalse(self.command("wake_ok", model=True)["ok"])
         self.assertEqual(self.command("wake"), {})
+
+
+class NomPhospho(unittest.TestCase):
+    def test_nom_corrige(self):
+        self.assertEqual(voice.nom_phospho("T'es gentil, Fosfo."), "T'es gentil, Phospho.")
+        self.assertEqual(voice.nom_phospho("fosso mets du son"), "Phospho mets du son")
+        self.assertEqual(voice.nom_phospho("Phosfo ? Phospho !"), "Phospho ? Phospho !")
+
+    def test_autres_mots_intacts(self):
+        for texte in ("Le phosphore brille", "une fosse", "Fosfomycine", "photo"):
+            self.assertEqual(voice.nom_phospho(texte), texte)

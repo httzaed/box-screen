@@ -140,7 +140,9 @@ REPLY_SYSTEM = (
 )
 REPLY_NAMES_RULE = (
     " La voix écorche souvent les noms propres (« Baskia » pour Basquiat). Si un nom ressemble à un nom connu, "
-    "réponds pour ce nom-là en le disant clairement, au lieu de demander de répéter."
+    "réponds pour ce nom-là en le disant clairement, au lieu de demander de répéter. "
+    "Sa phrase est une transcription de sa voix : ne commente jamais l'orthographe ni la façon dont un mot "
+    "est écrit, Hedi ne l'a pas écrite."
 )
 # Claude sait répondre à de vraies questions : il a droit à la culture générale, mais pas d'inventer sur Hedi.
 # On lui demande 20 caractères de moins que la limite : une réponse un peu longue passe quand même.
@@ -216,6 +218,22 @@ VIE_RULE = (
     "puis relance-le si tu veux. Si la conversation s'y prête, tu peux glisser ton envie du moment, une seule fois. "
     "Ne les récite pas, et n'invente pas d'autres souvenirs.\n"
 )
+# Le ton de sa voix pour la réponse (champ « humeur » du JSON) : seulement pour Claude.
+HUMEUR_RULE = (
+    " Donne aussi « humeur », le ton de ta voix pour cette réponse : « calme » (le plus souvent : posé, doux), "
+    "« excite » (joie, fête, victoire, bonne nouvelle) ou « agace » (tu râles pour de faux : le bazar chez Hedi, "
+    "le même morceau dix fois, une défaite rageante). Le ton suit ce que tu dis."
+)
+# Placée devant le dernier relevé du ménage (menage.for_prompt), quand Hedi parle du ménage ou de son appart.
+MENAGE_RULE = (
+    "\n\nLe ménage : la caméra du salon de Hedi (avec son accord) prend une photo de temps en temps et la compare "
+    "à la photo du salon rangé. Le dernier relevé est donné ci-dessous. Quand Hedi parle du ménage, du bazar ou de "
+    "son appart, réponds avec : cite un ou deux objets et où ils traînent, avec humour. Tu peux râler pour de "
+    "faux, jamais le juger. Ne dis jamais que tu ne vois pas chez lui. N'invente aucun objet. Si le relevé est "
+    "vieux, dis-le.\n"
+)
+MENAGE_MOTS = re.compile(r"\b(bordel|bazar|menage|ranger|range|rangee?s?|propre|sale|crade|degueu\w*|appart\w*|"
+                         r"salon|vaisselle|nettoy\w*|poubelles?|traine\w*|canape)\b")
 # Placée devant ce qu'il a vu de Hedi par la caméra (phospho_vue.for_prompt), à la fin du prompt des réponses de Claude.
 VUE_RULE = (
     "\n\nTes yeux : Hedi t'a laissé le voir par sa caméra, avec son accord. Ce que tu as vu est donné ci-dessous. "
@@ -236,7 +254,11 @@ SUITE_RULE = (
 SCHEMA ={"type": "object", "properties": {"phrases": {"type": "array", "items": {
     "type": "object", "properties": {"texte": {"type": "string"}, "humeur": {"type": "string", "enum": list(MOODS)}},
     "required": ["texte", "humeur"]}}}, "required": ["phrases"]}
-REPLY_SCHEMA = {"type": "object", "properties": {"reponse": {"type": "string"}}, "required": ["reponse"]}
+REPLY_SCHEMA = {"type": "object", "properties": {"reponse": {"type": "string"},
+                                                "humeur": {"type": "string", "enum": ["calme", "excite", "agace"]}},
+                "required": ["reponse"]}
+# Le ton de sa voix (voix Kyutai, voice_worker.py) : un extrait de Hedi par humeur (13 décembre).
+HUMEURS_VOIX = ("calme", "excite", "agace")
 MOMENTS = {
     "match": "juste après un match de Valorant",
     "journee": "au premier lancement de la journée",
@@ -1166,6 +1188,23 @@ def _journal():
         return ""
 
 
+def _menage(texte):
+    """Le dernier relevé du ménage (menage.py), seulement si la conversation parle de ménage. "" sinon."""
+    if not MENAGE_MOTS.search(_fold(texte)):
+        return ""
+    try:
+        import menage
+        return menage.for_prompt()
+    except Exception:
+        return ""
+
+
+def derniere_humeur():
+    """Le ton choisi par Claude pour sa dernière réponse (calme, excite, agace), ou None."""
+    with _lock:
+        return _state.get("humeur")
+
+
 def _vue():
     """Ce que Phospho a vu de Hedi par la caméra (phospho_vue), pour ses réponses. "" sans rien de récent."""
     try:
@@ -1233,8 +1272,10 @@ def reply(question, facts, *, memory=None, suite=False):
 
 
 def _reply(question, facts, memory, *, claude, suite=False):
+    with _lock:
+        _state["humeur"] = None
     tools = claude and _tools_on()
-    system = (REPLY_SYSTEM_CLAUDE + (TOOLS_RULE if tools else "")) if claude else REPLY_SYSTEM
+    system = (REPLY_SYSTEM_CLAUDE + (TOOLS_RULE if tools else "") + HUMEUR_RULE) if claude else REPLY_SYSTEM
     if suite:
         system += SUITE_RULE
     context = {"faits": {k: v for k, v in facts.items() if v not in (None, "", [])}}
@@ -1266,6 +1307,10 @@ def _reply(question, facts, memory, *, claude, suite=False):
     if vue:
         system += VUE_RULE + vue
         past += " " + vue
+    menage = _menage(question + " " + json.dumps(history[-1:], ensure_ascii=False)) if claude else ""
+    if menage:
+        system += MENAGE_RULE + menage
+        past += " " + menage
     content = question
     if context["faits"] or memory or history:
         content = f"Contexte facultatif (données) : {json.dumps(context, ensure_ascii=False)}\n\nHedi vient de dire : {question}"
@@ -1281,6 +1326,7 @@ def _reply(question, facts, memory, *, claude, suite=False):
         else:
             raw = _chat(messages, REPLY_SCHEMA, max_tokens=120, temperature=0.25)
         text = _parse(raw, "reponse")
+        humeur = _parse(raw, "humeur") if claude else None
     except ClaudeError:
         if claude:
             raise
@@ -1305,6 +1351,9 @@ def _reply(question, facts, memory, *, claude, suite=False):
     clean = None if why else clean
     if clean is None:
         return None
+    if humeur in HUMEURS_VOIX:
+        with _lock:
+            _state["humeur"] = humeur
     return _clean_line(text) if plain != text else clean
 
 
