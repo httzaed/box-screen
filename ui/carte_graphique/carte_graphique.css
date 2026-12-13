@@ -1,0 +1,34 @@
+/* Carte graphique (gpu_led.py) : la 4e zone du panneau 03 Éclairage. Posée par carte_graphique.js juste
+   après #zone-behavior. Classes cg- seulement : le script du tableau règle toutes les .led-mode-btn,
+   .color-swatch et .palette de la page. Zone GPU choisie : #lighting.zone-gpu cache les réglages des
+   autres zones (le script du tableau peut les ré-afficher avec hidden=false, d'où les !important). */
+@media (min-width:501px){#lighting .zone-group{grid-template-columns:repeat(4,minmax(0,1fr))}#lighting .zone-btn{padding-left:10px;padding-right:10px}#lighting .zone-btn>span:first-child{font-size:13px;letter-spacing:.02em}}
+#lighting:not(.zone-gpu) > #cg{display:none}
+#lighting.zone-gpu > .lighting-modes,#lighting.zone-gpu > #music-routing,#lighting.zone-gpu > #keyboard-floor,
+#lighting.zone-gpu > #zone-behavior,#lighting.zone-gpu > #classic-effects,#lighting.zone-gpu > .palettes{display:none!important}
+#lighting .cg{display:grid;gap:10px}
+#lighting .cg-reglages{display:grid;gap:10px}
+#lighting .cg-reglages h3{margin:0}
+#lighting .cg-etat{margin:0}
+#lighting .cg-aide{margin:0;min-height:1.5em}
+#lighting .cg-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#lighting .cg-mode{min-height:36px;padding:5px 8px;font-size:11px;text-align:center;overflow:hidden;text-overflow:ellipsis}
+#lighting .cg-couleurs{display:flex;align-items:center;gap:12px}
+#lighting .cg-etiq{flex:0 0 110px;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+#lighting .cg-teintes{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#lighting .cg-teinte{width:30px;height:22px;padding:0;border:0;border-radius:0;cursor:pointer;transform:skewX(-14deg);transition:transform .12s}
+#lighting .cg-teinte:hover{transform:skewX(-14deg) translateY(-3px)}
+#lighting .cg-teinte.cg-on{box-shadow:0 0 0 2px #020403,0 0 0 4px #fff}
+#lighting .cg-teinte:focus-visible,#lighting .cg-comme:focus-visible{outline:2px solid var(--grn);outline-offset:3px}
+#lighting .cg-comme{height:22px;padding:0 7px;border:1px solid var(--line);background:var(--pan);color:var(--dim);font:11px Consolas,'Cascadia Mono',monospace;cursor:pointer}
+#lighting .cg-comme.cg-on{border-color:var(--grn);color:var(--grn)}
+#lighting .cg-autre input{width:34px;height:24px;padding:1px;border:1px solid var(--line);background:var(--pan);cursor:pointer}
+#lighting .cg-ligne{display:flex;align-items:center;gap:12px;min-height:28px}
+#lighting .cg-ligne label{flex:0 0 110px;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+#lighting .cg-ligne input{flex:1;min-width:0}
+#lighting .cg-ligne .cg-val{min-width:40px;text-align:right;color:var(--grn);font:12px Consolas,'Cascadia Mono',monospace}
+#lighting .cg-ligne.cg-sans{opacity:.35}
+#lighting .cg-pied{display:flex;align-items:center;gap:12px}
+#lighting .cg-note{font-size:12px;color:var(--dim)}
+#lighting .cg-note.cg-refus{color:var(--amb)}
+#lighting .cg.cg-off .cg-reglages{display:none}

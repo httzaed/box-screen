@@ -245,6 +245,7 @@ function updateLeds() {
   const rhythmLabels = {kick: 'kicks', snare: 'caisse claire', high: 'charleys'};
   document.querySelectorAll('.zone-btn').forEach(card => {
     const key = card.dataset.zone, zone = key === 'fans' ? 'fan' : key;
+    if (key === 'gpu') return;   // la case GPU est tenue par ui/carte_graphique/carte_graphique.js
     const mode = state.led[zone + '_mode'];
     const rhythm = state.led.rhythm_mode || 'impacts';
     let effect = document.querySelector(`.led-mode-btn[data-led-mode="${mode}"]`)?.textContent || '—';
