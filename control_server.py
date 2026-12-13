@@ -84,7 +84,17 @@ def _sse_broadcast(event_type, data):
                 # Non-blocking put with size limit
                 client_queue.put_nowait(message_bytes)
             except queue.Full:
-                dead_queues.append(client_queue)
+                # Page en retard (fenêtre figée un moment) : on jette le plus vieux message et on garde la page.
+                # Avant, elle était retirée de la liste sans que la connexion se ferme : la page croyait être
+                # connectée, ne recevait plus rien (ni beats ni paroles) et Phospho arrêtait de danser.
+                try:
+                    client_queue.get_nowait()
+                except queue.Empty:
+                    pass
+                try:
+                    client_queue.put_nowait(message_bytes)
+                except queue.Full:
+                    pass
             except Exception:
                 dead_queues.append(client_queue)
 
@@ -548,6 +558,27 @@ class _Handler(BaseHTTPRequestHandler):
             elif p == "/api/blindtest/carnet":
                 import blindtest
                 self._send(200, "application/json", json.dumps(blindtest.carnet(), ensure_ascii=False))
+            elif p == "/api/mixage/job":
+                if self.client_address[0] != "127.0.0.1" or self.headers.get("Origin"):
+                    self._send(403, "application/json", "null")
+                    return
+                import mixage
+                self._send(200, "application/json", json.dumps(mixage.job()))
+            elif p.startswith("/api/mixage/"):
+                import mixage
+                elements = p.strip("/").split("/")
+                origin = self.headers.get("Origin", "")
+                if (self.client_address[0] != "127.0.0.1" or len(elements) != 4
+                        or (origin and not re.fullmatch(r"chrome-extension://[a-p]{32}", origin))):
+                    self._send(404, "application/json", "null")
+                elif elements[3] == "etat":
+                    self._send(200, "application/json", json.dumps(mixage.etat(elements[2])))
+                else:
+                    piste = mixage.piste(elements[2], elements[3])
+                    if piste:
+                        self._send(200, "audio/ogg", piste.read_bytes())
+                    else:
+                        self._send(404, "text/plain", "")
             elif p == "/api/analyse/job":
                 # Atelier IA seulement (align_worker) : le prochain morceau à analyser (structure sonore)
                 if self.client_address[0] != "127.0.0.1" or self.headers.get("Origin"):
@@ -635,6 +666,15 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 import reglages
                 self._send(200, "application/json", json.dumps(reglages.etat(), ensure_ascii=False))
+            elif p == "/api/gpu":
+                # Les LED de la carte graphique (gpu_led.py, panneau 03 Éclairage) : le PC seulement
+                origin = self.headers.get("Origin")
+                if (self.client_address[0] != "127.0.0.1"
+                        or (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"))):
+                    self._send(403, "application/json", "{}")
+                    return
+                import gpu_led
+                self._send(200, "application/json", json.dumps(gpu_led.etat(), ensure_ascii=False))
             elif p=="/api/ia/status":
                 from ia_workers import workers
                 self._send(200, "application/json", json.dumps(workers.status()))
@@ -969,6 +1009,20 @@ class _Handler(BaseHTTPRequestHandler):
                     import etapes
                     self._send(200, "application/json", json.dumps(etapes.essai(), ensure_ascii=False))
                     return
+                if parts == ["api", "gpu"]:
+                    # Un réglage des LED de la carte graphique (gpu_led.py) : posé par son fil, sans attendre
+                    if (not self._local_panel_post() or self.headers.get_content_type() != "application/json"
+                            or not 0 < int(self.headers.get("Content-Length", 0) or 0) <= 2048):
+                        self._send(403, "application/json", "{}")
+                        return
+                    import gpu_led
+                    try:
+                        result = gpu_led.regler(_read_json_body(self))
+                    except ValueError as exc:
+                        self._send(400, "application/json", json.dumps({"erreur": str(exc)}, ensure_ascii=False))
+                        return
+                    self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
+                    return
                 if parts == ["api", "reglages"]:
                     # La page de réglages (touche U) : un réglage à la fois, dans son fichier (reglages.py)
                     if (not self._local_panel_post() or self.headers.get_content_type() != "application/json"
@@ -1008,17 +1062,28 @@ class _Handler(BaseHTTPRequestHandler):
                         result = {"ok": recoit[parts[2]](body)}
                     self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
-                if parts in (["api", "analyse", "result"], ["api", "analyse", "heartbeat"]):
+                if parts == ["api", "mixage", "ouvrir"]:
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import lyrics_source
+                    import mixage
+                    self._send(200, "application/json", json.dumps(mixage.demander(lyrics_source.youtube_now())))
+                    return
+                if k in ("analyse", "mixage") and len(parts) == 3 and parts[2] in ("result", "heartbeat"):
                     # Atelier IA : même contrôle que les extraits juste en dessous
                     if (self.client_address[0] != "127.0.0.1" or self.headers.get("Origin")
                             or self.headers.get_content_type() != "application/json"
                             or not 0 < int(self.headers.get("Content-Length", 0)) <= 100_000):
                         self._send(403, "application/json", "false")
                         return
-                    import analyse_son
+                    if k == "mixage":
+                        import mixage as atelier
+                    else:
+                        import analyse_son as atelier
                     body = _read_json_body(self)
-                    ok = (analyse_son.finish(body) if parts[2] == "result"
-                          else analyse_son.heartbeat(body.get("id")))
+                    ok = (atelier.finish(body) if parts[2] == "result"
+                          else atelier.heartbeat(body.get("id")))
                     self._send(200, "application/json", json.dumps(ok))
                     return
                 if parts in (["api", "extraits", "result"], ["api", "extraits", "heartbeat"]):
@@ -1310,9 +1375,10 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(200,"application/json",'{"ok":true}')
                     return
                 if k=="youtube-position":
-                    _do_youtube_position(self)
+                    video_mixage = _do_youtube_position(self)
+                    import mixage
                     # Phospho DJ : une vidéo en attente part dans la réponse, l'extension l'ouvre dans cet onglet
-                    reply = {"ok": True}
+                    reply = {"ok": True, "mixage": mixage.ouvrir(video_mixage)}
                     try:
                         import phospho_dj
                         address = phospho_dj.seen()
@@ -1670,6 +1736,7 @@ def _do_youtube_position(self):
                 )
                 if video_changed:
                     print(f"[YT] {artist} — {title} @ {float(position):.1f}s")
+                return video_id
             except ImportError:
                 pass  # lyrics_source not available
     except Exception as e:
