@@ -17,11 +17,11 @@ VISAGE_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/f
               "float16/1/face_landmarker.task")
 
 
-BIG_WHISPER = "large-v3-turbo"     # le même nom que BIG_MODEL dans voice_worker.py
+BIG_WHISPER = "large-v3"     # le même nom que BIG_MODEL dans voice_worker.py
 
 
 def whisper():
-    """Télécharge le gros Whisper des demandes (environ 1,6 Go). voice_worker.py le charge au prochain lancement."""
+    """Télécharge le gros Whisper des demandes (environ 3 Go). voice_worker.py le charge au prochain lancement."""
     if not (ENV / "voix.ready").is_file():
         raise RuntimeError("Atelier voix absent : lance d'abord py -3.12 ia_setup.py voix")
     code = f"from faster_whisper import download_model\nprint(download_model({BIG_WHISPER!r}))\n"

@@ -115,8 +115,8 @@ test('le rouge suit le dashboard : Valorant ouvert, pas seulement en partie', ()
   assert.ok(html.includes("const t = (co.valo ?? co.in_game) ? 'valo' : 'normal';"));
 });
 
-test('le mode vitre : tous les effets hors partie, coupés en partie (2 images/s)', () => {
-  assert.ok(html.includes('const VITRE_IPS_JEU = 2;'));
+test('le mode vitre : tous les effets hors partie, coupés en partie (30 images/s)', () => {
+  assert.ok(html.includes('const VITRE_IPS_JEU = 30;'));
   assert.ok(html.includes('const jeu = !!(modeVitre && S.co && S.co.in_game);'), 'la page du téléphone ne ralentit jamais');
   assert.ok(html.includes("document.body.classList.toggle('repos', jeu)"));
   assert.ok(html.includes('body.holo #ph{filter:drop-shadow(0 0 3px var(--grn))'), 'la lueur est revenue');

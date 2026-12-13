@@ -438,8 +438,8 @@ body.vitre.repos #holo-balai{display:none}
     suivante();
   }
   // L'image suivante : à chaque image de l'écran. Mode vitre, pendant une partie de Valorant :
-  // seulement 2 images par seconde et effets coupés (classe repos), pour laisser la carte graphique au jeu.
-  const VITRE_IPS_JEU = 2;
+  // effets coupés (classe repos) et 30 images par seconde (2 avec la 3060 ; 30 depuis la 4090, 13 décembre).
+  const VITRE_IPS_JEU = 30;
   function suivante() {
     if (document.hidden) return;
     const jeu = !!(modeVitre && S.co && S.co.in_game);

@@ -12,8 +12,9 @@ Il te reconnaît (11 décembre, vue_visage.py) : chaque visage est comparé au t
 960 x 540 (en 480 x 270, ton visage est trop petit). Seul ton visage compte (présence, regard) ; les autres sont
 seulement comptés (champ « autres »). Sans modèle ou sans visage enregistré : le plus grand visage, comme avant.
 
-La télé de la chambre (11 décembre) : quand la page la regarde (consigne « tele »), l'image est réduite en 48 x 36 cases
-(un chiffre de luminosité par case, en miroir, cadre 4/3 au centre) et envoyée à POST /api/vue/tele, 5 fois par seconde.
+La télé de la chambre (11 décembre) : quand la page la regarde (consigne « tele »), l'image est réduite en 96 x 72 cases
+(un chiffre de luminosité par case, en miroir, cadre 4/3) et envoyée à POST /api/vue/tele, 5 fois par seconde.
+Le cadre suit le visage de Hedi (13 décembre, `Cadrage`) : zoom sur lui, image éclaircie (`TELE_GAMMA`).
 Rien n'est gardé, ni ici ni sur le serveur (seulement la dernière image en cases, en mémoire).
 
 Photo : seulement après le oui de Hedi (O pendant la demande). Une image en 1280 px, décrite par Ollama
@@ -47,7 +48,11 @@ LISSAGE = 0.35                               # 0 : immobile, 1 : pas de lissage
 VU_APRES = 0.3                               # s de visage pour dire « il est là »
 PARTI_APRES = 4                              # s sans visage pour dire « il n'est plus là » (tête tournée, main devant)
 CREATION = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-TELE_L, TELE_H, TELE_IPS = 48, 36, 5         # la télé de la chambre : cases (4/3) et images par seconde
+TELE_L, TELE_H, TELE_IPS = 96, 72, 5         # la télé de la chambre : cases (4/3) et images par seconde
+TELE_CADRE = 2.6                             # hauteur du cadre de la télé : 2,6 fois la hauteur du visage
+TELE_LISSE = 0.2                             # le cadre suit le visage en douceur (0 : immobile, 1 : d'un coup)
+TELE_PERDU = 3                               # s sans visage avant que le cadre se desserre sur toute l'image
+TELE_GAMMA = 0.65                            # moins de 1 : image plus claire (les ombres remontent)
 
 CONSIGNE = (
     "This photo was taken by the webcam on Hedi's desk, with his permission. Hedi is the man in front of the camera. "
@@ -294,25 +299,67 @@ def image_rgb(octets, flux):
     return np.frombuffer(octets, np.uint8).reshape(flux.h, flux.l, 3)
 
 
-def tele_grille(image, l=TELE_L, h=TELE_H):
+class Cadrage:
+    """Le cadre de la télé : un rectangle 4/3 centré sur le visage de Hedi, lissé d'une image à l'autre.
+    Visage perdu : le cadre reste où il était TELE_PERDU s, puis se desserre doucement sur toute l'image."""
+
+    def __init__(self):
+        self.c = None                                # (centre x, centre y, hauteur) en pixels
+        self.vu = None
+
+    def suivre(self, points, hauteur, largeur, t):
+        """points : les repères du visage (0 à 1) ou None. Renvoie (y0, x0, h, l) en pixels, dans l'image."""
+        haut_max = min(hauteur, largeur * 3 / 4)
+        if points:
+            xs = [p[0] * largeur for p in points]
+            ys = [p[1] * hauteur for p in points]
+            fh = max(max(ys) - min(ys), 1.0)
+            cible = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2 + fh * 0.15, fh * TELE_CADRE)
+            self.vu = t
+        elif self.c is not None and self.vu is not None and t - self.vu < TELE_PERDU:
+            cible = self.c
+        else:
+            cible = (largeur / 2, hauteur / 2, haut_max)
+        if self.c is None:
+            self.c = cible
+        else:
+            self.c = tuple(a + (b - a) * TELE_LISSE for a, b in zip(self.c, cible))
+        cx, cy, ch = self.c
+        ch = max(min(ch, haut_max), min(TELE_H * 2, haut_max))
+        cl = ch * 4 / 3
+        x0 = min(max(cx - cl / 2, 0), largeur - cl)
+        y0 = min(max(cy - ch / 2, 0), hauteur - ch)
+        return int(y0), int(x0), int(ch), int(cl)
+
+
+def tele_grille(image, l=TELE_L, h=TELE_H, cadre=None):
     """L'image pour la télé de la chambre : l x h cases, un chiffre par case (0 noir, 9 clair), en miroir comme
-    une webcam, cadre 4/3 au centre. Canal le plus clair de chaque pixel (sous les lampes rouges, le rouge
-    porte l'image), contraste étiré sur l'image entière. None si l'image est trop petite."""
+    une webcam. cadre : (y0, x0, hauteur, largeur) en pixels (Cadrage), sinon le plus grand 4/3 au centre.
+    Canal le plus clair de chaque pixel (sous les lampes rouges, le rouge porte l'image), contraste étiré
+    sur l'image, puis éclairci (TELE_GAMMA). None si l'image est trop petite."""
     import numpy as np
     img = np.asarray(image)
     if img.ndim != 3 or img.shape[2] < 3:
         return None
     hauteur, largeur = img.shape[:2]
-    b = min(hauteur // h, largeur // l)              # cases carrées : b x b pixels
-    if b < 1:
+    if cadre is None:
+        ch = min(hauteur, largeur * 3 // 4)
+        cl = min(largeur, ch * 4 // 3)
+        cadre = ((hauteur - ch) // 2, (largeur - cl) // 2, ch, cl)
+    y0, x0, ch, cl = cadre
+    y0, x0 = max(0, int(y0)), max(0, int(x0))
+    ch, cl = min(int(ch), hauteur - y0), min(int(cl), largeur - x0)
+    if ch < h or cl < l:
         return None
-    y0, x0 = (hauteur - h * b) // 2, (largeur - l * b) // 2
-    zone = img[y0:y0 + h * b, x0:x0 + l * b, :3].max(axis=2)
-    cases = zone.reshape(h, b, l, b).mean(axis=(1, 3))[:, ::-1]
-    lo, hi = np.percentile(cases, (3, 97))
+    zone = img[y0:y0 + ch, x0:x0 + cl, :3].max(axis=2).astype(np.float32)
+    ly = np.linspace(0, ch, h + 1).astype(int)
+    lx = np.linspace(0, cl, l + 1).astype(int)
+    somme = np.add.reduceat(np.add.reduceat(zone, ly[:-1], axis=0), lx[:-1], axis=1)
+    cases = (somme / np.outer(np.diff(ly), np.diff(lx)))[:, ::-1]
+    lo, hi = np.percentile(cases, (2, 98))
     hi = max(hi, lo + 12)                            # image presque unie : pas de bruit gonflé
-    n = np.clip((cases - lo) / (hi - lo), 0, 0.999)
-    return ((n * 10).astype(np.uint8) + 48).tobytes().decode("ascii")
+    n = np.clip((cases - lo) / (hi - lo), 0, 1) ** TELE_GAMMA
+    return (np.minimum(n * 10, 9.999).astype(np.uint8) + 48).tobytes().decode("ascii")
 
 
 def nombre(v, defaut, lo, hi):
@@ -356,10 +403,15 @@ def decrire(fichier, modele, avant="", decor=""):
     corps = json.dumps({
         "model": modele, "prompt": consigne, "images": [base64.b64encode(fichier.read_bytes()).decode()],
         "format": SCHEMA, "stream": False, "keep_alive": 0,          # la carte graphique est libérée juste après
-        "options": {"temperature": 0.2, "num_predict": 400},     # bas : il invente moins (néon bleu, 10 décembre)
+        # temperature basse : il invente moins (néon bleu, 10 décembre). num_ctx : sans lui, Ollama donne 32 768 de
+        # mémoire de travail au modèle, et le 30b (13 décembre) ne tient plus sur la carte (29 Go au lieu de 19).
+        "options": {"temperature": 0.2, "num_predict": 400, "num_ctx": 8192},
     }).encode()
-    with urlopen(Request(OLLAMA, corps, {"Content-Type": "application/json"}), timeout=240) as r:
-        return lire_reponse(json.load(r).get("response", ""))
+    try:
+        with urlopen(Request(OLLAMA, corps, {"Content-Type": "application/json"}), timeout=240) as r:
+            return lire_reponse(json.load(r).get("response", ""))
+    except TimeoutError:
+        raise RuntimeError("Ollama n'a pas fini en 4 min (carte graphique ou processeur trop occupés)") from None
 
 
 def faire_photo(camera, c):
@@ -407,6 +459,7 @@ def main():
     consigne.start()
     print("[VUE ATELIER] atelier : prêt · caméra fermée tant que tu n'appuies pas sur O", flush=True)
     camera, nom, flux, suivi, pistes = None, None, None, Suivi(), vue_visage.Pistes()
+    cadrage = Cadrage()
     reco, reco_dit = vue_visage.Reconnaissance(), None
     dernier_envoi = dernier_tele = 0.0
     while not stop.is_set():
@@ -478,7 +531,8 @@ def main():
         if c.get("tele") and image is not None and t - dernier_tele >= 1 / TELE_IPS:
             dernier_tele = t                        # la télé de la chambre : la page la regarde
             try:
-                g = tele_grille(image)
+                cadre = cadrage.suivre(hedi["points"] if hedi else None, image.shape[0], image.shape[1], t)
+                g = tele_grille(image, cadre=cadre)
                 if g:
                     api("tele", {"g": g}, timeout=1)
             except (OSError, ValueError):
