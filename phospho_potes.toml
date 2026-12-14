@@ -1,0 +1,32 @@
+# Les potes de Hedi et la pudeur de Phospho (phospho_potes.py). Relu quand il change.
+# Champs : {prenom} {jours} {titre} {artiste} {score} {qui}. Une phrase dont un champ manque n'est pas choisie.
+
+# Un visage inconnu est là depuis un moment (un seul, avec Hedi) : Phospho se présente.
+demande = [
+    "Salut, moi c'est Phospho ! Je ne te connais pas. Tu veux que je me souvienne de toi ? Dis « Phospho, je m'appelle » et ton prénom.",
+    "Oh, un nouveau visage ! Je suis Phospho. Si tu veux que je te reconnaisse la prochaine fois, dis « Phospho, je m'appelle » et ton prénom.",
+]
+# « Phospho, retiens-moi » ou « tu me reconnais ? » par un visage inconnu
+demande_prenom = ["Avec plaisir ! Dis « Phospho, je m'appelle » et ton prénom, en regardant la caméra."]
+pas_reconnu = ["Non, je ne crois pas qu'on se connaisse. Dis « Phospho, je m'appelle » et ton prénom, et je te retiens."]
+# Le prénom est dit : il regarde le visage quelques secondes
+regarde = ["Enchanté {prenom} ! Bouge pas deux secondes, que je retienne ton visage.",
+           "{prenom}, noté ! Reste face à la caméra deux secondes."]
+retenu = ["C'est bon {prenom}, je me souviendrai de toi !", "Voilà {prenom}, je te reconnaîtrai la prochaine fois !"]
+rate = ["J'ai pas réussi à bien te voir, {prenom}. On réessaie plus tard ?"]
+plusieurs = ["Vous êtes plusieurs devant la caméra, je ne sais pas qui parle. Un seul visage à la fois, et redis ton prénom ?"]
+refus = ["Pas de souci, je ne retiens rien.", "D'accord, je t'oublie déjà."]
+oublie = ["C'est fait, {prenom}, je ne me souviens plus de toi.", "Oublié, {prenom}. Ton visage est effacé."]
+reconnu = ["Évidemment, {prenom} !", "Bien sûr que je te reconnais, {prenom} !"]
+
+# Un pote revient (pas vu depuis 3 h au moins)
+salut = ["Salut {prenom} !", "Hé, {prenom} est là !", "Re {prenom} !"]
+salut_morceau = ["Salut {prenom} ! La dernière fois, on écoutait <titre>{titre}</titre> de <titre>{artiste}</titre>."]
+salut_blindtest = ["Salut {prenom} ! Ton record au blind test ici : {score} points. On le bat ?"]
+
+# Hedi seul, un pote pas vu depuis longtemps (au moins 2 visites avant)
+nouvelles = ["Ça fait {jours} jours sans visite de {prenom}. Tu as des nouvelles ?"]
+
+# La pudeur : les invités sont partis, Hedi est seul devant l'écran, et Phospho a gardé quelque chose pour lui
+rien_dit = ["J'ai rien dit devant {qui}, hein. Je sais tenir ma langue.", "Je me suis tenu à carreau devant {qui}. T'as vu ?"]
+rien_dit_menage = ["J'ai rien dit devant {qui} pour le salon. Mais maintenant qu'on est seuls…"]

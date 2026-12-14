@@ -358,7 +358,26 @@ class Conversation(Dialogue):
                 patch("phospho_llm.derniere_humeur", return_value="agace"):
             self.assertEqual(self.ask("Et maintenant ?")["speech_text"], "Dix objets sur le canapé, Hedi !")
 
+    def test_cerveau_local_sa_voie_et_son_humeur(self):
+        self.reply.return_value = "Tranquille, et toi ?"
+        with patch("phospho_llm.last_brain", return_value="local"), \
+                patch("phospho_llm.derniere_humeur", return_value="excite"):
+            result = self.ask("Coucou, ça va ?")
+        self.assertEqual(result["voie"], "local")
+        self.assertEqual(result["text"], "Tranquille, et toi ?")
+        self.assertEqual(result["speech_text"], "[excite] Tranquille, et toi ?")
+
+    def test_les_potes_passent_avant_les_commandes(self):
+        with patch("phospho_potes.entendu", return_value="Enchanté Sam ! Bouge pas deux secondes."):
+            result = self.ask("Phospho, je m'appelle Sam")
+        self.assertEqual(result["text"], "Enchanté Sam ! Bouge pas deux secondes.")
+        self.assertEqual(result["voie"], "commande")
+        self.reply.assert_not_called()
+        with patch("phospho_potes.entendu", return_value=None):
+            self.assertEqual(self.ask("Quelle heure est-il ?")["voie"], "commande")
+
     def test_humeur_des_reponses_ecrites_dans_la_voix_pas_dans_la_bulle(self):
+        self.enterContext(patch("phospho_humeur.record"))
         result = self.ask("T'es mimi.")                                   # compliment_mimi : humeur = "excite"
         self.assertEqual(result["text"], "Merci. Tu vas me faire rougir des pixels.")
         self.assertEqual(result["speech_text"], "[excite] Merci. Tu vas me faire rougir des pixels.")

@@ -809,6 +809,34 @@ donnees = "pc"
 
 # ── Minuteur ────────────────────────────────────────────────────────────────
 
+# ── La radio de Phospho (phospho_radio.py, 14 décembre) ────────────────────
+
+[[question]]
+nom = "radio_lancer"
+humeur = "excite"
+dit = ["lance la radio", "mets la radio", "allume la radio", "demarre la radio", "mets nous la radio",
+       "lance ta radio", "mets ta radio", "allume ta radio", "on ecoute la radio", "fais nous la radio",
+       "=radio", "=la radio",
+]
+reponse = [
+    "{nom} prend l'antenne {quand} !",
+    "C'est parti pour {nom}, {quand}.",
+]
+action = "radio_lancer"
+hors_partie = true
+
+[[question]]
+nom = "radio_couper"
+dit = ["coupe la radio", "arrete la radio", "eteins la radio", "stop la radio", "ferme la radio",
+       "coupe ta radio", "arrete ta radio", "eteins ta radio", "fin de la radio",
+]
+reponse = [
+    "D'accord, dernier morceau et je rends l'antenne.",
+    "Ça marche, la radio s'arrête à la fin de ce morceau.",
+]
+sinon = "La radio n'est pas allumée, Hedi."
+action = "radio_couper"
+
 [[question]]
 nom = "dj"
 humeur = "excite"

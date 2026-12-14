@@ -158,3 +158,8 @@ gpu_led_log.jsonl*
 # Essai de la nouvelle voix de Phospho (voix_test.py) : son environnement et les fichiers son
 .phospho-voix/
 voix_essais/
+# Essai des cerveaux locaux (essai_cerveau.py) : tes vraies questions y sont
+essai_cerveau/
+# La radio de Phospho (phospho_radio.py)
+phospho_radio.json
+phospho_radio_log.jsonl*

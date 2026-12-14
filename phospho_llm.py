@@ -8,6 +8,18 @@ Deux cerveaux :
   - Ollama, sur la carte graphique (API http://127.0.0.1:11434) : sans clé, sans réseau, crédits épuisés,
     ou limite du jour atteinte ("claude_daily" appels). Là, rien ne sort du PC.
 Si Claude ne répond pas, Ollama prend le relais tout seul et Claude est redemandé un peu plus tard.
+
+Le cerveau local (14 décembre, depuis la 4090) : pour tes questions à la voix, un gros modèle d'Ollama
+("local_model", Mistral Small 3.2 choisi par Hedi après essai_cerveau.py) répond d'abord, avec le même contexte
+que Claude (culture, journal, ménage, ce qu'il a vu, humeur de la voix). Il n'a pas d'outils (à l'essai, il
+n'en appelait aucun et inventait « j'ai lancé ») : les données de ta musique, de tes matchs et de ton PC lui sont
+données toutes prêtes (_donnees_locales). Il passe la main à Claude (champ « claude ») pour la culture, la
+politique, une phrase qu'il ne comprend pas ou une action à faire ; une demande d'action (ACTION) va directement
+chez Claude ; sa réponse garde les garde-fous des noms et des chiffres, et une réponse refusée part chez Claude.
+Claude absent : le local répond quand même. Réglage "local" (page de réglages, U). Les phrases des moments, leur
+relecture et le journal de la nuit passent aussi par lui d'abord (_chat), Claude en secours ; les remarques sur
+les photos restent à Claude (choix de Hedi). Le local sort de la carte
+graphique en partie et avant un relevé du ménage (liberer_local).
 Vérifier la clé : python3 phospho_llm.py --claude
 Avec Claude, les phrases des moments sont écrites après réflexion, et si aucune ne passe la relecture,
 une seconde série est demandée (une seule fois).
@@ -46,6 +58,7 @@ la raison de chaque rejet et la note de relecture, et la phrase dite. Les questi
 
 import json
 import re
+import sys
 import threading
 import time
 import unicodedata
@@ -79,7 +92,7 @@ CLAUDE_PAUSE_LONG = 60 * 60   # clé refusée, crédits épuisés ou modèle inc
 # Voir phospho_outils.py. false : il répond avec le seul contexte, comme avant.
 DEFAULTS = {"enabled": True, "models": ["qwen3.5:9b", "gemma3:4b", "qwen3:4b"], "keep_alive": "10m",
             "claude": True, "claude_key": "", "claude_model": "claude-sonnet-5-5", "claude_daily": 300,
-            "claude_workspace": "", "claude_outils": True}
+            "claude_workspace": "", "claude_outils": True, "local": True, "local_model": "mistral-small3.2:24b"}
 TOOL_ROUNDS = 2               # allers-retours d'outils au plus par question (chacun est un appel de plus)
 # Prix en dollars par million de tokens (lus, écrits), relevés le 5 décembre 2026 : pour l'estimation du jour.
 CLAUDE_PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0)}
@@ -263,6 +276,47 @@ REPLY_SCHEMA = {"type": "object", "properties": {"reponse": {"type": "string"},
                 "required": ["reponse"]}
 # Le ton de sa voix (voix Kyutai, voice_worker.py) : un extrait de Hedi par humeur (13 décembre).
 HUMEURS_VOIX = ("calme", "excite", "agace")
+# La pudeur (14 décembre, phospho_potes.py) : quelqu'un d'autre est devant l'écran avec Hedi
+PUDEUR_RULE = (
+    "\n\nHedi n'est pas seul : quelqu'un d'autre est devant l'écran avec lui (donné ci-dessous). Sois discret : "
+    "ne parle pas de ce qu'il écoute, de son appart, de ton journal ni de ce que tu as vu de lui, sauf s'il le "
+    "demande lui-même. Tu peux saluer ses invités et être drôle avec eux.\n"
+)
+
+# ── Le cerveau local (14 décembre) ──
+LOCAL_CTX = 8192              # contexte d'Ollama : la consigne entière tient (essai du 14 décembre : 100 % sur la carte)
+LOCAL_RULE = (
+    " Tu tournes en local, sur le PC de Hedi. Tu réponds au quotidien : discuter avec lui, sa musique, ses "
+    "matchs, son PC, son appart, toi et ta vie. Une autre version de toi, plus savante, prend le reste. "
+    "Mets « claude » à true et laisse « reponse » vide dans ces cas : une question de culture générale, "
+    "d'histoire, de politique, de science ou d'actualité (qui est X, c'est quoi Y, combien de...) ; une phrase "
+    "coupée, sans queue ni tête ou mal transcrite, dont tu n'es pas sûr du sens ; une demande de lancer, mettre, "
+    "ouvrir ou régler quelque chose (tu ne peux pas le faire, l'autre version oui) ; une question qui demande "
+    "une vraie réflexion, ou un chiffre qui n'est pas dans les données. Dans le doute, true. Sinon « claude » à "
+    "false et tu réponds. N'invente aucun fait : rien sur Hedi qui ne soit dans les données, rien sur toi qui ne "
+    "soit dans ton journal, aucun nom ni chiffre absent du contexte. Ne dis jamais que tu as lancé, mis, ouvert "
+    "ou réglé quelque chose."
+)
+LOCAL_SCHEMA = {"type": "object", "properties": {"reponse": {"type": "string"},
+                                                "humeur": {"type": "string", "enum": list(HUMEURS_VOIX)},
+                                                "claude": {"type": "boolean"}},
+                "required": ["reponse", "claude"]}
+# Une demande d'action qui n'a pas été reconnue comme commande : seul Claude a les outils pour la faire.
+ACTION = re.compile(r"\b(?:mets?|mettre|lance[rz]?|joue[rz]?|ouvre|ouvrir|baisse[rz]?|monte[rz]?|coupe[rz]?|remets|"
+                    r"remettre|demarre[rz]?)(?: moi| nous)? (?:du|de la|des|de l|le|la|les|un|une|l|discord|chrome|"
+                    r"valo\w*|youtube)\b|^(?:mais|mes|met) (?:du|de la|des|le dernier)\b")
+# Ce qu'il annonce avoir fait : sans outil, c'est faux
+ANNONCE = re.compile(r"\b(?:j'ai|je t'ai|je viens de) (?:bien )?(?:lance|mis\b|ouvert|coupe|baisse|monte|regle|remis)")
+# Les données données toutes prêtes au local, selon le sujet de la question (outils en lecture seule)
+DONNEES_MOTS = {
+    "musique": re.compile(r"\b(musiques?|morceaux?|chansons?|sons|artistes?|ecout\w*|titres?|albums?|playlist|wrapped)\b"),
+    "matchs": re.compile(r"\b(valo\w*|matchs?|parties|games?|kills?|morts?|rang|rr|headshots?|hs|clutch\w*|maps?|"
+                         r"agents?|elo|ranked|classees?|victoires?|defaites?|winrate)\b"),
+    "pc": re.compile(r"\b(pc|ordi\w*|processeur|cpu|gpu|carte graphique|ram|memoire|temperatures?|chauffe\w*|"
+                     r"rame\w*|lag\w*|ventilos?|ventilateurs?)\b"),
+}
+DONNEES_JOURS = ((re.compile(r"\baujourd ?hui|ce matin|ce soir\b"), 1), (re.compile(r"\bhier\b"), 2),
+                 (re.compile(r"\bmois\b"), 30), (re.compile(r"\bannee|\ban\b|depuis le debut\b"), 365))
 MOMENTS = {
     "match": "juste après un match de Valorant",
     "journee": "au premier lancement de la journée",
@@ -279,7 +333,9 @@ _state = {"available": None, "checked": 0.0, "model": None, "last": "", "last_at
           "loaded": False, "music_seen": None, "music_event": None, "soir_retry_at": 0.0, "souvenir_retry_at": 0.0, "gout_retry_at": 0.0, "gout_retry_key": None,
           # Claude : pause après une erreur, dernière erreur, formes de demande refusées, et qui a répondu en dernier
           "claude_retry_at": 0.0, "claude_error": "", "claude_refused": (), "brain": None, "used": None,
-          "claude_tools_off": False}                # l'API a refusé les outils : sans eux jusqu'au prochain lancement
+          "claude_tools_off": False,
+          # le cerveau local : installé (vu par /api/tags, revu toutes les 60 s), chargé dans la carte
+          "local_ok": None, "local_checked": 0.0, "local_loaded": False, "local_rendu": None}                # l'API a refusé les outils : sans eux jusqu'au prochain lancement
 _thread = None
 _stop = threading.Event()
 
@@ -311,7 +367,7 @@ def configure(body):
     """Réglages venus du dashboard : enabled, model (Ollama), et pour Claude claude, claude_model, claude_daily,
     claude_outils (page de réglages, touche U). La clé et le workspace ne passent jamais par ici."""
     cur = settings()
-    for key in ("enabled", "claude", "claude_outils"):
+    for key in ("enabled", "claude", "claude_outils", "local"):
         if key in body:
             if not isinstance(body[key], bool):
                 raise ValueError(key)
@@ -321,6 +377,11 @@ def configure(body):
         if not re.fullmatch(r"[\w.:/-]{1,60}", model):
             raise ValueError("model")
         cur["models"] = [model] + [m for m in cur["models"] if m != model]
+    if "local_model" in body:
+        model = str(body["local_model"])
+        if not re.fullmatch(r"[\w.:/-]{1,60}", model):
+            raise ValueError("local_model")
+        cur["local_model"] = model
     if "claude_model" in body:
         model = body["claude_model"]
         if not isinstance(model, str) or not re.fullmatch(r"claude-[\w.-]{1,50}", model):
@@ -334,6 +395,7 @@ def configure(body):
     _save(CONFIG, {k: cur[k] for k in DEFAULTS})
     with _lock:
         _state["checked"] = 0.0
+        _state["local_checked"] = 0.0
     return status()
 
 
@@ -343,6 +405,7 @@ def status():
     key = bool(str(s.get("claude_key") or "").strip())
     ready = _claude_ready()
     use = _claude_use()
+    local = _local_ready()
     with _lock:
         model, error = _state["model"], _state["error"]
         if ready:
@@ -354,7 +417,9 @@ def status():
         return {"enabled": s["enabled"], "model": model, "models": s["models"],
                 "available": True if ready else _state["available"], "last": _state["last"],
                 "last_at": _state["last_at"], "error": error,
-                "cerveau": "claude" if ready else "ollama" if _state["available"] else None,
+                "cerveau": "local" if local else "claude" if ready else "ollama" if _state["available"] else None,
+                "local": {"actif": bool(s.get("local")), "modele": s.get("local_model"), "pret": local,
+                          "installe": _state["local_ok"], "dernier": _state["local_rendu"]},
                 "claude": {"cle": key, "pret": ready, "modele": s.get("claude_model"), "appels": use["appels"],
                            "limite": _daily_limit(s), "entree": use["entree"], "sortie": use["sortie"],
                            "erreur": _state["claude_error"]}}
@@ -677,8 +742,8 @@ def _http(path, body=None, timeout=60):
 
 
 def available():
-    """Un cerveau peut répondre : Claude s'il est prêt, sinon Ollama."""
-    return _claude_ready() or _ollama_available()
+    """Un cerveau peut répondre : le local, Claude, sinon le petit Ollama."""
+    return _local_ready() or _claude_ready() or _ollama_available()
 
 
 def _ollama_available():
@@ -704,7 +769,24 @@ def _chat(messages, schema, max_tokens=400, temperature=0.7, think=False, *, cla
     """Contenu texte de la réponse. Claude d'abord quand il est prêt ; s'il échoue, il est mis en pause et
     Ollama prend le relais pour cette demande (s'il est là).
     claude_think, claude_effort : réflexion et effort pour Claude seulement (Ollama garde think).
-    claude_extra : consigne ajoutée au prompt système pour Claude seulement."""
+    claude_extra : consigne ajoutée au prompt système pour Claude et le cerveau local.
+    Le cerveau local passe en premier quand il est prêt (14 décembre : les phrases des moments, leur relecture et
+    le journal sont écrits sur la 4090). S'il échoue, Claude, puis le petit Ollama."""
+    if _local_ready():
+        sent = messages
+        if claude_extra:
+            sent = [{**m, "content": m["content"] + claude_extra} if m["role"] == "system" else m for m in messages]
+        try:
+            out = _ollama_local(sent, schema, temperature=temperature, max_tokens=max_tokens)
+            with _lock:
+                _state.update(brain="local", used=settings()["local_model"])
+            return out
+        except Interrupted:
+            raise
+        except (OSError, ValueError) as e:
+            with _lock:
+                _state["local_checked"] = 0.0
+            _debug("Local", f"{label} impossible ({type(e).__name__}) · Claude prend le relais")
     if _claude_ready():
         sent = messages
         if claude_extra:
@@ -1010,7 +1092,7 @@ def _compose(moment, facts):
         if _in_game() or _abort.is_set():
             return [], None
         if notes:
-            minimum = JUDGE_MIN_CLAUDE if last_brain() == "claude" else JUDGE_MIN
+            minimum = JUDGE_MIN_CLAUDE if last_brain() in GRANDS else JUDGE_MIN
             for o, n in zip(out, notes):
                 o["note"] = n
             kept = {_fold(o["texte"]): o["note"] for o in out}
@@ -1024,7 +1106,7 @@ def _compose(moment, facts):
             for prop in tried:
                 prop["serie"] = 2
         proposals += tried
-        if out or last_brain() != "claude":
+        if out or last_brain() not in GRANDS:
             break
     out.sort(key=lambda o: (o.get("note", 0), score(o["texte"], facts)), reverse=True)   # la meilleure en premier
     with _lock:
@@ -1033,8 +1115,8 @@ def _compose(moment, facts):
              "propositions": proposals, "retenue": out[0]["texte"] if out else None, "dite": None}
     if angle:
         entry["angle"] = angle
-    if last_brain() == "claude":
-        _debug("Claude phrase", _phrase_summary(moment, out, proposals))
+    if last_brain() in GRANDS:
+        _debug("Claude phrase" if last_brain() == "claude" else "Local phrase", _phrase_summary(moment, out, proposals))
     return out, entry
 
 
@@ -1070,6 +1152,7 @@ JUDGE_MIN = 7
 # Claude note plus serré qu'Ollama : sur 36 phrases relues le 5 décembre, aucune n'a eu 7, et les 6 étaient
 # bonnes à dire. Quand c'est lui qui relit, la phrase passe à partir de 6. En dessous, Phospho se tait.
 JUDGE_MIN_CLAUDE = 6
+GRANDS = ("claude", "local")   # les gros cerveaux : même note minimale, seconde série si tout tombe
 JUDGE = (
     "Tu relis des phrases écrites pour Phospho, un petit bonhomme taquin qui parle à Hedi. Note chacune de 0 à 10. "
     "Pour chaque phrase, demande-toi : un pote dirait-il vraiment ça à voix haute ? Est-ce que chaque affirmation "
@@ -1178,7 +1261,7 @@ def _culture():
 
 
 def last_brain():
-    """Qui a écrit la dernière réponse : "claude" ou "ollama"."""
+    """Qui a écrit la dernière réponse : "claude", "local" (le gros modèle, _reply_local) ou "ollama"."""
     with _lock:
         return _state["brain"]
 
@@ -1207,6 +1290,15 @@ def derniere_humeur():
     """Le ton choisi par Claude pour sa dernière réponse (calme, excite, agace), ou None."""
     with _lock:
         return _state.get("humeur")
+
+
+def _pudeur():
+    """Qui est avec Hedi devant l'écran (phospho_potes.pour_prompt), ou "" s'il est seul."""
+    try:
+        import phospho_potes
+        return phospho_potes.pour_prompt()
+    except Exception:
+        return ""
 
 
 def _vue():
@@ -1265,11 +1357,25 @@ def reply(question, facts, *, memory=None, suite=False):
     Le cerveau peut alors se taire si elle ne lui est pas adressée : None."""
     if not settings()["enabled"] or _in_game():
         return None
+    local = _local_ready()
+    if local:
+        with _lock:
+            _state["local_rendu"] = None
+        out, why = _reply_local(question, facts, memory, suite=suite, relais=True)
+        if why == "":
+            return out
+        with _lock:
+            _state["local_rendu"] = why
+        _debug("Local", f"« {question} » → pour Claude ({why})")
     if _claude_ready():
         try:
             return _reply(question, facts, memory, claude=True, suite=suite)
         except ClaudeError as e:
             _claude_pause(e)
+    if local:
+        # Claude n'est pas là : le local répond quand même, sans pouvoir passer la main
+        out, why = _reply_local(question, facts, memory, suite=suite, relais=False)
+        return out if why == "" else None
     if not available():
         return None
     return _reply(question, facts, memory, claude=False, suite=suite)
@@ -1303,15 +1409,19 @@ def _reply(question, facts, memory, *, claude, suite=False):
     culture = _culture() if claude else ""
     if culture:
         system += CULTURE_RULE + culture
-    journal = _journal() if claude else ""
+    pudeur = _pudeur()
+    if pudeur:
+        system += PUDEUR_RULE + pudeur
+    journal = _journal() if claude and not pudeur else ""
     if journal:
         system += VIE_RULE + journal
         past += " " + journal
-    vue = _vue() if claude else ""
+    vue = _vue() if claude and not pudeur else ""
     if vue:
         system += VUE_RULE + vue
         past += " " + vue
-    menage = _menage(question + " " + json.dumps(history[-1:], ensure_ascii=False)) if claude else ""
+    menage = (_menage(question + " " + json.dumps(history[-1:], ensure_ascii=False))
+              if claude and not pudeur else "")
     if menage:
         system += MENAGE_RULE + menage
         past += " " + menage
@@ -1361,6 +1471,191 @@ def _reply(question, facts, memory, *, claude, suite=False):
     return _clean_line(text) if plain != text else clean
 
 
+# ── Le cerveau local ────────────────────────────────────────────────────────
+
+def _local_ready():
+    """Le cerveau local peut répondre : réglé, son modèle installé dans Ollama, pas de relevé du ménage en
+    cours (la carte graphique est alors prise par le modèle des images). Installé : revu au plus toutes les 60 s."""
+    s = settings()
+    if not s.get("enabled") or not s.get("local") or not s.get("local_model"):
+        return False
+    menage = sys.modules.get("menage")                  # chargé par control_server ; pas d'import ici
+    try:
+        if menage is not None and menage._occupe.locked():
+            return False
+    except AttributeError:
+        pass
+    now = time.monotonic()
+    with _lock:
+        if _state["local_ok"] is not None and now - _state["local_checked"] < 60:
+            return _state["local_ok"]
+    try:
+        names = {m.get("name") for m in _http("/api/tags", timeout=3).get("models", [])}
+        ok = s["local_model"] in names
+    except (OSError, ValueError):
+        ok = False
+    with _lock:
+        _state.update(local_ok=ok, local_checked=now)
+    return ok
+
+
+def _donnees_locales(question):
+    """Les données de Hedi que la question demande (musique, matchs, PC), lues par les outils en lecture seule
+    de phospho_outils : {nom: résultat}. Le local n'a pas d'outils, il les reçoit toutes prêtes."""
+    import phospho_outils
+    low = _fold(question).replace("'", " ")
+    jours = next((n for motif, n in DONNEES_JOURS if motif.search(low)), 7)
+    out = {}
+    for nom, motif in DONNEES_MOTS.items():
+        if not motif.search(low):
+            continue
+        texte = phospho_outils.run(nom, {} if nom == "pc" else {"jours": jours})
+        try:
+            data = json.loads(texte)
+        except ValueError:
+            data = texte
+        if not (isinstance(data, dict) and data.get("erreur")):
+            out[nom] = data
+    return out
+
+
+def _ollama_local(messages, schema=LOCAL_SCHEMA, *, temperature=0.6, max_tokens=300):
+    """Contenu texte de la réponse du cerveau local (Ollama, réponse au format du schéma)."""
+    s = settings()
+    body = {"model": s["local_model"], "messages": messages, "stream": False, "format": schema,
+            "think": False, "keep_alive": s["keep_alive"],
+            "options": {"temperature": temperature, "num_ctx": LOCAL_CTX, "num_predict": max_tokens}}
+    send = _http_stream if getattr(_local, "background", False) else _http   # arrière-plan : interrupt() coupe
+    try:
+        out = send("/api/chat", body, timeout=120)
+    except urllib.error.HTTPError as e:
+        if e.code != 400:
+            raise
+        e.close()
+        body.pop("think")
+        out = send("/api/chat", body, timeout=120)
+    with _lock:
+        _state.update(local_loaded=True)
+    return ((out or {}).get("message") or {}).get("content") or ""
+
+
+def _reply_local(question, facts, memory, *, suite=False, relais=True):
+    """Réponse du cerveau local : (texte, "") si elle est bonne, (None, raison) sinon.
+    relais=True : il peut laisser la question à Claude (raison « il passe la main »), et une demande d'action
+    lui part directement. relais=False (Claude absent) : il répond à tout, sans passer la main."""
+    with _lock:
+        _state["humeur"] = None
+    if relais and ACTION.search(_fold(question).replace("'", " ")):
+        return None, "action à faire"
+    system = REPLY_SYSTEM_CLAUDE + HUMEUR_RULE + (LOCAL_RULE if relais else "")
+    if suite:
+        system += SUITE_RULE
+    context = {"faits": {k: v for k, v in facts.items() if v not in (None, "", [])}}
+    if "morceau en cours" in facts:
+        system += (" Le morceau en cours est un titre fourni par le lecteur. Tu peux nommer le titre. "
+                   "Tu n'entends pas le son et tu ne peux pas identifier un extrait chanté ou joué.")
+    past = ""
+    if memory:
+        system += (
+            " Un ancien échange que Hedi a aimé est parfois fourni. Ce sont des paroles passées. "
+            "Tu peux faire une allusion très courte si la question s'y prête vraiment et reste prioritaire. "
+            "Laisse-le de côté s'il faudrait expliquer le rapprochement. N'invente aucun souvenir."
+        )
+        context["ancien échange"] = {"Hedi": memory["question"], "Phospho": memory["answer"]}
+        past = json.dumps(context["ancien échange"], ensure_ascii=False)
+    history = _history()
+    if history:
+        system += HISTORY_RULE
+        context["derniers échanges"] = history
+        past += " " + json.dumps(history, ensure_ascii=False)
+    pudeur = _pudeur()
+    try:
+        donnees = _donnees_locales(question)
+    except Exception:
+        donnees = {}
+    if pudeur:
+        donnees.pop("musique", None)                 # pas ses écoutes devant ses invités
+        system += PUDEUR_RULE + pudeur
+        past += " " + pudeur
+    if donnees:
+        context["données de Hedi"] = donnees
+        past += " " + json.dumps(donnees, ensure_ascii=False)
+    discret = ((VIE_RULE, _journal()), (VUE_RULE, _vue()),
+               (MENAGE_RULE, _menage(question + " " + json.dumps(history[-1:], ensure_ascii=False))))
+    for rule, text in ((CULTURE_RULE, _culture()),) + (() if pudeur else discret):
+        if text:
+            system += rule + text
+            past += " " + text
+    fmt = '{"reponse": "...", "humeur": "calme|excite|agace", "claude": ' + ("true|false}" if relais else "false}")
+    content = f"Hedi vient de dire : {question}\n\nFormat : {fmt}"
+    if context["faits"] or memory or history or donnees:
+        content = (f"Contexte facultatif (données) : {json.dumps(context, ensure_ascii=False)}\n\n"
+                   f"Hedi vient de dire : {question}\n\nFormat : {fmt}")
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": content}]
+    if _in_game():
+        return None, "partie en cours"
+    started = time.monotonic()
+    try:
+        raw = _ollama_local(messages)
+    except (OSError, ValueError) as e:
+        with _lock:
+            _state["local_checked"] = 0.0
+        return None, f"le local ne répond pas ({type(e).__name__})"
+    with _lock:
+        _state.update(brain="local", used=settings()["local_model"])
+    text, humeur = _parse(raw, "reponse"), _parse(raw, "humeur")
+    if relais and _parse(raw, "claude") is True:
+        return None, "il passe la main"
+    if not isinstance(text, str):
+        return None, "réponse illisible"
+    if suite and not text.strip():
+        _debug("Local", f"suite « {question} » → il se tait (phrase pas pour lui)")
+        return None, ""
+    plain = strip_tags(text)
+    if ANNONCE.search(_fold(plain.replace("’", "'"))):
+        return None, "il annonce une action sans pouvoir la faire"
+    # Les noms et les chiffres doivent venir du contexte (faits, données, culture, journal...) : il en inventait
+    clean, why = check(plain, facts, extra=question + past, max_len=None, facts_only=True)
+    _debug("Local", f"« {question} » → {_fr(time.monotonic() - started)} s · "
+                    + (f"refusée ({why}) : « {clean} »" if why else f"« {clean} »"))
+    if why:
+        return None, why
+    if humeur in HUMEURS_VOIX:
+        with _lock:
+            _state["humeur"] = humeur
+    return (_clean_line(text) if plain != text else clean), ""
+
+
+def ecrire_local(system, user, schema, *, temperature=0.8, max_tokens=300):
+    """Un texte écrit par le cerveau local pour un autre module (la radio, phospho_radio.py) : le contenu JSON
+    brut, ou None (IA coupée, partie en cours, local pas prêt ou en panne). Aucun appel à Claude."""
+    if not settings()["enabled"] or _in_game() or not _local_ready():
+        return None
+    try:
+        return _ollama_local([{"role": "system", "content": system}, {"role": "user", "content": user}], schema,
+                             temperature=temperature, max_tokens=max_tokens)
+    except (OSError, ValueError):
+        with _lock:
+            _state["local_checked"] = 0.0
+        return None
+
+
+def liberer_local():
+    """Sort le cerveau local de la carte graphique (avant un relevé du ménage, au début d'une partie).
+    Vrai s'il était chargé et qu'Ollama l'a sorti."""
+    with _lock:
+        loaded = _state["local_loaded"]
+    if not loaded:
+        return False
+    try:
+        _http("/api/generate", {"model": settings()["local_model"], "keep_alive": 0}, timeout=10)
+    except (OSError, ValueError):
+        return False
+    with _lock:
+        _state["local_loaded"] = False
+    return True
+
+
 def warm():
     """Charge le modèle en mémoire en arrière-plan, dès que Phospho entend son nom : quand la question arrive,
     Ollama n'a plus à le recharger (plusieurs secondes). Rien pendant une partie, rien si c'est coupé.
@@ -1368,7 +1663,16 @@ def warm():
     interrupt()                               # la question passe avant la phrase d'arrière-plan
     def run():
         try:
-            if not settings()["enabled"] or _in_game() or _claude_ready() or not available():
+            if not settings()["enabled"] or _in_game():
+                return
+            if _local_ready():
+                s = settings()
+                _http("/api/generate", {"model": s["local_model"], "prompt": "", "keep_alive": s["keep_alive"],
+                                        "options": {"num_ctx": LOCAL_CTX}}, timeout=60)
+                with _lock:
+                    _state["local_loaded"] = True
+                return
+            if _claude_ready() or not available():
                 return
             with _lock:
                 model = _state["model"]
@@ -1725,6 +2029,7 @@ def tick(now=None):
     music = None if in_game else _current_music(now)
     if in_game or not settings()["enabled"]:
         _unload()
+        liberer_local()
         return None
     with _lock:
         if now - _state["last_gen"] < GAP:
@@ -1750,6 +2055,8 @@ def tick(now=None):
                 with _lock:
                     _state["match"] = seen               # coupée par une question : retentée au prochain coup d'œil
             return text
+    if _pudeur():
+        return None                                  # quelqu'un d'autre est là : rien sur sa musique ni sa journée
     evening = _evening_tick(now, music)
     if evening is not None:
         return evening
@@ -1897,7 +2204,10 @@ def _essai(moment):
         print("Aucun cerveau disponible :", status()["error"])
         return
     state = status()
-    print("Modèle :", state["model"], "(Claude)" if state["cerveau"] == "claude" else "(Ollama)")
+    if state["cerveau"] == "local":
+        print("Modèle :", state["local"]["modele"], "(cerveau local, Claude en secours)")
+    else:
+        print("Modèle :", state["model"], "(Claude)" if state["cerveau"] == "claude" else "(Ollama)")
     angle = moment.partition(":")[2] or None
     if angle:
         print("Angle :", angle)
@@ -1981,8 +2291,9 @@ def _object(content):
 
 def _vie_write(messages, schema):
     """Le cerveau écrit une page du journal de Phospho. Renvoie l'objet JSON, ou None (pas de cerveau, question de
-    Hedi pendant l'écriture, mot interdit). Claude réfléchit avant d'écrire ; sans lui, Ollama."""
-    if not _claude_ready() and not available():
+    Hedi pendant l'écriture, mot interdit). Le cerveau local d'abord, puis Claude (il réfléchit avant d'écrire),
+    puis le petit Ollama."""
+    if not available():
         return None
     _abort.clear()
     _local.background = True                      # une question de Hedi passe avant : l'écriture est abandonnée
@@ -2030,7 +2341,7 @@ def _vie(now=None, *, busy=False):
     todo = phospho_vie.pending(now)
     if todo:
         present = idle is not None and idle < phospho_vie.PRESENT
-        claude = _claude_ready()
+        claude = _claude_ready() or _local_ready()          # un gros cerveau : livres et culture dans la page
         if not claude and not available():
             return None
         ok = phospho_vie.write_page(now, _vie_write, end=todo["fin"], present=present, books=claude,
@@ -2040,6 +2351,13 @@ def _vie(now=None, *, busy=False):
         return "page" if ok else None
     back = phospho_vie.retour(now)
     if back is None or idle is None or idle >= phospho_vie.PRESENT:
+        return None
+    if _pudeur():
+        try:
+            import phospho_potes
+            phospho_potes.retenir("journal")         # il le lira quand Hedi sera seul
+        except Exception:
+            pass
         return None
     try:
         import phospho_memory
@@ -2103,7 +2421,7 @@ if __name__ == "__main__":
         # Une page de journal tout de suite, sans attendre une absence : elle raconte les dernières heures et
         # apparaît dans la chambre (touche R) au prochain chargement.
         import phospho_vie
-        claude = _claude_ready()
+        claude = _claude_ready() or _local_ready()
         if not claude and not available():
             print("Ni Claude ni Ollama ne répondent : pas de page.")
         elif phospho_vie.write_page(time.time(), _vie_write, present=True, books=claude,

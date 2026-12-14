@@ -375,6 +375,12 @@ def command(action, body, read_music):
                 import phospho_gouts
                 phospho_gouts.blush()
                 reply = ""
+            if metadata.get("genesis_change"):
+                import phospho_genesis
+                try:
+                    phospho_genesis.commit(metadata["genesis_change"])
+                except (OSError, ValueError):
+                    reply += " Repère de lecture non enregistré."
             display = strip_tags(reply)
             hide_after_reply = route.get("question") == "cache_toi"
             spoken = settings["spoken"] and not blush
@@ -382,7 +388,7 @@ def command(action, body, read_music):
                 if display and _words(text):
                     import phospho_conversation
                     phospho_conversation.add(text, display, route["last"])
-                if display and _words(text) and route["last"] in ("commande", "claude", "ollama") and not hide_after_reply:
+                if display and _words(text) and route["last"] in ("commande", "claude", "local", "ollama") and not hide_after_reply:
                     phospho_memory.speak_exchange(display, question=text, music=music, ticket=asked,
                                                   spoken=spoken, label=label)
                 else:
@@ -390,9 +396,9 @@ def command(action, body, read_music):
             phase, deadline = "réponse", time.monotonic() + 45
             # La fenêtre de réponse s'ouvre après une vraie réponse, pas après une commande sans suite
             window = (settings["suite"] and not blush and bool(display) and not hide_after_reply
-                      and route["last"] in ("commande", "claude", "ollama") and route.get("question") not in SUITE_SANS)
+                      and route["last"] in ("commande", "claude", "local", "ollama") and route.get("question") not in SUITE_SANS)
             speech = reply
-            if route["last"] == "claude" and reply:
+            if route["last"] in ("claude", "local") and reply:
                 import phospho_llm
                 humeur = phospho_llm.derniere_humeur()
                 if humeur:
@@ -452,8 +458,26 @@ def answer(text, read_music, *, metadata=None, suite=False):
     if not _words(text):
         route["last"] = "suite (rien entendu)" if suite else "rien entendu"
         return None if suite else general["rien_entendu"]
+    try:
+        import phospho_potes                   # « je m'appelle », « oublie-moi », « tu me reconnais ? »
+        potes = phospho_potes.entendu(text)
+    except Exception as exc:
+        print(f"[POTES] {type(exc).__name__}: {exc}", flush=True)
+        potes = None
+    if potes:
+        route.update(last="commande", question="potes")
+        if metadata is not None:
+            metadata["humeur"] = "excite"
+        return potes
     found = phospho_reponses.match(text)
     in_game = _in_game()
+    if "genesis" in _words(text).split():
+        if in_game:
+            route["last"] = "partie en cours"
+            return None if suite else general["en_partie"]
+        import phospho_genesis
+        route["question"] = "genesis"
+        return phospho_genesis.answer(text, metadata)
     if found and not (found.get("hors_partie") and in_game):
         route["question"] = found["nom"]
         if metadata is not None and found["nom"] == "compliment_mimi":
@@ -471,13 +495,14 @@ def answer(text, read_music, *, metadata=None, suite=False):
 
 
 def _brain():
-    """Le cerveau qui vient de répondre à la question libre : "claude" ou "ollama"."""
+    """Le cerveau qui vient de répondre à la question libre : "claude", "local" (le gros modèle sur la 4090)
+    ou "ollama" (le petit secours)."""
     try:
         import phospho_llm
         brain = phospho_llm.last_brain()
     except Exception:
         brain = None
-    return brain if brain == "claude" else "ollama"
+    return brain if brain in ("claude", "local") else "ollama"
 
 
 def free_answer(text, read_music, suite=False):

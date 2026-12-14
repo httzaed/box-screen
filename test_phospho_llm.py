@@ -109,7 +109,10 @@ class Base(unittest.TestCase):
         self.enterContext(patch.dict(sys.modules, valorant_source=self.valo, phospho_memory=self.memory,
                                      panel_alerts=self.alerts))
         llm._state.update(available=None, checked=0.0, model=None, last="", last_at=0.0, error="",
-                          last_gen=0.0, match=None, day=None, day_retry_at=0.0, track=None)
+                          last_gen=0.0, match=None, day=None, day_retry_at=0.0, track=None,
+                          # le cerveau local : jamais l'état d'un test d'avant (ni du vrai Ollama, sur le PC de Hedi)
+                          local_ok=None, local_checked=0.0, local_loaded=False, local_rendu=None, humeur=None,
+                          brain=None, used=None, claude_retry_at=0.0, claude_error="", claude_refused=())
 
     def answer(self, *phrases):
         FakeOllama.content = json.dumps({"phrases": [{"texte": t, "humeur": "taquin"} for t in phrases]})
@@ -831,7 +834,7 @@ class Claude(Base):
                              "142 écoutes de Theodora ce mois-ci, t'es accro.")
         run.assert_called_once_with("musique", {"jours": 30, "artiste": "Theodora"})
         first, second = (r["body"] for r in FakeClaude.requests)
-        self.assertEqual([t["name"] for t in first["tools"]], ["musique", "matchs", "jouer", "pc"])
+        self.assertEqual([t["name"] for t in first["tools"]], ["musique", "matchs", "jouer", "ouvrir", "volume", "pc"])
         self.assertNotIn("tool_choice", first)
         self.assertIn("« musique »", first["system"])
         # la réponse de Claude repart telle quelle (réflexion comprise), suivie du résultat de l'outil
@@ -1285,6 +1288,185 @@ class RemarquePhoto(unittest.TestCase):
         with patch.object(llm, "settings", lambda: {"enabled": True}), patch.object(llm, "_in_game", lambda: False), \
                 patch.object(llm, "_claude_ready", lambda: False):
             self.assertIsNone(llm.remarque_photo({"tenue": "x"}))
+
+
+class Local(Base):
+    """Le cerveau local (14 décembre) : Mistral sur la 4090 d'abord, Claude pour les questions difficiles."""
+    MODELE = "mistral-small3.2:24b"
+
+    def setUp(self):
+        super().setUp()
+        FakeClaude.content, FakeClaude.errors, FakeClaude.refuse, FakeClaude.requests = "", [], (), []
+        FakeClaude.turns = []
+        FakeOllama.models = ["qwen3.5:9b", self.MODELE]
+        self.enterContext(patch.object(llm.urllib.request, "urlopen", FakeClaude.open))
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(phospho_conversation, "FILE", folder / "conversation.jsonl"))
+        self.enterContext(patch.object(llm, "_vue", return_value=""))
+        self.enterContext(patch.object(llm, "_menage", return_value=""))
+        llm._state.update(local_ok=None, local_checked=0.0, local_loaded=False, local_rendu=None, humeur=None,
+                          brain=None, claude_retry_at=0.0)
+        self.addCleanup(llm._abort.clear)
+
+    def local(self, texte, claude=False, humeur="calme"):
+        FakeOllama.content = json.dumps({"reponse": texte, "humeur": humeur, "claude": claude})
+
+    def chats(self):
+        return [b for b in FakeOllama.bodies if "messages" in b]
+
+    def test_le_local_repond_au_quotidien(self):
+        self.local("Tranquille, j'ai bossé mon thérémine. Et toi ?", humeur="excite")
+        self.assertEqual(llm.reply("Coucou, ça va ?", {}), "Tranquille, j'ai bossé mon thérémine. Et toi ?")
+        body = self.chats()[-1]
+        self.assertEqual(body["model"], self.MODELE)
+        self.assertEqual(body["format"], llm.LOCAL_SCHEMA)
+        self.assertEqual(body["options"]["num_ctx"], llm.LOCAL_CTX)
+        self.assertNotIn("tools", body)                                    # pas d'outils pour le local
+        self.assertIn(llm.LOCAL_RULE, body["messages"][0]["content"])
+        self.assertEqual(llm.last_brain(), "local")
+        self.assertEqual(llm.derniere_humeur(), "excite")
+        self.assertEqual(FakeClaude.requests, [])
+        self.assertEqual(llm.status()["cerveau"], "local")
+
+    def test_il_passe_la_main_a_claude(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        self.local("", claude=True)
+        FakeClaude.content = json.dumps({"reponse": "Karl Marx, philosophe allemand du XIXe siècle."})
+        self.assertEqual(llm.reply("C'est qui Marx ?", {}), "Karl Marx, philosophe allemand du XIXe siècle.")
+        self.assertEqual(len(self.chats()), 1)
+        self.assertEqual(len(FakeClaude.requests), 1)
+        self.assertEqual(llm.last_brain(), "claude")
+        self.assertEqual(llm.status()["local"]["dernier"], "il passe la main")
+
+    def test_une_action_part_chez_claude_sans_demander_au_local(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        FakeClaude.content = json.dumps({"reponse": "Je ne trouve pas ce morceau."})
+        llm.reply("Tu peux mettre du Theodora ?", {})
+        self.assertEqual(self.chats(), [])
+        self.assertEqual(len(FakeClaude.requests), 1)
+
+    def test_nom_invente_refuse_puis_claude(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        self.local("Ton préféré, c'est Theodora Azzola.")
+        FakeClaude.content = json.dumps({"reponse": "Je regarde ça, Hedi."})
+        self.assertEqual(llm.reply("c'est quoi mon son du moment", {}), "Je regarde ça, Hedi.")
+        self.assertIn("nom inventé", llm.status()["local"]["dernier"])
+
+    def test_annonce_sans_outil_refusee(self):
+        self.local("J'ai lancé ton morceau préféré !")
+        self.assertIsNone(llm.reply("fais-moi plaisir", {}))              # sans Claude : il se tait
+
+    def test_sans_claude_le_local_repond_quand_meme(self):
+        FakeOllama.content = ""
+        contenus = [json.dumps({"reponse": "", "claude": True}),
+                    json.dumps({"reponse": "Je crois que c'est un philosophe, pas sûr.", "claude": False})]
+        real = FakeOllama.open
+        def open_(request, *, timeout):
+            if urlsplit(request.full_url).path == "/api/chat":
+                FakeOllama.content = contenus.pop(0)
+            return real(request, timeout=timeout)
+        with patch.object(llm.urllib.request, "urlopen", open_):
+            self.assertEqual(llm.reply("C'est qui Marx ?", {}), "Je crois que c'est un philosophe, pas sûr.")
+        second = self.chats()[-1]["messages"][0]["content"]
+        self.assertNotIn(llm.LOCAL_RULE, second)                            # plus le droit de passer la main
+
+    def test_donnees_pretes_pour_le_local(self):
+        self.local("Hier, 2 victoires sur 3, pas mal !")
+        with patch("phospho_outils.run", return_value=json.dumps({"victoires": 2, "matchs": 3})) as run:
+            self.assertEqual(llm.reply("Combien de matchs j'ai gagnés hier ?", {}), "Hier, 2 victoires sur 3, pas mal !")
+        run.assert_called_once_with("matchs", {"jours": 2})
+        self.assertIn("données de Hedi", self.chats()[-1]["messages"][1]["content"])
+
+    def test_pas_installe_comme_avant(self):
+        FakeOllama.models = ["qwen3.5:9b"]
+        FakeOllama.content = json.dumps({"reponse": "Salut Hedi !"})
+        self.assertEqual(llm.reply("Salut Phospho", {}), "Salut Hedi !")
+        self.assertEqual(self.chats()[-1]["model"], "qwen3.5:9b")
+
+    def test_reglage_non_claude_d_abord(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test", "local": False})
+        FakeClaude.content = json.dumps({"reponse": "Ça roule !"})
+        self.assertEqual(llm.reply("ça va ?", {}), "Ça roule !")
+        self.assertEqual(self.chats(), [])
+
+    def test_pendant_le_menage_pas_de_local(self):
+        occupe = threading.Lock()
+        with patch.dict(sys.modules, menage=Mock(_occupe=occupe)):
+            self.assertTrue(llm._local_ready())
+            llm._state["local_checked"] = 0.0
+            with occupe:
+                self.assertFalse(llm._local_ready())
+
+    def test_liberer_seulement_si_charge(self):
+        self.assertFalse(llm.liberer_local())
+        llm._state["local_loaded"] = True
+        self.assertTrue(llm.liberer_local())
+        self.assertEqual(FakeOllama.bodies[-1], {"model": self.MODELE, "keep_alive": 0})
+        self.assertFalse(llm._state["local_loaded"])
+
+    def test_moments_ecrits_et_relus_par_le_local(self):
+        FakeOllama.content = json.dumps({"phrases": [
+            {"texte": "9 à 13 sur Ascent, on se refait ça.", "humeur": "taquin"},
+            {"texte": "Tu as fait 40 kills, légende.", "humeur": "content"}], "notes": [9]})
+        now = time.mktime((2026, 12, 5, 16, 0, 0, 0, 0, -1))
+        self.assertEqual(llm._generate("match", llm.match_facts(MATCH), now=now), "9 à 13 sur Ascent, on se refait ça.")
+        write, judge = self.chats()
+        self.assertEqual((write["model"], judge["model"]), (self.MODELE, self.MODELE))
+        self.assertEqual(write["messages"][0]["content"], llm.SYSTEM + llm.WRITE_CLAUDE)
+        self.assertEqual(judge["messages"][0]["content"], llm.JUDGE + llm.JUDGE_CLAUDE)
+        self.assertEqual(write["format"], llm.SCHEMA)
+        self.assertEqual(llm.last_brain(), "local")
+        self.assertEqual(FakeClaude.requests, [])
+
+    def test_moment_local_en_panne_claude_prend_le_relais(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        FakeClaude.content = json.dumps({"phrases": [{"texte": "9 à 13 sur Ascent, on se refait ça.", "humeur": "taquin"}],
+                                         "notes": [9]})
+        real = FakeClaude.open
+        def open_(request, *, timeout):
+            if urlsplit(request.full_url).path == "/api/chat":
+                raise URLError("Ollama planté")
+            return real(request, timeout=timeout)
+        with patch.object(llm.urllib.request, "urlopen", open_):
+            now = time.mktime((2026, 12, 5, 16, 0, 0, 0, 0, -1))
+            self.assertEqual(llm._generate("match", llm.match_facts(MATCH), now=now), "9 à 13 sur Ascent, on se refait ça.")
+        self.assertEqual(len(FakeClaude.requests), 2)
+        self.assertEqual(llm.last_brain(), "claude")
+
+    def test_ecrire_local_pour_la_radio(self):
+        FakeOllama.content = json.dumps({"texte": "Sur Phospho FM, Zou Bisou !"})
+        self.assertEqual(json.loads(llm.ecrire_local("sys", "faits", {"type": "object"}))["texte"],
+                         "Sur Phospho FM, Zou Bisou !")
+        self.assertEqual(self.chats()[-1]["format"], {"type": "object"})
+        llm._save(llm.CONFIG, {"local": False})
+        self.assertIsNone(llm.ecrire_local("sys", "faits", {"type": "object"}))
+
+    def test_pudeur_devant_un_invite(self):
+        self.local("Salut Sam, bienvenue chez Hedi !")
+        with patch.object(llm, "_pudeur", return_value="Avec Hedi devant l'écran en ce moment : Sam."), \
+                patch.object(llm, "_journal", return_value="Cette nuit j'ai lu un livre."), \
+                patch("phospho_outils.run", return_value=json.dumps({"top": "Zou Bisou"})) as run:
+            self.assertEqual(llm.reply("Phospho, dis bonjour à Sam, il aime ma musique ?", {}),
+                             "Salut Sam, bienvenue chez Hedi !")
+        system = self.chats()[-1]["messages"][0]["content"]
+        self.assertIn(llm.PUDEUR_RULE, system)
+        self.assertNotIn("Cette nuit", system)                               # pas son journal devant Sam
+        self.assertNotIn("Zou Bisou", self.chats()[-1]["messages"][1]["content"])   # ni ses écoutes
+        run.assert_called()
+
+    def test_pudeur_pas_de_moment_sur_la_musique(self):
+        with patch.object(llm, "_pudeur", return_value="Avec Hedi : Sam."), \
+                patch.object(llm, "_evening_tick") as soir, patch.object(llm, "_music_tick") as musique:
+            self.assertIsNone(llm.tick(now=time.mktime((2026, 12, 5, 16, 0, 0, 0, 0, -1))))
+        soir.assert_not_called()
+        musique.assert_not_called()
+
+    def test_reglages_local(self):
+        llm.configure({"local": False, "local_model": "gemma3:27b"})
+        self.assertEqual((llm.settings()["local"], llm.settings()["local_model"]), (False, "gemma3:27b"))
+        with self.assertRaises(ValueError):
+            llm.configure({"local": "oui"})
+
 
 if __name__ == "__main__":
     unittest.main()

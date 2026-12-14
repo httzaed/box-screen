@@ -136,6 +136,23 @@ def _chantier_a_dire():
         return None
 
 
+def _pas_seul():
+    """La pudeur (phospho_potes) : quelqu'un d'autre est devant l'écran avec Hedi."""
+    try:
+        import phospho_potes
+        return phospho_potes.invite()
+    except Exception:
+        return False
+
+
+def _retenir(quoi):
+    try:
+        import phospho_potes
+        phospho_potes.retenir(quoi)
+    except Exception:
+        pass
+
+
 def _menage_a_dire(now):
     """Vrai si Phospho a quelque chose à dire sur le ménage de l'appart (menage.py : la caméra du salon)."""
     try:
@@ -334,6 +351,11 @@ class Companion:
         menage_vu = (not briefing and now - self.calm_checked >= 3 and now - self.last_offer >= OFFER_GAP
                      and _menage_a_dire(now))
         carte = not briefing and now - self.calm_checked >= 3 and _carte_a_dire(now)
+        if _pas_seul():
+            # La pudeur (phospho_potes) : devant ses invités, ni briefing, ni ménage, ni classement, ni son oublié
+            if briefing or menage_vu:
+                _retenir("menage" if menage_vu else "ecoutes")
+            briefing = pause = classement = menage_vu = False
         if (not (briefing or pause or concert or classement or chantier or menage_vu or carte) or now < self.until
                 or now - self.calm_checked < 3
                 or (self.voice_reply and now < self.voice_reply["until"]) or self.likeable(now)):

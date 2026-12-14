@@ -11,6 +11,9 @@ leur place, le sourire, la bouche ouverte, les yeux. Envoyé à POST /api/vue/et
 Il te reconnaît (11 décembre, vue_visage.py) : chaque visage est comparé au tien (SFace), l'image passe alors en
 960 x 540 (en 480 x 270, ton visage est trop petit). Seul ton visage compte (présence, regard) ; les autres sont
 seulement comptés (champ « autres »). Sans modèle ou sans visage enregistré : le plus grand visage, comme avant.
+Les potes (14 décembre, phospho_potes.py) : un autre visage est comparé aux potes retenus avec leur accord
+(vue/potes/, vue_visage.Potes) ; leurs numéros partent dans le champ « potes ». Consigne « retenir » : 10 empreintes
+du seul visage inconnu (vue_visage.Retenue), écrites dans vue/potes/<numéro>.npy, puis POST /api/vue/pote.
 
 La télé de la chambre (11 décembre) : quand la page la regarde (consigne « tele »), l'image est réduite en 96 x 72 cases
 (un chiffre de luminosité par case, en miroir, cadre 4/3) et envoyée à POST /api/vue/tele, 5 fois par seconde.
@@ -461,6 +464,7 @@ def main():
     camera, nom, flux, suivi, pistes = None, None, None, Suivi(), vue_visage.Pistes()
     cadrage = Cadrage()
     reco, reco_dit = vue_visage.Reconnaissance(), None
+    potes, retenue, retenus = vue_visage.Potes(), None, set()
     dernier_envoi = dernier_tele = 0.0
     while not stop.is_set():
         c, photo = consigne.lire()
@@ -519,9 +523,14 @@ def main():
             visages = []
         reconnaitre = (lambda v: reco.score(image, v["points"])) if reco_ok else None
         seuil = nombre(c.get("seuil"), vue_visage.SEUIL, 0.3, 0.95)
-        hedi, autres = vue_visage.choisir(pistes, visages, t, reconnaitre, seuil)
+        if reco_ok:
+            potes.relire(t)
+        identifier = (lambda v: potes.qui(reco.derniere)) if reco_ok and potes.liste else None
+        hedi, autres = vue_visage.choisir(pistes, visages, t, reconnaitre, seuil, identifier)
         envoi = suivi.image(hedi["mesure"] if hedi else None, t)
         envoi["autres"] = autres
+        envoi["potes"] = vue_visage.potes_vus(pistes)
+        retenue = retenir(c, retenue, retenus, pistes, t, reco if reco_ok else None, image)
         if envoi["present"] or t - dernier_envoi >= 1:
             dernier_envoi = t
             try:
@@ -540,6 +549,50 @@ def main():
     if flux:
         flux.fermer()
     return 0
+
+
+def retenir(c, retenue, retenus, pistes, t, reco, image):
+    """La consigne « retenir » : réunit les empreintes du nouveau pote, les écrit, prévient le serveur.
+    Renvoie la retenue en cours (ou None). retenus : les numéros déjà faits (la consigne dure un peu)."""
+    numero = str(c.get("retenir") or "")
+    if not numero.isdigit() or numero in retenus:
+        return None
+    if reco is None:
+        retenus.add(numero)
+        _pote(numero, erreur="reconnaissance éteinte (visage de Hedi pas enregistré ?)")
+        return None
+    if retenue is None or retenue.numero != numero:
+        retenue = vue_visage.Retenue(numero, t)
+        print(f"[VUE ATELIER] atelier : je retiens un nouveau pote (n° {numero})…", flush=True)
+
+    def empreinte_de(piste):
+        try:
+            return reco.empreinte(image, piste.v["points"])
+        except Exception:
+            return None
+    retenue.voir(pistes, t, empreinte_de)
+    empreintes, raison = retenue.fini(t)
+    if empreintes is None and raison is None:
+        return retenue
+    retenus.add(numero)
+    if empreintes:
+        try:
+            vue_visage.ajouter(empreintes, vue_visage.DOSSIER_POTES / f"{numero}.npy", reset=True)
+            _pote(numero, images=len(empreintes))
+        except OSError as e:
+            _pote(numero, erreur=f"écriture impossible ({type(e).__name__})")
+    else:
+        _pote(numero, erreur=raison)
+    return None
+
+
+def _pote(numero, **resultat):
+    print(f"[VUE ATELIER] atelier : pote n° {numero} · " + (f"{resultat['images']} images" if "images" in resultat
+                                                           else resultat.get("erreur", "")), flush=True)
+    try:
+        api("pote", {"n": numero, **resultat}, timeout=2)
+    except (OSError, ValueError):
+        pass
 
 
 def essai():

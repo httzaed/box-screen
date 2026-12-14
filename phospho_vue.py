@@ -33,6 +33,9 @@ Réglages (facultatifs) dans phospho_vue.json :
             plus et ne se trompe plus dessus (10 décembre : il prenait l'enseigne bleue pour un néon)
   seuil     score à partir duquel un visage est le tien, de 0.4 à 0.9 ; défaut 0.6 (une photo de toi sur un
             téléphone passait à 0.36). Plus haut : plus strict.
+Les potes de Hedi et la pudeur (14 décembre, phospho_potes.py) : chaque état du worker passe à phospho_potes.vus
+(Hedi là, autres visages, numéros des potes reconnus) ; la consigne porte « retenir » pendant qu'on retient un pote ;
+le worker répond à POST /api/vue/pote (pote_recu).
 Test : python3 -m unittest test_phospho_vue
 """
 import json
@@ -269,6 +272,12 @@ def consigne(now=None):
                    "seuil": cfg["seuil"],
                    "tele": bool(_etat["regard"] and not partie and _tele["vu"] is not None
                                 and now - _tele["vu"] < TELE_DEMANDE)}
+    try:
+        import phospho_potes
+        if reponse["regard"]:
+            reponse.update(phospho_potes.consigne(now))
+    except Exception:
+        pass
     if annulee:
         _afficher("VUE PHOTO", "pas de photo : quelqu'un d'autre est devant la caméra")
         _journal({"at": round(now), "quoi": "photo_pas_seul"})
@@ -294,6 +303,8 @@ def etat(body, now=None):
     present = body.get("present") is True
     autres = _nombre(body.get("autres"), 0, NB_AUTRES)
     autres = int(autres) if autres is not None else 0
+    potes = [str(n) for n in body.get("potes") or [] if isinstance(n, (str, int)) and str(n).isdigit()][:NB_AUTRES] \
+        if isinstance(body.get("potes"), list) else []
     mesure = {"present": present}
     if present:
         for k, lo, hi in (("x", -1, 1), ("y", -1, 1), ("sourire", 0, 1), ("baille", 0, 1), ("yeux", 0, 1)):
@@ -330,6 +341,11 @@ def etat(body, now=None):
         return True
     for e in envois:
         _envoyer(*e)
+    try:
+        import phospho_potes                   # les potes : salut, présentation, pudeur
+        phospho_potes.vus(present, autres, potes, now)
+    except Exception as exc:
+        print(f"[POTES] {type(exc).__name__}: {exc}", flush=True)
     if demande:
         _journal({"at": round(now), "quoi": "demande"})
         _envoyer("vue_demande", {"texte": demande, "secondes": DEMANDE_S})
@@ -422,6 +438,12 @@ def _remarque(d, locale, avant, now):
     if phrase and present and not _en_partie():
         _envoyer("vue_remarque", {"texte": phrase})
         _dire(phrase)
+
+
+def pote_recu(body, now=None):
+    """Le worker a retenu (ou pas) le visage d'un nouveau pote (phospho_potes)."""
+    import phospho_potes
+    return phospho_potes.pote_recu(body, now)
 
 
 def tele_recue(body, now=None):

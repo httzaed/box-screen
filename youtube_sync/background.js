@@ -37,11 +37,13 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         signal: AbortSignal.timeout(3000)
     }).then(async response => {
         // Phospho DJ : Box Screen peut répondre avec une vidéo à ouvrir dans cet onglet.
-        // Extraits : « pause » ou « reprise » de la vidéo en cours.
+        // Extraits : « pause » ou « reprise » de la vidéo en cours. Radio de Phospho : « baisse » (0 à 1) et
+        // « remonte » le son pendant qu'il parle.
         let reply = {};
         try { reply = await response.json() || {}; } catch (e) {}
         respond({ok: response.ok, mixage: !!reply.mixage, error: response.ok ? null : `HTTP ${response.status}`,
-                 navigate: reply.navigate || null, pause: !!reply.pause, reprise: !!reply.reprise});
+                 navigate: reply.navigate || null, pause: !!reply.pause, reprise: !!reply.reprise,
+                 baisse: typeof reply.baisse === 'number' ? reply.baisse : null, remonte: !!reply.remonte});
     }).catch(error => respond({ok: false, error: error.message}));
     return true;
 });

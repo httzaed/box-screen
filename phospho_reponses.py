@@ -511,6 +511,32 @@ def _dj_lancer(ctx):
     return {"titre": track["titre"], "artiste": track["artiste"]}
 
 
+def _radio_lancer(ctx):
+    """« Phospho, lance la radio » (phospho_radio.py)."""
+    import phospho_radio
+    out = phospho_radio.allumer()
+    return {"nom": out.get("nom") or phospho_radio.config()["radio"]["nom"],
+            "quand": "après ce morceau" if out.get("attend") else "tout de suite"}
+
+
+def _radio_couper(ctx):
+    """« Phospho, coupe la radio » : le morceau en cours finit, puis pause."""
+    import phospho_radio
+    if not phospho_radio.couper().get("ok"):
+        return {ECHEC: True}
+
+
+def _suivant(ctx):
+    """« Suivant » : pendant la radio, son morceau suivant ; sinon la touche multimédia."""
+    try:
+        import phospho_radio
+        if phospho_radio.allumee() and phospho_radio.suivant():
+            return
+    except Exception:
+        pass
+    press("suivant", 1)
+
+
 def _accepter(ctx):
     """« Vas-y » : Hedi dit oui au morceau que Phospho vient de proposer (son artiste du mois, un son oublié)."""
     import phospho_memory
@@ -665,7 +691,7 @@ ACTIONS = {
     "traduction_off": (_traduction(False), set()),
     "cacher": (_cacher, set()),
     "revenir": (_revenir, set()),
-    "media_suivant": (_media("suivant"), set()),
+    "media_suivant": (_suivant, set()),
     "media_precedent": (_media("precedent"), set()),
     "media_pause": (_play_pause(False), set()),
     "media_lecture": (_play_pause(True), set()),
@@ -674,6 +700,8 @@ ACTIONS = {
     "minuteur_lancer": (_minuteur_lancer, {"duree"}),
     "minuteur_annuler": (_minuteur_annuler, set()),
     "dj_lancer": (_dj_lancer, {"titre", "artiste"}),
+    "radio_lancer": (_radio_lancer, {"nom", "quand"}),
+    "radio_couper": (_radio_couper, set()),
     "accepter": (_accepter, {"titre", "artiste"}),
     "generique": (_generique, set()),
     "blindtest": (_blindtest, set()),

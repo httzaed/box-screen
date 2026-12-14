@@ -82,6 +82,9 @@ REGLAGES = [
     # ── Cerveau ──
     _r("cerveau.enabled", "Phrases écrites par l'IA", "oui_non",
        "Non : plus d'IA du tout, seulement ses phrases écrites à l'avance.", "cerveau"),
+    _r("cerveau.local", "Cerveau local d'abord", "oui_non",
+       "Oui : le modèle de la 4090 répond au quotidien, Claude garde les questions difficiles. "
+       "Non : Claude d'abord, comme avant.", "cerveau", depend="cerveau.enabled"),
     _r("cerveau.claude", "Claude", "oui_non", "Non : Ollama seul, rien ne sort du PC.", "cerveau",
        depend="cerveau.enabled"),
     _r("cerveau.claude_model", "Modèle de Claude", "choix",
@@ -93,7 +96,7 @@ REGLAGES = [
     _r("cerveau.claude_outils", "Claude fouille tes données", "oui_non",
        "Pour répondre, il peut chercher dans ta musique, tes matchs et ton PC. Chaque recherche coûte un appel.",
        "cerveau", depend="cerveau.claude"),
-    _r("cerveau.ollama", "Modèle local (Ollama)", "choix", "Le secours quand Claude n'est pas là.", "cerveau",
+    _r("cerveau.ollama", "Modèle de secours (Ollama)", "choix", "Le petit secours quand ni le local ni Claude ne répondent.", "cerveau",
        depend="cerveau.enabled"),
     # ── LED ──
     _r("led.keyboard_enabled", "Clavier G915", "oui_non", "Non : Box Screen n'envoie plus de couleurs au clavier.",
@@ -335,6 +338,9 @@ def _infos_cerveau():
     lignes = []
     if not s.get("enabled"):
         lignes.append("IA coupée : seulement ses phrases écrites à l'avance.")
+    elif s.get("cerveau") == "local":
+        lignes.append(f"Il pense en local ({(s.get('local') or {}).get('modele')}), Claude pour les questions "
+                      "difficiles.")
     elif s.get("cerveau") == "claude":
         lignes.append("Il pense avec Claude.")
     elif s.get("cerveau") == "ollama":
@@ -368,6 +374,29 @@ def _infos_yeux():
     return lignes
 
 
+def _infos_carte(now=None):
+    """La puissance de la carte graphique (pc_health.Garde) : la limite réglée, le conseil, le plus haut du jour."""
+    try:
+        import pc_health
+        r = pc_health.resume_carte(now)
+    except Exception:
+        r = None
+    if not r:
+        return ["Carte graphique : pas de mesure pour l'instant."]
+    conseil, defaut = r["conseil"], round(r["defaut"])
+    if r["limite"] is None:
+        lignes = [f"Carte graphique : limite inconnue. Il faut {conseil} W au plus (80 % de {defaut})."]
+    elif r["limite_ok"]:
+        lignes = [f"Carte graphique : limite à {round(r['limite'])} W, c'est bon (80 % de {defaut} : {conseil} W)."]
+    else:
+        lignes = [f"Carte graphique : limite à {round(r['limite'])} W, trop haute. "
+                  f"Baisse-la à {conseil} W (80 % de {defaut})."]
+    if r["max_w"] is not None:
+        heure = time.strftime("%H h %M", time.localtime(r["max_t"]))
+        lignes.append(f"Plus haut aujourd'hui : {r['max_w']} W, à {heure}.")
+    return lignes
+
+
 def _infos_menage():
     mod = _module("menage")
     lignes = []
@@ -388,7 +417,8 @@ def _infos_menage():
 def infos(now=None):
     """{partie: [lignes]}. Une partie dont le module ne répond pas n'a pas de ligne."""
     sources = {"reveil": _infos_reveil, "cerveau": _infos_cerveau, "yeux": _infos_yeux, "menage": _infos_menage,
-               "led": lambda: ["Couleurs, modes, vitesses et luminosité : dans le panneau LED du dashboard."],
+               "led": lambda: ["Couleurs, modes, vitesses et luminosité : dans le panneau LED du dashboard."]
+                              + _infos_carte(),
                "voix": lambda: ["Le panneau Journal garde ses propres boutons : ce sont les mêmes réglages."]}
     out = {}
     for partie, f in sources.items():

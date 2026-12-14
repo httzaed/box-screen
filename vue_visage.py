@@ -19,6 +19,12 @@ Enregistrer ton visage (regard de Phospho éteint, touche O : la caméra ne sert
   .phospho-ia/Scripts/python.exe vue_visage.py --test    seulement l'essai en direct (cadre vert : toi)
   ... --camera 4K                                         un bout du nom de la caméra
 Le launcher peut rester ouvert : l'atelier relit le fichier du visage tout seul.
+
+Les potes de Hedi (14 décembre, phospho_potes.py) : un visage qui n'est pas Hedi est comparé aux potes que
+Phospho a retenus, avec leur accord (vue/potes/<numéro>.npy, 128 nombres par image, aucune photo, hors git).
+Un pote reconnu garde le nom « inconnu » pour tout le reste (il compte dans « autres ») et porte son numéro
+(Piste.pote). Retenir un pote : la consigne « retenir » du serveur, quand un seul visage inconnu est là
+(Retenue : 10 empreintes en quelques secondes). Oublier un pote : le serveur efface son fichier.
 Test : python3 -m unittest test_vue_visage
 """
 import argparse
@@ -54,6 +60,10 @@ OUBLI = 1.0                # s sans revoir un visage : il est oublié
 RECOS_PAR_IMAGE = 2        # reconnaissances au plus par image (environ 10 ms chacune)
 PANNE = 10                 # erreurs de SFace de suite : on revient à l'ancien comportement
 RELIRE = 5                 # s entre deux coups d'œil au fichier du visage
+DOSSIER_POTES = ROOT / "vue" / "potes"         # les potes retenus avec leur accord : <numéro>.npy
+SEUIL_POTE = 0.6           # score à partir duquel un visage est ce pote
+RETENUE_S = 15             # s pour réunir les empreintes d'un nouveau pote
+RETENUE_ECART = 0.25       # s entre deux empreintes du même pote (des têtes un peu différentes)
 IMAGES = 10                # images prises à chaque enregistrement
 MAX_EMPREINTES = 60        # on garde les plus récentes
 
@@ -106,6 +116,8 @@ class Piste:
     def __init__(self, v, t):
         self.cx, self.cy, self.taille, self.vu = v["cx"], v["cy"], v["taille"], t
         self.nom, self.score, self.reco_at, self.essais, self.bas = None, None, None, 0, 0
+        self.pote = None           # le numéro du pote reconnu (phospho_potes), seulement pour un inconnu
+        self.v = v                 # le visage de la dernière image (ses points, pour une empreinte)
 
     def a_verifier(self, t):
         if self.reco_at is None:
@@ -153,6 +165,7 @@ class Pistes:
             p = self.liste[i]
             v = visages[j]
             p.cx, p.cy, p.taille, p.vu = v["cx"], v["cy"], v["taille"], t
+            p.v = v
             pistes[j] = p
         for j, v in enumerate(visages):
             if pistes[j] is None:
@@ -162,9 +175,11 @@ class Pistes:
         return list(zip(pistes, visages))
 
 
-def juger(pistes, visages, t, reconnaitre, seuil=SEUIL):
+def juger(pistes, visages, t, reconnaitre, seuil=SEUIL, identifier=None):
     """Suit les visages et en reconnaît au plus RECOS_PAR_IMAGE (d'abord ceux qu'on ne connaît pas encore).
-    reconnaitre(visage) → score (0 à 1) ou None. Renvoie [(piste, visage)]."""
+    reconnaitre(visage) → score (0 à 1) ou None. identifier(visage) → numéro du pote ou None, appelé juste
+    après reconnaitre pour un visage qui n'est pas Hedi (il reprend l'empreinte qu'on vient de calculer).
+    Renvoie [(piste, visage)]."""
     paires = pistes.suivre(visages, t)
     a_faire = sorted((pv for pv in paires if pv[0].a_verifier(t)),
                      key=lambda pv: (pv[0].nom is not None, pv[0].reco_at or 0.0))
@@ -180,11 +195,29 @@ def juger(pistes, visages, t, reconnaitre, seuil=SEUIL):
         except Exception:
             score = None
         p.noter(score, seuil, t)
+        if identifier is not None and score is not None and p.nom != "hedi":
+            try:
+                p.pote = identifier(v)
+            except Exception:
+                p.pote = None
+        elif p.nom == "hedi":
+            p.pote = None
         n += 1
     return paires
 
 
-def choisir(pistes, visages, t, reconnaitre=None, seuil=SEUIL):
+def potes_vus(pistes):
+    """Les numéros des potes devant la caméra en ce moment (pistes suivies), triés."""
+    return sorted({p.pote for p in pistes.liste if p.pote and p.nom == "inconnu"})
+
+
+def inconnus(pistes, t):
+    """Les pistes des visages inconnus qui ne sont pas des potes, vus à l'instant et assez près."""
+    return [p for p in pistes.liste if p.nom == "inconnu" and not p.pote and t - p.vu <= 0.3
+            and p.taille >= TAILLE_MIN]
+
+
+def choisir(pistes, visages, t, reconnaitre=None, seuil=SEUIL, identifier=None):
     """Le visage de Hedi parmi ceux de l'image (ou None), et combien d'autres visages il y a.
     Sans reconnaissance (reconnaitre None) : comme avant, le plus grand visage est Hedi."""
     if reconnaitre is None:
@@ -193,7 +226,7 @@ def choisir(pistes, visages, t, reconnaitre=None, seuil=SEUIL):
             return None, 0
         grand = max(visages, key=lambda v: v["taille"])
         return grand, sum(1 for v in visages if v is not grand and v["taille"] >= TAILLE_MIN)
-    paires = juger(pistes, visages, t, reconnaitre, seuil)
+    paires = juger(pistes, visages, t, reconnaitre, seuil, identifier)
     hedis = [(p, v) for p, v in paires if p.nom == "hedi"]
     hedi = max(hedis, key=lambda pv: pv[0].score or 0.0)[1] if hedis else None
     autres = sum(1 for p, _ in paires if p.nom == "inconnu") + max(0, len(hedis) - 1)
@@ -243,6 +276,72 @@ def meilleur(empreintes, v):
     return float(np.max(empreintes @ np.asarray(v, np.float32)))
 
 
+class Potes:
+    """Les empreintes des potes retenus (vue/potes/<numéro>.npy), relues quand le dossier change."""
+
+    def __init__(self, dossier=DOSSIER_POTES):
+        self.dossier = Path(dossier)
+        self.vu_at, self.signature, self.liste = None, None, {}
+
+    def relire(self, t=None):
+        t = time.monotonic() if t is None else t
+        if self.vu_at is not None and t - self.vu_at < RELIRE:
+            return
+        self.vu_at = t
+        try:
+            fichiers = sorted((f.stem, f.stat().st_mtime) for f in self.dossier.glob("*.npy")
+                              if f.stem.isdigit())
+        except OSError:
+            fichiers = []
+        if fichiers == self.signature:
+            return
+        self.signature = fichiers
+        self.liste = {}
+        for nom, _ in fichiers:
+            e = charger(self.dossier / f"{nom}.npy")
+            if e is not None:
+                self.liste[nom] = e
+
+    def qui(self, empreinte, seuil=SEUIL_POTE):
+        """Le numéro du pote le plus ressemblant (au-dessus du seuil), ou None."""
+        if empreinte is None or not self.liste:
+            return None
+        scores = [(meilleur(e, empreinte), nom) for nom, e in self.liste.items()]
+        score, nom = max(scores)
+        return nom if score >= seuil else None
+
+
+class Retenue:
+    """Retenir un nouveau pote (consigne « retenir » du serveur) : 10 empreintes du seul visage inconnu,
+    espacées, en RETENUE_S au plus. fini() : (empreintes, None) ou (None, raison)."""
+
+    def __init__(self, numero, t):
+        self.numero, self.debut, self.dernier, self.empreintes, self.raison = str(numero), t, None, [], None
+
+    def voir(self, pistes, t, empreinte_de):
+        """Une image : s'il y a un seul inconnu, prend son empreinte (empreinte_de(piste) → 128 nombres)."""
+        if len(self.empreintes) >= IMAGES:
+            return
+        seuls = inconnus(pistes, t)
+        if len(seuls) != 1:
+            if len(seuls) > 1:
+                self.raison = "plusieurs visages inconnus"
+            return
+        if self.dernier is not None and t - self.dernier < RETENUE_ECART:
+            return
+        e = empreinte_de(seuls[0])
+        if e is not None:
+            self.empreintes.append(e)
+            self.dernier = t
+
+    def fini(self, t):
+        if len(self.empreintes) >= IMAGES:
+            return self.empreintes, None
+        if t - self.debut >= RETENUE_S:
+            return None, (self.raison or "pas assez bien vu") + f" ({len(self.empreintes)} images)"
+        return None, None
+
+
 class Reconnaissance:
     """Le modèle SFace et ton visage enregistré. pret() dit si on peut reconnaître ; raison dit pourquoi
     (une phrase pour la console). Le fichier du visage est relu s'il change (enregistré launcher ouvert)."""
@@ -256,6 +355,7 @@ class Reconnaissance:
         self.erreurs = 0
         self.panne = ""
         self.raison = "éteinte : pas encore regardé"
+        self.derniere = None       # l'empreinte du dernier visage jugé (pour les potes, sans la recalculer)
 
     def pret(self, t=None):
         t = time.monotonic() if t is None else t
@@ -312,6 +412,7 @@ class Reconnaissance:
             self.panne = f"{type(exc).__name__} : {exc}"[:120]
             return None
         self.erreurs = 0
+        self.derniere = e
         if e is None or self.empreintes is None:
             return None
         return meilleur(self.empreintes, e)

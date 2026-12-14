@@ -557,7 +557,16 @@ def releve(now=None, force=False):
     if not zones or not REFERENCE_PHOTO.exists():
         return {"raison": "pas encore réglé (python3 menage_zones.py)", "attente": intervalle()}
     if not force:
-        raison = empechement(_pc(), _valorant_ouvert(), modele_charge())
+        charge = modele_charge()
+        if not charge:
+            # Le cerveau local de Phospho (16 Go) garde la carte 10 min après une question : on le sort
+            try:
+                import phospho_llm
+                if phospho_llm.liberer_local():
+                    time.sleep(3)                       # le temps que pc_health voie la place rendue
+            except Exception:
+                pass
+        raison = empechement(_pc(), _valorant_ouvert(), charge)
         if raison:
             return {"raison": raison, "attente": REESSAI}
     from PIL import Image, ImageStat

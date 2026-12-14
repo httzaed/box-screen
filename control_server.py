@@ -605,6 +605,17 @@ class _Handler(BaseHTTPRequestHandler):
                 # Morceau analysé (rythme_prevu) : analyse trouvée ? calée sur les kicks entendus ? où en est le morceau
                 import rythme_prevu
                 self._send(200, "application/json", json.dumps(rythme_prevu.etat(), ensure_ascii=False))
+            elif p == "/api/potes":
+                # Les potes retenus par Phospho (prénoms, visites ; jamais d'empreinte)
+                import phospho_potes
+                if self.client_address[0] != "127.0.0.1":
+                    self._send(403, "application/json", "{}")
+                    return
+                self._send(200, "application/json", json.dumps(phospho_potes.liste(), ensure_ascii=False))
+            elif p == "/api/radio":
+                # La radio de Phospho : allumée ? le prochain morceau et son texte
+                import phospho_radio
+                self._send(200, "application/json", json.dumps(phospho_radio.statut(), ensure_ascii=False))
             elif p == "/api/analyse/status":
                 # Combien de morceaux sont analysés, et celui en cours
                 import analyse_son
@@ -1039,7 +1050,7 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
-                if len(parts) == 3 and parts[1] == "vue" and parts[2] in ("etat", "photo", "tele", "touche"):
+                if len(parts) == 3 and parts[1] == "vue" and parts[2] in ("etat", "photo", "tele", "touche", "pote"):
                     # Les yeux de Phospho. etat, photo et tele : le worker (clé secrète). touche : la page (touche O).
                     import phospho_vue
                     origin = self.headers.get("Origin")
@@ -1058,7 +1069,8 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     else:
                         body = _read_json_body(self)
-                        recoit = {"etat": phospho_vue.etat, "photo": phospho_vue.photo, "tele": phospho_vue.tele_recue}
+                        recoit = {"etat": phospho_vue.etat, "photo": phospho_vue.photo, "tele": phospho_vue.tele_recue,
+                                  "pote": phospho_vue.pote_recu}
                         result = {"ok": recoit[parts[2]](body)}
                     self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
@@ -1391,6 +1403,11 @@ class _Handler(BaseHTTPRequestHandler):
                         reply.update(extraits.ordre_youtube("position"))
                     except Exception as e:
                         print(f"[Extraits] {type(e).__name__}: {e}")
+                    try:
+                        import phospho_radio                # la radio : baisse / remonte le son, pause en fin d'émission
+                        reply.update(phospho_radio.ordre_youtube("position"))
+                    except Exception as e:
+                        print(f"[Radio] {type(e).__name__}: {e}")
                     self._send(200,"application/json",json.dumps(reply))
                     return
                 if k=="youtube-alive":
@@ -1408,6 +1425,11 @@ class _Handler(BaseHTTPRequestHandler):
                         reply.update(extraits.ordre_youtube("vie"))
                     except Exception as e:
                         print(f"[Extraits] {type(e).__name__}: {e}")
+                    try:
+                        import phospho_radio
+                        reply.update(phospho_radio.ordre_youtube("vie"))
+                    except Exception as e:
+                        print(f"[Radio] {type(e).__name__}: {e}")
                     self._send(200,"application/json",json.dumps(reply))
                     return
                 if k=="phospho-dj":
@@ -1724,6 +1746,11 @@ def _do_youtube_position(self):
         if content_length > 0:
             body = self.rfile.read(content_length)
             data = json.loads(body.decode())
+            try:
+                import phospho_radio                 # la radio enchaîne ses morceaux sur la position et la durée
+                phospho_radio.position(data)
+            except Exception as e:
+                print(f"[Radio] {type(e).__name__}: {e}")
             # Forward to lyrics module
             try:
                 import lyrics_source
@@ -2090,6 +2117,11 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
         etapes.demarrer(_sse_broadcast)
     except Exception as e:
         print(f"[ETAPE] indisponible : {e}")
+    try:
+        import phospho_radio                    # la radio de Phospho : compétitive, reprise, premier morceau
+        phospho_radio.demarrer()
+    except Exception as e:
+        print(f"[Radio] indisponible : {e}")
 
     try:
         # Start HTTPServer

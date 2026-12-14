@@ -126,6 +126,21 @@ class Releve(Base):
             self.assertEqual(r["attente"], m.REESSAI)
             self.assertIn("total", m.releve(now=SOIR, force=True))
 
+    def test_le_cerveau_local_sort_de_la_carte_avant_le_releve(self):
+        import sys
+        llm = mock.Mock()
+        llm.liberer_local.return_value = True
+        with mock.patch.object(m, "modele_charge", return_value=False), \
+                mock.patch.dict(sys.modules, phospho_llm=llm), mock.patch.object(m.time, "sleep") as dort, \
+                mock.patch.object(m, "noter", side_effect=self._noter):
+            m.releve(now=SOIR)
+        llm.liberer_local.assert_called_once()
+        dort.assert_called_once_with(3)
+        llm.reset_mock()
+        with mock.patch.dict(sys.modules, phospho_llm=llm), mock.patch.object(m, "noter", side_effect=self._noter):
+            m.releve(now=SOIR)                                         # modèle des images déjà chargé : rien
+        llm.liberer_local.assert_not_called()
+
     def test_piece_dans_le_noir(self):
         self.lum = 10
         with mock.patch.object(m, "noter", side_effect=self._noter):

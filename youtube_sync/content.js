@@ -105,9 +105,34 @@ function openIfAsked(response) {
 
 // Extraits du blind test (Box Screen joue 15 s d'un morceau) : « pause » met la vidéo en pause,
 // « reprise » la relance. Box Screen ne relance que ce qu'il a mis en pause lui-même.
+// Radio de Phospho : « baisse » met le son à cette part (0,3 = 30 %) pendant qu'il parle, « remonte » le remet.
+// Le volume d'avant est gardé ; les deux passent en douceur (0,6 s).
+let volumeAvant = null, fondu = null;
+function fondre(video, vers) {
+    clearInterval(fondu);
+    const depart = video.volume, debut = Date.now();
+    fondu = setInterval(() => {
+        const k = Math.min(1, (Date.now() - debut) / 600);
+        video.volume = Math.max(0, Math.min(1, depart + (vers - depart) * k));
+        if (k >= 1) clearInterval(fondu);
+    }, 40);
+}
+function radio(video, response) {
+    if (typeof response?.baisse === 'number' && response.baisse >= 0 && response.baisse <= 1) {
+        if (volumeAvant === null) volumeAvant = video.volume;
+        console.log('[BoxScreen] Radio : Phospho parle, son à', response.baisse);
+        fondre(video, volumeAvant * response.baisse);
+    }
+    if (response?.remonte && volumeAvant !== null) {
+        fondre(video, volumeAvant);
+        volumeAvant = null;
+    }
+}
+
 function obey(response) {
     const video = document.querySelector('video.html5-main-video');
     if (!video) return;
+    radio(video, response);
     if (response?.pause && !video.paused) {
         console.log('[BoxScreen] Pause pour un extrait');
         video.pause();

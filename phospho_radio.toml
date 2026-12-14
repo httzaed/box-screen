@@ -1,0 +1,58 @@
+# La radio de Phospho (phospho_radio.py). Relu quand il change, rien à relancer.
+# Les textes sont écrits par le cerveau local (Mistral, sur la 4090) à partir de tes vraies données.
+# S'il n'est pas là (partie, IA coupée) ou si sa phrase est refusée, Phospho prend une phrase toute faite d'ici.
+# Champs entre accolades : {artiste} {titre} {ecoutes} {ecoutes_mois} {jours} {nom} {heure}.
+# Une phrase toute faite qui demande un champ absent n'est pas choisie.
+
+[radio]
+nom = "Phospho FM"
+slogan = "la radio pirate qui émet depuis ton PC"
+parle_chaque = 2              # il parle sur l'intro d'un morceau sur 2 (le premier toujours)
+baisse = 0.3                  # le son de YouTube pendant qu'il parle (0,3 : 30 % du volume)
+reprise_apres_match = true    # coupée par une compétitive : elle reprend après le match
+mots_max = 32                 # jamais plus long, même sur une longue intro
+mots_min = 10                 # même sur une intro très courte
+
+# Ce qu'on demande au cerveau local pour chaque sorte d'intervention
+[consignes]
+ouverture = "C'est le début de l'émission : dis le nom de la radio et son slogan, salue Hedi, puis présente le premier morceau (artiste et titre)."
+annonce = "Présente le morceau qui commence (artiste et titre) avec un fait précis sur ses écoutes."
+dedicace = "Fais une dédicace drôle pour ce morceau (à Hedi, à son PC, aux voisins de Villejuif, aux camarades), puis dis l'artiste et le titre."
+flash = "Fais un flash info très court à ta sauce, en partant d'UN seul des faits « flash » donnés, puis enchaîne sur le morceau (artiste et titre)."
+oubli = "Ce morceau n'a pas été écouté depuis longtemps : dis-le avec le nombre de jours, puis présente-le (artiste et titre)."
+mois = "C'est ton artiste du mois à toi, Phospho : dis-le avec enthousiasme, puis présente le morceau (titre)."
+fin = "C'est la fin de l'émission : remercie Hedi d'avoir écouté, dis le nom de la radio, au revoir."
+
+# Phrases toutes faites, quand le cerveau local n'écrit pas
+[phrases]
+ouverture = [
+    "Bienvenue sur {nom}, {slogan} ! Hedi, on commence avec <titre>{titre}</titre> de <titre>{artiste}</titre>.",
+    "Ici {nom}, {slogan}. Il est {heure}, et on ouvre avec <titre>{artiste}</titre> : <titre>{titre}</titre>.",
+]
+annonce = [
+    "Sur {nom}, voilà <titre>{titre}</titre> de <titre>{artiste}</titre>. Tu l'as écouté {ecoutes} fois, Hedi.",
+    "<titre>{artiste}</titre>, <titre>{titre}</titre>. {ecoutes_mois} écoutes ce mois-ci, on ne s'en lasse pas ?",
+    "Toujours sur {nom} : <titre>{titre}</titre>, de <titre>{artiste}</titre>.",
+]
+dedicace = [
+    "Celui-là, je le dédie à tous les camarades de Villejuif. <titre>{artiste}</titre>, <titre>{titre}</titre> !",
+    "Dédicace à ton ventilateur, Hedi, qui tourne sans jamais se plaindre. <titre>{titre}</titre> de <titre>{artiste}</titre>.",
+]
+flash = [
+    "Flash info de {nom} : rien de neuf sous le soleil, sauf <titre>{titre}</titre> de <titre>{artiste}</titre>.",
+]
+oubli = [
+    "Ça faisait {jours} jours, Hedi ! On ressort <titre>{titre}</titre> de <titre>{artiste}</titre>.",
+    "{jours} jours sans <titre>{artiste}</titre> ? Je répare ça : <titre>{titre}</titre>.",
+]
+mois = [
+    "Mon artiste du mois sur {nom} : <titre>{artiste}</titre>, avec <titre>{titre}</titre> !",
+]
+fin = [
+    "C'était {nom}. Merci d'avoir écouté, Hedi, à plus !",
+    "Fin de l'émission sur {nom}. On remet ça quand tu veux ?",
+]
+# Dites tout de suite, quand Hedi allume ou coupe la radio (la réponse de la commande vocale est dans
+# phospho_reponses.toml : questions radio_lancer, radio_couper)
+coupee_par_match = ["Je coupe {nom} pendant ton match. Bonne game, Hedi !"]
+reprise = ["Le match est fini, {nom} reprend l'antenne !"]

@@ -22,6 +22,9 @@ class Base(unittest.TestCase):
             patch.object(vue, "_valorant_ouvert", lambda now=None: self.valo_ouvert),
             patch.object(vue, "EN_FOND", False),
             patch.object(vue, "_ecrire", lambda d, avant: self.claude),
+            # Les potes (phospho_potes) : remplacés ici, testés dans test_phospho_potes
+            patch("phospho_potes.vus"),
+            patch("phospho_potes.consigne", return_value={}),
         ]
         for p in patches:
             p.start()
@@ -311,6 +314,27 @@ class Tele(Base):
         vue.touche(1.4)                                      # rallumé : l'ancienne image ne revient pas
         self.la(1.5)
         self.assertFalse(vue.tele(now=1.5)["signal"])
+
+
+class Potes(Base):
+    def test_ce_que_voit_le_worker_va_aux_potes(self):
+        vue.touche(0)
+        with patch("phospho_potes.vus") as vus:
+            self.la(5, autres=2, potes=["3", "x", 7])
+        vus.assert_called_once_with(True, 2, ["3", "7"], 5)
+
+    def test_consigne_retenir(self):
+        vue.touche(0)
+        with patch("phospho_potes.consigne", return_value={"retenir": "4"}):
+            self.assertEqual(vue.consigne(1)["retenir"], "4")
+        with patch("phospho_potes.consigne", return_value={"retenir": "4"}):
+            vue.touche(2)                                   # regard éteint : pas de retenue
+            self.assertNotIn("retenir", vue.consigne(3))
+
+    def test_reponse_du_worker(self):
+        with patch("phospho_potes.pote_recu", return_value=True) as recu:
+            self.assertTrue(vue.pote_recu({"n": "4", "images": 10}, 9))
+        recu.assert_called_once_with({"n": "4", "images": 10}, 9)
 
 
 if __name__ == "__main__":
