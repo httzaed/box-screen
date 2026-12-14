@@ -252,14 +252,62 @@ class Parler(Base):
 
     def test_toutes_les_phrases_existent_et_se_remplissent(self):
         phrases = tomllib.loads((Path(m.__file__).parent / "phospho_menage.toml").read_text(encoding="utf-8"))
-        self.assertEqual(set(phrases), set(m.HUMEURS))
+        self.assertEqual(set(phrases), set(m.HUMEURS) | set(m.DEMANDE_HUMEURS))
         valeurs = {"n": 3, "objets": "3 objets", "ou": "par terre", "zone": "sol", "quoi": "bouteille",
-                   "Quoi": "Bouteille", "jours": "3 jours"}
+                   "Quoi": "Bouteille", "jours": "3 jours", "raison": "Valorant est ouvert"}
         for cas, liste in phrases.items():
             self.assertTrue(liste, cas)
             for texte in liste:
                 self.assertNotIn("{", texte.format(**valeurs), cas)
                 self.assertNotIn("—", texte, cas)                         # pas de tiret long (choix de Hedi)
+
+
+class Demande(Base):
+    """« Phospho, c'est rangé ? » : un relevé tout de suite, la réponse avec son ton."""
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch("builtins.print"))
+
+    def test_la_reponse_selon_le_releve(self):
+        bazar = {"releves": [releve(SOIR, 4)], "dit": {"niveau": 2}}
+        self.assertEqual(m.reponse_demande(bazar, releve(SOIR + 60, 0), SOIR)[0::2], ("demande_range_gros", True))
+        self.assertEqual(m.reponse_demande({"releves": []}, releve(SOIR, 0), SOIR)[0], "demande_range")
+        self.assertEqual(m.reponse_demande(bazar, releve(SOIR, 1), SOIR)[0], "demande_mieux")
+        self.assertEqual(m.reponse_demande({}, releve(SOIR, 1), SOIR)[0], "demande_leger")
+        self.assertEqual(m.reponse_demande({}, releve(SOIR, 4), SOIR)[0], "demande_bazar")
+        self.assertEqual(m.reponse_demande({}, releve(SOIR, 7), SOIR)[0], "demande_gros")
+        cas, valeurs, _ = m.reponse_demande({}, {"raison": "Valorant est ouvert"}, SOIR)
+        self.assertEqual((cas, valeurs["raison"]), ("demande_rate", "Valorant est ouvert"))
+        for cas in m.DEMANDE_HUMEURS:
+            self.assertIn(m.DEMANDE_HUMEURS[cas][0], ("calme", "excite", "agace"))
+
+    def test_il_regarde_puis_le_dit_avec_son_ton_et_ne_le_redit_pas(self):
+        m.ecrire({"releves": [releve(SOIR, 4)], "dit": {"releve": SOIR, "niveau": 2, "jour": "2026-12-10"}})
+        dits = []
+        with mock.patch.object(m, "releve", return_value=releve(SOIR + 600, 0)), \
+                mock.patch.object(m, "_dire_demande", side_effect=lambda *a: dits.append(a)), \
+                mock.patch.object(m.time, "time", return_value=SOIR + 600):
+            m._demande_fil(random.Random(1))
+        texte, cas, lumieres = dits[0]
+        self.assertEqual((cas, lumieres), ("demande_range_gros", True))
+        self.assertTrue(texte and "{" not in texte)
+        self.assertIsNone(m.a_dire(m.lire(), SOIR + 660))                 # la bulle du calme ne le redit pas
+
+    def test_coupe_pas_regle_ou_deja_en_train(self):
+        m.REGLAGES.write_text('{"actif": false}', encoding="utf-8")
+        m._reglages["cle"] = None
+        self.assertEqual(m.demande(), "coupe")
+        m.REGLAGES.write_text('{"actif": true}', encoding="utf-8")
+        m._reglages["cle"] = None
+        self.assertEqual(m.demande(), "pas_regle")
+        with mock.patch.object(m, "charger_zones", return_value=[("sol", "le sol", [])]):
+            m.REFERENCE_PHOTO.write_bytes(b"x")
+            with m._occupe:
+                self.assertEqual(m.demande(), "deja")
+            with mock.patch.object(m.threading, "Thread") as fil:
+                self.assertEqual(m.demande(), "lance")
+            fil.return_value.start.assert_called_once()
+        m._reglages["cle"] = None
 
 
 class Encadre(Base):

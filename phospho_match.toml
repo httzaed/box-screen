@@ -1,0 +1,52 @@
+# Phrases de Phospho à la fin d'un match de Valorant (phospho_match.py), dites à voix haute sur l'écran de récap.
+# Plusieurs variantes par cas, tirées au hasard. Ses tics sont voulus : il dit souvent « Hedi ».
+# Valeurs : {score} « 13 à 9 », {map}, {agent}, {kills}, {morts}, {n} (combien de suite).
+# Pour les RR (compétitive, ajoutés à la fin) : {rr} le nombre sans signe ; pour le rang : {rang} (« Or 2 »).
+# Le ton de la voix : victoire excité, défaite calme, trois défaites de suite agacé, montée de rang excité.
+# Ce fichier est relu tout seul s'il change.
+
+victoire = [
+    "Victoire, Hedi ! {score} sur {map}.",
+    "Gagné ! {score} sur {map}, avec {kills} kills. Bien joué, Hedi !",
+    "Et c'est une victoire ! {score}. Tu as vu ça, Hedi ?",
+]
+
+victoire_serie = [
+    "{n} victoires de suite, Hedi ! {score} sur {map}. Tu es en feu !",
+    "Encore gagné ! Ça fait {n} d'affilée, Hedi. On continue ?",
+]
+
+defaite = [
+    "Défaite, {score} sur {map}. La prochaine sera la bonne, Hedi.",
+    "Perdu, {score}. Ça arrive, Hedi. On respire et on relance ?",
+    "Pas cette fois, Hedi. {score} sur {map}.",
+]
+
+defaite_serie = [
+    "{n} défaites de suite, Hedi. {score}. Une pause, peut-être ?",
+    "Encore perdu. Ça fait {n}, Hedi. On souffle deux minutes et on revient ?",
+]
+
+egalite = [
+    "Égalité, {score} sur {map}. Personne ne gagne, Hedi.",
+    "Match nul, {score}. Bizarre, non, Hedi ?",
+]
+
+rr_gagne = [
+    "Plus {rr} RR.",
+    "{rr} RR dans la poche.",
+]
+
+rr_perdu = [
+    "Moins {rr} RR.",
+    "{rr} RR de perdus.",
+]
+
+promu = [
+    "Et tu passes {rang} !",
+    "Et bienvenue en {rang}, Hedi !",
+]
+
+retrograde = [
+    "Tu redescends en {rang}. On remonte vite ?",
+]

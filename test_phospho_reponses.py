@@ -564,6 +564,75 @@ class Actions(unittest.TestCase):
                 self.assertEqual(rep.parse_duree(text), seconds)
 
 
+class Rappel(unittest.TestCase):
+    def test_phrases_reconnues(self):
+        for texte in ("Phospho, rappelle-moi dans 20 minutes de sortir le linge",
+                      "rappelle-moi de sortir le linge dans une heure",
+                      "fais-moi penser à appeler ma mère dans un quart d'heure",
+                      "Tu peux me rappeler d'arroser mes plantes dans 2 heures ?",
+                      "rappelle-moi dans 10 minutes que la lessive est finie"):
+            with self.subTest(texte=texte):
+                self.assertEqual(rep.match(texte)["nom"], "rappel")
+        for texte, nom in (("rappelle-moi dans 5 minutes", "minuteur"), ("rappelle moi dans un quart d'heure", "minuteur")):
+            with self.subTest(texte=texte):
+                self.assertEqual(rep.match(texte)["nom"], nom)
+        found = rep.match("Tu te rappelles de ce son ?")
+        self.assertTrue(found is None or found["nom"] != "rappel")
+
+    def test_duree_texte_et_forme(self):
+        self.assertEqual(rep.parse_rappel("rappelle-moi dans 20 minutes de sortir le linge"),
+                         (1200, "sortir le linge", "de"))
+        self.assertEqual(rep.parse_rappel("fais-moi penser à appeler ma mère dans un quart d'heure"),
+                         (900, "appeler ta mère", "de"))
+        self.assertEqual(rep.parse_rappel("rappelle-moi de mettre le linge dans la machine dans 20 minutes, stp"),
+                         (1200, "mettre le linge dans la machine", "de"))
+        self.assertEqual(rep.parse_rappel("rappelle-moi dans 10 minutes que la lessive est finie"),
+                         (600, "la lessive est finie", "que"))
+        self.assertEqual(rep.parse_rappel("rappelle-moi de sortir le linge")[0], None)
+        self.assertEqual(rep.rappel_dit("arroser tes plantes", "de"), "d'arroser tes plantes")
+        self.assertEqual(rep.rappel_dit("il pleut", "que"), "qu'il pleut")
+
+    def test_le_rappel_sonne_avec_son_texte(self):
+        timers = []
+
+        class FauxTimer:
+            def __init__(self, s, f, args=()):
+                self.s, self.f, self.args, self.daemon = s, f, args, False
+                timers.append(self)
+
+            def start(self):
+                pass
+
+            def cancel(self):
+                pass
+
+        texte = "Phospho, rappelle-moi dans 20 minutes de sortir le linge"
+        with patch.object(rep.threading, "Timer", FauxTimer), patch.object(rep, "_rappels", []), \
+                patch("builtins.print"):
+            reponse = ask(texte)
+            self.assertEqual(reponse, "C'est noté, Hedi. Dans 20 minutes, je te rappelle de sortir le linge.")
+            self.assertEqual(timers[0].s, 1200)
+            memory, alerts, voice = Mock(), Mock(), Mock()
+            with patch.dict(sys.modules, phospho_memory=memory, panel_alerts=alerts, phospho_voice=voice):
+                timers[0].f(*timers[0].args)
+            voice.announce.assert_called_once_with("Hedi, c'est l'heure de sortir le linge !", humeur="excite")
+            memory.speak.assert_called_once_with("Hedi, c'est l'heure de sortir le linge !", label="Rappel")
+            self.assertEqual(rep._rappels, [])
+        self.assertIn("Dans combien de temps", ask("rappelle-moi de sortir le linge"))
+
+
+class MenageRegarder(unittest.TestCase):
+    def test_il_lance_le_releve_ou_dit_pourquoi(self):
+        self.assertEqual(rep.match("Phospho, c'est rangé ?")["nom"], "menage_regarder")
+        self.assertEqual(rep.match("J'ai fini de ranger")["nom"], "menage_regarder")
+        menage = Mock()
+        with patch.dict(sys.modules, menage=menage):
+            menage.demande.return_value = "lance"
+            self.assertIn("regarde l'appart", ask("C'est rangé ?"))
+            menage.demande.return_value = "coupe"
+            self.assertIn("coupé dans les réglages", ask("C'est rangé ?"))
+
+
 class Ouvrir(unittest.TestCase):
     """« Phospho, lance Valo » : une appli de la liste fermée (phospho_ouvrir.toml)."""
 

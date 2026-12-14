@@ -25,7 +25,9 @@
 #            accepter (dire oui à ce que Phospho vient de proposer), generique (le générique de fin),
 #            blindtest (ouvre le blind test sur le dashboard), classement (l'émission du top 10 de la semaine),
 #            ouvrir (ouvre une appli de phospho_ouvrir.toml),
-#            volume_appli (le son d'une seule appli : « baisse Discord », phospho_volume.py)
+#            volume_appli (le son d'une seule appli : « baisse Discord », phospho_volume.py),
+#            menage_regarder (un relevé du ménage tout de suite, la réponse arrive après : menage.demande),
+#            rappel_lancer (« rappelle-moi dans 20 minutes de sortir le linge » : bulle, boîtier et voix à la fin)
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
 #   humeur   (facultatif) le ton de sa voix : "calme", "excite" ou "agace". Sans : calme.
 #            Seulement pour les réponses, pas pour « sinon ». Certaines sources choisissent le ton
@@ -881,6 +883,19 @@ sinon = "Je n’ai pas compris la durée. Dis par exemple « minuteur cinq minut
 action = "minuteur_lancer"
 
 [[question]]
+nom = "rappel"
+motifs = ['(^| )(rappelle|rappelles|rappeler|rappel)( moi| nous)?( .*)? (de|d|que|qu|a|au|aux) (?!heure|heures|minute)',
+          '(^| )(fais|fait) moi penser (a|au|aux|de|d|que|qu) ']
+sans = ["te rappelles", "te rappelle", "te rappeler", "vous rappelez"]
+reponse = [
+    "C'est noté, Hedi. Dans {duree}, je te rappelle {rappel}.",
+    "Ok ! Dans {duree}, je te dis {rappel}.",
+    "Noté. Je te fais signe dans {duree}.",
+]
+sinon = "{pourquoi}"
+action = "rappel_lancer"
+
+[[question]]
 nom = "minuteur_reste"
 dit = ["il reste combien", "combien de temps il reste", "temps restant", "le minuteur en est ou",
        "Combien de temps sur le minuteur",
@@ -946,6 +961,20 @@ hors_partie = true
 # (phospho_volume.py), comme le mixeur de volume de Windows. Avant « ouvrir » : « mets Discord à 30 » est
 # un réglage de son, pas une ouverture. Les motifs listent les applis de phospho_ouvrir.toml qui ont un
 # « processus » (test_phospho_reponses le vérifie).
+[[question]]
+nom = "menage_regarder"
+dit = ["c est range", "c est bien range", "est ce que c est range", "l appart est range",
+       "j ai range", "j ai fini de ranger", "j ai fait le menage", "regarde l appart", "regarde le salon",
+       "tu peux regarder l appart", "fais un releve", "fais un releve du menage", "c est propre"]
+reponse = [
+    "Je regarde l'appart, Hedi. Deux secondes.",
+    "Ah oui ? Je vérifie avec ma caméra.",
+    "Voyons ça. Je regarde le salon.",
+]
+sinon = "{pourquoi}"
+action = "menage_regarder"
+hors_partie = true
+
 [[question]]
 nom = "volume_appli"
 motifs = [

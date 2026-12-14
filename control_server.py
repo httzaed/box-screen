@@ -2119,6 +2119,13 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
         except Exception as e:
             print(f"[MENAGE] indisponible : {e}")
 
+        # Le résultat du match à voix haute sur l'écran de récap (phospho_match.py)
+        try:
+            import phospho_match
+            phospho_match.start()
+        except Exception as e:
+            print(f"[MATCH] indisponible : {e}")
+
         # Start SSE broadcaster for real-time state updates
         _sse_start()
         import music_ambience

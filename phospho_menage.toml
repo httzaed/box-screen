@@ -66,3 +66,43 @@ camera = [
     "Hedi, ma caméra a bougé : je ne reconnais plus la pièce. Tu me refais une photo de l'appart rangé, dans l'outil des zones ?",
     "Je ne reconnais plus l'appart, Hedi. Ma caméra a dû bouger. Tu me refais la photo de référence ?",
 ]
+
+
+# ── Quand Hedi demande (« Phospho, c'est rangé ? ») : la réponse après le relevé ──
+# Dites à voix haute. {raison} : pourquoi il n'a pas pu regarder (« Valorant est ouvert »...).
+
+demande_range = [
+    "J'ai regardé, Hedi : c'est rangé. Rien de plus que sur la photo de l'appart rangé. Propre, non ?",
+    "Verdict : rangé ! Je n'ai rien trouvé qui traîne, Hedi. Tu veux une médaille ?",
+]
+
+# Rangé alors que c'était en bazar : les LED passent en or
+demande_range_gros = [
+    "Hedi ! C'est rangé, tout ! Je mets les lumières en or. Tu as vu comme c'est beau ?",
+    "Plus rien qui traîne, Hedi. Après ce bazar, je dis bravo. Lumières en or, c'est pour toi !",
+]
+
+demande_mieux = [
+    "Ça va mieux, Hedi ! Il reste {objets}, surtout {ou}. Encore un petit effort ?",
+    "Presque ! Il reste {quoi} {ou}. Tu finis, Hedi ?",
+]
+
+demande_leger = [
+    "Presque, Hedi. Il reste {quoi} {ou}. Tu le ranges ?",
+    "Pas tout à fait : {quoi} {ou}. Un dernier geste, Hedi ?",
+]
+
+demande_bazar = [
+    "Rangé ? Non, Hedi. {objets} en plus, surtout {ou}. Tu me fais marcher ?",
+    "J'ai regardé : {objets} qui traînent, Hedi. Tu commences par {quoi} {ou} ?",
+]
+
+demande_gros = [
+    "Rangé ? Hedi. {objets} en plus. J'ai compté deux fois. Tu rigoles ?",
+    "Non, non et non : {objets}, et {ou}, c'est le pire. On s'y met, Hedi ?",
+]
+
+demande_rate = [
+    "Je n'ai pas pu regarder, Hedi : {raison}. Tu me redemandes plus tard ?",
+    "Pas de relevé pour l'instant : {raison}. On réessaie dans un moment, Hedi ?",
+]

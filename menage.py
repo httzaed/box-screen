@@ -28,6 +28,9 @@ Console du launcher : un encadré MÉNAGE (launcher_console.py) avec le dernier 
 relevé (ou pourquoi il attend) et la dernière phrase de Phospho. Lignes [MENAGE], [MENAGE DETAIL], [MENAGE PROCHAIN],
 [MENAGE DIT] (étiquettes sans accent : la console ne lit que l'ASCII).
 Essai : python3 menage.py (un relevé tout de suite), python3 menage.py --etat (les derniers relevés), dans un encadré.
+À la demande (14 décembre) : « Phospho, c'est rangé ? » (question menage_regarder de phospho_reponses.toml) lance
+demande() : un relevé tout de suite, puis la réponse dans sa bulle et à voix haute, avec son ton (DEMANDE_HUMEURS,
+phrases demande_* de phospho_menage.toml). Mêmes conditions qu'un relevé normal (Valorant fermé, carte libre...).
 Réglages (11 décembre), dans la page de réglages du dashboard (touche U), gardés dans menage_reglages.json (hors git) :
   actif   false : plus de photo du salon, Phospho n'en parle plus, sa chambre redevient rangée ;
   heures  un relevé toutes les N heures, de 1 à 12 (3 de base) ;
@@ -136,6 +139,7 @@ SCHEMA = {
 
 _lock = threading.Lock()
 _started = False
+_occupe = threading.Lock()      # un seul relevé à la fois (la boucle, ou Hedi qui demande)
 
 
 # ── Données ─────────────────────────────────────────────────────────────────
@@ -806,12 +810,97 @@ def cadre(titre, lignes, largeur_max=100):
 def faire_releve(force=False, bavard=True):
     """Un relevé maintenant, rangé dans menage.json. Renvoie le relevé (ou la raison de l'échec).
     bavard : écrit le relevé dans la console (l'encadré MÉNAGE du launcher)."""
-    r = releve(force=force)
-    with _lock:
-        ecrire(ranger(lire(), r, time.time()))
+    with _occupe:
+        r = releve(force=force)
+        with _lock:
+            ecrire(ranger(lire(), r, time.time()))
     if bavard and "raison" not in r:
         annoncer(r)
     return r
+
+
+# ── Hedi demande (« Phospho, c'est rangé ? ») ───────────────────────────────
+
+# Le ton de la voix (Kyutai) et le visage pour chaque réponse à la demande
+DEMANDE_HUMEURS = {"demande_range": ("excite", "content"), "demande_range_gros": ("excite", "content"),
+                   "demande_mieux": ("excite", "encourage"), "demande_leger": ("calme", "taquin"),
+                   "demande_bazar": ("agace", "taquin"), "demande_gros": ("agace", "fatigue"),
+                   "demande_rate": ("calme", "fatigue")}
+
+
+def reponse_demande(data, r, now):
+    """Après un relevé demandé par Hedi : (cas, valeurs, lumières en or). data : menage.json avant ce relevé
+    (pour savoir si c'était en bazar). r : le relevé, ou {"raison"} s'il n'a pas pu se faire."""
+    if "raison" in r:
+        return "demande_rate", {"raison": r["raison"]}, False
+    avant = (data.get("dit") or {}).get("niveau", 0)
+    releves = [x for x in data.get("releves") or [] if isinstance(x.get("t"), (int, float))]
+    if releves:
+        avant = max(avant, releves[-1].get("niveau", 0))
+    k = r.get("niveau", 0)
+    zone, quoi = _pire_zone(r)
+    valeurs = {"n": r.get("total", 0), "objets": _objets(r.get("total", 0)), "ou": ou(zone) if zone else "",
+               "zone": zone or "", "quoi": quoi or "un truc", "Quoi": (quoi or "un truc")[:1].upper() + (quoi or "un truc")[1:]}
+    if k == 0:
+        return ("demande_range_gros", valeurs, True) if avant >= 2 else ("demande_range", valeurs, False)
+    if k < avant:
+        return "demande_mieux", valeurs, False
+    return {1: "demande_leger", 2: "demande_bazar"}.get(k, "demande_gros"), valeurs, False
+
+
+def _dire_demande(texte, cas, lumieres):
+    """Dans sa bulle et à voix haute, avec le ton du cas."""
+    voix, visage = DEMANDE_HUMEURS.get(cas, ("calme", None))
+    try:
+        import phospho_memory
+        phospho_memory.speak(texte, visage, label="Ménage")
+    except Exception:
+        pass
+    try:
+        import phospho_voice
+        phospho_voice.announce(texte, humeur=voix)
+    except Exception:
+        pass
+    if lumieres:
+        try:
+            import led_fans
+            led_fans.effet("or")
+        except Exception:
+            pass
+
+
+def _demande_fil(rng=random):
+    try:
+        with _lock:
+            avant = lire()
+        r = faire_releve()
+    except Exception as exc:
+        r = {"raison": f"relevé raté ({type(exc).__name__})"}
+    now = time.time()
+    cas, valeurs, lumieres = reponse_demande(avant, r, now)
+    texte = dire(cas, rng, **valeurs)
+    if not texte:
+        return
+    if "raison" not in r:
+        with _lock:                                  # c'est dit : la bulle du calme ne le redira pas
+            data = lire()
+            marquer(data, {"cas": cas, "releve": r["t"], "niveau": r.get("niveau", 0)}, now)["dit"]["texte"] = texte
+            ecrire(data)
+    print(ligne_dit(now, texte), flush=True)
+    _dire_demande(texte, cas, lumieres)
+
+
+def demande(rng=random):
+    """« Phospho, c'est rangé ? » : un relevé tout de suite, dans un fil à part (15 s à 1 min avec le modèle).
+    Renvoie "lance", "deja" (un relevé tourne déjà), "coupe" (ménage coupé dans les réglages) ou "pas_regle"."""
+    if not reglages()["actif"]:
+        return "coupe"
+    if not charger_zones() or not REFERENCE_PHOTO.exists():
+        return "pas_regle"
+    if _occupe.locked():
+        return "deja"
+    threading.Thread(target=_demande_fil, args=(rng,), name="menage-demande", daemon=True).start()
+    return "lance"
 
 
 def _prochain(dernier, now, attente=60):

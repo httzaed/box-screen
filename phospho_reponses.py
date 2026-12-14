@@ -340,6 +340,127 @@ def _minuteur(ctx):
         return {"reste": _secondes(_timer["end"] - time.monotonic()), "duree": _timer["label"]}
 
 
+# ── Rappels (« rappelle-moi dans 20 minutes de sortir le linge ») ───────────
+
+RAPPELS_MAX = 5
+_rappels = []                     # [{"timer", "end", "texte"}], à part du minuteur (plusieurs à la fois)
+TOKEN = re.compile(r"[^\W_]+['’]?")
+DECLENCHEURS = {"rappelle", "rappelles", "rappeler", "rappel"}
+MOTS_DUREE = set(NOMBRES) | set(UNITES) | {"et", "demi", "demie", "quart", "quarts", "d"}
+POSSESSIFS = {"mon": "ton", "ma": "ta", "mes": "tes", "me": "te", "m'": "t'", "m’": "t’", "moi": "toi",
+              "mien": "tien", "mienne": "tienne", "miens": "tiens", "miennes": "tiennes"}
+FIN_POLIE = ("s il te plait", "s il vous plait", "stp", "svp", "merci", "phospho")
+VOYELLE = re.compile(r"^[aeiouyhàâäéèêëîïôöûùü]", re.IGNORECASE)
+
+
+def parse_rappel(text):
+    """(secondes, texte, forme) d'un rappel dit à voix haute, ou None.
+    forme : "de" (une chose à faire : « sortir le linge ») ou "que" (une chose à savoir).
+    Le texte garde ses accents ; « mon » devient « ton » (Phospho te le redit).
+    secondes vaut None s'il n'y a pas de durée, texte "" s'il n'y a rien à rappeler."""
+    toks = TOKEN.findall(str(text or ""))
+    norm = [words(t) for t in toks]
+    debut = None
+    for i, w in enumerate(norm):
+        if w in DECLENCHEURS:
+            debut = i + 1
+            break
+        if w in ("fais", "fait") and norm[i + 1:i + 3] == ["moi", "penser"]:
+            debut = i + 3
+            break
+    if debut is None:
+        return None
+    secondes, garde, i = None, [], debut
+    while i < len(norm):
+        w = norm[i]
+        ici = w == "d" and i + 1 < len(norm) and norm[i + 1] == "ici"
+        if w == "dans" or ici:
+            j = i + (2 if ici else 1)
+            while j < len(norm) and (norm[j].isdigit() or norm[j] in MOTS_DUREE) \
+                    and not (norm[j] == "d" and (j + 1 >= len(norm) or norm[j + 1] not in ("heure", "heures"))):
+                j += 1
+            duree = parse_duree(" ".join(toks[i + (2 if ici else 1):j]))
+            if duree:
+                secondes = duree
+                i = j
+                continue
+        garde.append(i)
+        i += 1
+    mots = [toks[k] for k in garde]
+    while mots and words(mots[0]) in ("moi", "nous", "toi", "le", "la", "les"):
+        mots.pop(0)
+    forme = "de"
+    if mots and words(mots[0]) in ("de", "d", "a", "au", "aux"):
+        if words(mots[0]) in ("au", "aux"):
+            mots[0] = "le" if words(mots[0]) == "au" else "les"
+        else:
+            mots.pop(0)
+    elif mots and words(mots[0]) in ("que", "qu"):
+        forme = "que"
+        mots.pop(0)
+    texte = " ".join(mots)
+    fin = words(texte)
+    changé = True
+    while changé:
+        changé = False
+        for poli in FIN_POLIE:
+            if fin.endswith(poli) and len(words(texte).split()) > len(poli.split()):
+                n = len(poli.split())
+                mots = mots[:-n]
+                texte, fin, changé = " ".join(mots), words(" ".join(mots)), True
+    mots = [POSSESSIFS.get(m.lower(), m) for m in mots]
+    texte = re.sub(r"(['’]) ", r"\1", " ".join(mots)).strip()
+    return secondes, texte, forme
+
+
+def rappel_dit(texte, forme):
+    """« de sortir le linge », « d'appeler maman », « que la lessive est finie », « qu'il pleut »."""
+    if forme == "que":
+        return ("qu'" if VOYELLE.match(texte) else "que ") + texte
+    return ("d'" if VOYELLE.match(texte) else "de ") + texte
+
+
+def _rappel_fini(rappel):
+    with _timer_lock:
+        if rappel in _rappels:
+            _rappels.remove(rappel)
+    texte = rappel["texte"]
+    phrase = (f"Hedi, c'est l'heure {rappel_dit(texte, 'de')} !" if rappel["forme"] == "de"
+              else f"Hedi, je te rappelle {rappel_dit(texte, 'que')}.")
+    import phospho_memory
+    import panel_alerts
+    import phospho_voice
+    for say in (lambda: phospho_memory.speak(phrase, label="Rappel"),
+                lambda: panel_alerts.push(texte[:60], "Rappel", "epic", 12000),
+                lambda: phospho_voice.announce(phrase, humeur="excite")):
+        try:
+            say()
+        except Exception as exc:
+            print(f"[Phospho] rappel : {type(exc).__name__}: {exc}", flush=True)
+
+
+def _rappel_lancer(ctx):
+    found = parse_rappel(ctx.text)
+    if not found or not found[1]:
+        return {ECHEC: True, "pourquoi": "Je te rappelle quoi, Hedi ? Dis par exemple « rappelle-moi dans "
+                                         "vingt minutes de sortir le linge »."}
+    secondes, texte, forme = found
+    if not secondes:
+        return {ECHEC: True, "pourquoi": f"Dans combien de temps, Hedi ? Dis par exemple « rappelle-moi dans "
+                                         f"vingt minutes {rappel_dit(texte, forme)} »."}
+    rappel = {"end": time.monotonic() + secondes, "texte": texte, "forme": forme}
+    with _timer_lock:
+        while len(_rappels) >= RAPPELS_MAX:                 # le plus ancien laisse sa place
+            _rappels.pop(0)["timer"].cancel()
+        t = threading.Timer(secondes, _rappel_fini, args=(rappel,))
+        t.daemon = True
+        rappel["timer"] = t
+        _rappels.append(rappel)
+        t.start()
+    print(f"[Phospho] rappel dans {_secondes(secondes)} : {texte}", flush=True)
+    return {"duree": _secondes(secondes), "rappel": rappel_dit(texte, forme)}
+
+
 # ── Actions ─────────────────────────────────────────────────────────────────
 
 def _paroles_on(ctx):
@@ -424,6 +545,20 @@ def _ouvrir(ctx):
     if result.get("ouvert"):
         return {"appli": result["ouvert"]}
     return {ECHEC: True, "appli": result.get("nom")}
+
+
+def _menage_regarder(ctx):
+    """« Phospho, c'est rangé ? » : un relevé du ménage tout de suite (menage.demande). La vraie réponse arrive
+    après le relevé, dans sa bulle et à voix haute ; ici, juste « je regarde »."""
+    import menage
+    etat = menage.demande()
+    if etat == "lance":
+        return {"ok": True}
+    return {ECHEC: True, "pourquoi": {
+        "deja": "Je suis déjà en train de regarder, Hedi. Deux secondes.",
+        "coupe": "Le ménage est coupé dans les réglages, Hedi. Touche U pour le rallumer.",
+        "pas_regle": "Je n'ai pas encore la photo de l'appart rangé, Hedi. Lance python3 menage_zones.py.",
+    }.get(etat, "Je ne peux pas regarder l'appart pour l'instant, Hedi.")}
 
 
 def _volume_appli(ctx):
@@ -545,6 +680,8 @@ ACTIONS = {
     "classement": (_classement, set()),
     "ouvrir": (_ouvrir, {"appli"}),
     "volume_appli": (_volume_appli, {"appli", "fait", "pourquoi"}),
+    "menage_regarder": (_menage_regarder, {"pourquoi"}),
+    "rappel_lancer": (_rappel_lancer, {"duree", "rappel", "pourquoi"}),
 }
 
 ECHEC = "_echec"                 # une source ou une action renvoie {ECHEC: True} → la réponse « sinon »
