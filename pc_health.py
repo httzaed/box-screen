@@ -10,6 +10,13 @@ Sources :
     LibreHardwareMonitor        (optionnel) température CPU, si son serveur web est activé
                                 (Options > Remote Web Server > Run, port 8085)
 
+Garde de la carte graphique (14 décembre) : l'alimentation fait 750 W, la RTX 4090 doit rester sous 80 % de sa
+limite d'origine (`Garde`). Deux cas, dits une fois par Phospho, au calme (phospho_memory.autonomous) :
+    - sa limite réglée est au-dessus (« elle a le droit de tirer 480 W ») : une fois par jour ;
+    - elle a tiré plus que ça pendant 10 s ou plus (`PIC_DUREE`) : après la partie, une fois toutes les 6 h.
+État dans pc_health_alertes.json (hors git). `alerte_carte(now)` : la phrase à dire ou None ;
+`alerte_carte_dite(now)` : elle a été dite.
+
 Journal : pc_health_log.jsonl (hors git), une ligne toutes les 10 s (processeur, mémoire, carte graphique,
 températures, les 5 processus les plus gourmands). Les processus Python portent le nom de leur script
 (« python (align_worker.py calcul) ») pour savoir lequel consomme. Au-delà de 5 Mo : l'ancien passe en .1.
@@ -38,6 +45,15 @@ LHM_URL = "http://127.0.0.1:8085/data.json"
 LOG = Path(__file__).resolve().with_name("pc_health_log.jsonl")
 LOG_EVERY = 10               # secondes entre deux lignes du journal
 LOG_MAX = 5 * 1024 * 1024
+
+# Garde de la carte graphique
+ALIM_W = 750                 # l'alimentation de Hedi
+PART_CONSEILLEE = 0.80       # la carte reste sous 80 % de sa limite d'origine
+DEFAUT_W = 480               # limite d'origine si nvidia-smi ne la donne pas (RTX 4090 Suprim Liquid X)
+MARGE_W = 10                 # au-dessus du conseil de plus de 10 W : ça compte
+PIC_DUREE = 10               # secondes au-dessus du conseil, d'affilée, pour un pic
+PIC_ECART = 6 * 3600         # pas deux phrases sur un pic à moins de 6 h
+ALERTES = Path(__file__).resolve().with_name("pc_health_alertes.json")
 
 _lock = threading.Lock()
 _started = False
@@ -76,12 +92,12 @@ def parse_smi(line: str) -> dict | None:
     if not line or not line.strip():
         return None
     parts = [p.strip() for p in line.split(",")]
-    parts += [None] * (9 - len(parts))
-    name, util, temp, mu, mt, pw, pl, clk, fan = parts[:9]
+    parts += [None] * (10 - len(parts))
+    name, util, temp, mu, mt, pw, pl, clk, fan, pd = parts[:10]
     return {"name": name or "GPU", "util": _num(util), "temp": _num(temp),
             "vram_used_mb": _num(mu), "vram_total_mb": _num(mt),
             "power_w": _num(pw), "power_limit_w": _num(pl),
-            "clock_mhz": _num(clk), "fan_pct": _num(fan)}
+            "clock_mhz": _num(clk), "fan_pct": _num(fan), "power_default_w": _num(pd)}
 
 
 def parse_lhm_cpu_temp(data) -> float | None:
@@ -124,6 +140,120 @@ def top_processes(rows: list[tuple[str, float, int]], n: int = 5) -> list[dict]:
     return out
 
 
+# ── Garde de la carte graphique ─────────────────────────────────────────────
+
+def conseil_w(gpu: dict | None) -> int:
+    """La puissance que la carte ne doit pas dépasser : 80 % de sa limite d'origine."""
+    defaut = (gpu or {}).get("power_default_w") or DEFAUT_W
+    return round(defaut * PART_CONSEILLEE)
+
+
+def journee(now: float) -> str:
+    """La journée de Phospho (elle commence à 6 h) : « 2026-12-14 »."""
+    return time.strftime("%Y-%m-%d", time.localtime(now - 6 * 3600))
+
+
+class Garde:
+    """Surveille la puissance de la carte. Sans réseau ni IA : seulement ce que nvidia-smi a mesuré."""
+
+    def __init__(self, etat: dict | None = None):
+        etat = etat or {}
+        self.limite_dite = etat.get("limite_dite", "")         # journée où la limite trop haute a été dite
+        self.pic_dit = float(etat.get("pic_dit", 0) or 0)      # heure de la dernière phrase sur un pic
+        self.pic = etat.get("pic")                             # pic pas encore dit : {max, duree, partie, fin}
+        self.limite = None                                     # limite réglée trop haute (W), ou None
+        self.conseil = conseil_w(None)
+        self._debut = self._max = None
+        self._partie = False
+
+    def etat(self) -> dict:
+        return {"limite_dite": self.limite_dite, "pic_dit": self.pic_dit, "pic": self.pic}
+
+    def voir(self, now: float, gpu: dict | None, en_partie: bool = False) -> bool:
+        """Une mesure. Vrai si un pic vient d'être noté (l'état est à enregistrer)."""
+        if not gpu:
+            return False
+        self.conseil = conseil_w(gpu)
+        limite = gpu.get("power_limit_w")
+        if limite is not None:
+            self.limite = limite if limite > self.conseil + MARGE_W else None
+        watts = gpu.get("power_w")
+        if watts is not None and watts > self.conseil + MARGE_W:
+            if self._debut is None:
+                self._debut, self._max, self._partie = now, watts, False
+            self._max = max(self._max, watts)
+            self._partie = self._partie or en_partie
+            return False
+        if watts is None or self._debut is None:
+            return False
+        debut, self._debut = self._debut, None
+        duree = now - debut
+        if duree < PIC_DUREE:
+            return False
+        if not self.pic or self._max > self.pic["max"]:
+            self.pic = {"max": round(self._max), "duree": round(duree), "partie": self._partie, "fin": now}
+        return True
+
+    def a_dire(self, now: float) -> str | None:
+        """La phrase de Phospho, ou None."""
+        jour = journee(now)
+        pic = self.pic if self.pic and now - self.pic_dit >= PIC_ECART else None
+        limite = self.limite if self.limite and self.limite_dite != jour else None
+        conseil, alim = self.conseil, ALIM_W
+        if pic:
+            quand = "pendant ta partie" if pic["partie"] else "tout à l'heure"
+            texte = (f"Hedi, la carte graphique a tiré jusqu'à {pic['max']} watts pendant {pic['duree']} secondes, "
+                     f"{quand}. C'est beaucoup pour ton alim de {alim}.")
+            if self.limite:
+                texte += f" Je bloquerais sa limite à {conseil} watts. Tu t'en occupes ?"
+            return texte
+        if limite:
+            return (f"Hedi, ta carte graphique a le droit de tirer jusqu'à {round(limite)} watts. Avec ton alim de "
+                    f"{alim}, je la bloquerais à {conseil}. Tu t'en occupes ?")
+        return None
+
+    def dite(self, now: float) -> None:
+        """La phrase a été dite : plus rien avant demain (limite) ou 6 h (pic)."""
+        if self.pic and now - self.pic_dit >= PIC_ECART:
+            self.pic, self.pic_dit = None, now
+        if self.limite:
+            self.limite_dite = journee(now)
+
+
+def _lire_alertes() -> dict:
+    try:
+        data = json.loads(ALERTES.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _ecrire_alertes(etat: dict) -> None:
+    try:
+        tmp = ALERTES.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(etat, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(ALERTES)
+    except OSError:
+        pass
+
+
+_garde = Garde(_lire_alertes())
+
+
+def alerte_carte(now: float | None = None) -> str | None:
+    """Ce que Phospho doit dire sur la puissance de la carte graphique, ou None."""
+    with _lock:
+        return _garde.a_dire(time.time() if now is None else now)
+
+
+def alerte_carte_dite(now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    with _lock:
+        _garde.dite(now)
+        etat = _garde.etat()
+    _ecrire_alertes(etat)
+
+
 # ── Mesures ─────────────────────────────────────────────────────────────────
 
 def _gpu() -> dict | None:
@@ -132,7 +262,8 @@ def _gpu() -> dict | None:
     try:
         out = subprocess.run(
             [_SMI, "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,"
-                   "power.draw,power.limit,clocks.gr,fan.speed", "--format=csv,noheader,nounits"],
+                   "power.draw,power.limit,clocks.gr,fan.speed,power.default_limit",
+             "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=3,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         lines = out.stdout.strip().splitlines()
@@ -258,10 +389,17 @@ def _loop() -> None:
                 disk_rate = {"read_bps": (dio.read_bytes - last_disk[1].read_bytes) / dt,
                              "write_bps": (dio.write_bytes - last_disk[1].write_bytes) / dt}
             last_net, last_disk = (t0, net), ((t0, dio) if dio else None)
-            if tick % 2 == 0:
-                gpu = _gpu()
             if tick % 10 == 0:
                 procs, game = _procs()
+            if tick % 2 == 0:
+                gpu = _gpu()
+                with _lock:
+                    note = _garde.voir(t0, gpu, game is not None)
+                    etat = _garde.etat() if note else None
+                if etat:
+                    _ecrire_alertes(etat)
+                    print(f"[PC] la carte graphique a tiré {etat['pic']['max']} W pendant "
+                          f"{etat['pic']['duree']} s (conseil : {_garde.conseil} W)", flush=True)
             if tick % 5 == 0:
                 cpu_temp = _cpu_temp()
             if tick % 30 == 0:
@@ -288,7 +426,7 @@ def _loop() -> None:
                       "cpu": round(cpu, 1), "cpu_max_coeur": round(max(cores)) if cores else None,
                       "cpu_temp": cpu_temp, "ram": round(vm.percent, 1),
                       "gpu": g.get("util"), "gpu_temp": g.get("temp"), "vram_mo": g.get("vram_used_mb"),
-                      "gpu_w": g.get("power_w"), "jeu": game,
+                      "gpu_w": g.get("power_w"), "gpu_limite_w": g.get("power_limit_w"), "jeu": game,
                       "top": [[p["name"], p["cpu"], p["ram_mb"]] for p in procs]})
         except Exception as e:
             with _lock:

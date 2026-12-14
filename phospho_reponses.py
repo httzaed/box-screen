@@ -162,6 +162,7 @@ def _valorant_note(comp):
 
 
 RESULTATS = {"win": "Victoire", "loss": "Défaite", "draw": "Égalité"}
+HUMEUR_RESULTAT = {"win": "excite", "loss": "calme", "draw": "calme"}
 
 
 def _valorant_dernier(comp):
@@ -172,7 +173,8 @@ def _valorant_dernier(comp):
             return {}
         m = matches[0]
         rounds = (m.get("rounds_won"), m.get("rounds_lost"))
-        return {"resultat": RESULTATS.get(m.get("result"), "Dernier match"),
+        return {HUMEUR: HUMEUR_RESULTAT.get(m.get("result")),
+                "resultat": RESULTATS.get(m.get("result"), "Dernier match"),
                 "sur_map": f" sur <en>{strip_tags(m['map'])}</en>" if m.get("map") else "",
                 "score": f", {rounds[0]} à {rounds[1]}" if None not in rounds else ""}
     return source
@@ -191,7 +193,8 @@ def _valorant_jour(ctx):
     rr_txt = ""
     if isinstance(rr, int):
         rr_txt = (f", {rr} RR gagnés" if rr > 0 else f", {-rr} RR perdus" if rr < 0 else ", RR inchangés")
-    return {"bilan": " et ".join([", ".join(parts[:-1]), parts[-1]]) if len(parts) > 1 else parts[0],
+    return {HUMEUR: "excite" if isinstance(rr, int) and rr > 0 else None,
+            "bilan": " et ".join([", ".join(parts[:-1]), parts[-1]]) if len(parts) > 1 else parts[0],
             "rr_jour": rr_txt, "parties": day["games"], "note": day.get("perf")}
 
 
@@ -303,7 +306,7 @@ def _say_box(text):
 
 def _say_voice(text):
     import phospho_voice
-    phospho_voice.announce(text)
+    phospho_voice.announce(text, humeur="excite")      # « Ding ! » : la fin du minuteur se remarque
 
 
 def _minuteur_lancer(ctx):
@@ -414,6 +417,24 @@ def _classement(ctx):
     phospho_memory.show("classement")
 
 
+def _ouvrir(ctx):
+    """« Phospho, lance Valo » : ouvre une appli de la liste fermée (phospho_ouvrir.toml)."""
+    import phospho_ouvrir
+    result = phospho_ouvrir.ouvrir(ctx.text, source="voix")
+    if result.get("ouvert"):
+        return {"appli": result["ouvert"]}
+    return {ECHEC: True, "appli": result.get("nom")}
+
+
+def _volume_appli(ctx):
+    """« Baisse Discord », « coupe Valo », « Chrome à 30 % » : le son d'une seule appli (phospho_volume.py)."""
+    import phospho_volume
+    result = phospho_volume.regler(ctx.text, texte=ctx.text, source="voix")
+    if result.get("fait"):
+        return {"appli": result["appli"], "fait": result["fait"]}
+    return {ECHEC: True, "pourquoi": result.get("pourquoi")}
+
+
 def _media(key, times=1):
     def action(ctx):
         press(key, times)
@@ -522,11 +543,15 @@ ACTIONS = {
     "generique": (_generique, set()),
     "blindtest": (_blindtest, set()),
     "classement": (_classement, set()),
+    "ouvrir": (_ouvrir, {"appli"}),
+    "volume_appli": (_volume_appli, {"appli", "fait", "pourquoi"}),
 }
 
 ECHEC = "_echec"                 # une source ou une action renvoie {ECHEC: True} → la réponse « sinon »
 
-KEYS = {"nom", "dit", "motifs", "avec", "sans", "reponse", "sinon", "donnees", "action", "hors_partie"}
+KEYS = {"nom", "dit", "motifs", "avec", "sans", "reponse", "sinon", "donnees", "action", "hors_partie", "humeur"}
+HUMEURS = ("calme", "excite", "agace")   # le ton de la voix Kyutai (champ « humeur » d'une question)
+HUMEUR = "_humeur"                       # une source peut choisir le ton selon ce qu'elle a trouvé (victoire...)
 
 
 # ── Lecture et vérification du fichier ─────────────────────────────────────
@@ -547,6 +572,8 @@ def load(path=FILE):
         unknown = set(q) - KEYS
         if unknown:
             problems.append(f"{where} : champ inconnu {', '.join(sorted(unknown))}")
+        if q.get("humeur") is not None and q.get("humeur") not in HUMEURS:
+            problems.append(f"{where} : humeur « {q.get('humeur')} » inconnue ({', '.join(HUMEURS)})")
         name = q.get("nom")
         if not name:
             problems.append(f"{where} : pas de nom")
@@ -703,6 +730,9 @@ def respond(question, text, read_music, *, metadata=None):
         return _fill(question.get("sinon") or "", values) or general["erreur"]
     options = [] if values.get(ECHEC) else [r for r in question["reponses"] if _fill(r, values) is not None]
     if options:
+        humeur = values.get(HUMEUR) or question.get("humeur")
+        if metadata is not None and humeur in HUMEURS:
+            metadata["humeur"] = humeur            # phospho_voice le met devant la phrase dite (pas dans la bulle)
         return _fill(random.choice(options), values)
     return _fill(question.get("sinon") or "", values) or general["erreur"]
 

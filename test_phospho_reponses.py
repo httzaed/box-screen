@@ -362,6 +362,14 @@ class Rechargement(unittest.TestCase):
         self.assertEqual(ask("Salut !"), "Bien le bonjour.")                               # valeur inconnue : refusé
         self.assertIn("inconnu", rep._state["error"])
 
+    def test_humeur_de_la_question(self):
+        self.write('[[question]]\nnom = "salut"\ndit = ["salut"]\nreponse = ["Yo."]\nhumeur = "excite"\n', 0)
+        meta = {}
+        rep.respond(rep.match("Salut !"), "Salut !", lambda: {}, metadata=meta)
+        self.assertEqual(meta["humeur"], "excite")
+        self.write('[[question]]\nnom = "salut"\ndit = ["salut"]\nreponse = ["Yo."]\nhumeur = "joyeux"\n', 5)
+        self.assertTrue(any("humeur" in p for p in rep.load(self.file)[1]))
+
     def test_problemes_signales(self):
         self.write('[[question]]\nnom = "a"\ndit = ["meme phrase"]\nreponse = ["A."]\n'
                    '[[question]]\nnom = "b"\ndit = ["meme phrase"]\nreponse = ["B."]\naction = "voler"\n', 0)
@@ -403,6 +411,28 @@ class Sources(unittest.TestCase):
                         with patch.object(rep.random, "choice", side_effect=lambda variants: variants[index]):
                             text = rep.respond(question, phrase, lambda: {})
                         self.assertIn(f"{label} sur <en>Ascent</en>, 13 à 11", text)
+
+    def test_ton_de_la_voix_selon_le_resultat(self):
+        question = rep.match("Dernière game")
+        for outcome, ton in (("win", "excite"), ("loss", "calme"), ("draw", "calme")):
+            with self.subTest(outcome=outcome):
+                self.valo.snapshot.return_value = {"matches": [{"result": outcome, "map": "Ascent",
+                                                               "rounds_won": 13, "rounds_lost": 11}]}
+                meta = {}
+                rep.respond(question, "Dernière game", lambda: {}, metadata=meta)
+                self.assertEqual(meta.get("humeur"), ton)
+        question = rep.match("Mon bilan du jour")
+        for delta, ton in ((18, "excite"), (-12, None)):
+            with self.subTest(delta=delta):
+                self.valo.snapshot.return_value = {"today": {"all": {"games": 2, "wins": 1, "losses": 1},
+                                                             "rr": {"delta": delta}}}
+                meta = {}
+                rep.respond(question, "Mon bilan du jour", lambda: {}, metadata=meta)
+                self.assertEqual(meta.get("humeur"), ton)
+        self.valo.snapshot.return_value = {"matches": []}
+        meta = {}
+        rep.respond(rep.match("Dernière game"), "Dernière game", lambda: {}, metadata=meta)   # « sinon » : calme
+        self.assertNotIn("humeur", meta)
 
     def test_meilleure_map_et_agent(self):
         self.valo._state["stats"] = {"season_all": {
@@ -532,6 +562,74 @@ class Actions(unittest.TestCase):
                               ("minuteur 4 heures", None)):
             with self.subTest(text=text):
                 self.assertEqual(rep.parse_duree(text), seconds)
+
+
+class Ouvrir(unittest.TestCase):
+    """« Phospho, lance Valo » : une appli de la liste fermée (phospho_ouvrir.toml)."""
+
+    def test_phrases_reconnues(self):
+        for text in ("Phospho, lance Valo", "Ouvre Discord", "Ouvre-moi le gestionnaire des tâches",
+                     "Tu peux me lancer DaVinci ?", "Lance Chat GPT", "Ouvre l'explorateur de fichiers",
+                     "Mets YouTube", "Démarre Valorant", "Ouvre Chrome s'il te plaît", "Lance Claude"):
+            with self.subTest(text=text):
+                self.assertEqual((rep.match(text) or {}).get("nom"), "ouvrir")
+        self.assertTrue(rep.match("lance valo")["hors_partie"])
+
+    def test_tous_les_noms_de_la_liste_sont_dans_le_motif(self):
+        import phospho_ouvrir
+        for key, app in phospho_ouvrir.applis().items():
+            for name in app["noms"]:
+                with self.subTest(appli=key, nom=name):
+                    self.assertEqual((rep.match("ouvre " + name) or {}).get("nom"), "ouvrir")
+                    self.assertEqual(phospho_ouvrir.trouver("ouvre " + name), key)
+
+    def test_phrases_qui_ne_sont_pas_des_ordres(self):
+        for text in ("J'aime bien Discord", "Valo c'est dur", "Lance un minuteur de cinq minutes",
+                     "Lance le blind test", "Mets du Theodora", "C'est quoi Chrome ?"):
+            with self.subTest(text=text):
+                self.assertNotEqual((rep.match(text) or {}).get("nom"), "ouvrir")
+
+    def test_ouvre_et_le_dit(self):
+        with patch("phospho_ouvrir.ouvrir", return_value={"ouvert": "Discord", "appli": "discord"}) as ouvrir, \
+                patch.object(rep.random, "choice", side_effect=lambda o: o[0]):
+            self.assertEqual(ask("Phospho, ouvre Discord"), "J'ouvre Discord, Hedi.")
+        ouvrir.assert_called_once_with("Phospho, ouvre Discord", source="voix")
+
+    def test_appli_introuvable(self):
+        with patch("phospho_ouvrir.ouvrir", return_value={"erreur": "x", "appli": "davinci", "nom": "DaVinci Resolve"}):
+            self.assertEqual(ask("Ouvre DaVinci"), "J'ai pas trouvé DaVinci Resolve sur ton PC, Hedi.")
+
+
+class VolumeAppli(unittest.TestCase):
+    """« Baisse Discord » : le son d'une seule appli (phospho_volume.py)."""
+
+    def test_phrases_reconnues(self):
+        for text in ("Phospho, baisse Discord", "Monte un peu Valo", "Coupe Discord", "Mute Discord",
+                     "Remets le son de Discord", "Mets Chrome à 30 %", "Discord à trente pour cent",
+                     "Baisse le son de YouTube", "Monte le volume de Discord de 10", "Le son de Discord à 50"):
+            with self.subTest(text=text):
+                self.assertEqual((rep.match(text) or {}).get("nom"), "volume_appli")
+        for text, name in (("Ouvre Discord", "ouvrir"), ("Mets YouTube", "ouvrir"), ("Baisse le son", "volume_moins"),
+                           ("Monte le son", "volume_plus")):
+            with self.subTest(text=text):
+                self.assertEqual((rep.match(text) or {}).get("nom"), name)
+
+    def test_toutes_les_applis_qui_font_du_son_sont_dans_le_motif(self):
+        import phospho_ouvrir
+        for key, app in phospho_ouvrir.applis().items():
+            for name in app["noms"]:
+                with self.subTest(appli=key, nom=name):
+                    found = (rep.match("baisse " + name) or {}).get("nom")
+                    self.assertEqual(found, "volume_appli" if app["processus"] else None)
+
+    def test_regle_et_le_dit(self):
+        with patch("phospho_volume.regler", return_value={"appli": "Discord", "fait": "est à 60 %"}) as regler:
+            self.assertEqual(ask("Baisse Discord"), "Discord est à 60 %.")
+        regler.assert_called_once_with("Baisse Discord", texte="Baisse Discord", source="voix")
+
+    def test_pas_de_son(self):
+        with patch("phospho_volume.regler", return_value={"erreur": "x", "pourquoi": "Valorant ne fait pas de son en ce moment, Hedi."}):
+            self.assertEqual(ask("Baisse Valo"), "Valorant ne fait pas de son en ce moment, Hedi.")
 
 
 if __name__ == "__main__":

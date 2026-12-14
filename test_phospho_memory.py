@@ -1,8 +1,9 @@
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import phospho_memory as memory
 
@@ -210,6 +211,7 @@ class Offers(unittest.TestCase):
         self.classement = self.enterContext(patch.object(memory, "_classement_waiting", return_value=False))
         self.chantier = self.enterContext(patch.object(memory, "_chantier_a_dire", return_value=None))
         self.menage = self.enterContext(patch.object(memory, "_menage_a_dire", return_value=False))
+        self.carte = self.enterContext(patch.object(memory, "_carte_a_dire", return_value=None))
         self.mood = self.enterContext(patch("phospho_humeur.record"))
         self.enterContext(patch("phospho_humeur.day_at", side_effect=lambda t: f"jour-{int(t // memory.DAY)}"))
         self.gouts = self.enterContext(patch("phospho_gouts.snapshot", return_value={
@@ -275,6 +277,19 @@ class Offers(unittest.TestCase):
             self.pet.autonomous(self.now + memory.OFFER_GAP + 5)
         self.assertEqual(self.pet.message, "C'est rangé, Hedi !")
         leds.assert_called_once()
+        self.launch.assert_not_called()
+
+    def test_la_carte_graphique_tire_trop_il_le_dit_une_fois_a_voix_haute(self):
+        texte = "Hedi, ta carte graphique a le droit de tirer jusqu'à 480 watts."
+        self.carte.return_value = texte
+        voice = Mock()
+        with patch("pc_health.alerte_carte", return_value=texte), patch("pc_health.alerte_carte_dite") as dite, \
+                patch.dict(sys.modules, phospho_voice=voice):
+            self.pet.autonomous(self.now)
+        self.assertEqual((self.pet.message, self.pet.label), (texte, "Carte graphique"))
+        dite.assert_called_once_with(self.now)
+        voice.announce.assert_called_once_with(texte, humeur="calme")
+        self.assertIsNone(self.pet.offer)
         self.launch.assert_not_called()
 
     def test_il_a_travaille_au_labo_il_propose_d_aller_voir_une_fois(self):

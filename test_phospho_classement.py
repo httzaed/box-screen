@@ -106,7 +106,28 @@ class Emission(Base):
             self.assertEqual(cl.parler(4)["texte"], e["fin"])
             self.assertFalse(cl.parler(5)["ok"])
             self.assertFalse(cl.parler("1")["ok"])
-        voice.announce.assert_called_with(e["fin"])
+        voice.announce.assert_called_with(e["fin"], humeur="calme")
+
+    def test_le_ton_de_la_voix_suit_le_cas(self):
+        e = cl.emission(DIMANCHE_SOIR, self.rng, rows=self.rows())
+        voice = Mock()
+        voice.announce.return_value = True
+        with patch.dict(sys.modules, phospho_voice=voice):
+            cl.parler(0)
+            self.assertEqual(voice.announce.call_args.kwargs["humeur"], "excite")        # l'intro
+            cl.parler(len(e["places"]))
+            self.assertEqual(voice.announce.call_args.kwargs["humeur"], "excite")        # le numéro 1
+        self.assertEqual(cl.humeur("descend"), "calme")
+        self.assertEqual(cl.humeur("manquee"), "agace")
+        self.assertIsNone(cl.humeur("cas_inconnu"))
+
+    def test_les_humeurs_du_fichier_sont_connues(self):
+        table = cl.phrases().get("humeurs") or {}
+        self.assertTrue(table)
+        for cas, ton in table.items():
+            with self.subTest(cas=cas):
+                self.assertIn(cas, cl.phrases())
+                self.assertIn(ton, cl.HUMEURS_VOIX)
 
     def test_vu_ajoute_un_disque_d_or_une_fois(self):
         cl.emission(DIMANCHE_SOIR, self.rng, rows=self.rows())

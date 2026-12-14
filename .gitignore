@@ -94,11 +94,14 @@ phospho_lines.json
 phospho_llm_log.jsonl*
 phospho_voice_log.jsonl*
 phospho_conversation.jsonl*
+phospho_ouvrir_log.jsonl*
+phospho_volume_log.jsonl*
 phospho_journal.jsonl*
 phospho_vie.json
 phospho_theremine.json
 phospho_dressing.json
 pc_health_log.jsonl*
+pc_health_alertes.json
 *.before-*.html
 *.before-*.css
 *.before-*.js

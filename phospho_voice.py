@@ -150,12 +150,25 @@ def _in_game():
         return valorant_source._state["live"].get("state") in ("PREGAME", "INGAME")
 
 
-def announce(text, *, expires_at=None):
-    """Annonce spontanée, avec une date limite de lecture pour les paroles synchronisées."""
+HUMEURS = ("calme", "excite", "agace")      # les tons de la voix Kyutai (voice_worker.extraire_humeur)
+
+
+def avec_humeur(text, humeur):
+    """Le texte à dire, précédé du mot d'humeur (« [excite] ... ») que voice_worker.py retire avant de parler.
+    Sans humeur connue : le texte tel quel (voix calme)."""
+    return f"[{humeur}] {text}" if humeur in HUMEURS and text else text
+
+
+def announce(text, *, expires_at=None, humeur=None):
+    """Annonce spontanée, avec une date limite de lecture pour les paroles synchronisées.
+    humeur : "calme", "excite" ou "agace" (le ton de la voix Kyutai) ; sans : calme."""
     with lock:
         if not settings["spoken"] or _competitive():
             return False
-        order = {"say": str(text)[:200]} if expires_at is None else {"say": str(text), "expires_at": expires_at}
+        say = str(text)[:200] if expires_at is None else str(text)
+        order = {"say": avec_humeur(say, humeur)}
+        if expires_at is not None:
+            order["expires_at"] = expires_at
         announcements.append(order)
         del announcements[:-3]
         lock.notify_all()
@@ -319,7 +332,7 @@ def command(action, body, read_music):
                     return {"silence": True, "voie": route["last"], "journal": journal_on()}
                 import phospho_humeur
                 phase, deadline = "réponse", time.monotonic() + 45
-                return {**settings, "text": found, "speech_text": found, "voie": route["last"],
+                return {**settings, "text": found, "speech_text": avec_humeur(found, "excite"), "voie": route["last"],
                         "spoken": settings["spoken"], "suite": 0, "journal": journal_on(),
                         "length_scale": phospho_humeur.voice_speed()}
             if settings["hidden"]:
@@ -384,6 +397,8 @@ def command(action, body, read_music):
                 humeur = phospho_llm.derniere_humeur()
                 if humeur:
                     speech = f"[{humeur}] {reply}"           # le ton de la voix Kyutai (voice_worker.py), pas affiché
+            elif route["last"] == "commande" and reply:
+                speech = avec_humeur(reply, metadata.get("humeur"))   # champ humeur de phospho_reponses.toml
             return {**settings, "text": display, "speech_text": speech, "voie": route["last"],
                     "spoken": spoken, "suite": settings["suite_s"] if window else 0,
                     "journal": journal_on(), "length_scale": phospho_humeur.voice_speed()}

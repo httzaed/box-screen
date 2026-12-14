@@ -123,6 +123,7 @@ class Dialogue(unittest.TestCase):
             self.command("thinking", id=token)
             answer = self.command("heard", id=token, text="Rosalía")
             self.assertEqual(answer["text"], "L'artiste, oui ! Et le titre ?")
+            self.assertEqual(answer["speech_text"], "[excite] L'artiste, oui ! Et le titre ?")
             self.assertEqual(answer["suite"], 0)
             self.assertEqual(heard.call_args.args[0], "Rosalía")
             self.reply.assert_not_called()
@@ -164,7 +165,8 @@ class Dialogue(unittest.TestCase):
         with patch.dict(sys.modules, lyrics_translate=trans):
             self.assertIn("activée", voice.answer("Traduis les paroles", lambda: {}))
             trans.set_enabled.assert_called_once_with(True)
-        self.assertIn("Tu peux", voice.answer("ouvre un navigateur", lambda: {}))
+        # « ouvre un navigateur » ouvre Chrome depuis phospho_ouvrir.py : une demande qui n'existe pas
+        self.assertIn("Tu peux", voice.answer("ouvre le frigo", lambda: {}))
 
     def test_question_libre_par_le_modele_local(self):
         self.reply.return_value = "Tu veux une idée de film ou de musique ?"
@@ -356,6 +358,12 @@ class Conversation(Dialogue):
                 patch("phospho_llm.derniere_humeur", return_value="agace"):
             self.assertEqual(self.ask("Et maintenant ?")["speech_text"], "Dix objets sur le canapé, Hedi !")
 
+    def test_humeur_des_reponses_ecrites_dans_la_voix_pas_dans_la_bulle(self):
+        result = self.ask("T'es mimi.")                                   # compliment_mimi : humeur = "excite"
+        self.assertEqual(result["text"], "Merci. Tu vas me faire rougir des pixels.")
+        self.assertEqual(result["speech_text"], "[excite] Merci. Tu vas me faire rougir des pixels.")
+        self.assertEqual(self.ask("Quelle heure est-il ?")["speech_text"][:1], "I")   # sans humeur : calme
+
     def test_chaque_echange_est_garde_avec_sa_voie(self):
         self.reply.return_value = "Basquiat, c'est un peintre de New York."
         with patch("phospho_llm.last_brain", return_value="claude"):
@@ -447,6 +455,16 @@ class MotDeReveil(Dialogue):
         self.live.update(state="MENUS")
         voice.settings["spoken"] = False
         self.assertFalse(voice.announce("Ding !"))                                   # réponse orale coupée
+
+    def test_annonce_avec_une_humeur(self):
+        self.enterContext(patch.object(voice, "announcements", []))
+        self.assertTrue(voice.announce("Numéro 1 !", humeur="excite"))
+        self.assertEqual(self.command("cmd")["say"], "[excite] Numéro 1 !")
+        self.assertTrue(voice.announce("Encore toi.", humeur="inconnue"))            # humeur inconnue : calme
+        self.assertEqual(self.command("cmd")["say"], "Encore toi.")
+        self.assertTrue(voice.announce("La ligne", expires_at=10 ** 12, humeur="agace"))
+        order = self.command("cmd")
+        self.assertEqual((order["say"], order["expires_at"]), ("[agace] La ligne", 10 ** 12))
 
     def test_une_parole_en_retard_ne_passe_pas_devant_le_minuteur(self):
         self.enterContext(patch.object(voice, "announcements", []))

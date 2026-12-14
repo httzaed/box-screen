@@ -75,3 +75,19 @@ fin = [
 pas_assez = [
     "Pas assez de musique cette semaine pour un classement, Hedi. Tu écoutes quoi, en ce moment ?",
 ]
+
+# Le ton de la voix de Phospho pour chaque cas : "calme", "excite" ou "agace". Un cas absent : calme.
+# (« manquee » donne le ton de toute l'intro quand il le fait remarquer.)
+[humeurs]
+intro = "excite"
+manquee = "agace"
+nouvelle = "excite"
+retour = "calme"
+monte = "calme"
+grosse_montee = "excite"
+descend = "calme"
+stable = "calme"
+numero1 = "excite"
+numero1_detrone = "excite"
+numero1_garde = "excite"
+fin = "calme"

@@ -70,6 +70,18 @@ def dire(cas, rng=random, **valeurs):
         return texte
 
 
+HUMEURS_VOIX = ("calme", "excite", "agace")
+HUMEURS_DEFAUT = {"intro": "excite", "nouvelle": "excite", "grosse_montee": "excite", "numero1": "excite",
+                  "numero1_detrone": "excite", "numero1_garde": "excite", "manquee": "agace"}
+
+
+def humeur(cas):
+    """Le ton de la voix pour un cas : la table [humeurs] du .toml, sinon HUMEURS_DEFAUT, sinon calme (None)."""
+    table = phrases().get("humeurs")
+    choix = table.get(cas) if isinstance(table, dict) and cas in table else HUMEURS_DEFAUT.get(cas)
+    return choix if choix in HUMEURS_VOIX else None
+
+
 def _fois(n):
     return {1: "première", 2: "deuxième", 3: "troisième", 4: "quatrième", 5: "cinquième"}.get(n, f"{n}e")
 
@@ -164,19 +176,19 @@ def _numero_extrait(cle):
         return None
 
 
+def _cas(place, mvt, sommet, ancien_n1):
+    """Le cas de la phrase d'une place (clé de phospho_classement.toml)."""
+    if place["rang"] == 1:
+        return "numero1_garde" if sommet >= 2 else "numero1_detrone" if ancien_n1 else "numero1"
+    if mvt["type"] == "monte":
+        return "grosse_montee" if mvt["de"] >= GROSSE_MONTEE else "monte"
+    return {"nouvelle": "nouvelle", "retour": "retour", "stable": "stable", "descend": "descend"}.get(mvt["type"])
+
+
 def _phrase(place, mvt, sommet, ancien_n1, rng):
     v = {"artiste": place["artist"], "titre": place["title"], "ecoutes": place["plays"], "rang": place["rang"],
          "minutes": place["minutes"], "de": mvt.get("de", 0), "fois": _fois(sommet), "ancien": ancien_n1 or ""}
-    if place["rang"] == 1:
-        if sommet >= 2:
-            return dire("numero1_garde", rng, **v)
-        if ancien_n1:
-            return dire("numero1_detrone", rng, **v)
-        return dire("numero1", rng, **v)
-    cas = {"nouvelle": "nouvelle", "retour": "retour", "stable": "stable", "descend": "descend"}.get(mvt["type"])
-    if mvt["type"] == "monte":
-        cas = "grosse_montee" if mvt["de"] >= GROSSE_MONTEE else "monte"
-    return dire(cas, rng, **v)
+    return dire(_cas(place, mvt, sommet, ancien_n1), rng, **v)
 
 
 def emission(now=None, rng=random, rows=None):
@@ -199,9 +211,10 @@ def emission(now=None, rng=random, rows=None):
         n1 = cette[0]
         sommet = semaines_au_sommet(n1["cle"], tops)
         ancien_n1 = avant[0]["artist"] if avant and avant[0]["cle"] != n1["cle"] else None
-        places = []
+        places, humeurs = [], []
         for p in reversed(cette):
             mvt = mouvement(p["cle"], p["rang"], avant, anciens)
+            humeurs.append(humeur(_cas(p, mvt, sommet, ancien_n1)))
             places.append({**{k: p[k] for k in ("rang", "artist", "title", "plays", "minutes", "vid")},
                            "mouvement": mvt, "semaines_n1": sommet if p["rang"] == 1 else 0,
                            "n": _numero_extrait(p["cle"]), "phrase": _phrase(p, mvt, sommet, ancien_n1, rng)})
@@ -214,14 +227,17 @@ def emission(now=None, rng=random, rows=None):
         manquees = [k for k, s in data["semaines"].items()
                     if s.get("propose") and not s.get("vu") and not s.get("dit") and k < cle_lundi]
         intro = dire("intro", rng, n=len(cette))
+        humeur_intro = humeur("intro")
         if manquees:
             intro = dire("manquee", rng) + " " + intro
+            humeur_intro = humeur("manquee")
             for k in manquees:
                 data["semaines"][k]["dit"] = True
         _garder(data)
         ecrire(data)
         label = wrapped._period_bounds("week", off, now)[2]
         _emission = {"lundi": cle_lundi, "textes": [intro] + [p["phrase"] for p in places] + [dire("fin", rng)],
+                     "humeurs": [humeur_intro] + humeurs + [humeur("fin")],
                      "n1": {k: n1[k] for k in ("artist", "title", "vid")}}
         return {"ok": True, "semaine": label, "lundi": cle_lundi, "intro": intro, "places": places,
                 "fin": _emission["textes"][-1]}
@@ -238,9 +254,10 @@ def parler(i):
         if not _emission or not isinstance(i, int) or not 0 <= i < len(_emission["textes"]):
             return {"ok": False}
         texte = _emission["textes"][i]
+        ton = (_emission.get("humeurs") or [None] * (i + 1))[i]
     try:
         import phospho_voice
-        dit = phospho_voice.announce(texte)
+        dit = phospho_voice.announce(texte, humeur=ton)
     except Exception as exc:
         print(f"[Classement] voix indisponible ({type(exc).__name__})", flush=True)
         dit = False

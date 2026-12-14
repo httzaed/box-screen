@@ -23,8 +23,14 @@
 #            cacher, revenir, media_suivant, media_precedent, media_pause, media_lecture,
 #            volume_plus, volume_moins, minuteur_lancer, minuteur_annuler, dj_lancer,
 #            accepter (dire oui à ce que Phospho vient de proposer), generique (le générique de fin),
-#            blindtest (ouvre le blind test sur le dashboard), classement (l'émission du top 10 de la semaine)
+#            blindtest (ouvre le blind test sur le dashboard), classement (l'émission du top 10 de la semaine),
+#            ouvrir (ouvre une appli de phospho_ouvrir.toml),
+#            volume_appli (le son d'une seule appli : « baisse Discord », phospho_volume.py)
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
+#   humeur   (facultatif) le ton de sa voix : "calme", "excite" ou "agace". Sans : calme.
+#            Seulement pour les réponses, pas pour « sinon ». Certaines sources choisissent le ton
+#            toutes seules (valorant_dernier : excité après une victoire ; valorant_jour : excité si tu as
+#            gagné des RR dans la journée).
 #
 # Si plusieurs questions correspondent, c'est la formulation la plus longue qui gagne
 # (un mot de « avec » compte en plus). À égalité, la première du fichier gagne.
@@ -45,6 +51,7 @@ erreur = "Ça n’a pas marché, désolé."
 
 [[question]]
 nom = "compliment_mimi"
+humeur = "excite"
 dit = ["=tu gères", "=t'es le meilleur", "=tu es le meilleur", "=je te trouve adorable", "=je te trouve mignon"]
 motifs = ['^(t es|tu es) ((trop|tout|vraiment|super) )?(mimi|mimie|memi|mignon|adorable|genial|drole|gentil|fort|cute)$']
 reponse = [
@@ -84,6 +91,7 @@ action = "cacher"
 
 [[question]]
 nom = "reviens"
+humeur = "excite"
 dit = ["=reviens", "=reviens phospho", "=montre toi", "=tu peux revenir", "=reapparais",
        "=Est-ce que tu peux revenir ?",
        "=Reviens s'il te plaît",
@@ -107,6 +115,7 @@ hors_partie = true
 
 [[question]]
 nom = "son_phospho"
+humeur = "agace"
 dit = ["=c est quoi ton son prefere", "=quel est ton morceau prefere", "=quel est ton son prefere",
        "=c est quoi ton morceau prefere", "=c est quoi ton chouchou"]
 reponse = ["Ça, je le dirai jamais.", "Je garde ce morceau pour moi."]
@@ -306,6 +315,7 @@ action = "traduction_off"
 
 [[question]]
 nom = "paroles_on"
+humeur = "excite"
 dit = [
     "=Paroles",
     "=Parole",
@@ -397,6 +407,7 @@ action = "media_pause"
 
 [[question]]
 nom = "lecture"
+humeur = "excite"
 dit = ["=play", "=lecture", "relance la musique", "remets la musique", "reprends la musique", "enleve la pause",
        "mets play",
        "=Reprends la lecture",
@@ -761,6 +772,7 @@ donnees = "pc"
 
 [[question]]
 nom = "qui_rame"
+humeur = "agace"
 dit = ["qu est ce qui rame", "pourquoi ca rame", "pourquoi le pc rame", "le pc rame", "qui consomme",
        "qu est ce qui consomme", "pourquoi le pc est lent", "ca lag", "qu est ce qui prend du processeur",
        "=Qu'est-ce qui fait ramer mon PC ?",
@@ -797,6 +809,7 @@ donnees = "pc"
 
 [[question]]
 nom = "dj"
+humeur = "excite"
 # « Mets du Peggy Gou », « mets le dernier Theodora », « mets Wo, man » : lance un morceau que tu as déjà écouté.
 dit = ["mets du", "mets de la", "mets des", "mets moi du", "mets moi de la", "mets moi des", "mets nous du",
        "joue du", "joue moi du", "joue de la", "lance du", "lance moi du", "balance du", "envoie du",
@@ -818,6 +831,7 @@ hors_partie = true
 # Pendant une minute, un clic sur lui ou une de ces phrases veut dire oui.
 [[question]]
 nom = "oui_vas_y"
+humeur = "excite"
 dit = ["=vas y", "=oui", "=ouais", "=oui vas y", "=ouais vas y", "=ok vas y", "=allez vas y", "=d accord", "=ok",
        "=allez", "=envoie", "=mets le", "=mets la", "=remets le", "=remets la", "=oui mets le", "=oui remets le",
        "=vas y mets le", "=vas y remets le", "=oui s il te plait", "=carrement", "=avec plaisir", "=je veux bien",
@@ -901,6 +915,7 @@ action = "minuteur_annuler"
 
 [[question]]
 nom = "blind_test"
+humeur = "excite"
 dit = ["blind test", "blindtest", "blaine test", "blind tests", "=on fait un blind test", "lance le blind test",
        "=quiz musical", "devine la musique",
 ]
@@ -915,6 +930,7 @@ hors_partie = true
 
 [[question]]
 nom = "classement"
+humeur = "excite"
 dit = ["=le classement", "=classement", "lance le classement", "mets le classement", "le classement de la semaine",
        "mon top 10", "top 10 de la semaine", "=l emission", "lance l emission", "classement du dimanche",
 ]
@@ -923,4 +939,39 @@ reponse = [
     "C'est parti pour le top 10, Hedi.",
 ]
 action = "classement"
+hors_partie = true
+
+
+# « Baisse Discord », « monte Valo de 10 », « coupe Discord », « Chrome à 30 % » : le son d'une seule appli
+# (phospho_volume.py), comme le mixeur de volume de Windows. Avant « ouvrir » : « mets Discord à 30 » est
+# un réglage de son, pas une ouverture. Les motifs listent les applis de phospho_ouvrir.toml qui ont un
+# « processus » (test_phospho_reponses le vérifie).
+[[question]]
+nom = "volume_appli"
+motifs = [
+    '(^| )(baisse|baisser|baisses|diminue|monte|monter|montes|augmente|remonte|coupe|couper|mute|muter|demute|unmute|remets le son|remet le son|rallume le son|rends le son)( un peu| un poil| encore)?( le son| le volume| du son)?( de| d| du| sur)?( le| la| l| les)? (da vinci resolve|davinci resolve|claude desktop|google chrome|disque corde|chat g p t|navigateur|da vinchi|tchat gpt|valorante|chat gpt|da vinci|davinchi|discorde|valorant|valorent|you tube|chatgpt|davinci|discord|resolve|valoran|youtube|chrome|claude|youtub|yutube|chrom|clode|crome|vallo|valo|gpt)( |$)',
+    '(^| )(da vinci resolve|davinci resolve|claude desktop|google chrome|disque corde|chat g p t|navigateur|da vinchi|tchat gpt|valorante|chat gpt|da vinci|davinchi|discorde|valorant|valorent|you tube|chatgpt|davinci|discord|resolve|valoran|youtube|chrome|claude|youtub|yutube|chrom|clode|crome|vallo|valo|gpt) (a|au|sur) (\d{1,3}|dix|vingt|trente|quarante|cinquante|soixante|quatre vingt|cent|la moitie|zero|fond|max)( |$)',
+    '(^| )(son|volume) (de|d|du|sur) (le |la |l )?(da vinci resolve|davinci resolve|claude desktop|google chrome|disque corde|chat g p t|navigateur|da vinchi|tchat gpt|valorante|chat gpt|da vinci|davinchi|discorde|valorant|valorent|you tube|chatgpt|davinci|discord|resolve|valoran|youtube|chrome|claude|youtub|yutube|chrom|clode|crome|vallo|valo|gpt) (a|au|sur) (\d{1,3}|dix|vingt|trente|quarante|cinquante|soixante|quatre vingt|cent|la moitie|zero|fond|max)( |$)',
+]
+reponse = [
+    "{appli} {fait}.",
+    "C'est fait, {appli} {fait}.",
+    "Ok, {appli} {fait}.",
+]
+sinon = "{pourquoi}"
+action = "volume_appli"
+
+# « Phospho, lance Valo », « ouvre Discord », « ouvre-moi le gestionnaire des tâches » : une appli de la liste
+# fermée de phospho_ouvrir.toml. Le motif liste tous ses noms : un nom ajouté là-bas s'ajoute ici aussi
+# (test_phospho_reponses le vérifie).
+[[question]]
+nom = "ouvrir"
+motifs = ['(^| )(ouvre|ouvres|ouvrir|ouvrez|lance|lances|lancer|lancez|demarre|demarrer|allume|allumer|mets|met)( moi| nous)?( le| la| l| les| un| une| mon| ma| mes)? (explorateur de fichiers|gestionnaire des taches|gestionnaire de taches|da vinci resolve|davinci resolve|claude desktop|file explorer|google chrome|task explorer|task manageur|disque corde|gestionnaire|mes fichiers|task manager|explorateur|taskmanager|chat g p t|navigateur|da vinchi|tchat gpt|valorante|chat gpt|da vinci|davinchi|discorde|explorer|valorant|valorent|you tube|chatgpt|davinci|discord|resolve|valoran|youtube|chrome|claude|youtub|yutube|chrom|clode|crome|vallo|valo|gpt)( |$)']
+reponse = [
+    "J'ouvre {appli}, Hedi.",
+    "Ça marche, j'ouvre {appli}.",
+    "C'est parti pour {appli}.",
+]
+sinon = "J'ai pas trouvé {appli} sur ton PC, Hedi."
+action = "ouvrir"
 hors_partie = true

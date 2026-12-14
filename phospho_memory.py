@@ -154,6 +154,15 @@ def _retour_waiting(now):
         return False
 
 
+def _carte_a_dire(now):
+    """La phrase sur la puissance de la carte graphique (pc_health.Garde), ou None."""
+    try:
+        import pc_health
+        return pc_health.alerte_carte(now)
+    except Exception:
+        return None
+
+
 def _leds_or():
     """Les LED en or quelques secondes, comme pour le numéro 1 du classement (led_fans.effet)."""
     try:
@@ -324,7 +333,8 @@ class Companion:
                 chantier = None                    # déjà proposé : la page le dira en ouvrant le labo
         menage_vu = (not briefing and now - self.calm_checked >= 3 and now - self.last_offer >= OFFER_GAP
                      and _menage_a_dire(now))
-        if (not (briefing or pause or concert or classement or chantier or menage_vu) or now < self.until
+        carte = not briefing and now - self.calm_checked >= 3 and _carte_a_dire(now)
+        if (not (briefing or pause or concert or classement or chantier or menage_vu or carte) or now < self.until
                 or now - self.calm_checked < 3
                 or (self.voice_reply and now < self.voice_reply["until"]) or self.likeable(now)):
             return
@@ -341,6 +351,9 @@ class Companion:
             text = phospho_journee.briefing(now)
             if text:
                 self.say(text, now, "content", label="Hier", seconds=BRIEFING_BUBBLE)
+            return
+        if carte:
+            self.carte(now)
             return
         if concert and self.concert(now):
             return
@@ -366,6 +379,26 @@ class Companion:
             return
         if pause and self.current in self.names:   # la pause suit un vrai morceau, pas une vidéo
             self.offer_track(now, day)
+
+    def carte(self, now):
+        """La carte graphique tire trop pour l'alimentation de 750 W (pc_health.Garde) : il le dit une fois,
+        dans sa bulle et à voix haute (c'est le seul vrai risque pour le PC)."""
+        try:
+            import pc_health
+            texte = pc_health.alerte_carte(now)
+            if not texte:
+                return False
+            pc_health.alerte_carte_dite(now)
+        except Exception as exc:
+            print(f"[PHOSPHO] carte graphique indisponible ({type(exc).__name__})", flush=True)
+            return False
+        self.say(texte, now, "fatigue", label="Carte graphique", seconds=OFFER_BUBBLE)
+        try:
+            import phospho_voice
+            phospho_voice.announce(texte, humeur="calme")
+        except Exception:
+            pass
+        return True
 
     def menage(self, now):
         """Ce que Phospho a vu de l'appart avec la caméra du salon (menage.py) : une phrase dans sa bulle.
