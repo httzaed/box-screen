@@ -15,7 +15,7 @@ Les autres visages sont seulement comptés (« autres ») : Phospho ne demande p
 quand quelqu'un d'autre est devant la caméra.
 
 La télé de la chambre (11 décembre, ui/chambre/tele.js) : quand la chambre est ouverte, la page lit GET /api/vue/tele
-toutes les 250 ms. Le worker envoie alors l'image en 48 x 36 cases (un chiffre de luminosité par case, POST /api/vue/tele),
+toutes les 250 ms. Le worker envoie alors l'image en 96 x 72 cases (un chiffre de luminosité par case, POST /api/vue/tele),
 5 fois par seconde. Seulement regard allumé, hors partie et Hedi devant l'écran ; sinon la télé montre de la neige.
 Rien n'est gardé : seule la dernière image en cases reste en mémoire, 1,5 s au plus.
 
@@ -60,7 +60,7 @@ ABSENT_FIN = 20 * 60            # parti depuis 20 min : le regard s'éteint (il 
 VU_EN_DIRECT = 3                # s : sans nouvelle du worker depuis plus longtemps, on ne sait pas
 PHOTO_MAX = 5 * 60              # une photo en cours depuis plus longtemps est abandonnée
 NB_AUTRES = 5                   # autres visages comptés au plus
-TELE_L, TELE_H = 48, 36         # la télé de la chambre : 48 x 36 cases (4/3, comme un vieux poste)
+TELE_L, TELE_H = 96, 72         # la télé de la chambre : 96 x 72 cases (4/3, comme un vieux poste)
 TELE_DEMANDE = 3                # s : la page a regardé la télé il y a moins de 3 s, le worker envoie des images
 TELE_FRAIS = 1.5                # s : une image plus vieille ne passe plus (neige)
 SOUVENIR = 3 * 3600             # s pendant lesquels sa dernière photo nourrit ses réponses
@@ -162,6 +162,23 @@ def _en_partie():
             return valorant_source._state["live"].get("state") in ("PREGAME", "INGAME")
     except Exception:
         return False
+
+
+_valo_ouvert = {"t": 0.0, "v": False}
+
+
+def _valorant_ouvert(now=None):
+    """True si Valorant tourne, même dans les menus (13 décembre). Le modèle de vision et Valorant ensemble :
+    la photo passait de 20 s à plus de 4 min (« timed out »), comme le ménage. Relu toutes les 10 s au plus."""
+    now = time.time() if now is None else now
+    if now - _valo_ouvert["t"] >= 10:
+        try:
+            import menage
+            v = bool(menage._valorant_ouvert())
+        except Exception:
+            v = False
+        _valo_ouvert.update(t=now, v=v)
+    return _valo_ouvert["v"]
 
 
 def _journal(entree):
@@ -333,7 +350,8 @@ def _demande(now, cfg):
         e.update(jour=_jour(now), demandes=0)
     if (not cfg["photos"] or not e["regard"] or not e["present"] or e["photo_ok"] or e["photo_en_cours"]
             or e["autres"]                                     # quelqu'un d'autre est là : pas de photo
-            or e["demandes"] >= DEMANDES_JOUR or now - (e["present_depuis"] or now) < PRESENT_AVANT or _en_partie()):
+            or e["demandes"] >= DEMANDES_JOUR or now - (e["present_depuis"] or now) < PRESENT_AVANT or _en_partie()
+            or _valorant_ouvert(now)):                       # Valorant ouvert : la photo ne finit pas
         return None
     ecart = ECART * 2 ** min(e["refus"], 2)                # pas de réponse : il demande moins souvent
     if e["retour"] and e["derniere_demande"]:
@@ -407,7 +425,7 @@ def _remarque(d, locale, avant, now):
 
 
 def tele_recue(body, now=None):
-    """Une image pour la télé de la chambre (worker) : {"g": 48 x 36 chiffres, de 0 noir à 9 clair}."""
+    """Une image pour la télé de la chambre (worker) : {"g": 96 x 72 chiffres, de 0 noir à 9 clair}."""
     now = time.time() if now is None else now
     g = body.get("g") if isinstance(body, dict) else None
     if not isinstance(g, str) or len(g) != TELE_L * TELE_H or not g.isascii() or not g.isdigit():

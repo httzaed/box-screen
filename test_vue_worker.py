@@ -83,7 +83,7 @@ class Photo(unittest.TestCase):
 
 
 class Tele(unittest.TestCase):
-    """La télé de la chambre : l'image en 48 x 36 cases de luminosité."""
+    """La télé de la chambre : l'image en 96 x 72 cases de luminosité."""
 
     def image(self, hauteur, largeur):
         import numpy as np
@@ -94,9 +94,9 @@ class Tele(unittest.TestCase):
     def test_taille_miroir_et_lampes_rouges(self):
         for h, l in ((540, 960), (270, 480)):
             g = w.tele_grille(self.image(h, l))
-            self.assertEqual(len(g), 48 * 36)
+            self.assertEqual(len(g), 96 * 72)
             self.assertTrue(g.isdigit())
-            ligne = g[:48]
+            ligne = g[:96]
             self.assertEqual(ligne[0], "0")                   # en miroir : le clair passe à droite
             self.assertEqual(ligne[-1], "9")
 
@@ -106,6 +106,30 @@ class Tele(unittest.TestCase):
         self.assertEqual(set(g), {"0"})                       # pas de bruit inventé sur une image unie
         self.assertIsNone(w.tele_grille(np.zeros((20, 20, 3), np.uint8)))
         self.assertIsNone(w.tele_grille(np.zeros((540, 960), np.uint8)))
+
+
+    def test_cadrage_suit_le_visage(self):
+        import numpy as np
+        c = w.Cadrage()
+        visage = [(0.70, 0.40), (0.80, 0.40), (0.75, 0.55)]   # petit visage à droite, en haut
+        for i in range(40):
+            y0, x0, ch, cl = c.suivre(visage, 540, 960, i * 0.2)
+        self.assertLess(ch, 540)                              # zoomé
+        self.assertAlmostEqual(cl / ch, 4 / 3, delta=0.02)
+        self.assertTrue(0 <= x0 and x0 + cl <= 960 and 0 <= y0 and y0 + ch <= 540)
+        self.assertLess(abs((x0 + cl / 2) - 0.75 * 960), 5)    # centré sur lui
+        g = w.tele_grille(np.full((540, 960, 3), 90, np.uint8), cadre=(y0, x0, ch, cl))
+        self.assertEqual(len(g), 96 * 72)
+        for i in range(40, 60):                               # visage perdu : il attend, puis se desserre
+            y0, x0, ch2, _ = c.suivre(None, 540, 960, i * 0.2 + 10)
+        self.assertGreater(ch2, ch)
+
+    def test_eclairci(self):
+        import numpy as np
+        img = np.zeros((540, 960, 3), np.uint8)
+        img[:, :, 0] = np.linspace(0, 255, 960).astype(np.uint8)
+        g = w.tele_grille(img)
+        self.assertGreater(sum(map(int, g)) / len(g), 5)      # la moyenne monte au-dessus de 4,5 (gamma)
 
 
 if __name__ == "__main__":

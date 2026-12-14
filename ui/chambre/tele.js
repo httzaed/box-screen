@@ -2,7 +2,8 @@
   // de Hedi). Dessus, c'est toi, en direct ──
   // La caméra 4K (les yeux de Phospho, phospho_vue.py) réduit l'image en TELE_L x TELE_H cases, un chiffre de 0 (noir) à 9
   // (clair) par case. Chambre ouverte, drawTele() lit GET /api/vue/tele à chaque tour (250 ms, timer d'ouverture.js) et
-  // dessine les cases en caractères, en quatre nuances de la couleur du thème. Pas d'image (regard éteint, partie de
+  // dessine les cases en caractères, couleur du thème, sur un fond qui brille (13 décembre : 96 x 72 cases, zoom sur
+  // ton visage côté worker, image plus claire). Pas d'image (regard éteint, partie de
   // Valorant, Hedi parti) : de la neige en caractères. Rien n'est gardé : la page ne garde que la dernière image.
   const TELE_RAMPE = ' .,:;-=+*#', TELE_CASE = 8;
   // Un chiffre → [caractère, nuance de 0 à 3] (quatre nuances, comme un vieil écran vert).
@@ -27,20 +28,33 @@
     + '<path d="M22 58 Q32 46 42 58 Z" style="fill:var(--t3)"/></svg>';
   const teleCv = tv.querySelector('canvas');
   let teleDerniere = null, teleRecue = 0, teleEnCours = false, teleLigne = '';
+  // Fond lumineux : une case = un pixel d'une petite toile, agrandie sans lissage sous les caractères.
+  const teleFond = document.createElement('canvas');
+  const TELE_ALPHA = d => d <= 0 ? 0 : .38 + .62 * d / 9;      // 10 nuances, les sombres restent visibles
   function teleDessiner(img) {
-    const l = img ? img.l : 48, h = img ? img.h : 36;
+    const l = img ? img.l : 96, h = img ? img.h : 72;
     if (teleCv.width !== l * TELE_CASE || teleCv.height !== h * TELE_CASE) { teleCv.width = l * TELE_CASE; teleCv.height = h * TELE_CASE; }
+    if (teleFond.width !== l || teleFond.height !== h) { teleFond.width = l; teleFond.height = h; }
     const ctx = teleCv.getContext('2d'), sig = getComputedStyle(root).getPropertyValue('--sig').trim() || '#2bff88';
-    ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, teleCv.width, teleCv.height);
+    const chiffres = new Uint8Array(l * h);
+    for (let i = 0; i < l * h; i++) chiffres[i] = img ? Math.max(0, Math.min(9, img.g.charCodeAt(i) - 48))
+      : (Math.random() < .55 ? 0 : 1 + Math.floor(Math.random() * 9));   // neige
+    const fctx = teleFond.getContext('2d'), fond = fctx.createImageData(l, h);
+    for (let i = 0; i < l * h; i++) { const v = chiffres[i] * 255 / 9; fond.data[i * 4] = fond.data[i * 4 + 1] = fond.data[i * 4 + 2] = v; fond.data[i * 4 + 3] = 255; }
+    fctx.putImageData(fond, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, teleCv.width, teleCv.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = .55; ctx.drawImage(teleFond, 0, 0, teleCv.width, teleCv.height);   // le fond en gris
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'multiply';                       // teinté du thème
+    ctx.fillStyle = sig; ctx.fillRect(0, 0, teleCv.width, teleCv.height);
+    ctx.globalCompositeOperation = 'source-over';
     ctx.font = '700 ' + (TELE_CASE + 2) + 'px "JetBrains Mono",monospace'; ctx.textBaseline = 'top'; ctx.fillStyle = sig;
-    const ALPHA = [.22, .45, .72, 1];
     for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) {
-      let c, n;
-      if (img) [c, n] = teleCase(img.g[y * l + x]);
-      else [c, n] = teleCase(Math.random() < .55 ? 0 : 1 + Math.floor(Math.random() * 9));   // neige
-      if (c === ' ') continue;
-      ctx.globalAlpha = ALPHA[n];
-      ctx.fillText(c, x * TELE_CASE, y * TELE_CASE);
+      const d = chiffres[y * l + x];
+      if (!d) continue;
+      ctx.globalAlpha = TELE_ALPHA(d);
+      ctx.fillText(teleCase(d)[0], x * TELE_CASE, y * TELE_CASE);
     }
     ctx.globalAlpha = 1;
   }

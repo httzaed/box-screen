@@ -19,6 +19,7 @@ class Base(unittest.TestCase):
             patch.object(vue, "broadcast", lambda t, d: self.envois.append((t, d))),
             patch.object(vue, "_dire", self.dit.append),
             patch.object(vue, "_en_partie", lambda: self.partie),
+            patch.object(vue, "_valorant_ouvert", lambda now=None: self.valo_ouvert),
             patch.object(vue, "EN_FOND", False),
             patch.object(vue, "_ecrire", lambda d, avant: self.claude),
         ]
@@ -28,6 +29,7 @@ class Base(unittest.TestCase):
         vue._cfg_cache[:] = [None, None]
         vue._remise_a_zero()
         self.partie = False
+        self.valo_ouvert = False
         self.claude = None                                  # Claude pas prêt : la phrase des yeux locaux
         self.root = root
 
@@ -120,6 +122,16 @@ class Photo(Base):
         self.partie = True
         self.la(200)
         self.assertNotIn("vue_demande", self.types())
+
+    def test_jamais_valorant_ouvert_meme_dans_les_menus(self):
+        vue.touche(0)
+        self.la(1)
+        self.valo_ouvert = True
+        self.la(200)
+        self.assertNotIn("vue_demande", self.types())
+        self.valo_ouvert = False
+        self.la(201)
+        self.assertIn("vue_demande", self.types())
 
     def test_coupees_dans_les_reglages(self):
         self.root.joinpath("phospho_vue.json").write_text(json.dumps({"photos": False}), encoding="utf-8")
@@ -267,7 +279,7 @@ class Tele(Base):
         t = vue.tele(now=2.5)
         self.assertTrue(t["signal"])
         self.assertEqual(t["g"], self.G)
-        self.assertEqual((t["l"], t["h"]), (48, 36))
+        self.assertEqual((t["l"], t["h"]), (96, 72))
         self.assertFalse(vue.consigne(6)["tele"])            # plus de demande depuis 3 s : le worker arrête
 
     def test_neige_si_hedi_part_si_l_image_est_vieille_ou_en_partie(self):
@@ -286,7 +298,7 @@ class Tele(Base):
 
     def test_images_abimees_refusees(self):
         vue.touche(0)
-        for g in (None, 12, "5" * 10, "x" * (48 * 36), "5" * (48 * 36 - 1) + "a", "٥" * (48 * 36)):
+        for g in (None, 12, "5" * 10, "x" * (96 * 72), "5" * (96 * 72 - 1) + "a", "٥" * (96 * 72)):
             self.assertFalse(vue.tele_recue({"g": g}, now=1), repr(g)[:20])
         self.assertFalse(vue.tele_recue("pas un dict", now=1))
 
