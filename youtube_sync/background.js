@@ -3,10 +3,32 @@
 const ROUTES = {'boxscreen-position': 'youtube-position', 'boxscreen-alive': 'youtube-alive'};
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
     const route = ROUTES[message?.type];
-    if (!route) return;
+    const mixer = message?.type === 'boxscreen-piste' || message?.type === 'boxscreen-mixage-etat';
+    if (!route && !mixer) return;
     if (!sender.url || !/^https?:\/\/(www|music)\.youtube\.com\//.test(sender.url)) {
         respond({ok: false, error: 'Unsupported sender'});
         return;
+    }
+    if (mixer) {
+        const {id, piste} = message;
+        const audio = message.type === 'boxscreen-piste';
+        if (!/^[\w-]{11}$/.test(id) || (audio && !['vocals','bass','drums','other'].includes(piste))) {
+            respond({error: 'Piste inconnue'});
+            return;
+        }
+        fetch('http://localhost:7420/api/mixage/' + id + '/' + (audio ? piste : 'etat'))
+            .then(async r => {
+                if (!r.ok) throw Error('Piste indisponible');
+                if (!audio) return {etat: await r.json()};
+                const blob = await r.blob();
+                return await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve({data: reader.result});
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                });
+            }).then(respond, () => respond({error: 'Box Screen est inaccessible.'}));
+        return true;
     }
     fetch('http://localhost:7420/api/' + route, {
         method: 'POST',
@@ -18,7 +40,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         // Extraits : « pause » ou « reprise » de la vidéo en cours.
         let reply = {};
         try { reply = await response.json() || {}; } catch (e) {}
-        respond({ok: response.ok, error: response.ok ? null : `HTTP ${response.status}`,
+        respond({ok: response.ok, mixage: !!reply.mixage, error: response.ok ? null : `HTTP ${response.status}`,
                  navigate: reply.navigate || null, pause: !!reply.pause, reprise: !!reply.reprise});
     }).catch(error => respond({ok: false, error: error.message}));
     return true;

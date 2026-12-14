@@ -150,7 +150,7 @@ class Extraits(unittest.TestCase):
 
         with patch.object(worker, "run_one", side_effect=one), patch.object(worker, "analyse_prete", return_value=False):
             worker.run(stop)
-        self.assertEqual(calls, ["extraits", "align"])
+        self.assertEqual(calls, ["mixage", "extraits", "align"])
 
     def test_extraits_puis_analyse_puis_karaoke(self):
         import threading
@@ -165,7 +165,7 @@ class Extraits(unittest.TestCase):
 
         with patch.object(worker, "run_one", side_effect=one), patch.object(worker, "analyse_prete", return_value=True):
             worker.run(stop)
-        self.assertEqual(calls, ["extraits", "analyse", "align"])
+        self.assertEqual(calls, ["mixage", "extraits", "analyse", "align"])
 
     def test_une_analyse_passe_avant_le_karaoke(self):
         import threading
@@ -174,13 +174,13 @@ class Extraits(unittest.TestCase):
 
         def one(base, s):
             calls.append(base)
-            if len(calls) >= 2:
+            if base == "analyse":
                 stop.set()
             return base == "analyse"
 
         with patch.object(worker, "run_one", side_effect=one), patch.object(worker, "analyse_prete", return_value=True):
             worker.run(stop)
-        self.assertEqual(calls, ["extraits", "analyse"])
+        self.assertEqual(calls, ["mixage", "extraits", "analyse"])
 
     def test_analyse_ecrit_le_fichier(self):
         with tempfile.TemporaryDirectory() as directory:

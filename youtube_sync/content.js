@@ -87,6 +87,7 @@ function sendToBoxScreen(data) {
             console.log('[BoxScreen] Timecode connected to localhost:7420');
             syncConnected = true;
         }
+        if (response?.mixage && data.videoId === getVideoId()) ouvrirMixage(data.videoId);
         openIfAsked(response);
         obey(response);
     });

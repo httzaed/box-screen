@@ -127,7 +127,8 @@ def download_audio(job, directory):
         from yt_dlp import YoutubeDL
 
         with YoutubeDL(opts) as ydl:
-            url = pick_url(ydl, job)
+            url = ("https://www.youtube.com/watch?v=" + job["video_id"]
+                   if job.get("kind") == "mixage" else pick_url(ydl, job))
             info = ydl.extract_info(url, download=True)
             if abs(info["duration"] - job["duration"]) > 2:
                 raise ValueError("Durée différente")
@@ -300,6 +301,19 @@ def analyse_prete():
 
 
 def compute(job, directory):
+    if job.get("kind") == "mixage":
+        import mixage
+        try:
+            mixage.fabriquer(job, directory)
+            result = {"ok": True}
+        except mixage.GPUIndisponible as exc:
+            print(f"[Mixage] {exc}", flush=True)
+            result = {"error": str(exc)}
+        except Exception as exc:
+            print(f"[Mixage] {type(exc).__name__}: {exc}", flush=True)
+            result = {"error": "Préparation impossible. Vérifie le journal de l’atelier puis réessaie."}
+        Path(directory, "result.json").write_text(json.dumps(result), encoding="utf-8")
+        return
     if job.get("kind") == "analyse":
         try:
             result = analyse(job, directory)
@@ -337,7 +351,7 @@ def start_calculation(job, directory):
                             stdin=subprocess.DEVNULL, creationflags=flags)
 
 
-TAGS = {"extraits": "[Extraits]", "analyse": "[Analyse]", "align": "[Karaoké]"}
+TAGS = {"mixage": "[Mixage]", "extraits": "[Extraits]", "analyse": "[Analyse]", "align": "[Karaoké]"}
 
 
 def run_one(base, stop):
@@ -373,10 +387,14 @@ def run_one(base, stop):
 
 def run(stop):
     while not stop.is_set():
-        # Les extraits d'abord (quelques secondes chacun), puis l'analyse (PC calme seulement), puis le karaoké.
-        if not run_one("extraits", stop) and not stop.is_set():
-            if not (analyse_prete() and run_one("analyse", stop)) and not stop.is_set():
-                run_one("align", stop)
+        # La demande du mixeur passe avant les travaux automatiques.
+        for base in ("mixage", "extraits", "analyse", "align"):
+            if stop.is_set():
+                break
+            if base == "analyse" and not analyse_prete():
+                continue
+            if run_one(base, stop):
+                break
         stop.wait(2)
 
 

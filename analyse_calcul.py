@@ -47,35 +47,39 @@ def charger(path, sr, canaux=1):
     return np.frombuffer(done.stdout, dtype=np.float32).reshape(-1, canaux).T.copy()
 
 
+def separer_stereo(path, *, device=None):
+    import torch
+    from demucs.apply import apply_model
+    from demucs.pretrained import get_model
+    if device is None:
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    materiel = torch.cuda.get_device_name() if device == "cuda" else "CPU"
+    print(f"[Demucs] Séparation sur {materiel} ({device})", flush=True)
+    model = get_model("htdemucs")
+    model.eval()
+    wav = torch.from_numpy(charger(path, model.samplerate, model.audio_channels))
+    ref = wav.mean(0)
+    centre, echelle = ref.mean(), ref.std() + 1e-8
+    with torch.no_grad():
+        sources = apply_model(model, ((wav - centre) / echelle)[None], shifts=0, split=True,
+                              overlap=0.25, progress=False, device=device)[0]
+    sources = sources * echelle + centre
+    return wav, sources, list(model.sources), model.samplerate
+
+
 def separer(path):
-    """Le mix et ses 4 pistes (batterie, basse, autres, voix), en mono à SR Hz.
-    Renvoie (mix, pistes) ; pistes vaut None si demucs n'est pas là ou échoue."""
-    try:
-        import torch
-        from demucs.apply import apply_model
-        from demucs.pretrained import get_model
-    except ImportError:
-        return charger(path, SR)[0], None
     import librosa
     try:
-        model = get_model("htdemucs")
-        model.eval()
-        wav = torch.from_numpy(charger(path, model.samplerate, model.audio_channels))
-        ref = wav.mean(0)
-        centre, echelle = ref.mean(), ref.std() + 1e-8
-        with torch.no_grad():
-            sources = apply_model(model, ((wav - centre) / echelle)[None], shifts=0, split=True,
-                                  overlap=0.25, progress=False, device="cpu")[0]
-        sources = sources * echelle + centre
+        wav, sources, noms, sr = separer_stereo(path)
     except Exception as exc:
         print(f"[Analyse] demucs indisponible, analyse sur le mix entier : {exc}", flush=True)
         return charger(path, SR)[0], None
 
     def mono(t):
         x = t.mean(0).cpu().numpy().astype(np.float32)
-        return librosa.resample(x, orig_sr=model.samplerate, target_sr=SR)
+        return librosa.resample(x, orig_sr=sr, target_sr=SR)
 
-    pistes = {nom: mono(sources[i]) for i, nom in enumerate(model.sources)}
+    pistes = {nom: mono(sources[i]) for i, nom in enumerate(noms)}
     mix = mono(wav)
     n = min(len(mix), *(len(v) for v in pistes.values()))
     return mix[:n], {k: v[:n] for k, v in pistes.items()}
