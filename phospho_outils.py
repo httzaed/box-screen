@@ -5,9 +5,11 @@ Trois outils en lecture seule et sans réseau :
   - musique : l'historique d'écoute (listening_history.jsonl, les mêmes écoutes que le Wrapped) ;
   - matchs  : l'historique Valorant (valorant_history.json) ;
   - pc      : l'état du PC maintenant (pc_health).
-Et un outil qui agit :
+Et trois outils qui agissent :
   - jouer   : lance sur YouTube un morceau que Hedi a déjà écouté (phospho_dj.py), quand la commande
-              « mets du… » n'a pas été reconnue telle quelle (« Mais du Theodora »).
+              « mets du… » n'a pas été reconnue telle quelle (« Mais du Theodora ») ;
+  - ouvrir  : ouvre une de ses applis, seulement celles de phospho_ouvrir.toml (phospho_ouvrir.py) ;
+  - volume  : règle le son d'une seule de ces applis (phospho_volume.py).
 
 TOOLS est la liste envoyée à l'API de Claude, run(nom, entrée) exécute un outil et renvoie du JSON en texte.
 Un outil ne lève jamais : en cas de souci il renvoie {"erreur": ...}, et Claude répond sans ce chiffre.
@@ -28,6 +30,19 @@ MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
 MODES = {"competitive": "classé", "unrated": "non classé", "swiftplay": "vélocité", "premier": "premier",
          "deathmatch": "deathmatch", "skirmish_2v2": "escarmouche 2v2", "skirmish": "escarmouche"}
 
+def _applis(son=False):
+    """Les applis que les outils « ouvrir » et « volume » connaissent (phospho_ouvrir.toml), lues au lancement.
+    son=True : seulement celles dont on peut régler le son (un « processus »)."""
+    try:
+        import phospho_ouvrir
+        apps = phospho_ouvrir.applis()
+        return [k for k, a in apps.items() if a.get("processus") or not son] or ["discord"]
+    except Exception:
+        return ["discord"]
+
+
+_OUVRIR = _applis()
+_SON = _applis(son=True)
 _DAYS = {"type": "integer", "description": "Nombre de jours en arrière, aujourd'hui compris (1 = aujourd'hui, "
                                            "7 = cette semaine, 30 = ce mois, 365 = tout). 7 par défaut."}
 TOOLS = [
@@ -58,6 +73,24 @@ TOOLS = [
          "quoi": {"type": "string", "description": "L'artiste, le titre, ou les deux, tels que tu les comprends "
                                                    "(« Theodora », « le dernier Doja Cat », « Wo, man de Peggy Gou »)."}},
          "required": ["quoi"]}},
+    {"name": "ouvrir",
+     "description": "Ouvre une appli sur le PC de Hedi, seulement une de cette liste : " + ", ".join(_OUVRIR) +
+                    ". À utiliser quand il demande d'ouvrir, lancer ou démarrer une de ces applis, même si la voix "
+                    "a écorché le nom. Renvoie l'appli ouverte, ou une erreur si elle n'est pas dans la liste.",
+     "input_schema": {"type": "object", "properties": {
+         "appli": {"type": "string", "enum": list(_OUVRIR), "description": "L'appli à ouvrir."}},
+         "required": ["appli"]}},
+    {"name": "volume",
+     "description": "Règle le son d'une seule appli du PC de Hedi, comme le mixeur de volume de Windows (pas le "
+                    "son général) : " + ", ".join(_SON) + ". YouTube et Chrome sont le même programme. "
+                    "À utiliser quand il demande de baisser, monter, couper ou remettre le son d'une de ces applis.",
+     "input_schema": {"type": "object", "properties": {
+         "appli": {"type": "string", "enum": list(_SON), "description": "L'appli à régler."},
+         "action": {"type": "string", "enum": ["baisser", "monter", "couper", "remettre", "regler"],
+                    "description": "« regler » : mettre au niveau donné."},
+         "niveau": {"type": "integer", "description": "De 0 à 100. Pour « regler » : le volume voulu en %. "
+                                                      "Pour baisser ou monter : de combien (20 sans rien dire)."}},
+         "required": ["appli", "action"]}},
     {"name": "pc",
      "description": "L'état du PC de Hedi maintenant : processeur, carte graphique, températures, mémoire, et les "
                     "programmes qui consomment le plus. À utiliser s'il demande si son PC chauffe ou rame.",
@@ -305,11 +338,31 @@ def jouer(quoi=None):
     return {"lancé": f"{track['titre']} de {track['artiste']}"}
 
 
+# ── Ouvrir ───────────────────────────────────────────────────────────────────
+
+def ouvrir(appli=None):
+    import phospho_ouvrir
+    result = phospho_ouvrir.ouvrir(str(appli or ""), source="claude")
+    return {k: v for k, v in result.items() if k in ("ouvert", "erreur", "applis possibles")}
+
+
+def volume(appli=None, action=None, niveau=None):
+    import phospho_volume
+    try:
+        niveau = None if niveau is None else max(0, min(100, int(niveau)))
+    except (TypeError, ValueError):
+        niveau = None
+    result = phospho_volume.regler(str(appli or ""), action=action, niveau=niveau, source="claude")
+    return {k: v for k, v in result.items() if k in ("appli", "volume", "muet", "erreur", "applis possibles")}
+
+
 # ── Appel ────────────────────────────────────────────────────────────────────
 
 _RUN = {"musique": (musique, ("jours", "artiste", "titre")),
         "matchs": (matchs, ("jours", "map", "agent", "mode")),
         "jouer": (jouer, ("quoi",)),
+        "ouvrir": (ouvrir, ("appli",)),
+        "volume": (volume, ("appli", "action", "niveau")),
         "pc": (pc, ())}
 
 

@@ -194,7 +194,11 @@ TOOLS_RULE = (
     "Tu as aussi l'outil « jouer », qui lance un morceau qu'il a déjà écouté : quand il te demande de mettre, "
     "jouer ou lancer un artiste ou un titre, appelle-le tout de suite au lieu de lui demander ce qu'il veut, puis "
     "dis en quelques mots ce que tu as lancé. La voix écorche souvent ce début : « Mais du Theodora » veut dire "
-    "« Mets du Theodora ». Pour le reste, n'appelle aucun outil. "
+    "« Mets du Theodora ». Et l'outil « ouvrir », qui ouvre une de ses applis (seulement celles de sa liste) : "
+    "quand il te demande d'ouvrir ou de lancer une appli, appelle-le, puis dis en quelques mots ce que tu as "
+    "ouvert ; si elle n'est pas dans la liste, dis-le simplement. Et l'outil « volume », qui règle le son d'une "
+    "seule de ses applis (« baisse Discord », « coupe Valo », « Chrome à 30 % ») : appelle-le, puis dis le niveau "
+    "en quelques mots. « Baisse le son » sans appli, c'est tout le PC : pas cet outil. Pour le reste, n'appelle aucun outil. "
     "Passe à l'outil le nom que tu penses être le bon, même si la voix l'a écorché. "
     "Ta réponse reste courte : un ou deux chiffres, jamais la liste entière."
 )

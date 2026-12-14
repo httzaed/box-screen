@@ -1,0 +1,99 @@
+# Les applis que Phospho peut ouvrir : « Phospho, lance Valo », « ouvre Discord ».
+#
+# Liste fermée : Phospho n'ouvre que ce qui est ici, jamais une commande tapée par la voix ou par Claude.
+# Relu tout seul dès qu'il change. Vérifier : python3 phospho_ouvrir.py
+#
+# Chaque [appli] :
+#   nom     ce que Phospho dit (« J'ouvre {nom} »)
+#   noms    ce que la voix peut entendre (minuscules, sans accents). Ajouter ici les façons dont Whisper
+#           écorche le nom. Si tu en ajoutes un, ajoute-le aussi dans le motif de la question « ouvrir »
+#           de phospho_reponses.toml (le test le vérifie).
+#   essais  essayés dans l'ordre, le premier qui marche gagne :
+#             { exe = "chemin", args = "..." }   un programme (%LOCALAPPDATA% et les autres sont remplacés)
+#             { systeme = "taskmgr.exe" }        un programme de Windows
+#             { menu = "Nom" }                   l'appli du menu Démarrer qui porte ce nom (aussi celles du Store)
+#             { url = "https://..." }            une page, dans Chrome
+#             { riot = "valorant" }              un jeu Riot, par le client Riot là où il est installé
+#   processus  (facultatif) le nom du programme qui fait du son, pour régler son volume à part
+#              (« baisse Discord », phospho_volume.py). Sans processus : pas de volume pour cette appli.
+
+[valo]
+nom = "Valorant"
+noms = ["valo", "valorant", "valorent", "valoran", "valorante", "vallo"]
+processus = ["VALORANT-Win64-Shipping.exe"]
+essais = [
+    { riot = "valorant" },
+    { exe = "C:\\Riot Games\\Riot Client\\RiotClientServices.exe", args = "--launch-product=valorant --launch-patchline=live" },
+    { menu = "VALORANT" },
+]
+
+[chrome]
+nom = "Chrome"
+noms = ["chrome", "google chrome", "crome", "chrom", "navigateur"]
+processus = ["chrome.exe"]
+essais = [
+    { exe = "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" },
+    { exe = "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" },
+    { exe = "%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome.exe" },
+    { menu = "Google Chrome" },
+]
+
+[youtube]
+nom = "YouTube"
+noms = ["youtube", "you tube", "youtub", "yutube"]
+processus = ["chrome.exe"]
+essais = [
+    { url = "https://www.youtube.com" },
+]
+
+[davinci]
+nom = "DaVinci Resolve"
+noms = ["davinci", "da vinci", "davinci resolve", "da vinci resolve", "resolve", "davinchi", "da vinchi"]
+processus = ["Resolve.exe"]
+essais = [
+    { exe = "%ProgramFiles%\\Blackmagic Design\\DaVinci Resolve\\Resolve.exe" },
+    { menu = "DaVinci Resolve" },
+]
+
+[explorateur]
+nom = "l'explorateur de fichiers"
+noms = ["explorateur", "explorateur de fichiers", "explorer", "file explorer", "task explorer", "mes fichiers"]
+essais = [
+    { systeme = "explorer.exe" },
+]
+
+[gestionnaire]
+nom = "le gestionnaire des tâches"
+noms = ["gestionnaire des taches", "gestionnaire de taches", "gestionnaire", "task manager", "taskmanager",
+        "task manageur"]
+essais = [
+    { systeme = "taskmgr.exe" },
+]
+
+[claude]
+nom = "Claude"
+noms = ["claude", "clode", "claude desktop"]
+processus = ["claude.exe"]
+essais = [
+    { menu = "Claude" },
+    { exe = "%LOCALAPPDATA%\\AnthropicClaude\\claude.exe" },
+    { url = "https://claude.ai" },
+]
+
+[chatgpt]
+nom = "ChatGPT"
+noms = ["chatgpt", "chat gpt", "tchat gpt", "chat g p t", "gpt"]
+processus = ["ChatGPT.exe"]
+essais = [
+    { menu = "ChatGPT" },
+    { url = "https://chatgpt.com" },
+]
+
+[discord]
+nom = "Discord"
+noms = ["discord", "discorde", "disque corde"]
+processus = ["Discord.exe"]
+essais = [
+    { exe = "%LOCALAPPDATA%\\Discord\\Update.exe", args = "--processStart Discord.exe" },
+    { menu = "Discord" },
+]

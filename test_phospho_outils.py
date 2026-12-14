@@ -157,6 +157,36 @@ class Jouer(Base):
         play.assert_not_called()
 
 
+class Ouvrir(Base):
+    def test_ouvre_une_appli_de_la_liste(self):
+        with patch("phospho_ouvrir.ouvrir", return_value={"ouvert": "Valorant", "appli": "valo"}) as ouvrir:
+            self.assertEqual(json.loads(outils.run("ouvrir", {"appli": "valo"})), {"ouvert": "Valorant"})
+        ouvrir.assert_called_once_with("valo", source="claude")
+
+    def test_la_liste_est_fermee(self):
+        tool = next(t for t in outils.TOOLS if t["name"] == "ouvrir")
+        self.assertIn("valo", tool["input_schema"]["properties"]["appli"]["enum"])
+        with patch("phospho_ouvrir._start") as start, patch("phospho_ouvrir.LOG", self.tmp / "ouvrir.jsonl"):
+            self.assertIn("erreur", json.loads(outils.run("ouvrir", {"appli": "cmd.exe /c del"})))
+            self.assertIn("erreur", json.loads(outils.run("ouvrir", {})))
+        start.assert_not_called()
+
+
+class Volume(Base):
+    def test_regle_une_appli(self):
+        with patch("phospho_volume.regler", return_value={"appli": "Discord", "fait": "est à 30 %", "volume": 30,
+                                                          "muet": False}) as regler:
+            self.assertEqual(json.loads(outils.run("volume", {"appli": "discord", "action": "regler", "niveau": 30})),
+                             {"appli": "Discord", "volume": 30, "muet": False})
+        regler.assert_called_once_with("discord", action="regler", niveau=30, source="claude")
+
+    def test_seulement_les_applis_qui_font_du_son(self):
+        tool = next(t for t in outils.TOOLS if t["name"] == "volume")
+        enum = tool["input_schema"]["properties"]["appli"]["enum"]
+        self.assertIn("discord", enum)
+        self.assertNotIn("explorateur", enum)
+
+
 class Appel(Base):
     def test_outil_inconnu_ou_entree_bizarre(self):
         self.assertIn("outil inconnu", outils.run("meteo", {}))
