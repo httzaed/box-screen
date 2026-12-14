@@ -56,6 +56,16 @@
 /*@inclure ui/valorant/alertes_direct.js*/
 /*@inclure ui/valorant/sante_pc.js*/
 </script>
+<!-- ── Carte graphique : ses LED dans le panneau 03 Éclairage (gpu_led.py, GET et POST /api/gpu) ──────────
+     Le script pose sa partie dans #lighting, avant les couleurs de la musique. Classes cg- seulement : le script
+     du tableau règle toutes les .led-mode-btn et .color-swatch. Sans touche. window.carteGraphique.
+     Test : node --test test_phosphor_carte_graphique.cjs -->
+<style>
+/*@inclure ui/carte_graphique/carte_graphique.css*/
+</style>
+<script>
+/*@inclure ui/carte_graphique/carte_graphique.js*/
+</script>
 <!-- ── Réglages (touche U) : ce qui ne se réglait qu'en ouvrant un JSON, en six cartes ──────────────────────
      Voix, réveil, cerveau (Claude), LED, yeux, ménage. Le serveur (reglages.py) lit chaque réglage dans son fichier
      et le change par le module qui le possède. Rien à relancer. Jamais de clé : la page sait seulement si elle est là.
@@ -338,4 +348,16 @@
 <!--@inclure ui/paroles/decalage_clic_droit.html-->
 <!--@inclure ui/extraits/extraits.html-->
 <!--@inclure ui/autres/veille.html-->
+<script>
+document.getElementById('mixage-ouvrir').addEventListener('click', async () => {
+    const info = document.getElementById('mixage-etat');
+    try {
+        const r = await fetch('/api/mixage/ouvrir', {method: 'POST'});
+        if (!r.ok) throw Error();
+        info.textContent = (await r.json()).message;
+    } catch {
+        info.textContent = 'Impossible d’ouvrir le mixeur sur ce PC.';
+    }
+});
+</script>
 </body></html>
