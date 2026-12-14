@@ -69,7 +69,13 @@ PREMIER = 10 * 60               # au démarrage : pas de relevé avant 10 min
 HEURES = (1, 12)                # bornes du réglage « un relevé toutes les N heures »
 REESSAI = 15 * 60               # Valorant ouvert, carte graphique pleine : on réessaie dans 15 min
 REESSAI_LONG = 60 * 60          # pièce dans le noir, caméra occupée, photo pas recalée : dans 1 h
-VRAM_LIBRE = 20000              # Mo libres qu'il faut sur la carte graphique (le modèle en prend 19 Go)
+VRAM_LIBRE = 14000              # Mo libres qu'il faut sur la carte graphique. Le modèle en prend 19 Go, mais le reste
+                                # du PC en garde 6 à 7 (Whisper, la voix Kyutai, Chrome, Discord : 17,4 Go libres le
+                                # 14 décembre). Ollama met alors quelques couches sur le processeur : le 30b ne fait
+                                # travailler que 3 milliards de paramètres à la fois, ça reste rapide.
+COUCHES = 48                    # couches du modèle (Qwen3 30B-A3B)
+MO_PAR_COUCHE = 400             # Mo à peu près par couche sur la carte (19 Go / 48)
+MARGE_CARTE = 2500              # Mo gardés pour la mémoire de travail, la lecture des images et le reste du PC
 VRAM_IMAGE = 1500               # Mo libres qu'il faut quand le modèle est déjà chargé (pour lire les images)
 CONTEXTE = 8192                 # mémoire de travail du modèle (Ollama en donne 32 768 : 8 Go de plus sur la carte)
 GPU_OCCUPE = 75                 # % d'utilisation de la carte au-delà duquel on attend
@@ -434,7 +440,8 @@ def noter(morceaux, consigne):
     corps = json.dumps({
         "model": MODELE, "prompt": consigne, "images": images,
         "format": SCHEMA, "stream": False,
-        "options": {"temperature": 0, "num_predict": 800, "repeat_penalty": 1.1, "num_ctx": CONTEXTE},
+        "options": {"temperature": 0, "num_predict": 800, "repeat_penalty": 1.1, "num_ctx": CONTEXTE,
+                    **({"num_gpu": n} if (n := couches_gpu()) is not None else {})},
     }).encode()
     req = urllib.request.Request(OLLAMA + "/api/generate", corps, {"Content-Type": "application/json"})
     debut = time.time()
@@ -444,6 +451,40 @@ def noter(morceaux, consigne):
         return json.loads(reponse).get("objets", []), time.time() - debut
     except json.JSONDecodeError:
         raise RuntimeError("réponse coupée ou illisible : " + reponse[:300])
+
+
+_couches = {"n": None}
+
+
+def _carte():
+    """La mémoire de la carte graphique, mesurée tout de suite (nvidia-smi) : pc_health.snapshot() n'a encore
+    rien mesuré dans un programme qui vient de démarrer (menage_test.py, python3 menage.py)."""
+    try:
+        import pc_health
+        return pc_health._gpu() or (_pc().get("gpu") or {})
+    except Exception:
+        return _pc().get("gpu") or {}
+
+
+def nb_couches(libre_mo):
+    """Combien de couches mettre sur la carte avec libre_mo Mo libres ; None si tout tient (Ollama choisit)."""
+    n = int((libre_mo - MARGE_CARTE) // MO_PAR_COUCHE)
+    return None if n >= COUCHES else max(0, n)
+
+
+def couches_gpu():
+    """Les couches du modèle à mettre sur la carte, décidées au chargement du modèle et gardées tant qu'il est
+    chargé (une autre valeur le ferait recharger). Sans ça, quand le reste du PC prend 6 à 7 Go, Ollama croyait
+    que tout tenait et Windows rangeait en cachette le surplus dans la mémoire du PC : 4 fois plus lent
+    (14 décembre : 99 % d'utilisation, 118 W)."""
+    if modele_charge() is not True:
+        gpu = _carte()
+        used, total = gpu.get("vram_used_mb"), gpu.get("vram_total_mb")
+        _couches["n"] = nb_couches(total - used) if used is not None and total else None
+        if _couches["n"] is not None:
+            print(f"[MENAGE CARTE] {_couches['n']} couches sur {COUCHES} sur la carte graphique, le reste sur le processeur",
+                  flush=True)
+    return _couches["n"]
 
 
 def modele_charge():

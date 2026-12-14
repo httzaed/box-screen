@@ -407,5 +407,23 @@ class PourClaude(Base):
         self.assertEqual(m.for_prompt(SOIR), "")
 
 
+
+class CouchesSurLaCarte(unittest.TestCase):
+    """Le modèle du ménage quand la carte n'a pas la place pour tout (14 décembre)."""
+    def test_nb_couches(self):
+        self.assertIsNone(m.nb_couches(22000))                    # tout tient : Ollama choisit
+        self.assertEqual(m.nb_couches(17818), 38)                  # 17,4 Go libres
+        self.assertEqual(m.nb_couches(1000), 0)
+
+    def test_decide_au_chargement_puis_garde(self):
+        pc = {"gpu": {"vram_used_mb": 6746, "vram_total_mb": 24564}}
+        with mock.patch.object(m, "modele_charge", return_value=False), mock.patch.object(m, "_carte", return_value=pc["gpu"]), \
+                mock.patch("builtins.print"):
+            self.assertEqual(m.couches_gpu(), 38)
+        with mock.patch.object(m, "modele_charge", return_value=True), \
+                mock.patch.object(m, "_carte", return_value={"vram_used_mb": 24000, "vram_total_mb": 24564}):
+            self.assertEqual(m.couches_gpu(), 38)                  # chargé : on ne change rien
+
+
 if __name__ == "__main__":
     unittest.main()
