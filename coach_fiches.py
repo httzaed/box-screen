@@ -539,6 +539,42 @@ def _sorts_lines(recap, a, by):
     return lines
 
 
+def _coeur_lines(recap, a, resume=None):
+    """La section « Mon cœur » : ton pouls pendant le match, lu par la caméra (pouls.py). Vide sans mesure."""
+    if resume is None:
+        try:
+            import pouls
+            resume = pouls.resume_match(recap.get("match_id"))
+        except Exception:
+            resume = None
+    if not resume or not resume.get("manches"):
+        return []
+    base = resume["repos"]
+    rounds = {r["n"]: r for r in a["rounds"]}
+    lines = ["", "## Mon cœur", "",
+             "Mon pouls lu par la caméra sur mon visage (une estimation, à quelques battements près, pas une mesure "
+             "médicale). Repos : " + (f"{base} bpm, ma médiane hors partie des 7 derniers jours."
+                                      if resume["repos_de"] == "jours" else f"{base} bpm, le plus calme de ce match."),
+             "", f"- Moyenne du match : {resume['moy']} bpm, plus haut : {resume['max']} bpm "
+             f"({resume['mesures']} mesures sûres)."]
+    if resume.get("pic"):
+        pic = resume["pic"]
+        r = rounds.get(pic["manche"])
+        quoi = ""
+        if r:
+            quoi = " · " + ("gagnée" if r["win"] else "perdue") + (f" · {len(r['my_kills'])} kill(s)" if r["my_kills"] else "")
+            if r.get("death"):
+                quoi += " · mort"
+        lines.append(f"- Le plus haut : manche {pic['manche']}, {pic['bpm']} bpm{quoi}.")
+    lines += ["", "| # | Pouls moyen | Plus haut | Au-dessus du repos | Manche |", "|---|---|---|---|---|"]
+    for n, m in resume["manches"].items():
+        r = rounds.get(n)
+        fin = ("gagnée" if r["win"] else "perdue") + (" · mort" if r.get("death") else "") if r else ""
+        ecart = m["moy"] - base
+        lines.append(f"| {n} | {m['moy']} | {m['max']} | {'+' if ecart >= 0 else ''}{ecart} | {fin} |")
+    return lines
+
+
 def sheet(recap, start=None, earned=None, session=None, screen=None):
     """Le texte de la fiche d'un match (Markdown). screen : les lignes « hud » du journal de l'écran pour ce match."""
     a = analyse(recap, start)
@@ -655,6 +691,7 @@ def sheet(recap, start=None, earned=None, session=None, screen=None):
             lines.append(f"{i}. Manche {item['n']} ({r['score_before'][0]}-{r['score_before'][1]}{side}) · {item['text']}")
 
     lines += _sorts_lines(recap, a, a["sorts"])
+    lines += _coeur_lines(recap, a)
 
     # Manche par manche
     half = HALF.get(recap.get("mode"))

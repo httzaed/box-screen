@@ -33,6 +33,9 @@ Réglages (facultatifs) dans phospho_vue.json :
             plus et ne se trompe plus dessus (10 décembre : il prenait l'enseigne bleue pour un néon)
   seuil     score à partir duquel un visage est le tien, de 0.4 à 0.9 ; défaut 0.6 (une photo de toi sur un
             téléphone passait à 0.36). Plus haut : plus strict.
+  pouls     false : la caméra ne lit jamais ton pouls (15 décembre, pouls.py). À oui (défaut), regard allumé, elle le
+            lit aussi en partie de Valorant, et seulement lui : la consigne porte « pouls » même quand « regard »
+            est en pause, et le worker n'envoie alors que POST /api/vue/pouls.
 Les potes de Hedi et la pudeur (14 décembre, phospho_potes.py) : chaque état du worker passe à phospho_potes.vus
 (Hedi là, autres visages, numéros des potes reconnus) ; la consigne porte « retenir » pendant qu'on retient un pote ;
 le worker répond à POST /api/vue/pote (pote_recu).
@@ -52,7 +55,7 @@ LOG_MAX = 5 * 1024 * 1024
 SECRET = secrets.token_urlsafe(32)              # donné au worker par ia_workers.py (PHOSPHO_VUE_KEY)
 
 DEFAUTS = {"camera": "4K", "modele": "qwen3-vl:8b-instruct", "decalage": -0.3, "photos": True, "decor": "",
-           "seuil": 0.6}
+           "seuil": 0.6, "pouls": True}
 DEMANDE_S = 20                  # s pour dire oui à une photo
 PRESENT_AVANT = 60              # s devant l'écran avant qu'il demande une photo
 ECART = 60 * 60                 # s entre deux demandes
@@ -263,13 +266,15 @@ def consigne(now=None):
             _etat.update(photo_ok=False, photo_en_cours=now)
         elif partie:
             _etat["photo_ok"] = False
+        pouls = bool(_etat["regard"] and cfg["pouls"] is True)
         if partie and _etat["regard"]:
-            _afficher("VUE", "en pause : partie en cours (reprend après)")
+            _afficher("VUE", "en pause : partie en cours (reprend après)"
+                      + (" · seulement ton pouls" if pouls else ""))
         d = _etat["derniere"]
         avant = "; ".join(f"{k} : {d[k]}" for k in CHAMPS if d and d.get(k)) if d else ""
         reponse = {"regard": _etat["regard"] and not partie, "photo": photo, "camera": str(cfg["camera"]),
                    "modele": str(cfg["modele"]), "avant": avant, "decor": str(cfg["decor"] or "")[:600],
-                   "seuil": cfg["seuil"],
+                   "seuil": cfg["seuil"], "pouls": pouls,
                    "tele": bool(_etat["regard"] and not partie and _tele["vu"] is not None
                                 and now - _tele["vu"] < TELE_DEMANDE)}
     try:

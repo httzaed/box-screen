@@ -959,6 +959,21 @@ def _apprendre(j):
     return round((apres - avant) * 1000)
 
 
+# Le bilan à voix haute (15 décembre) : le ton de la voix de Phospho selon la fin de la partie
+VOIX_FIN = {"fin_record": "excite", "fin_bien": "excite", "fin_moyen": "calme", "fin_bof": "agace"}
+
+
+def _dire_fin(texte, cas):
+    """Phospho dit le bilan à voix haute, avec le ton du cas (agacé pour taquiner une partie ratée)."""
+    if not texte:
+        return
+    try:
+        import phospho_voice
+        phospho_voice.announce(texte, humeur=VOIX_FIN.get(cas, "calme"))
+    except Exception:
+        pass
+
+
 def _terminer(j, monde, now, rng=random, garder=True):
     _journal(j, "fini")
     appris = _apprendre(j)
@@ -985,6 +1000,7 @@ def _terminer(j, monde, now, rng=random, garder=True):
                  sur=len(liste))
         cas = "fin_record" if b["record"] else "fin_bien" if b["precision"] >= 80 else "fin_moyen" if b["precision"] >= 55 else "fin_bof"
         b["reaction"] = dire(cas, rng, precision=_virgule(b["precision"]), ancien=_virgule(ancien or 0), rang=b["rang"])
+        _dire_fin(b["reaction"], cas)
     else:
         b.update(garde=False)
         b["reaction"] = j["message"] or dire("trop_court", rng)

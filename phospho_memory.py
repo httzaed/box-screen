@@ -23,6 +23,7 @@ MIRROR_HOURS = range(9, 24)
 MIRROR_DAILY_COUNT = 4
 MIRROR_IDLE_LIMIT = 120
 # Ce que Phospho dit de lui-même, au calme (Hedi devant le PC, hors partie, Phospho visible et au repos)
+ARRETE_BUBBLE = 6                 # secondes de plus quand l'arrêté du jour de la ville s'ajoute au briefing
 BRIEFING_BUBBLE = 16              # secondes à l'écran pour le briefing du premier lancement du jour
 OFFER_BUBBLE = 15                 # secondes à l'écran pour une proposition
 OFFER_WINDOW = 60                 # une proposition se prend pendant 60 s : un clic sur Phospho, ou « Phospho, vas-y »
@@ -178,6 +179,32 @@ def _carte_a_dire(now):
         return pc_health.alerte_carte(now)
     except Exception:
         return None
+
+
+def _dire_haut(texte, humeur="calme"):
+    """Il le dit aussi à voix haute, seulement si rien ne joue (sinon : la bulle seule, pour ne pas parler
+    par-dessus ta musique). Briefing, ménage (15 décembre)."""
+    try:
+        import music_playback
+        if music_playback.music_on() is True:
+            return False
+        import phospho_voice
+        return phospho_voice.announce(texte, humeur=humeur)
+    except Exception:
+        return False
+
+
+def _arrete(now):
+    """L'arrêté du jour de la mairie de sa ville (ville.mairie), à la fin du briefing. "" sans arrêté."""
+    try:
+        import ville
+        m = ville.mairie(now)
+    except Exception:
+        return ""
+    phrase = " ".join(str(m.get("phrase") or "").split())
+    if not phrase:
+        return ""
+    return f"À la mairie, l'arrêté numéro {m['numero']} : {phrase}" if m.get("numero") else f"À la mairie : {phrase}"
 
 
 def _leds_or():
@@ -372,7 +399,14 @@ class Companion:
                 print(f"[PHOSPHO] briefing non noté ({type(exc).__name__})", flush=True)
             text = phospho_journee.briefing(now)
             if text:
-                self.say(text, now, "content", label="Hier", seconds=BRIEFING_BUBBLE)
+                arrete = _arrete(now)
+                if arrete:
+                    text = f"{text} {arrete}"
+                self.say(text, now, "content", label="Hier",
+                         seconds=BRIEFING_BUBBLE + (ARRETE_BUBBLE if arrete else 0))
+                _dire_haut(text[:len(text) - len(arrete)].strip() if arrete else text, "calme")
+                if arrete:
+                    _dire_haut(arrete, "calme")      # à part : une annonce est coupée à 200 lettres
             return
         if carte:
             self.carte(now)
@@ -435,6 +469,7 @@ class Companion:
             return False
         texte, humeur, lumieres = dit
         self.say(texte, now, humeur, label="Ménage", seconds=OFFER_BUBBLE)
+        _dire_haut(texte, menage.voix_du_dernier())
         self.last_offer = now                      # pas de proposition de morceau juste après
         if lumieres:
             _leds_or()

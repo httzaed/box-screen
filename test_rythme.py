@@ -2,10 +2,11 @@
 Lancer : python3 -m unittest test_rythme"""
 import json
 import random
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import rythme
 from rythme import Juge, notes, niveau
@@ -87,6 +88,8 @@ class Base(unittest.TestCase):
         self.p = [patch.object(rythme, "FILE", fichier), patch.object(rythme, "_jeu", None),
                   patch.object(rythme, "JOURNAL", Path(self.dir.name) / "rythme_journal.jsonl"),
                   patch.object(rythme, "SANS_PAGE", 1e9)]
+        self.voice = Mock()                       # jamais la vraie voix dans les tests (bilan à voix haute)
+        self.p.append(patch.dict(sys.modules, phospho_voice=self.voice))
         for p in self.p:
             p.start()
         rythme._niveaux.clear()
@@ -320,6 +323,7 @@ class TestPartie(Base):
         self.assertTrue(b["garde"])
         self.assertGreater(b["precision"], 95)
         self.assertTrue(b["premier"])
+        self.voice.announce.assert_called_once_with(b["reaction"], humeur="excite")   # le bilan à voix haute
         self.assertEqual(b["rang"], 1)
         data = rythme.lire()
         self.assertEqual(data["partition"]["artiste|titre"]["meilleur"], b["precision"])

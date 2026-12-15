@@ -186,15 +186,28 @@ class Partie(unittest.TestCase):
         self.assertEqual(bt.lire()["rates"], {})
 
     def test_record_et_carnet(self):
+        voice = Mock()
         for score_voulu in ("malamente", "rosalia", "malamente rosalia"):
             d, i = self.partie()
             bt.manche(d["id"], i, now=0.0)
             bt.reponse(d["id"], i, score_voulu, now=10.0)
-            t = bt.terminer(d["id"], now=1000.0, rng=self.rng)
+            with patch.dict(sys.modules, phospho_voice=voice):
+                t = bt.terminer(d["id"], now=1000.0, rng=self.rng)
         self.assertEqual((t["score"], t["record"], t["nouveau_record"], t["ancien_record"]), (3, 3, True, 2))
+        voice.announce.assert_called_with(t["reaction"], humeur="excite")         # le bilan à voix haute
+        self.assertEqual(voice.announce.call_count, 3)
         c = bt.carnet()
         self.assertEqual([p["score"] for p in c["parties"]], [3, 1, 2])
         self.assertEqual(c["record"], 3)
+
+    def test_un_petit_score_le_taquine_d_une_voix_agacee(self):
+        d, i = self.partie()
+        bt.manche(d["id"], i, now=0.0)
+        voice = Mock()
+        with patch.dict(sys.modules, phospho_voice=voice):
+            t = bt.terminer(d["id"], now=1000.0, rng=self.rng)
+        self.assertEqual(t["score"], 0)
+        voice.announce.assert_called_once_with(t["reaction"], humeur="agace")
 
     def test_abandon_n_ecrit_rien(self):
         d, i = self.partie()
@@ -209,12 +222,107 @@ class Partie(unittest.TestCase):
         self.assertFalse(bt.etat("autre")["ok"])
 
 
+class EntrePotes(unittest.TestCase):
+    """Le blind test avec les téléphones du salon (salon.py)."""
+
+    def setUp(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(bt, "FILE", tmp / "blindtest.json"))
+        self.enterContext(patch.object(bt, "_partie", None))
+        self.enterContext(patch.object(bt, "_fin_salon", None))
+        self.enterContext(patch.object(bt, "_en_partie_valorant", return_value=False))
+        self.ecoute = self.enterContext(patch.object(bt, "_ecouter"))
+        self.enterContext(patch.object(bt, "_oublies", return_value=set()))
+        import salon
+        self.enterContext(patch.object(salon, "FILE", tmp / "salon.json"))
+        self.salon = salon
+        self.p = {"rosalia|malamente": {"n": "111111", "artist": "Rosalía", "title": "Malamente (Cap.1: Augurio)",
+                                        "vid": "tJkPh2vluFQ"}}
+        for k in range(6):
+            self.p[f"a{k}|t{k}"] = {"n": f"20000{k}", "artist": f"Groupe {k}", "title": f"Chanson {k}", "vid": None}
+        self.enterContext(patch.object(bt, "_prets", lambda: self.p))
+        self.rng = random.Random(0)
+        self.d = bt.nouvelle(now=1000, rng=self.rng, joueurs=[("jsam", "Sam"), ("jlea", "Léa")])
+        self.i = next(k for k, m in enumerate(bt._partie["manches"]) if m["cle"] == "rosalia|malamente")
+
+    def test_annonce_et_joueurs(self):
+        self.assertTrue(self.d["salon"])
+        self.assertEqual(self.d["joueurs"], ["Sam", "Léa"])
+        self.assertNotIn("Rosalía", str(self.d))
+
+    def test_pas_de_micro_ni_de_clavier(self):
+        bt.manche(self.d["id"], self.i, now=0)
+        self.ecoute.assert_not_called()
+        self.assertFalse(bt.ecoute())
+        self.assertIsNone(bt.entendu("rosalia malamente", now=1))
+        self.assertFalse(bt.reponse(self.d["id"], self.i, "rosalia", now=1)["ok"])
+
+    def test_chacun_ses_points(self):
+        bt.manche(self.d["id"], self.i, now=0)
+        r = bt.reponse_pote("jsam", "c'est rosalia", now=2, rng=self.rng)
+        self.assertEqual((r["artiste"], r["titre"], r["points"]), (True, False, 2))   # artiste + bonus
+        self.assertNotIn("Malamente", str(r))
+        r = bt.reponse_pote("jlea", "malamente", now=8, rng=self.rng)
+        self.assertEqual(r["points"], 2)                                               # titre, trop lent pour le bonus
+        self.assertFalse(bt.reponse_pote("inconnu", "malamente", now=8)["ok"])
+        e = bt.etat(self.d["id"])
+        self.assertEqual([(j["nom"], j["score"]) for j in e["joueurs"]], [("Sam", 2), ("Léa", 2)])
+        self.assertEqual({ev["nom"] for ev in e["evenements"]}, {"Sam", "Léa"})
+        self.assertNotIn("texte", e["evenements"][0])
+
+    def test_la_manche_finit_quand_tout_le_monde_a_tout(self):
+        bt.manche(self.d["id"], self.i, now=0)
+        bt.reponse_pote("jsam", "rosalia malamente", now=1, rng=self.rng)
+        self.assertFalse(bt._partie["manches"][self.i]["fini"])
+        bt.reponse_pote("jlea", "rosalia", now=6, rng=self.rng)
+        bt.reponse_pote("jlea", "malamente", now=7, rng=self.rng)
+        self.assertTrue(bt._partie["manches"][self.i]["fini"])
+        dernier = bt.etat(self.d["id"])["evenements"][-1]
+        self.assertTrue(dernier["termine"])
+        self.assertEqual(dernier["revele"]["artist"], "Rosalía")
+
+    def test_telephone_jamais_le_titre_avant_la_fin(self):
+        bt.manche(self.d["id"], self.i, now=100)
+        v = bt.pour_pote("jsam", now=105)
+        self.assertEqual(v["partie"], "en_cours")
+        self.assertEqual(v["manche"]["reste"], 15.0)
+        self.assertNotIn("Malamente", str(v))
+        self.assertEqual(bt.pour_pote("autre", now=105), {"partie": "autre"})
+        bt.fin(self.d["id"], self.i, rng=self.rng)
+        v = bt.pour_pote("jsam", now=125)
+        self.assertNotIn("manche", v)
+        self.assertEqual(v["revele"]["title"], "Malamente (Cap.1: Augurio)")
+
+    def test_personne_ne_trouve(self):
+        bt.manche(self.d["id"], self.i, now=0)
+        f = bt.fin(self.d["id"], self.i, rng=self.rng)
+        self.assertIn("Rosalía", f["reaction"])
+        self.assertEqual(f["joueurs"], [])
+
+    def test_fin_classement_tableau_et_record_de_hedi_intact(self):
+        bt.manche(self.d["id"], self.i, now=0)
+        bt.reponse_pote("jlea", "rosalia malamente", now=1, rng=self.rng)
+        bt.fin(self.d["id"], self.i, rng=self.rng)
+        r = bt.terminer(self.d["id"], now=5000, rng=self.rng)
+        self.assertEqual(r["classement"][0], {"nom": "Léa", "score": 4})
+        self.assertEqual(r["gagnants"], ["Léa"])
+        self.assertIn("Léa", r["reaction"])
+        self.assertEqual(r["tableau"][0]["nom"], "Léa")
+        self.assertEqual(r["tableau"][0]["victoires"], 1)
+        data = bt.lire()
+        self.assertEqual((data["record"], data["rates"], data["parties"]), (0, {}, []))   # Hedi seul : rien ne bouge
+        self.assertEqual(bt.pour_pote("jsam", maintenant=5100)["partie"], "finie")
+        self.assertEqual(bt.pour_pote("jsam", maintenant=5000 + bt.FIN_VUE + 1)["partie"], None)
+
+
 class Phrases(unittest.TestCase):
     def test_toutes_les_phrases_se_remplissent(self):
-        valeurs = {"n": 10, "prets": 3, "score": 12, "record": 9, "artiste": "Angèle", "titre": "Bruxelles je t'aime"}
+        valeurs = {"n": 10, "prets": 3, "score": 12, "record": 9, "artiste": "Angèle", "titre": "Bruxelles je t'aime",
+                   "joueurs": 3, "nom": "Sam", "noms": "Sam et Léa"}
         data = bt.phrases()
         for cas in ("annonce", "artiste", "titre", "tout", "rapide", "rate", "titre_rate", "fin_bas", "fin_moyen",
-                    "fin_haut", "record", "pas_assez", "en_partie"):
+                    "fin_haut", "record", "pas_assez", "en_partie", "salon_annonce", "pote_artiste", "pote_titre",
+                    "pote_tout", "pote_rapide", "salon_rate", "salon_fin", "salon_egalite", "salon_zero"):
             with self.subTest(cas=cas):
                 self.assertTrue(data.get(cas))
                 for texte in data[cas]:

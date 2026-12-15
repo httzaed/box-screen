@@ -20,6 +20,13 @@ Déroulé (la page mène, le serveur juge) :
   POST /api/blindtest/abandon    → partie quittée en route
   GET  /api/blindtest/carnet     → les 10 dernières parties
 
+Avec les potes (salon.py, 14 décembre) : POST /api/blindtest/nouvelle avec {salon: true} lance la partie pour
+les téléphones du salon. Chacun répond sur son téléphone (reponse_pote), le serveur juge chaque joueur avec les
+mêmes points. Pas de micro (on ne saurait pas qui parle), pas de réponse tapée sur le PC (l'écran est vu par
+tous : Hedi joue sur son téléphone aussi). La manche finit au bout du temps, ou dès que tout le monde a tout
+trouvé. Les ratés et le record de Hedi ne bougent pas : les scores vont dans le tableau des potes (salon.json).
+Le téléphone ne reçoit jamais le titre avant la fin de la manche (pour_pote).
+
 Données (hors git) : blindtest.json. Test : python3 -m unittest test_blindtest
 """
 import difflib
@@ -45,12 +52,15 @@ POINTS_ARTISTE = 1
 POINTS_TITRE = 2
 BONUS = 1
 BONUS_S = 5.0             # s : bonne réponse assez rapide pour le bonus
+MANCHE_S = 20.0           # s : une manche (15 s d'extrait, puis 5 s), comme MANCHE_MS de la page
+FIN_VUE = 600             # s : un téléphone voit le classement de la dernière partie pendant 10 min
 GARDER = 50               # parties gardées dans le fichier
 RATE_RECENT = 3 * 86400   # un raté de moins de 3 jours revient presque à coup sûr
 RATE_PROBA = (0.9, 0.5)   # chance de revenir : récent, plus ancien
 
 _lock = threading.Lock()
 _partie = None
+_fin_salon = None         # la dernière partie entre potes : {date, classement, max, jetons}
 
 
 # ── Phrases de Phospho ──────────────────────────────────────────────────────
@@ -216,7 +226,8 @@ def _en_partie_valorant():
     return karaoke_align.in_game()
 
 
-def nouvelle(now=None, rng=random):
+def nouvelle(now=None, rng=random, joueurs=None):
+    """Une partie. joueurs : [(jeton, prénom)] du salon pour jouer entre potes, sinon Hedi seul."""
     global _partie
     if _en_partie_valorant():
         return {"ok": False, "message": dire("en_partie", rng)}
@@ -230,9 +241,16 @@ def nouvelle(now=None, rng=random):
                    "manches": [{"cle": c, **{k: prets[c].get(k) for k in ("n", "artist", "title", "vid")},
                                 "artiste": False, "titre": False, "points": 0, "t0": None, "fini": False}
                                for c in cles],
-                   "i": None, "score": 0, "seq": 0, "evenements": []}
-        return {"ok": True, "id": _partie["id"], "manches": [m["n"] for m in _partie["manches"]],
-                "record": data["record"], "annonce": dire("annonce", rng, n=len(cles))}
+                   "i": None, "score": 0, "seq": 0, "evenements": [], "salon": None}
+        out = {"ok": True, "id": _partie["id"], "manches": [m["n"] for m in _partie["manches"]],
+               "record": data["record"]}
+        if joueurs:
+            _partie["salon"] = {t: {"nom": nom, "score": 0} for t, nom in joueurs}
+            for m in _partie["manches"]:
+                m["j"] = {}
+            return {**out, "salon": True, "joueurs": [nom for _, nom in joueurs],
+                    "annonce": dire("salon_annonce", rng, n=len(cles), joueurs=len(joueurs))}
+        return {**out, "annonce": dire("annonce", rng, n=len(cles))}
 
 
 def _la(pid, i=None):
@@ -252,7 +270,9 @@ def manche(pid, i, now=None):
             return {"ok": False}
         m["t0"] = time.monotonic() if now is None else now
         _partie["i"] = i
-    _ecouter()
+        entre_potes = bool(_partie["salon"])
+    if not entre_potes:
+        _ecouter()
     return {"ok": True}
 
 
@@ -268,24 +288,32 @@ def _ecouter():
 def ecoute():
     """Une manche est ouverte : ce que la voix entend est une réponse au blind test."""
     with _lock:
-        return bool(_partie and _partie["i"] is not None and not _partie["manches"][_partie["i"]]["fini"])
+        return bool(_partie and not _partie["salon"] and _partie["i"] is not None
+                    and not _partie["manches"][_partie["i"]]["fini"])
+
+
+def _noter(st, m, texte, now):
+    """Note la réponse dans st (artiste, titre, points : la manche elle-même pour Hedi seul, la fiche du joueur
+    entre potes). Renvoie (nouveau, bonus)."""
+    avant = (st["artiste"], st["titre"])
+    if not st["artiste"] and correspond(texte, m.get("artist") or ""):
+        st["artiste"] = True
+        st["points"] += POINTS_ARTISTE
+    if not st["titre"] and correspond(texte, nettoyer_titre(m.get("title"))):
+        st["titre"] = True
+        st["points"] += POINTS_TITRE
+    nouveau = (st["artiste"], st["titre"]) != avant
+    bonus = False
+    if nouveau and avant == (False, False) and m["t0"] is not None and now - m["t0"] <= BONUS_S:
+        st["points"] += BONUS
+        bonus = True
+    return nouveau, bonus
 
 
 def _juger(m, texte, source, now, rng):
     """Note la réponse. Renvoie le résultat (dict) ajouté aux évènements de la partie."""
-    avant = (m["artiste"], m["titre"])
     points_avant = m["points"]
-    if not m["artiste"] and correspond(texte, m.get("artist") or ""):
-        m["artiste"] = True
-        m["points"] += POINTS_ARTISTE
-    if not m["titre"] and correspond(texte, nettoyer_titre(m.get("title"))):
-        m["titre"] = True
-        m["points"] += POINTS_TITRE
-    nouveau = (m["artiste"], m["titre"]) != avant
-    bonus = False
-    if nouveau and avant == (False, False) and m["t0"] is not None and now - m["t0"] <= BONUS_S:
-        m["points"] += BONUS
-        bonus = True
+    nouveau, bonus = _noter(m, m, texte, now)
     _partie["score"] += m["points"] - points_avant
     termine = m["artiste"] and m["titre"]
     if termine:
@@ -317,7 +345,7 @@ def reponse(pid, i, texte, now=None, rng=random):
     """Réponse tapée."""
     with _lock:
         m = _la(pid, i)
-        if m is None or m["fini"] or m["t0"] is None:
+        if m is None or m["fini"] or m["t0"] is None or _partie["salon"]:
             return {"ok": False}
         return {"ok": True, **_juger(m, texte, "clavier", time.monotonic() if now is None else now, rng)}
 
@@ -325,7 +353,7 @@ def reponse(pid, i, texte, now=None, rng=random):
 def entendu(texte, now=None, rng=random):
     """Réponse dite (appelé par phospho_voice). Renvoie ce que Phospho dit, ou None : il se tait."""
     with _lock:
-        if not _partie or _partie["i"] is None:
+        if not _partie or _partie["i"] is None or _partie["salon"]:
             return None
         m = _partie["manches"][_partie["i"]]
         if m["fini"] or not str(texte or "").strip():
@@ -339,8 +367,11 @@ def etat(pid, apres=0):
         p = _la(pid)
         if p is None:
             return {"ok": False}
-        return {"ok": True, "score": p["score"], "i": p["i"],
-                "evenements": [e for e in p["evenements"] if e["seq"] > apres]}
+        out = {"ok": True, "score": p["score"], "i": p["i"],
+               "evenements": [e for e in p["evenements"] if e["seq"] > apres]}
+        if p["salon"]:
+            out["joueurs"] = _scores(p)
+        return out
 
 
 def fin(pid, i, rng=random):
@@ -352,6 +383,15 @@ def fin(pid, i, rng=random):
         deja = m["fini"]
         out = _finir(m) if not deja else {"revele": {"artist": m.get("artist"), "title": m.get("title"),
                                                      "vid": m.get("vid")}}
+        if p_salon := _partie["salon"]:
+            fiches = m.get("j", {})
+            if deja or any(f["artiste"] or f["titre"] for f in fiches.values()):
+                reaction = None
+            else:
+                reaction = dire("salon_rate", rng, artiste=m.get("artist") or "")
+            return {"ok": True, **out, "points": 0, "artiste": False, "titre": False, "reaction": reaction,
+                    "joueurs": [{"nom": p_salon[t]["nom"], "points": f["points"]} for t, f in fiches.items() if f["points"]],
+                    "classement": _scores(_partie)}
         if not deja and not (m["artiste"] or m["titre"]):
             reaction = dire("rate", rng, artiste=m.get("artist") or "")
         elif not deja and not m["titre"]:
@@ -362,6 +402,22 @@ def fin(pid, i, rng=random):
                 "score": _partie["score"], "reaction": reaction}
 
 
+# Le bilan à voix haute (15 décembre) : le ton de la voix de Phospho selon la fin de la partie
+VOIX_FIN = {"record": "excite", "fin_haut": "excite", "fin_moyen": "calme", "fin_bas": "agace",
+            "salon_fin": "excite", "salon_egalite": "excite", "salon_zero": "agace"}
+
+
+def _dire_fin(texte, cas):
+    """Phospho dit le bilan à voix haute, avec le ton du cas (agacé pour taquiner un petit score)."""
+    if not texte:
+        return
+    try:
+        import phospho_voice
+        phospho_voice.announce(texte, humeur=VOIX_FIN.get(cas, "calme"))
+    except Exception:
+        pass
+
+
 def terminer(pid, now=None, rng=random):
     global _partie
     with _lock:
@@ -370,6 +426,8 @@ def terminer(pid, now=None, rng=random):
             return {"ok": False}
         _partie = None
         now = time.time() if now is None else now
+        if p["salon"]:
+            return _terminer_salon(p, now, rng)
         data = lire()
         for m in p["manches"]:
             if m["titre"]:
@@ -391,9 +449,10 @@ def terminer(pid, now=None, rng=random):
         ecrire(data)
         part = p["score"] / maxi if maxi else 0
         cas = "record" if record and ancien > 0 else "fin_haut" if part >= 0.6 else "fin_moyen" if part >= 0.3 else "fin_bas"
+        reaction = dire(cas, rng, score=p["score"], record=ancien)
+        _dire_fin(reaction, cas)
         return {"ok": True, "score": p["score"], "max": maxi, "record": data["record"], "nouveau_record": record,
-                "ancien_record": ancien, "rates": data["parties"][-1]["rates"],
-                "reaction": dire(cas, rng, score=p["score"], record=ancien)}
+                "ancien_record": ancien, "rates": data["parties"][-1]["rates"], "reaction": reaction}
 
 
 def abandon(pid):
@@ -410,3 +469,113 @@ def carnet(n=10):
     data = lire()
     return {"record": data["record"], "parties": list(reversed(data["parties"][-n:])),
             "rates_en_attente": len(data["rates"])}
+
+
+# ── Entre potes (salon.py) ──────────────────────────────────────────────────
+
+def _scores(p):
+    """Le classement du moment : [{nom, score, artiste, titre}] (la manche en cours), meilleur score d'abord."""
+    m = p["manches"][p["i"]] if p["i"] is not None else None
+    lignes = []
+    for t, j in p["salon"].items():
+        f = (m or {}).get("j", {}).get(t) or {}
+        lignes.append({"nom": j["nom"], "score": j["score"], "artiste": bool(f.get("artiste")),
+                       "titre": bool(f.get("titre"))})
+    return sorted(lignes, key=lambda l: -l["score"])
+
+
+def reponse_pote(jeton, texte, now=None, rng=random):
+    """Réponse tapée sur le téléphone d'un pote. Jamais le titre dans la réponse avant la fin de la manche."""
+    with _lock:
+        p = _partie
+        if not p or not p["salon"] or jeton not in p["salon"] or p["i"] is None:
+            return {"ok": False}
+        m = p["manches"][p["i"]]
+        if m["fini"] or m["t0"] is None or not str(texte or "").strip():
+            return {"ok": False}
+        now = time.monotonic() if now is None else now
+        joueur = p["salon"][jeton]
+        st = m["j"].setdefault(jeton, {"artiste": False, "titre": False, "points": 0})
+        avant = st["points"]
+        nouveau, bonus = _noter(st, m, texte, now)
+        joueur["score"] += st["points"] - avant
+        tout = st["artiste"] and st["titre"]
+        if not nouveau:
+            reaction = None
+        elif bonus and tout:
+            reaction = dire("pote_rapide", rng, nom=joueur["nom"])
+        elif tout:
+            reaction = dire("pote_tout", rng, nom=joueur["nom"])
+        else:
+            reaction = dire("pote_titre" if st["titre"] else "pote_artiste", rng, nom=joueur["nom"])
+        tous = all((m["j"].get(t) or {}).get("artiste") and (m["j"].get(t) or {}).get("titre") for t in p["salon"])
+        p["seq"] += 1
+        r = {"seq": p["seq"], "i": p["i"], "source": "pote", "nom": joueur["nom"], "bon": nouveau,
+             "artiste": st["artiste"], "titre": st["titre"], "bonus": bonus, "points": st["points"],
+             "score": joueur["score"], "termine": tous, "reaction": reaction}
+        if tous:
+            r["joueurs"] = [{"nom": p["salon"][t]["nom"], "points": f["points"]} for t, f in m["j"].items() if f["points"]]
+            r.update(_finir(m))
+        if nouveau:
+            p["evenements"].append(r)
+            del p["evenements"][:-20]
+        return {"ok": True, "bon": nouveau, "artiste": st["artiste"], "titre": st["titre"], "bonus": bonus,
+                "points": st["points"], "score": joueur["score"]}
+
+
+def pour_pote(jeton, now=None, maintenant=None):
+    """Ce que voit le téléphone d'un pote. partie : None (rien), "autre" (une partie sans lui),
+    "en_cours", ou "finie" (le classement de la dernière partie, 10 min)."""
+    now = time.monotonic() if now is None else now
+    maintenant = time.time() if maintenant is None else maintenant
+    with _lock:
+        p = _partie
+        if p and p["salon"]:
+            moi = p["salon"].get(jeton)
+            if moi is None:
+                return {"partie": "autre"}
+            out = {"partie": "en_cours", "id": p["id"], "n": len(p["manches"]), "score": moi["score"],
+                   "classement": [{"nom": l["nom"], "score": l["score"]} for l in _scores(p)]}
+            i = p["i"]
+            if i is not None and not p["manches"][i]["fini"] and p["manches"][i]["t0"] is not None:
+                m = p["manches"][i]
+                st = m["j"].get(jeton) or {}
+                out["manche"] = {"i": i, "reste": round(max(0.0, MANCHE_S - (now - m["t0"])), 1),
+                                 "artiste": bool(st.get("artiste")), "titre": bool(st.get("titre")),
+                                 "points": st.get("points", 0)}
+            finies = [k for k, m in enumerate(p["manches"]) if m["fini"]]
+            if finies:
+                m = p["manches"][finies[-1]]
+                out["revele"] = {"i": finies[-1], "artist": m.get("artist"), "title": m.get("title"),
+                                 "points": (m["j"].get(jeton) or {}).get("points", 0)}
+            return out
+        f = _fin_salon
+        if f and maintenant - f["date"] < FIN_VUE and jeton in f["jetons"]:
+            return {"partie": "finie", "classement": f["classement"], "max": f["max"]}
+        return {"partie": None}
+
+
+def _terminer_salon(p, now, rng):
+    global _fin_salon
+    classement = [{"nom": j["nom"], "score": j["score"]} for j in p["salon"].values()]
+    classement.sort(key=lambda c: -c["score"])
+    maxi = len(p["manches"]) * (POINTS_ARTISTE + POINTS_TITRE + BONUS)
+    _fin_salon = {"date": now, "classement": classement, "max": maxi, "jetons": set(p["salon"])}
+    try:
+        import salon
+        tableau = salon.enregistrer("blindtest", classement, maxi, now)
+    except Exception as exc:
+        print(f"[Blind test] tableau des potes pas écrit ({type(exc).__name__}: {exc})", flush=True)
+        tableau = []
+    haut = classement[0]["score"] if classement else 0
+    gagnants = [c["nom"] for c in classement if c["score"] == haut]
+    cas = "salon_zero" if haut <= 0 else "salon_egalite" if len(gagnants) > 1 else "salon_fin"
+    if cas == "salon_zero":
+        reaction = dire(cas, rng)
+    elif cas == "salon_egalite":
+        reaction = dire(cas, rng, noms=" et ".join(gagnants), score=haut)
+    else:
+        reaction = dire(cas, rng, nom=gagnants[0], score=haut)
+    _dire_fin(reaction, cas)
+    return {"ok": True, "salon": True, "classement": classement, "max": maxi, "score": haut,
+            "gagnants": gagnants if haut > 0 else [], "tableau": tableau, "reaction": reaction}

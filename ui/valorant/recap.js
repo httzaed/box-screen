@@ -66,6 +66,7 @@
       strip.append(d);
     });
     drawEco(r);
+    poulsRecap(r);
     const board = $('vr-board'); board.replaceChildren();
     [['ally', 'Ton équipe', r.rounds_won], ['enemy', 'Adversaires', r.rounds_lost]].forEach(([team, label, score]) => {
       const t = el('div', 'vr-team ' + team); const h = el('h3'); h.append(el('span', '', label), el('span', '', score != null ? String(score) : '')); t.append(h);
@@ -94,6 +95,30 @@
       });
       board.append(t);
     });
+  }
+  // Ton cœur pendant le match (pouls.py, lu par la caméra) : sous chaque manche, ton pouls le plus haut,
+  // d'autant plus coloré qu'il monte au-dessus de ton repos. Rien sans mesure (regard éteint, réglage à non).
+  function poulsRecap(r) {
+    const strip = $('vr-strip'), eye = $('vr-rounds-h');
+    strip.querySelectorAll('.hb').forEach(e => e.remove());
+    eye.querySelectorAll('.hb').forEach(e => e.remove());
+    if (!r || !r.match_id) return;
+    fetch('/api/pouls?match=' + encodeURIComponent(r.match_id)).then(x => x.json()).then(d => {
+      const m = d && d.match;
+      if (recapCur !== r || !m || !m.manches) return;
+      (r.rounds || []).forEach((x, i) => {
+        const v = m.manches[String(x.n)], tuile = strip.children[i];
+        if (!v || !tuile) return;
+        const h = el('em', 'hb', '\u2665' + v.max);
+        h.style.setProperty('--f', Math.max(0, Math.min(1, (v.max - m.repos) / 40)));
+        h.title = 'Manche ' + x.n + ' · ton cœur : ' + v.moy + ' en moyenne, ' + v.max + ' au plus haut (repos ' + m.repos + ')';
+        tuile.append(h);
+      });
+      const resume = el('span', 'hb', '\u2665 repos ' + m.repos + ' · moyenne ' + m.moy + ' · plus haut ' + m.max
+        + (m.pic ? ' (M' + m.pic.manche + ')' : ''));
+      resume.title = 'Ton pouls lu par la caméra, une estimation à quelques battements près';
+      eye.append(resume);
+    }).catch(() => {});
   }
   // RR du match : arrive quelques secondes après le récap (lu chez Riot), on le pose sans tout redessiner
   let recapCur = null, rdSel = null;

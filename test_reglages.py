@@ -5,6 +5,7 @@ de lecture, sur des fichiers temporaires."""
 import json
 import struct
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -238,6 +239,20 @@ class Infos(Base):
         self.assertIn("Ton visage : 42 images enregistrées.", rg.etat()["infos"]["yeux"])
         rg.VISAGE.write_bytes(b"pas un npy")
         self.assertEqual(rg.visages(), 0)
+
+    def test_carte_graphique_dans_la_partie_led(self):
+        base = {"defaut": 480.0, "conseil": 384, "max_w": 199, "max_t": time.mktime((2026, 12, 14, 14, 32, 0, 0, 0, -1))}
+        with mock.patch("pc_health.resume_carte", return_value={**base, "limite": 480.0, "limite_ok": False}):
+            lignes = rg.etat()["infos"]["led"]
+        self.assertIn("Carte graphique : limite à 480 W, trop haute. Baisse-la à 384 W (80 % de 480).", lignes)
+        self.assertIn("Plus haut aujourd'hui : 199 W, à 14 h 32.", lignes)
+        with mock.patch("pc_health.resume_carte", return_value={**base, "limite": 384.0, "limite_ok": True}):
+            self.assertIn("Carte graphique : limite à 384 W, c'est bon (80 % de 480 : 384 W).",
+                          rg.etat()["infos"]["led"])
+        with mock.patch("pc_health.resume_carte", return_value=None):
+            self.assertIn("Carte graphique : pas de mesure pour l'instant.", rg.etat()["infos"]["led"])
+        for ligne in lignes:
+            self.assertNotIn("—", ligne)
 
     def test_une_partie_qui_plante_n_a_pas_de_ligne(self):
         self.voix.status = mock.Mock(side_effect=RuntimeError)

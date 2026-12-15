@@ -325,6 +325,17 @@ class Demande(Base):
         m._reglages["cle"] = None
 
 
+class Voix(Base):
+    def test_le_ton_de_sa_voix_suit_le_cas(self):
+        self.enterContext(mock.patch("builtins.print"))
+        m.ecrire({"releves": [releve(SOIR, 7)], "depuis": SOIR})
+        m.parler(SOIR + 60, rng=random.Random(1))
+        self.assertEqual(m.voix_du_dernier(), "agace")                 # un gros bazar
+        self.assertEqual(set(m.VOIX), set(m.HUMEURS))
+        for ton in m.VOIX.values():
+            self.assertIn(ton, ("calme", "excite", "agace"))
+
+
 class Encadre(Base):
     R = {"t": SOIR, "total": 3, "niveau": 2, "duree": 29, "zones": {"sol": 1, "chaise": 1, "canapé": 1, "bureau": 0},
          "objets": {"sol": [["bouteille en verre", 1]], "chaise": [["canettes", 2]], "canapé": [["couverture grise", 1]],

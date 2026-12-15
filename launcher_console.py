@@ -62,13 +62,13 @@ _GROUP_ORDER = {category: index for index, group in enumerate(_CATEGORY_GROUPS) 
 # IPHONE (lignes écrites par phospho_https.py et phospho_page.py) : l'adresse de la page /phospho à ouvrir,
 # le certificat à installer une fois, et si un écran regarde Phospho en direct.
 # YEUX (lignes écrites par phospho_vue.py et vue_worker.py) : la caméra (allumée ou non, Hedi vu ou non),
-# la dernière photo, et l'atelier qui filme.
+# la dernière photo, l'atelier qui filme, et ton pouls (VUE POULS, écrit par pouls.py, avec l'heure de la mesure).
 # MÉNAGE (lignes écrites par menage.py) : le dernier relevé de la caméra du salon, ce qui a été vu, le prochain
 # relevé (ou pourquoi il attend), la dernière phrase de Phospho sur le ménage.
 _BOX_GROUPS = (
     (("LAUNCHER", ("HOTKEYS", "LAUNCHER", "CASCADE")), ("PHOSPHO + VOIX", ("PHOSPHO", "VOIX"))),
     (("IPHONE", ("IPHONE", "IPHONE CERT", "IPHONE VU")),),
-    (("YEUX", ("VUE", "VUE PHOTO", "VUE ATELIER")),),
+    (("YEUX", ("VUE", "VUE PHOTO", "VUE ATELIER", "VUE POULS")),),
     (("MÉNAGE", ("MENAGE", "MENAGE DETAIL", "MENAGE PROCHAIN", "MENAGE DIT")),),
     (("CLAUDE", ("CLAUDE", "CLAUDE APPEL", "CLAUDE PHRASE", "CLAUDE REPONSE")),),
     (("LED", ("LED", "LED API", "LG")),

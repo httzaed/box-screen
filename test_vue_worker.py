@@ -132,5 +132,36 @@ class Tele(unittest.TestCase):
         self.assertGreater(sum(map(int, g)) / len(g), 5)      # la moyenne monte au-dessus de 4,5 (gamma)
 
 
+
+class Pouls(unittest.TestCase):
+    def test_mesure_envoyee_toutes_les_2_s(self):
+        import numpy as np
+        import pouls_calcul
+        points = [(0.5, 0.5)] * 478
+        for groupe, x in ((pouls_calcul.FRONT, 0.45), (pouls_calcul.JOUE_G, 0.35), (pouls_calcul.JOUE_D, 0.6)):
+            for k, i in enumerate(groupe):
+                points[i] = (x + 0.02 * (k % 3), 0.3 + 0.03 * (k % 2) + (0.2 if groupe != pouls_calcul.FRONT else 0))
+        hedi = {"points": points}
+        p = pouls_calcul.Pouls()
+        envois, dernier = [], 0.0
+        with patch.object(w, "api", lambda chemin, corps=None, timeout=2: envois.append((chemin, corps))):
+            for i in range(150):
+                t = i * 0.1
+                image = np.full((270, 480, 3), 120, dtype=np.uint8)
+                image[..., 1] = 120 + int(round(3 * np.sin(2 * np.pi * 1.25 * t)))   # 75 battements par minute
+                dernier = w.mesurer_pouls(p, image, hedi, t, dernier)
+        self.assertTrue(envois)
+        self.assertTrue(all(c == "pouls" for c, _ in envois))
+        self.assertAlmostEqual(envois[-1][1]["bpm"], 75, delta=4)
+
+    def test_sans_visage_rien(self):
+        import pouls_calcul
+        p = pouls_calcul.Pouls()
+        with patch.object(w, "api") as api:
+            for i in range(150):
+                w.mesurer_pouls(p, None, None, i * 0.1, 0.0)
+        api.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

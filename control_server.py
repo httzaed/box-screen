@@ -542,6 +542,43 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 import extraits
                 self._send(200, "application/json", json.dumps(extraits.job(), ensure_ascii=False))
+            elif p in ("/salon", "/salon/"):
+                # Le salon des potes : la page du téléphone, ouverte par le QR code du blind test (salon.py)
+                import salon
+                html = salon.page()
+                if html is None:
+                    self._send(404, "text/plain", "Not found")
+                else:
+                    self._send(200, "text/html; charset=utf-8", html)
+            elif p == "/api/salon/moi":
+                # Le téléphone d'un pote : son état (jamais un titre avant la fin de la manche)
+                import salon, blindtest
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                jeton = (q.get("t") or [""])[0][:40]
+                moi = salon.joueur(jeton)
+                if moi is None:
+                    self._send(200, "application/json", '{"ok": false}')
+                    return
+                jeu = blindtest.pour_pote(jeton)
+                out = {"ok": True, "nom": moi["nom"], "presents": [nom for _, nom in salon.presents()], "jeu": jeu}
+                if jeu.get("partie") != "en_cours":
+                    out["tableau"] = salon.tableau()[:10]
+                self._send(200, "application/json", json.dumps(out, ensure_ascii=False))
+            elif p in ("/api/salon", "/api/salon/qr.svg"):
+                # Le dashboard : le code, l'adresse, les joueurs, le tableau ; et le QR code (PC seulement)
+                if self.client_address[0] != "127.0.0.1":
+                    self._send(403, "application/json", "null")
+                    return
+                import salon
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                try:
+                    k = max(0, int((q.get("ip") or ["0"])[0]))
+                except ValueError:
+                    k = 0
+                if p.endswith(".svg"):
+                    self._send(200, "image/svg+xml", salon.qr_svg(k))
+                else:
+                    self._send(200, "application/json", json.dumps(salon.etat(k), ensure_ascii=False))
             elif p == "/api/blindtest/etat":
                 # Blind test : les réponses jugées depuis le dernier passage (la voix arrive par là aussi)
                 import blindtest
@@ -661,6 +698,18 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(403, "application/json", "{}")
                     return
                 self._send(200, "application/json", json.dumps(phospho_vue.tele()))
+            elif p == "/api/pouls":
+                # Ton pouls (pouls.py) : en direct, ou pendant un match (?match=<id>, pour le récap)
+                import pouls
+                if self.client_address[0] != "127.0.0.1":
+                    self._send(403, "application/json", "{}")
+                    return
+                q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                match_id = (q.get("match") or [""])[0][:80]
+                result = {"direct": pouls.direct()}
+                if match_id:
+                    result["match"] = pouls.resume_match(match_id)
+                self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
             elif p == "/api/vue":
                 # Les yeux de Phospho : regard allumé, Hedi devant l'écran, dernière photo décrite
                 import phospho_vue
@@ -1050,7 +1099,7 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
-                if len(parts) == 3 and parts[1] == "vue" and parts[2] in ("etat", "photo", "tele", "touche", "pote"):
+                if len(parts) == 3 and parts[1] == "vue" and parts[2] in ("etat", "photo", "tele", "touche", "pote", "pouls"):
                     # Les yeux de Phospho. etat, photo et tele : le worker (clé secrète). touche : la page (touche O).
                     import phospho_vue
                     origin = self.headers.get("Origin")
@@ -1069,8 +1118,9 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     else:
                         body = _read_json_body(self)
+                        import pouls
                         recoit = {"etat": phospho_vue.etat, "photo": phospho_vue.photo, "tele": phospho_vue.tele_recue,
-                                  "pote": phospho_vue.pote_recu}
+                                  "pote": phospho_vue.pote_recu, "pouls": pouls.recu}
                         result = {"ok": recoit[parts[2]](body)}
                     self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
@@ -1167,6 +1217,40 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
+                if len(parts) == 3 and parts[:2] == ["api", "salon"]:
+                    # Le salon des potes (salon.py) : rejoindre, répondre, quitter depuis un téléphone ; retirer depuis le PC
+                    import salon
+                    action = parts[2]
+                    origin = self.headers.get("Origin")
+                    if (not 0 < int(self.headers.get("Content-Length", 0) or 0) <= 2048
+                            or self.headers.get_content_type() != "application/json"
+                            or (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"))):
+                        self._send(403, "application/json", "{}")
+                        return
+                    body = _read_json_body(self) or {}
+                    jeton = str(body.get("t") or "")[:40]
+                    if action == "rejoindre":
+                        result = salon.rejoindre(body.get("code"), body.get("nom"), jeton)
+                    elif action == "reponse":
+                        import blindtest
+                        if salon.joueur(jeton) is None:
+                            result = {"ok": False, "perdu": True}
+                        elif not salon.peut_repondre(jeton):
+                            result = {"ok": False, "vite": True}
+                        else:
+                            result = blindtest.reponse_pote(jeton, str(body.get("texte") or "")[:120])
+                    elif action == "quitter":
+                        result = {"ok": salon.quitter(jeton)}
+                    elif action == "retirer":
+                        if not self._local_panel_post():
+                            self._send(403, "application/json", "{}")
+                            return
+                        result = {"ok": salon.retirer(body.get("id"))}
+                    else:
+                        self._send(404, "application/json", "{}")
+                        return
+                    self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
+                    return
                 if len(parts) == 3 and parts[:2] == ["api", "blindtest"]:
                     # Blind test (touche Q) : la page mène la partie, le serveur juge (blindtest.py)
                     if not self._local_panel_post():
@@ -1177,7 +1261,17 @@ class _Handler(BaseHTTPRequestHandler):
                     pid, i = str(body.get("id") or "")[:40], body.get("i")
                     action = parts[2]
                     if action == "nouvelle":
-                        result = blindtest.nouvelle()
+                        joueurs = None
+                        if body.get("salon"):
+                            import salon
+                            joueurs = salon.presents()
+                        if body.get("salon") and not joueurs:
+                            result = {"ok": False, "message": "Personne n'a encore scanné le QR code."}
+                        else:
+                            result = blindtest.nouvelle(joueurs=joueurs)
+                            if not joueurs and result.get("ok"):
+                                import salon
+                                result["potes"] = len(salon.presents())   # des téléphones attendent : la page ouvre le salon
                     elif action == "manche":
                         result = blindtest.manche(pid, i)
                     elif action == "reponse":
@@ -2157,6 +2251,13 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
             phospho_match.start()
         except Exception as e:
             print(f"[MATCH] indisponible : {e}")
+
+        # La musique baisse quand Phospho parle ou t'écoute (phospho_sourdine.py)
+        try:
+            import phospho_sourdine
+            phospho_sourdine.start()
+        except Exception as e:
+            print(f"[SOURDINE] indisponible : {e}")
 
         # Start SSE broadcaster for real-time state updates
         _sse_start()

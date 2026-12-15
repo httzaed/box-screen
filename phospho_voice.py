@@ -25,7 +25,7 @@ VOICES = ("fr_FR-tom-medium", "fr_FR-siwis-medium")
 lock = threading.Condition()
 defaults = {"enabled": True, "spoken": True, "radio": True, "hidden": False,
             "volume": 0.65, "voice": VOICES[0], "wake": True, "wake_seuil": 0.0, "journal_jusqua": 0.0,
-            "lipsync_ms": 60, "suite": True, "suite_s": 6}
+            "lipsync_ms": 60, "suite": True, "suite_s": 6, "sourdine": True, "sourdine_niveau": 0.3}
 SUITE_SECONDS = (2, 15)          # durée permise pour la fenêtre de réponse
 # Après ces commandes, pas de fenêtre de réponse : elles n'appellent pas de suite
 SUITE_SANS = {"cache_toi", "bonne_nuit", "suivant", "precedent", "pause", "lecture", "volume_plus", "volume_moins",
@@ -58,6 +58,8 @@ deadline = 0
 note = ""
 hide_after_reply = False
 announcements = []               # phrases à dire sans question (fin de minuteur), prises par le worker
+annonce = {"jusqua": 0.0}        # le worker lit une annonce jusqu'à cette heure (monotonic) : la musique baisse
+ANNONCE_MAX = 45                 # une annonce dont la fin n'arrive pas ne garde pas la musique basse plus longtemps
 # Mot de réveil : état vu par le worker, et compteurs du jour (jamais le texte entendu)
 wake = {"seen": -10.0, "listening": False, "model": False, "error": "", "day": "", "ok": 0, "faux": 0}
 follow = {"ticket": None}        # la demande en cours vient de la fenêtre de réponse (sans le mot « Phospho »)
@@ -193,6 +195,15 @@ def reset(message=""):
     hide_after_reply = False
 
 
+def occupe():
+    """Phospho t'écoute, réfléchit, te répond ou lit une annonce : la musique baisse (phospho_sourdine.py).
+    Léger (lu 7 fois par seconde) : pas de valid(), seulement l'état."""
+    with lock:
+        now = time.monotonic()
+        return bool(ticket and phase in ("demandé", "écoute", "réflexion", "réponse") and now <= deadline) \
+            or now < annonce["jusqua"]
+
+
 def valid():
     if ticket and time.monotonic() > deadline:
         reset("Le service vocal n’a pas pris la demande." if phase == "demandé"
@@ -208,12 +219,14 @@ def configure(body):
             if key == "journal_jusqua" and type(value) in (int, float):
                 continue
             if key not in defaults or type(value) is not type(defaults[key]):
-                if key not in ("volume", "wake_seuil") or type(value) not in (int, float):
+                if key not in ("volume", "wake_seuil", "sourdine_niveau") or type(value) not in (int, float):
                     raise ValueError("Réglage vocal inconnu")
             if key == "lipsync_ms" and not -250 <= value <= 500:
                 raise ValueError("Décalage vocal inconnu")
             if key == "suite_s" and not SUITE_SECONDS[0] <= value <= SUITE_SECONDS[1]:
                 raise ValueError("Durée de la fenêtre de réponse inconnue")
+            if key == "sourdine_niveau" and not 0.05 <= value <= 0.9:
+                raise ValueError("Niveau de la musique pendant qu'il parle inconnu")
             if key in ("volume", "wake_seuil") and not 0 <= value <= 1 or key == "voice" and value not in VOICES:
                 raise ValueError("Valeur vocale inconnue")
         updated = {**settings, **body}
@@ -303,6 +316,10 @@ def command(action, body, read_music):
             phase, deadline = "écoute", time.monotonic() + seconds + 16
             lock.notify_all()
             return {"id": ticket, "s": seconds}
+        if action == "annonce":
+            # Le worker lit une annonce (debut) ou a fini (fin) : la musique baisse pendant ce temps
+            annonce["jusqua"] = time.monotonic() + ANNONCE_MAX if body.get("etat") == "debut" else 0.0
+            return {"ok": True}
         if action == "wake":
             if not settings["wake"] or valid() or blocked(allow_hidden=True):
                 return {}

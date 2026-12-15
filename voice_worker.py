@@ -1417,6 +1417,7 @@ def say_aloud(order, speech):
         playback_id = "annonce-" + uuid.uuid4().hex
         args = _prepare_playback(data, playback_id)
         child = None
+        _annonce("debut")                              # la musique baisse pendant l'annonce (phospho_sourdine.py)
         try:
             child = subprocess.Popen(args, stdin=subprocess.PIPE,
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -1428,8 +1429,17 @@ def say_aloud(order, speech):
             child.wait()
         finally:
             _voice_levels(playback_id, stop=True)
+            _annonce("fin")
     except Exception as exc:
         print(f"[Voix] annonce impossible ({type(exc).__name__}: {exc})", flush=True)
+
+
+def _annonce(etat):
+    """Prévient le serveur qu'une annonce commence ou finit. Jamais bloquant pour la voix."""
+    try:
+        api("annonce", timeout=1, etat=etat)
+    except Exception:
+        pass
 
 
 def poll_orders(orders, stop):

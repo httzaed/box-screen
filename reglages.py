@@ -64,6 +64,8 @@ REGLAGES = [
        depend="voix.spoken"),
     _r("voix.volume", "Volume", "nombre", "", "voix", mini=0, maxi=1, pas=0.05, format="pourcent",
        depend="voix.spoken"),
+    _r("voix.sourdine", "Baisser la musique quand il parle", "oui_non",
+       "Pendant qu'il t'écoute et te répond, la musique descend à 30 %, puis remonte.", "voix"),
     _r("voix.lipsync_ms", "Bouche et voix", "nombre",
        "Plus haut : sa bouche bouge plus tard. Si elle part avant sa voix, monte ; si elle part après, baisse.",
        "voix", mini=-250, maxi=500, pas=10, entier=True, unite="ms", depend="voix.spoken"),
@@ -114,6 +116,8 @@ REGLAGES = [
     _r("yeux.seuil", "Reconnaissance de ton visage", "nombre",
        "Plus haut : plus strict. 0,60 de base (ta photo sur un téléphone : 0,36).", "vue",
        mini=0.4, maxi=0.9, pas=0.05, format="decimal"),
+    _r("yeux.pouls", "Ton pouls en match", "oui_non",
+       "Regard allumé (O), la caméra lit ton pouls, aussi en partie, et seulement lui : ton cœur dans le récap.", "vue"),
     _r("yeux.camera", "Caméra", "texte", "Un bout de son nom, lu au prochain allumage (O).", "vue"),
     # ── Ménage ──
     _r("menage.actif", "Ménage", "oui_non",

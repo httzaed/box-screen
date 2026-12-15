@@ -95,6 +95,10 @@ TYPES = ["canettes", "bouteilles", "vetements", "dechets", "vaisselle", "papiers
 SEUILS = ((6, 3), (3, 2), (1, 1))
 NOMS_NIVEAU = {0: "rangé", 1: "un peu de bazar", 2: "bazar", 3: "gros bazar"}
 # L'humeur de sa bulle pour chaque cas (la page en fait une tête : clin d'œil, fatigué, content...)
+# Le ton de sa voix (Kyutai) quand il le dit à voix haute (phospho_memory.menage, seulement si rien ne joue)
+VOIX = {"leger": "calme", "bazar": "calme", "gros": "agace", "mieux": "excite", "ca_dure": "agace", "boude": "agace",
+        "range": "excite", "range_gros": "excite", "camera": "calme"}
+_dernier = {"cas": None}         # le cas de la dernière phrase de parler() (voix_du_dernier)
 HUMEURS = {"leger": "taquin", "bazar": "taquin", "gros": "fatigue", "mieux": "encourage", "ca_dure": "fatigue",
            "boude": "fatigue", "range": "content", "range_gros": "content", "camera": "fatigue"}
 # « {ou} » dans les phrases : où ça traîne, avec le bon petit mot. Les autres zones : « côté <nom> ».
@@ -710,7 +714,13 @@ def parler(now=None, rng=random):
         marquer(data, info, now)["dit"]["texte"] = texte
         ecrire(data)
     print(ligne_dit(now, texte), flush=True)
+    _dernier["cas"] = info["cas"]
     return texte, HUMEURS.get(info["cas"]), info["cas"] == "range_gros"
+
+
+def voix_du_dernier():
+    """Le ton de la voix pour la dernière phrase de parler() : "calme", "excite" ou "agace"."""
+    return VOIX.get(_dernier["cas"], "calme")
 
 
 def niveau_chambre(now=None):

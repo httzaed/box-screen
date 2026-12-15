@@ -20,6 +20,11 @@ La télé de la chambre (11 décembre) : quand la page la regarde (consigne « t
 Le cadre suit le visage de Hedi (13 décembre, `Cadrage`) : zoom sur lui, image éclaircie (`TELE_GAMMA`).
 Rien n'est gardé, ni ici ni sur le serveur (seulement la dernière image en cases, en mémoire).
 
+Le pouls (15 décembre, pouls_calcul.py) : consigne « pouls » (regard allumé avec O, réglage « pouls » de
+phospho_vue.json). Le front et les joues de ton visage, image par image, donnent ton pouls toutes les 2 s
+(POST /api/vue/pouls). En partie de Valorant, la caméra reste allumée seulement pour ça : rien d'autre n'est envoyé
+(ni présence, ni télé, ni photo) et aucune image n'est gardée.
+
 Photo : seulement après le oui de Hedi (O pendant la demande). Une image en 1280 px, décrite par Ollama
 (modèle qui voit les images, en local, déchargé juste après). La photo est gardée dans vue/derniere.jpg
 (remplacée à chaque fois, hors git) ; la description part à POST /api/vue/photo.
@@ -39,6 +44,7 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import pouls_calcul
 import vue_visage
 
 ROOT = Path(__file__).resolve().parent
@@ -56,6 +62,7 @@ TELE_CADRE = 2.6                             # hauteur du cadre de la télé : 2
 TELE_LISSE = 0.2                             # le cadre suit le visage en douceur (0 : immobile, 1 : d'un coup)
 TELE_PERDU = 3                               # s sans visage avant que le cadre se desserre sur toute l'image
 TELE_GAMMA = 0.65                            # moins de 1 : image plus claire (les ombres remontent)
+POULS_ENVOI = 2                              # s entre deux mesures du pouls envoyées au serveur
 
 CONSIGNE = (
     "This photo was taken by the webcam on Hedi's desk, with his permission. Hedi is the man in front of the camera. "
@@ -465,13 +472,14 @@ def main():
     cadrage = Cadrage()
     reco, reco_dit = vue_visage.Reconnaissance(), None
     potes, retenue, retenus = vue_visage.Potes(), None, set()
-    dernier_envoi = dernier_tele = 0.0
+    dernier_envoi = dernier_tele = dernier_pouls = 0.0
+    pouls = pouls_calcul.Pouls()
     while not stop.is_set():
         c, photo = consigne.lire()
         if (c.get("camera") or "4K") != nom:
             nom = c.get("camera") or "4K"
             camera = None
-        if (c.get("regard") or photo) and camera is None:
+        if (c.get("regard") or c.get("pouls") or photo) and camera is None:
             try:
                 camera = trouver_camera(nom)
             except (OSError, ValueError):
@@ -489,11 +497,12 @@ def main():
                 time.sleep(1)                       # le temps que Windows la lâche
             faire_photo(camera, photo)
             continue
-        if not c.get("regard"):
+        if not c.get("regard") and not c.get("pouls"):
             if flux:
                 flux.fermer()
                 flux = None
                 suivi, pistes = Suivi(), vue_visage.Pistes()
+                pouls = pouls_calcul.Pouls()
                 print("[VUE ATELIER] atelier : caméra éteinte", flush=True)
             stop.wait(0.5)
             continue
@@ -527,6 +536,10 @@ def main():
             potes.relire(t)
         identifier = (lambda v: potes.qui(reco.derniere)) if reco_ok and potes.liste else None
         hedi, autres = vue_visage.choisir(pistes, visages, t, reconnaitre, seuil, identifier)
+        if c.get("pouls"):
+            dernier_pouls = mesurer_pouls(pouls, image, hedi, t, dernier_pouls)
+        if not c.get("regard"):
+            continue                                # en partie : seulement le pouls
         envoi = suivi.image(hedi["mesure"] if hedi else None, t)
         envoi["autres"] = autres
         envoi["potes"] = vue_visage.potes_vus(pistes)
@@ -549,6 +562,25 @@ def main():
     if flux:
         flux.fermer()
     return 0
+
+
+def mesurer_pouls(pouls, image, hedi, t, dernier):
+    """Ajoute la couleur du front et des joues de Hedi ; toutes les 2 s, envoie la mesure du pouls.
+    Renvoie l'heure du dernier envoi."""
+    rgb = None
+    if hedi is not None and image is not None:
+        rects = pouls_calcul.zones(hedi["points"], image.shape[1], image.shape[0])
+        rgb = pouls_calcul.couleur(image, rects) if rects else None
+    pouls.ajouter(t, rgb)
+    if t - dernier < POULS_ENVOI:
+        return dernier
+    m = pouls.mesurer()
+    if m:
+        try:
+            api("pouls", m, timeout=1)
+        except (OSError, ValueError):
+            pass
+    return t
 
 
 def retenir(c, retenue, retenus, pistes, t, reco, image):

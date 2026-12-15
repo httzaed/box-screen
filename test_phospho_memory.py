@@ -148,6 +148,8 @@ class Briefing(unittest.TestCase):
         self.clock = self.enterContext(patch.object(memory.time, "time", return_value=self.now))
         self.calm = self.enterContext(patch.object(memory, "_calm", return_value=True))
         self.text = self.enterContext(patch("phospho_journee.briefing", return_value="Salut Hedi. Hier : 2 parties."))
+        self.arrete = self.enterContext(patch.object(memory, "_arrete", return_value=""))
+        self.haut = self.enterContext(patch.object(memory, "_dire_haut"))
         self.enterContext(patch.object(memory, "_concert_waiting", return_value=False))   # le thérémine a ses tests
         self.enterContext(patch.object(memory, "_classement_waiting", return_value=False))
         self.enterContext(patch.object(memory, "_chantier_a_dire", return_value=None))
@@ -165,6 +167,15 @@ class Briefing(unittest.TestCase):
         with patch.object(memory, "_companion", None):          # relance du launcher le même jour
             self.assertEqual(self.poll()["text"], "")
         self.text.assert_called_once()
+
+    def test_dit_a_voix_haute_avec_l_arrete_du_jour(self):
+        self.arrete.return_value = "À la mairie, l'arrêté numéro 4 : Le métro est gratuit."
+        bubble = self.poll()
+        self.assertEqual(bubble["text"], "Salut Hedi. Hier : 2 parties. À la mairie, l'arrêté numéro 4 : Le métro est gratuit.")
+        self.assertEqual(bubble["ms"], (memory.BRIEFING_BUBBLE + memory.ARRETE_BUBBLE) * 1000)
+        self.assertEqual([c.args for c in self.haut.call_args_list],
+                         [("Salut Hedi. Hier : 2 parties.", "calme"),
+                          ("À la mairie, l'arrêté numéro 4 : Le métro est gratuit.", "calme")])
 
     def test_la_journee_change_a_5_h(self):
         self.poll()
@@ -192,6 +203,23 @@ class Briefing(unittest.TestCase):
         self.text.assert_not_called()
 
 
+class DireHaut(unittest.TestCase):
+    def test_seulement_si_rien_ne_joue(self):
+        voice = Mock()
+        with patch.dict(sys.modules, phospho_voice=voice), patch("music_playback.music_on", return_value=True):
+            self.assertFalse(memory._dire_haut("Salut Hedi.", "excite"))
+        voice.announce.assert_not_called()
+        with patch.dict(sys.modules, phospho_voice=voice), patch("music_playback.music_on", return_value=False):
+            memory._dire_haut("Salut Hedi.", "excite")
+        voice.announce.assert_called_once_with("Salut Hedi.", humeur="excite")
+
+    def test_l_arrete_du_jour(self):
+        with patch("ville.mairie", return_value={"numero": 12, "phrase": "Les loyers sont gelés.", "texte": "X"}):
+            self.assertEqual(memory._arrete(0), "À la mairie, l'arrêté numéro 12 : Les loyers sont gelés.")
+        with patch("ville.mairie", return_value={"numero": 1, "phrase": ""}):
+            self.assertEqual(memory._arrete(0), "")
+
+
 class Offers(unittest.TestCase):
     """Pendant une pause de musique, Phospho propose un morceau. Un clic sur lui, ou « vas-y », et il le lance."""
     now = 100 * memory.DAY + 40000
@@ -212,6 +240,7 @@ class Offers(unittest.TestCase):
         self.chantier = self.enterContext(patch.object(memory, "_chantier_a_dire", return_value=None))
         self.menage = self.enterContext(patch.object(memory, "_menage_a_dire", return_value=False))
         self.carte = self.enterContext(patch.object(memory, "_carte_a_dire", return_value=None))
+        self.haut = self.enterContext(patch.object(memory, "_dire_haut"))
         self.mood = self.enterContext(patch("phospho_humeur.record"))
         self.enterContext(patch("phospho_humeur.day_at", side_effect=lambda t: f"jour-{int(t // memory.DAY)}"))
         self.gouts = self.enterContext(patch("phospho_gouts.snapshot", return_value={
@@ -267,6 +296,7 @@ class Offers(unittest.TestCase):
             self.pet.autonomous(self.now)
         parle.assert_called_once()
         self.assertEqual((self.pet.message, self.pet.mood, self.pet.label), ("Hedi, ça s'entasse.", "taquin", "Ménage"))
+        self.haut.assert_called_once_with("Hedi, ça s'entasse.", "calme")       # à voix haute si rien ne joue
         self.assertIsNone(self.pet.offer)                           # rien à accepter : il le dit, c'est tout
         leds.assert_not_called()
         self.pet.until = 0

@@ -65,6 +65,17 @@ class Accord(Base):
         self.partie = False
         self.assertTrue(vue.consigne(2)["regard"])
 
+    def test_le_pouls_continue_en_partie_et_seulement_lui(self):
+        self.assertFalse(vue.consigne(0)["pouls"])                # rien sans la touche O
+        vue.touche(0)
+        self.assertTrue(vue.consigne(1)["pouls"])
+        self.partie = True
+        c = vue.consigne(2)
+        self.assertEqual((c["regard"], c["pouls"], c["photo"], c["tele"]), (False, True, False, False))
+        (self.root / "phospho_vue.json").write_text('{"pouls": false}', encoding="utf-8")
+        vue._cfg_cache[:] = [None, None]
+        self.assertFalse(vue.consigne(3)["pouls"])                # coupé dans les réglages
+
     def test_s_eteint_quand_il_part_longtemps(self):
         vue.touche(0)
         self.la(1)

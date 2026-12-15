@@ -39,6 +39,9 @@
 .vr-r small{font:600 10px/1 var(--font-terminal);color:var(--dim);text-align:center}
 .vr-r .k{display:flex;gap:2px;justify-content:center;height:6px}
 .vr-r .k i{width:6px;height:6px;background:var(--hot)}
+/* Ton cœur (pouls.py) : sous chaque manche, plus coloré quand il monte au-dessus de ton repos */
+.vr-r .hb{font:700 9px/1 var(--font-terminal);text-align:center;color:color-mix(in srgb,var(--hot) calc(var(--f,0) * 100%),var(--dim));white-space:nowrap}
+.vr-rounds .vd-eye .hb{margin-left:10px;font:600 10px/1 var(--font-terminal);color:var(--dim)}
 .vr-r .c{font:800 8px/1 var(--font-display);letter-spacing:0;text-transform:uppercase;text-align:center;color:var(--hot);white-space:nowrap;overflow:hidden;min-height:9px}
 .vd-enter .vr-r{animation:vr-pop .35s both;animation-delay:calc(.45s + var(--i) * 40ms)}
 /* Économie : une courbe par mi-temps (et prolongation), calée sur la frise des manches ; écart en dessous */

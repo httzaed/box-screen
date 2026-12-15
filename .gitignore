@@ -103,6 +103,8 @@ phospho_dressing.json
 pc_health_log.jsonl*
 pc_health_alertes.json
 phospho_match.json
+phospho_sourdine.json
+pouls_log.jsonl*
 *.before-*.html
 *.before-*.css
 *.before-*.js
@@ -122,6 +124,7 @@ https/
 # Extraits de 15 s (blind test, classement, radio)
 extraits/
 blindtest.json
+salon.json
 phospho_classement.json
 # Jeu de rythme (touche J) : retard mesuré, meilleurs scores, classements
 rythme.json
