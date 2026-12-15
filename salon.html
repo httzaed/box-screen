@@ -1,0 +1,285 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#020803">
+<title>Blind test chez Hedi</title>
+<link rel="icon" type="image/png" href="/phosphor-icon.png">
+<link rel="apple-touch-icon" href="/phosphor-icon.png">
+<style>
+/* ── Le salon des potes : la page du téléphone (salon.py, servie sur /salon) ─────────────────────────
+   On arrive par le QR code du blind test (/salon?c=<code>). On donne un prénom, puis la page lit
+   /api/salon/moi toutes les demi-secondes : attente, manche (on tape sa réponse), morceau dévoilé, classement.
+   Le jeton du joueur est gardé dans le téléphone (localStorage « salon-t »). Test : python3 -m unittest test_salon */
+/*POLICES*/
+:root{--grn:#2bff88;--dim:#83a992;--line:#153723;--pan:#06150d;--bg:#020803;--ink:#eafff2;--m:#ff2b3f}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 'JetBrains Mono',Consolas,monospace;-webkit-text-size-adjust:100%}
+body{display:flex;flex-direction:column;min-height:100dvh;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+[hidden]{display:none!important}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:18px}
+h1{margin:0;font:800 22px/1 Oxanium,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--grn);text-shadow:0 0 18px color-mix(in srgb,var(--grn) 45%,transparent)}
+.k{margin:0;font-size:11px;letter-spacing:.25em;text-transform:uppercase;color:var(--dim)}
+.moi{font:700 14px/1.2 Oxanium,monospace;color:var(--ink);text-align:right}
+.moi small{display:block;font:11px 'JetBrains Mono',monospace;color:var(--dim)}
+main{flex:1;display:flex;flex-direction:column;gap:16px}
+section{display:flex;flex-direction:column;gap:14px}
+.carte{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--pan)}
+input{width:100%;padding:14px;border:1px solid var(--line);border-radius:8px;background:#010401;color:var(--ink);font:16px 'JetBrains Mono',monospace}
+input:focus{outline:none;border-color:var(--grn)}
+input.non{animation:non .35s}
+@keyframes non{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+button{min-height:48px;padding:10px 16px;border:1px solid var(--grn);border-radius:8px;background:color-mix(in srgb,var(--grn) 16%,var(--pan));color:var(--ink);font:700 16px Oxanium,monospace;letter-spacing:.05em}
+button:active{transform:scale(.98)}
+button.doux{border-color:var(--line);background:transparent;color:var(--dim);font:13px 'JetBrains Mono',monospace;min-height:40px}
+.err{min-height:20px;margin:0;color:var(--m)}
+.grand{margin:0;font:800 clamp(64px,26vw,120px)/.9 Oxanium,monospace;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 0 30px color-mix(in srgb,var(--grn) 55%,transparent)}
+.grand.fin{color:var(--m)}
+.barre{height:6px;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:var(--pan)}
+.barre i{display:block;height:100%;background:var(--grn);transform-origin:left center}
+.tags{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.tag{padding:6px 12px;border:1px solid var(--line);border-radius:99px;color:var(--dim);font-size:13px}
+.tag.on{border-color:var(--grn);background:color-mix(in srgb,var(--grn) 18%,var(--pan));color:var(--ink);font-weight:700}
+.msg{min-height:22px;margin:0;text-align:center;color:var(--grn)}
+.msg.non{color:var(--dim)}
+form{display:flex;gap:8px}
+form input{flex:1;min-width:0}
+.titre{margin:4px 0 0;font:800 28px/1.1 Oxanium,monospace}
+.artiste{margin:0;font-size:18px;color:var(--grn)}
+ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+ol li{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--pan)}
+ol li.moi-l{border-color:var(--grn)}
+ol li b{font-family:Oxanium,monospace;font-variant-numeric:tabular-nums}
+.centre{text-align:center}
+.dim{color:var(--dim)}
+</style>
+</head><body>
+<header>
+  <div><p class="k">Box Screen · chez Hedi</p><h1>Blind test</h1></div>
+  <div class="moi" id="moi" hidden></div>
+</header>
+<main>
+  <section id="v-entrer" hidden>
+    <div class="carte">
+      <p class="k">Ton prénom</p>
+      <p class="dim">Il s'affiche sur l'écran du PC, avec ton score. Les scores sont gardés pour le tableau des potes.</p>
+      <form id="f-entrer" autocomplete="off">
+        <input id="nom" maxlength="16" autocomplete="given-name" autocapitalize="words" placeholder="Prénom" aria-label="Ton prénom">
+        <button type="submit">Entrer</button>
+      </form>
+      <p class="err" id="err-entrer" role="status"></p>
+    </div>
+  </section>
+
+  <section id="v-attente" hidden>
+    <div class="carte centre">
+      <p class="titre" id="att-titre">Tu es dans le salon</p>
+      <p class="dim" id="att-sous">Regarde l'écran : Hedi lance la partie avec Entrée.</p>
+    </div>
+    <div><p class="k">Dans le salon</p><ol id="presents"></ol></div>
+    <div id="bloc-tableau" hidden><p class="k">Tableau des potes · meilleur score</p><ol id="tableau"></ol></div>
+  </section>
+
+  <section id="v-manche" hidden>
+    <p class="k centre" id="m-num"></p>
+    <p class="grand" id="m-reste"></p>
+    <div class="barre"><i id="m-barre"></i></div>
+    <div class="tags"><span class="tag" id="t-artiste">Artiste · 1</span><span class="tag" id="t-titre">Titre · 2</span></div>
+    <form id="f-rep" autocomplete="off">
+      <input id="rep" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Artiste ou titre" aria-label="Ta réponse">
+      <button type="submit">OK</button>
+    </form>
+    <p class="msg" id="m-msg" role="status"></p>
+  </section>
+
+  <section id="v-revele" hidden>
+    <div class="carte">
+      <p class="k">C'était</p>
+      <p class="titre" id="r-titre"></p>
+      <p class="artiste" id="r-artiste"></p>
+      <p class="msg" id="r-pts"></p>
+    </div>
+    <p class="dim centre">La suite arrive…</p>
+  </section>
+
+  <section id="v-fin" hidden>
+    <div class="carte centre">
+      <p class="k">Partie finie</p>
+      <p class="titre" id="fin-titre"></p>
+    </div>
+    <ol id="classement"></ol>
+    <p class="dim centre">Hedi peut relancer une partie depuis le PC.</p>
+  </section>
+
+  <section id="v-autre" hidden>
+    <div class="carte centre"><p class="titre">Partie en cours</p><p class="dim">Elle a commencé sans toi. Tu joues à la prochaine.</p></div>
+  </section>
+</main>
+<p class="k centre" id="pied"></p>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const VUES = ['v-entrer', 'v-attente', 'v-manche', 'v-revele', 'v-fin', 'v-autre'];
+  const params = new URLSearchParams(location.search);
+  const code = (params.get('c') || '').toUpperCase();
+  let jeton = '';
+  try { jeton = localStorage.getItem('salon-t') || ''; } catch (e) {}
+  let nom = '', vueActuelle = '', mancheVue = -1, revVue = -1, tVu = 0, restes = null, timer = null;
+
+  const post = (a, body) => fetch('/api/salon/' + a, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                       body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ ok: false }));
+  const pts = n => n + (n > 1 ? ' points' : ' point');
+
+  function vue(id) {
+    if (vueActuelle === id) return;
+    vueActuelle = id;
+    for (const v of VUES) $(v).hidden = v !== id;
+  }
+
+  function liste(ol, lignes, ecrire) {
+    ol.textContent = '';
+    for (const l of lignes) {
+      const li = document.createElement('li');
+      ecrire(li, l);
+      ol.appendChild(li);
+    }
+  }
+
+  function ligne(li, gauche, droite, moiAussi) {
+    const a = document.createElement('span'); a.textContent = gauche;
+    const b = document.createElement('b'); b.textContent = droite;
+    li.append(a, b);
+    if (moiAussi) li.className = 'moi-l';
+  }
+
+  function garder(t) { jeton = t; try { localStorage.setItem('salon-t', t); } catch (e) {} }
+
+  $('f-entrer').addEventListener('submit', async e => {
+    e.preventDefault();
+    const n = $('nom').value.trim();
+    if (!n) { $('err-entrer').textContent = 'Il faut un prénom.'; return; }
+    if (!code) { $('err-entrer').textContent = 'Scanne le QR code de l\'écran du PC.'; return; }
+    const r = await post('rejoindre', { code, nom: n, t: jeton });
+    if (!r.ok) { $('err-entrer').textContent = r.message || 'Raté, réessaie.'; return; }
+    garder(r.t);
+    $('err-entrer').textContent = '';
+    tick();
+  });
+
+  $('f-rep').addEventListener('submit', async e => {
+    e.preventDefault();
+    const inp = $('rep'), texte = inp.value.trim();
+    if (!texte) return;
+    inp.value = '';
+    const r = await post('reponse', { t: jeton, texte });
+    if (r.vite) return;
+    if (r.ok && r.bon) {
+      $('m-msg').classList.remove('non');
+      $('m-msg').textContent = (r.titre && r.artiste ? 'Tout bon ! ' : r.titre ? 'Le titre ! ' : 'L\'artiste ! ') + pts(r.points) + (r.bonus ? ' (bonus)' : '');
+      majTags(r);
+      try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
+    } else if (r.ok) {
+      $('m-msg').classList.add('non');
+      $('m-msg').textContent = 'Non… cherche encore.';
+      inp.classList.remove('non'); void inp.offsetWidth; inp.classList.add('non');
+    }
+  });
+
+  function majTags(m) {
+    $('t-artiste').classList.toggle('on', !!m.artiste);
+    $('t-titre').classList.toggle('on', !!m.titre);
+  }
+
+  function compteur() {
+    if (!restes) return;
+    const reste = Math.max(0, restes.reste - (performance.now() - restes.t) / 1000);
+    $('m-reste').textContent = Math.ceil(reste);
+    $('m-reste').classList.toggle('fin', reste < 5);
+    $('m-barre').style.transform = 'scaleX(' + (reste / 20).toFixed(3) + ')';
+  }
+
+  function montrer(d) {
+    nom = d.nom;
+    $('moi').hidden = false;
+    $('moi').textContent = '';
+    const j = d.jeu || {};
+    $('moi').append(nom);
+    if (j.partie === 'en_cours') {
+      const s = document.createElement('small'); s.textContent = pts(j.score || 0); $('moi').appendChild(s);
+    }
+    if (j.partie === 'en_cours' && j.manche) {
+      const m = j.manche;
+      if (m.i !== mancheVue) {
+        mancheVue = m.i;
+        $('m-num').textContent = 'Manche ' + (m.i + 1) + ' / ' + j.n;
+        $('m-msg').textContent = '';
+        $('rep').value = '';
+      }
+      majTags(m);
+      restes = { reste: m.reste, t: performance.now() };
+      compteur();
+      if (vueActuelle !== 'v-manche') { vue('v-manche'); try { $('rep').focus(); } catch (e) {} }
+      return;
+    }
+    restes = null;
+    if (j.partie === 'en_cours') {
+      if (j.revele && j.revele.i !== revVue) {
+        revVue = j.revele.i;
+        $('r-titre').textContent = j.revele.title || '?';
+        $('r-artiste').textContent = j.revele.artist || '';
+        $('r-pts').textContent = j.revele.points ? '+' + pts(j.revele.points) : 'Aucun point cette fois';
+      }
+      if (j.revele) vue('v-revele');
+      else { attente(d, 'C\'est parti !', 'Écoute bien le premier extrait.'); }
+      return;
+    }
+    if (j.partie === 'autre') { vue('v-autre'); return; }
+    if (j.partie === 'finie') {
+      const c = j.classement || [];
+      const place = c.findIndex(l => l.nom === nom);
+      $('fin-titre').textContent = c.length && c[0].score > 0
+        ? (c[0].nom === nom ? 'Tu gagnes !' : c[0].nom + ' gagne') : 'Zéro partout';
+      liste($('classement'), c, (li, l) => ligne(li, (c.indexOf(l) + 1) + '. ' + l.nom, pts(l.score), l.nom === nom));
+      if (place >= 0) $('pied').textContent = 'Ta place : ' + (place + 1) + ' sur ' + c.length;
+      vue('v-fin');
+      return;
+    }
+    mancheVue = revVue = -1;
+    attente(d, 'Salut ' + nom + ' !', 'Regarde l\'écran : Hedi lance la partie avec Entrée.');
+  }
+
+  function attente(d, titre, sous) {
+    $('att-titre').textContent = titre;
+    $('att-sous').textContent = sous;
+    liste($('presents'), d.presents || [], (li, n) => ligne(li, n, n === nom ? 'toi' : '', n === nom));
+    const t = d.tableau || [];
+    $('bloc-tableau').hidden = !t.length;
+    liste($('tableau'), t, (li, l) => ligne(li, l.nom + ' · ' + l.parties + (l.parties > 1 ? ' parties' : ' partie'), pts(l.meilleur), l.nom === nom));
+    $('pied').textContent = '';
+    vue('v-attente');
+  }
+
+  async function tick() {
+    clearTimeout(timer);
+    if (!jeton) { vue('v-entrer'); return; }
+    let d = null;
+    try { d = await fetch('/api/salon/moi?t=' + encodeURIComponent(jeton), { cache: 'no-store' }).then(r => r.json()); } catch (e) {}
+    if (d && d.ok === false) {
+      garder('');
+      try { localStorage.removeItem('salon-t'); } catch (e) {}
+      $('moi').hidden = true;
+      vue('v-entrer');
+      $('err-entrer').textContent = code ? '' : 'Scanne le QR code de l\'écran du PC.';
+      return;
+    }
+    if (d) { tVu = Date.now(); montrer(d); $('pied').classList.remove('dim'); }
+    else if (Date.now() - tVu > 4000) $('pied').textContent = 'Le PC ne répond pas… tu es sur le même wifi ?';
+    timer = setTimeout(tick, vueActuelle === 'v-manche' ? 400 : 700);
+  }
+
+  setInterval(compteur, 100);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  tick();
+  if (!jeton) { vue('v-entrer'); setTimeout(() => { try { $('nom').focus(); } catch (e) {} }, 200); }
+})();
+</script>
+</body></html>

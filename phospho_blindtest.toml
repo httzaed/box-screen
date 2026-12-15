@@ -72,3 +72,52 @@ pas_assez = [
 en_partie = [
     "Pas pendant une partie, Hedi.",
 ]
+
+# ── Entre potes (salon.py) : les réponses arrivent des téléphones. Phospho parle à toute la pièce.
+# Valeurs : {n} (extraits), {joueurs} (combien), {nom} (le joueur), {noms}, {score}, {artiste}.
+
+salon_annonce = [
+    "Blind test entre potes ! {n} extraits, {joueurs} joueurs. Vous répondez sur vos téléphones. Prêts ?",
+    "{joueurs} joueurs ce soir. {n} morceaux de Hedi. Qui connaît vraiment sa musique ?",
+    "C'est parti ! {n} extraits. Tapez vite, le premier qui trouve en moins de 5 secondes gagne un bonus. On y va ?",
+]
+
+pote_artiste = [
+    "{nom} a l'artiste !",
+    "L'artiste pour {nom}. Et le titre ?",
+]
+
+pote_titre = [
+    "{nom} a le titre !",
+    "Le titre pour {nom}. Qui a l'artiste ?",
+]
+
+pote_tout = [
+    "{nom} a tout trouvé !",
+    "Tout bon pour {nom}. Les autres ?",
+    "Bravo {nom} !",
+]
+
+pote_rapide = [
+    "{nom}, en moins de 5 secondes ! Bonus.",
+    "Trop rapide, {nom} ! Tu triches ?",
+]
+
+salon_rate = [
+    "Personne ? C'était {artiste}. Sérieux ?",
+    "Aucun de vous ? {artiste}, voyons. Hedi, tu leur fais écouter quoi ?",
+]
+
+salon_fin = [
+    "{nom} gagne avec {score} points ! Revanche ?",
+    "Victoire de {nom}, {score} points. Qui veut sa revanche ?",
+    "{nom} connaît la musique de Hedi mieux que vous tous. {score} points. On rejoue ?",
+]
+
+salon_egalite = [
+    "Égalité entre {noms}, {score} points chacun ! On départage ?",
+]
+
+salon_zero = [
+    "Zéro pour tout le monde. Hedi, ils écoutent quoi, tes potes ?",
+]

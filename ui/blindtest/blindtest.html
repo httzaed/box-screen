@@ -8,6 +8,21 @@
   <div class="bt-steps" id="bt-steps" aria-hidden="true"></div>
   <div class="bt-stage">
     <div class="bt-wait" id="bt-wait" role="status"></div>
+    <p class="bt-hint" id="bt-hint" hidden><kbd>P</kbd> jouer avec tes potes : un QR code pour leurs téléphones</p>
+    <div class="bt-salle" id="bt-salle" hidden>
+      <div class="bt-qr"><img id="bt-qr" alt="QR code du salon des potes"></div>
+      <div class="bt-salle-d">
+        <p class="bt-k">Avec tes potes</p>
+        <h3>Scannez pour jouer</h3>
+        <p class="bt-sub">Chacun répond sur son téléphone, même wifi que le PC.</p>
+        <button type="button" class="bt-adr" id="bt-adr" title="Pas la bonne adresse ? Clique pour la suivante"></button>
+        <p class="bt-k">Dans le salon</p>
+        <ul class="bt-joueurs" id="bt-joueurs"></ul>
+        <p class="bt-msg non" id="bt-salle-msg" role="status"></p>
+        <div class="bt-actions"><button type="button" class="bt-b" id="bt-lancer">Lancer · Entrée</button><button type="button" class="bt-b" id="bt-fermer">Fermer · Échap</button></div>
+        <div class="bt-tab-bloc" id="bt-tab-bloc" hidden><p class="bt-k">Tableau des potes · meilleur score</p><ol class="bt-tab" id="bt-tab"></ol></div>
+      </div>
+    </div>
     <div class="bt-play" id="bt-play" hidden>
       <p class="bt-k" id="bt-round"></p>
       <div class="bt-count" id="bt-count" aria-live="off"></div>
@@ -27,6 +42,7 @@
       <ul class="bt-rates" id="bt-e-rates"></ul>
       <div class="bt-actions"><button type="button" class="bt-b" id="bt-again">Rejouer · Entrée</button><button type="button" class="bt-b" id="bt-quit">Fermer · Échap</button></div>
     </div>
+    <ol class="bt-potes" id="bt-potes" hidden aria-label="Scores des joueurs"></ol>
   </div>
-  <p class="bt-note">Dis ta réponse à voix haute ou tape-la · Entrée sans rien : passer · Échap : quitter</p>
+  <p class="bt-note" id="bt-note">Dis ta réponse à voix haute ou tape-la · Entrée sans rien : passer · Échap : quitter</p>
 </div>

@@ -18,7 +18,7 @@ body.bt-ici #phospho-bulle{z-index:9103!important}
 #blindtest .bt-step.tout{background:var(--grn)}
 #blindtest .bt-step.moitie{background:color-mix(in srgb,var(--grn) 45%,var(--pan))}
 #blindtest .bt-step.rate{background:color-mix(in srgb,var(--m,#ff2b3f) 55%,var(--pan))}
-#blindtest .bt-stage{display:flex;align-items:center;justify-content:center;min-height:0}
+#blindtest .bt-stage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:0}
 #blindtest .bt-play,#blindtest .bt-reveal,#blindtest .bt-end,#blindtest .bt-wait{width:min(820px,100%);display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
 #blindtest .bt-wait{color:var(--dim);font-size:16px}
 #blindtest .bt-count{font-family:var(--font-display);font-weight:800;font-size:clamp(90px,17vh,200px);line-height:.9;font-variant-numeric:tabular-nums;color:var(--ink);text-shadow:0 0 40px color-mix(in srgb,var(--grn) 60%,transparent)}
@@ -50,3 +50,34 @@ body.bt-ici #phospho-bulle{z-index:9103!important}
 #blindtest .bt-rates b{color:var(--ink)}
 #blindtest .bt-actions{display:flex;gap:10px}
 #blindtest .bt-note{margin:0;text-align:center;font-size:12px;color:var(--dim)}
+/* ── Avec les potes (salon.py) : le salon, le QR code, les scores de chacun ── */
+#blindtest .bt-hint{margin:0;color:var(--dim);font-size:13px}
+#blindtest kbd{display:inline-block;min-width:22px;padding:1px 6px;margin-right:4px;border:1px solid var(--grn);border-radius:4px;color:var(--ink);font:inherit;font-weight:700;text-align:center}
+#blindtest .bt-salle{width:min(1100px,100%);display:flex;align-items:center;justify-content:center;gap:clamp(20px,4vw,56px)}
+#blindtest .bt-qr{flex:none;width:clamp(220px,30vw,400px);aspect-ratio:1;padding:14px;border-radius:12px;background:#fff;box-shadow:0 0 40px color-mix(in srgb,var(--grn) 35%,transparent)}
+#blindtest .bt-qr img{display:block;width:100%;height:100%;image-rendering:pixelated}
+#blindtest .bt-salle-d{display:flex;flex-direction:column;gap:10px;min-width:0;max-width:520px}
+#blindtest .bt-salle h3{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(26px,3vw,44px);line-height:1.05;color:var(--ink)}
+#blindtest .bt-adr{align-self:flex-start;padding:0;border:0;background:none;color:var(--grn);font-size:15px;cursor:pointer;word-break:break-all;text-align:left}
+#blindtest .bt-joueurs{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px;min-height:36px}
+#blindtest .bt-joueurs li{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border:1px solid var(--grn);border-radius:99px;background:color-mix(in srgb,var(--grn) 14%,var(--pan));font-weight:700}
+#blindtest .bt-joueurs li.parti{border-color:var(--line);background:var(--pan);color:var(--dim);font-weight:400}
+#blindtest .bt-joueurs li.vide{padding:6px 0;border:0;background:none;color:var(--dim);font-weight:400}
+#blindtest .bt-joueurs button{width:24px;height:24px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--pan);color:var(--dim);font-size:13px;line-height:1;cursor:pointer}
+#blindtest .bt-joueurs button:hover{border-color:var(--m,#ff2b3f);color:var(--ink)}
+#blindtest .bt-salle .bt-actions{margin-top:6px}
+#blindtest .bt-tab-bloc{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+#blindtest .bt-tab{margin:0;padding:0;list-style:none;display:grid;gap:3px;color:var(--dim);counter-reset:t}
+#blindtest .bt-tab li{display:flex;gap:10px;counter-increment:t}
+#blindtest .bt-tab li::before{content:counter(t) ".";min-width:22px;color:var(--dim)}
+#blindtest .bt-tab b{color:var(--ink)}
+#blindtest.bt-salon .bt-head .bt-score,#blindtest.bt-salon form{display:none!important}
+#blindtest .bt-potes{position:absolute;top:0;right:0;width:clamp(200px,18vw,280px);margin:0;padding:0;list-style:none;display:grid;gap:6px}
+#blindtest .bt-potes li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--pan)}
+#blindtest .bt-potes li.trouve{border-color:var(--grn)}
+#blindtest .bt-potes .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+#blindtest .bt-potes .ma{display:flex;gap:3px}
+#blindtest .bt-potes .ma i{width:18px;height:18px;border:1px solid var(--line);border-radius:3px;font-style:normal;font-size:10px;line-height:16px;text-align:center;color:var(--dim)}
+#blindtest .bt-potes .ma i.on{border-color:var(--grn);background:var(--grn);color:#010302;font-weight:700}
+#blindtest .bt-potes b{font-family:var(--font-display);font-size:20px;font-variant-numeric:tabular-nums}
+#blindtest .bt-qui{margin:4px 0 0!important;color:var(--ink)}
