@@ -1461,6 +1461,20 @@ class Local(Base):
         soir.assert_not_called()
         musique.assert_not_called()
 
+    def test_conseil_de_jeu_refuse_et_relecture_a_7(self):
+        FakeOllama.content = json.dumps({"phrases": [
+            {"texte": "20 % de headshots. Tire plus haut, mon écran a mal aux yeux.", "humeur": "taquin"},
+            {"texte": "8 à 13 sur Ascent. La map a triché, c'est sûr.", "humeur": "taquin"},
+            {"texte": "18 kills, et le serveur m'a menti.", "humeur": "taquin"}], "notes": [7, 6]})
+        out, entry = llm._compose("match", llm.match_facts(dict(MATCH, rounds_won=8, hs_pct=20)))
+        self.assertEqual([p.get("rejet") for p in entry["propositions"]],
+                         ["conseil de jeu", None, "relecture 6/10"])
+        self.assertEqual([o["texte"] for o in out], ["8 à 13 sur Ascent. La map a triché, c'est sûr."])
+        self.assertTrue(llm.CONSEIL.search("vise la tete"))
+        self.assertTrue(llm.CONSEIL.search(llm._fold("20% de headshots. On va les travailler, ces tirs à la tête.")))
+        self.assertTrue(llm.CONSEIL.search(llm._fold("Faut bosser ta visée")))
+        self.assertIsNone(llm.CONSEIL.search("on va les rattraper un jour"))
+
     def test_reglages_local(self):
         llm.configure({"local": False, "local_model": "gemma3:27b"})
         self.assertEqual((llm.settings()["local"], llm.settings()["local_model"]), (False, "gemma3:27b"))

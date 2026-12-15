@@ -126,6 +126,27 @@ _FEAT_RE = re.compile(r"\s*[\(\[]?\s*\b(?:ft\.?|feat\.?|featuring)\s+([^\)\]]+?)
                       re.IGNORECASE)
 
 
+# Chaînes YouTube qui publient les morceaux des autres (14 décembre : « Little Simz - Backseat | A COLORS SHOW »
+# était compté pour l'artiste « COLORS »). L'artiste est alors pris dans le titre.
+CHAINES = ("COLORS", "A COLORS SHOW", "COLORSxSTUDIOS", "Elevator Music", "NPR Music", "Boiler Room",
+           "Altra Moda Music", "La Blogothèque", "Cercle", "Mixmag", "Genius")
+
+
+def chaine(artist, title):
+    """(artiste, titre) d'une écoute publiée par une de ces chaînes : l'artiste vient du titre
+    (« Little Simz - Backseat | A COLORS SHOW » → Little Simz, Backseat ; « Kaytranada (DJ Set) - Elevator
+    Music » → Kaytranada, DJ Set). Sinon (autre chaîne, pas de « - » dans le titre) : rien ne change."""
+    cles = {_key(c) for c in CHAINES}
+    t = _ZW.sub("", str(title or "")).split(" | ")[0]
+    if _key(artist) not in cles or " - " not in t:
+        return artist, title
+    head, tail = [_spaces(x) for x in t.split(" - ", 1)]
+    if _key(tail) in cles:
+        m = re.match(r"(.+?)\s*\((.+)\)$", head)
+        return (m.group(1), m.group(2)) if m else (head, title)
+    return (head, tail) if head and tail else (artist, title)
+
+
 def clean_title(raw, artist=""):
     """Renvoie (titre propre, [invités])."""
     t = _ZW.sub("", str(raw or ""))
@@ -284,8 +305,9 @@ def _prepare(raw_plays):
     ex = load_exclude()
     rows = []
     for r in raw_plays:
-        artist, feat_a = clean_artist(r.get("artist"))
-        title, feat_t = clean_title(r.get("title"), r.get("artist") or artist)
+        brut_a, brut_t = chaine(r.get("artist"), r.get("title"))
+        artist, feat_a = clean_artist(brut_a)
+        title, feat_t = clean_title(brut_t, brut_a or artist)
         length = r.get("duration") or r.get("max_pos") or r.get("listened") or 0
         rows.append({
             **r, "a": artist, "ti": title, "feat": feat_a + feat_t,

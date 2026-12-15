@@ -16,6 +16,15 @@ class CleanTests(unittest.TestCase):
         self.assertEqual(wrapped.clean_title("Sober | A COLORS SHOW", "Mahalia")[0], "Sober")
         self.assertEqual(wrapped.clean_title("Girl Like Me + Kaytranada", "PinkPantheress"), ("Girl Like Me", ["Kaytranada"]))
 
+    def test_chaines_qui_publient_les_autres(self):
+        self.assertEqual(wrapped.chaine("COLORS", "Little Simz - Backseat | A COLORS SHOW"), ("Little Simz", "Backseat"))
+        self.assertEqual(wrapped.chaine("Elevator Music", "Kaytranada (DJ Set) - Elevator Music"), ("Kaytranada", "DJ Set"))
+        self.assertEqual(wrapped.chaine("Mahalia", "Sober | A COLORS SHOW"), ("Mahalia", "Sober | A COLORS SHOW"))
+        self.assertEqual(wrapped.chaine("COLORS", "Un live sans tiret"), ("COLORS", "Un live sans tiret"))
+        row = wrapped._prepare([{"t": 1, "artist": "COLORS", "title": "La Rvfleuze - Argent Sale | A COLORS SHOW",
+                                 "duration": 200, "lyrics": ""}])
+        self.assertEqual([(r["a"], r["ti"]) for r in row], [("La Rvfleuze", "Argent Sale")])
+
     def test_artists(self):
         self.assertEqual(wrapped.clean_artist("Aya Nakamura & ‪@larvfleuze‬")[0], "Aya Nakamura")
         self.assertEqual(wrapped.clean_artist("Kali Uchis, El Alfa, JT"), ("Kali Uchis", ["El Alfa", "JT"]))

@@ -198,6 +198,14 @@ WRITE_CLAUDE = (
     "le sens. Varie les 6 phrases : jamais deux fois la même mécanique ni le même fait."
 )
 # Les tournures des exemples ci-dessus : une phrase qui les reprend est refusée, sinon elles reviendraient à chaque match.
+# Un conseil de jeu (« tire plus haut », « vise la tête ») : interdit par la consigne, mais la relecture du cerveau
+# local en laissait passer (14 décembre). Refusé dans le code.
+CONSEIL = re.compile(r"\b(?:tire|tirer|vise|viser|joue|jouer|fais|faire|essaie|place|monte|travaille|bosse|"
+                     r"entraine)\w* (?:plus|mieux|moins)\b|\bvise (?:la tete|plus haut)\b|\bfaut (?:que tu|tirer|"
+                     r"viser|jouer|bosser)\b|\bplus d'assists?\b|\bpense a (?:viser|tirer|jouer)\b|"
+                     r"\bon va (?:les |la |le |l')?(?:travailler|bosser|entrainer)\b|"
+                     r"\b(?:travaill|boss|entrain|amelior)\w* (?:ta|tes|ces|les|la|le|ton) (?:visee|tirs?|aim|headshots?|"
+                     r"placement|crosshair|reflexes?)\b")
 EXAMPLE_ECHO = re.compile(r"porte plainte contre la map|mon ecran regardait ailleurs|fait la ola|mieux que mon propre code")
 TOOLS_RULE = (
     " Tu as trois outils pour chercher dans les données de Hedi : « musique » (ce qu'il a écouté), « matchs » "
@@ -1065,6 +1073,8 @@ def _screen(raw, moment, facts, used, previous=()):
                 why = "souvenir modifié"
         if not why and EXAMPLE_ECHO.search(_fold(clean)):
             why = "tournure recopiée d'un exemple"
+        if not why and CONSEIL.search(_fold(clean).replace("’", "'")):
+            why = "conseil de jeu"
         if not why and (_fold(clean) in prior or _fold(clean) in {_fold(o["texte"]) for o in out}):
             why = "en double"
         proposals.append({"texte": clean, "rejet": why} if why else {"texte": clean})
@@ -1092,7 +1102,8 @@ def _compose(moment, facts):
         if _in_game() or _abort.is_set():
             return [], None
         if notes:
-            minimum = JUDGE_MIN_CLAUDE if last_brain() in GRANDS else JUDGE_MIN
+            # La relecture du local est plus gentille que celle de Claude (essai du 14 décembre) : il garde 7
+            minimum = JUDGE_MIN_CLAUDE if last_brain() == "claude" else JUDGE_MIN
             for o, n in zip(out, notes):
                 o["note"] = n
             kept = {_fold(o["texte"]): o["note"] for o in out}
