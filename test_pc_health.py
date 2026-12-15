@@ -83,6 +83,21 @@ def test_garde_un_pic_court_ne_compte_pas_et_limite_haute_dans_la_meme_phrase():
     assert g.a_dire(T0 + 40) is None                             # la limite compte comme dite aussi
 
 
+def test_resume_pour_la_page_de_reglages():
+    g = ph.Garde()
+    assert g.resume(T0) is None                                  # pas encore de mesure
+    g.voir(T0, carte(150.0))
+    g.voir(T0 + 2, carte(199.0))
+    g.voir(T0 + 4, carte(120.0))
+    r = g.resume(T0 + 5)
+    assert (r["limite"], r["conseil"], r["limite_ok"], r["max_w"], r["max_t"]) == (480.0, 384, False, 199, T0 + 2)
+    g.voir(T0 + 6, carte(120.0, limite=384.0))
+    assert g.resume(T0 + 7)["limite_ok"]
+    assert g.resume(T0 + 120) is None                            # mesure trop vieille
+    g.voir(T0 + 86400, carte(90.0, limite=384.0))                # le lendemain : le plus haut repart
+    assert g.resume(T0 + 86401)["max_w"] == 90
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

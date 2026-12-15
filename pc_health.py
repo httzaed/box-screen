@@ -15,7 +15,7 @@ limite d'origine (`Garde`). Deux cas, dits une fois par Phospho, au calme (phosp
     - sa limite réglée est au-dessus (« elle a le droit de tirer 480 W ») : une fois par jour ;
     - elle a tiré plus que ça pendant 10 s ou plus (`PIC_DUREE`) : après la partie, une fois toutes les 6 h.
 État dans pc_health_alertes.json (hors git). `alerte_carte(now)` : la phrase à dire ou None ;
-`alerte_carte_dite(now)` : elle a été dite.
+`alerte_carte_dite(now)` : elle a été dite. `resume_carte(now)` : pour la page de réglages.
 
 Journal : pc_health_log.jsonl (hors git), une ligne toutes les 10 s (processeur, mémoire, carte graphique,
 températures, les 5 processus les plus gourmands). Les processus Python portent le nom de leur script
@@ -165,6 +165,9 @@ class Garde:
         self.conseil = conseil_w(None)
         self._debut = self._max = None
         self._partie = False
+        self.vu = None                                         # dernière mesure : {limite, defaut, conseil, t}
+        self.jour = ""                                         # le plus haut de la journée (pas gardé sur disque)
+        self.max_jour = None                                   # (watts, heure)
 
     def etat(self) -> dict:
         return {"limite_dite": self.limite_dite, "pic_dit": self.pic_dit, "pic": self.pic}
@@ -178,6 +181,14 @@ class Garde:
         if limite is not None:
             self.limite = limite if limite > self.conseil + MARGE_W else None
         watts = gpu.get("power_w")
+        self.vu = {"limite": limite, "defaut": gpu.get("power_default_w") or DEFAUT_W, "conseil": self.conseil,
+                   "t": now}
+        if watts is not None:
+            jour = journee(now)
+            if jour != self.jour or self.max_jour is None or watts > self.max_jour[0]:
+                if jour != self.jour:
+                    self.jour = jour
+                self.max_jour = (watts, now)
         if watts is not None and watts > self.conseil + MARGE_W:
             if self._debut is None:
                 self._debut, self._max, self._partie = now, watts, False
@@ -193,6 +204,15 @@ class Garde:
         if not self.pic or self._max > self.pic["max"]:
             self.pic = {"max": round(self._max), "duree": round(duree), "partie": self._partie, "fin": now}
         return True
+
+    def resume(self, now: float) -> dict | None:
+        """Pour la page de réglages : la limite, le conseil, le plus haut du jour. None sans mesure récente."""
+        if not self.vu or now - self.vu["t"] > 60:
+            return None
+        haut = self.max_jour if self.jour == journee(now) else None
+        return {**{k: self.vu[k] for k in ("limite", "defaut", "conseil")},
+                "limite_ok": self.vu["limite"] is not None and self.vu["limite"] <= self.conseil + MARGE_W,
+                "max_w": round(haut[0]) if haut else None, "max_t": haut[1] if haut else None}
 
     def a_dire(self, now: float) -> str | None:
         """La phrase de Phospho, ou None."""
@@ -244,6 +264,12 @@ def alerte_carte(now: float | None = None) -> str | None:
     """Ce que Phospho doit dire sur la puissance de la carte graphique, ou None."""
     with _lock:
         return _garde.a_dire(time.time() if now is None else now)
+
+
+def resume_carte(now: float | None = None) -> dict | None:
+    """La limite de la carte, le conseil et le plus haut du jour (page de réglages, touche U)."""
+    with _lock:
+        return _garde.resume(time.time() if now is None else now)
 
 
 def alerte_carte_dite(now: float | None = None) -> None:
