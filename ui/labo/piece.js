@@ -37,7 +37,7 @@
   // Fermeture immédiate, sans animation (fin de la sortie, ou passage dans la chambre)
   function finish() {
     stopAnims(); busy = false;
-    open = false; root.hidden = true; document.body.classList.remove('labo-open'); document.body.classList.remove('labo-ici');
+    open = false; finNaissance(); root.hidden = true; document.body.classList.remove('labo-open'); document.body.classList.remove('labo-ici');
     cancelAnimationFrame(raf); raf = 0; lastT = 0;
     clearInterval(cabTimer); cabTimer = 0; brasPhase = -1;
   }

@@ -2,14 +2,15 @@
   // Le quadrillage est fixe : la pièce est calculée une fois, seules les lumières et les cabines sont redessinées.
   const pxc = document.getElementById('lb-px'), HL = 306, PERS = 900, PRES = 500;   // lignes de l'image, distance de l'œil, bord de la pièce côté écran
   // Réduit le dessin d'une cabine à w x h cases : pour chaque case, la teinte la plus fréquente parmi 9 points (à égalité, celle du centre)
-  function reduire(g, w, h) {
-    if (w === CW && h === CH) return g;
+  // (W x H : la taille du dessin de départ, celle d'une cabine si rien n'est dit ; clair : le blanc compte plus, pour garder un visage lisible de loin)
+  function reduire(g, w, h, W = CW, H = CH, clair = 0) {
+    if (w === W && h === H) return g;
     const out = new Uint8Array(w * h), cnt = new Uint8Array(TEINTES.length);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       cnt.fill(0);
       let best = 0, max = 0;
       for (let k = 0; k < 9; k++) {
-        const x = Math.min(CW - 1, Math.floor((i + (k % 3 + .5) / 3) * CW / w)), y = Math.min(CH - 1, Math.floor((j + (Math.floor(k / 3) + .5) / 3) * CH / h)), c = g[y * CW + x], n = ++cnt[c] + (k === 4 ? .5 : 0);
+        const x = Math.min(W - 1, Math.floor((i + (k % 3 + .5) / 3) * W / w)), y = Math.min(H - 1, Math.floor((j + (Math.floor(k / 3) + .5) / 3) * H / h)), c = g[y * W + x], n = ++cnt[c] * (clair && c === WH ? clair : 1) + (k === 4 ? .5 : 0);
         if (n > max) { max = n; best = c; }
       }
       out[j * w + i] = best;
@@ -99,7 +100,7 @@
     if (!pxGeo || pxGeo.WL !== WL) {
       pxGeo = fondPixels(WL, cabines); pxFonds.clear(); pxc.width = WL; pxc.height = HL; pxImg = null;
       // Les meubles ne bougent pas : chacun est tramé une fois à sa taille
-      pxMeubles = meubles.map(m => { const d = MEUBLES[m.nom], e = m.echelle || 1, pl = placeMeuble(WL, m, d.w * e, d.h * e); return { z: m.z, k: m.voile ?? brume(m.z), pl, sp: tramer(d, pl.w, pl.h), pal: null }; });
+      pxMeubles = meubles.map(m => { const d = MEUBLES[m.nom], e = m.echelle || 1, pl = placeMeuble(WL, m, d.w * e, d.h * e); return { m, d, z: m.z, k: m.voile ?? brume(m.z), pl, sp: tramer(d, pl.w, pl.h), pal: null }; });
       pxCle = '';
     }
     const css = getComputedStyle(root), hex = v => { const h = css.getPropertyValue(v).trim(); return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); };
@@ -112,7 +113,8 @@
       for (const m of pxMeubles) m.pal = voiler(cabPal, K.fog, m.k);
       pxFog = K.fog;
     }
-    const lk = blanc ? 2.2 : 1, pool = Math.round(lumPool * 12) / 12, led = Math.round(lumLed * 12) / 12, k = pool + '|' + led;
+    const sn = naissanceA(t, WL);                          // un Phospho sort de son tube (naissance.js) ? La pièce s'assombrit
+    const lk = blanc ? 2.2 : 1, pool = Math.round(lumPool * (sn ? sn.sombre : 1) * 12) / 12, led = Math.round(lumLed * 12) / 12, k = pool + '|' + led;
     let fond = pxFonds.get(k);
     if (!fond) { if (pxFonds.size >= 24) pxFonds.delete(pxFonds.keys().next().value); fond = peindrePixels(pxGeo, pxCouleurs, lk, pool, led); pxFonds.set(k, fond); }
     const ctx = pxc.getContext('2d');
@@ -121,7 +123,12 @@
     d.set(fond);
     // Tout ce qui est debout dans la pièce, de l'objet le plus lointain au plus proche : cabines, meubles, bras
     const debout = pxMeubles.slice();
-    for (const c of cabines) { const pl = placePixels(WL, c.cote, c.z); debout.push({ z: c.z, pl, sp: reduire(cabine(av(c), t), pl.w, pl.h), pal: c.pal }); }
+    for (const c of cabines) { const pl = placePixels(WL, c.cote, c.z); debout.push({ z: c.z, pl, sp: reduire(sn && c === nais.cabine ? cabine(sn.tube.p, t, sn.tube.p >= 1 ? sn.tube : null) : cabine(av(c), t), pl.w, pl.h), pal: c.pal }); }
+    if (sn) {
+      debout.push(...naissanceObjets(sn, WL)); camera(sn);
+      const i = debout.findIndex(o => o.m && o.m.nom === 'tableau'), q = debout[i];        // le tableau roule sur le côté
+      if (i >= 0) debout[i] = { ...q, pl: placeMeuble(WL, { ...q.m, x: q.m.x + 470 * sn.tableau }, q.d.w, q.d.h) };
+    }
     const b = bras(t), bm = { ancre: 'centre', x: b.cote * b.ecart * (WL / 2 / (HL / 1080) - BRAS_MARGE) - BRAS_W / 2, z: b.z, haut: true }, bp = placeMeuble(WL, bm, BRAS_W, BRAS_H);
     const bs = tramer(brasBas(b.pose), bp.w, bp.h), bh = tramer(brasHaut, bp.w, bp.h);
     for (let i = 0; i < bs.length; i++) if (bh[i]) bs[i] = bh[i];

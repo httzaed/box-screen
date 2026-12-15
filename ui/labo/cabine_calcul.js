@@ -66,7 +66,8 @@
   // Rangée de la ligne de balayage (dans le dessin de Phospho) : tout en bas à 0, au-dessus de l'antenne à 1
   const balayage = p => Math.round(PH * (1 - Math.min(1, Math.max(0, p))));
   // Le dessin : p la progression (0 à 1), t le temps en secondes (bulles, clignotements). Rend CW x CH teintes.
-  function cabine(p, t) {
+  // sortie (facultatif, voir naissance.js) : { niveau, verre, corps, pied, alerte } quand le tube se vide et s'ouvre.
+  function cabine(p, t, sortie) {
     p = Math.min(1, Math.max(0, Number(p) || 0)); t = Number(t) || 0;
     const g = new Uint8Array(CW * CH), fini = p >= 1, pas = Math.floor(t * 8);
     const put = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && x < CW && y >= 0 && y < CH) g[y * CW + x] = c; };
@@ -89,20 +90,23 @@
     rect(13, T0, 38, T1 - T0, K);
     for (let y = T0; y < T1; y++) for (let x = 14; x < 50; x++) {
       const d = Math.abs(x - 31.5) / 18;                // 0 au milieu, 1 au bord
+      if (sortie && y < T1 - (T1 - T0) * sortie.niveau) { put(x, y, K); dith(x, y, M1, .9 - d * .7); continue; }      // au-dessus du liquide : le tube vide
       put(x, y, G1); dith(x, y, G2, 1.15 - d * 1.5); dith(x, y, G3, .5 - d * 2.2);
       if (y > T1 - 12) dith(x, y, G1, (y - (T1 - 12)) / 12);                 // le fond du tube s'assombrit
     }
-    rect(14, T0, 36, 4, WH); rect(14, T0, 2, 4, LU); rect(48, T0, 2, 4, LU);
+    if (sortie && sortie.niveau > 0 && sortie.niveau < 1) { const ys = Math.round(T1 - (T1 - T0) * sortie.niveau); for (let x = 14; x < 50; x++) put(x, ys + (Math.sin(x * .6 + t * 9) > .4 ? 1 : 0), WH); }
+    rect(14, T0, 36, 4, sortie && sortie.alerte && pas % 4 < 2 ? LU : WH); rect(14, T0, 2, 4, LU); rect(48, T0, 2, 4, LU);
     for (let y = T0 + 4; y < T0 + 14; y++) for (let x = 14; x < 50; x++) dith(x, y, y < T0 + 8 ? WH : G3, 1 - (y - T0 - 4) / 10);
     // Bulles : elles montent, chacune à sa vitesse
-    for (let b = 0; b < 9; b++) {
+    if (!sortie) for (let b = 0; b < 9; b++) {
       const bx = 16 + (b * 37 % 32), v = 5 + (b * 13 % 7), by = T1 - 3 - ((t * v + b * 23) % (T1 - T0 - 10));
       put(bx + Math.round(Math.sin(t * 2 + b) * .7), by, WH); if (b % 3 === 0) put(bx + 1, by - 1, G3);
     }
     // Phospho : plein sous la ligne de balayage, contour en pointillés au-dessus
     const ligne = balayage(p), flotte = fini ? Math.round(Math.sin(t * 1.3)) : 0, cligne = fini && pas % 40 < 2;
     const TON = { k: F1, m: F2, s: K, e: fini && !cligne ? WH : K, a: fini ? LU : F2, h: F2, H: G3, c: WH, g: F1, d: F1, w: WH };
-    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+    if (sortie && fini) { if (sortie.corps) for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { const c = sortie.corps[y * BW + x], Yc = sortie.pied - BH + 1 + y; if (c && Yc > T0 + 3) put(32 - BW / 2 + x, Yc, c); } }
+    else for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
       const ch = PHOSPHO[y][x];
       if (ch === '.') continue;
       if (y >= ligne) { put(PX + x, PY + y + flotte, TON[ch]); continue; }
@@ -115,7 +119,9 @@
       for (let k = 0; k < 5; k++) { const sx = 17 + ((pas * 7 + k * 11) % 30); if (plein(sx - PX, ligne - 1 - (k % 2))) put(sx, ly - 1 - (k % 2), WH); }
     }
     // Reflet du verre, à gauche
-    for (let y = T0 + 16; y < T1 - 14; y++) if (y < T0 + 52 || (y > T0 + 58 && y < T0 + 68)) put(16, y, WH);
+    const bordVerre = sortie ? Math.round(T1 - (T1 - T0 - 8) * sortie.verre) : T1;          // le bas du verre, quand il se lève
+    if (sortie && sortie.verre > 0) { rect(13, bordVerre - 2, 38, 1, MH); rect(13, bordVerre - 1, 38, 1, M3); }
+    for (let y = T0 + 16; y < Math.min(T1 - 14, bordVerre - 2); y++) if (y < T0 + 52 || (y > T0 + 58 && y < T0 + 68)) put(16, y, WH);
     // Collier du bas
     cadre(11, T1, 42, 5, M3, K); rect(12, T1 + 1, 40, 1, MH);
     cadre(15, T1 + 5, 34, 4, M1, K);

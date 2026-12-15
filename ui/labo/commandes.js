@@ -1,5 +1,9 @@
   // ── Le dessin, 8 fois par seconde quand le labo est ouvert : les cabines lisses, ou toute l'image en pixels ──
+  // Pendant une naissance : 16 fois par seconde, pour que la marche soit souple.
   let cabTimer = 0;
+  const rythmeDessin = () => { clearInterval(cabTimer); cabTimer = open ? setInterval(drawCabines, nais ? 62 : 125) : 0; };
+  const naisBtn = document.getElementById('lb-nais-btn');
+  naisBtn.addEventListener('click', () => { naitre(); naisBtn.blur(); });
   function drawCabines() {
     if (!cabines.length) return;
     const valo = document.body.classList.contains('valo'), t = still.matches ? 0 : performance.now() / 1000;
@@ -21,6 +25,7 @@
   let pixels = false;
   function setPixels(on) {
     pixels = !!on;
+    if (!pixels && nais) { nais.retour = false; finNaissance(); }      // X pendant une naissance : elle s'arrête
     root.classList.toggle('lb-pixels', pixels);
     styleBtn.classList.toggle('lb-sel', pixels); styleBtn.setAttribute('aria-pressed', pixels ? 'true' : 'false');
     try { localStorage.setItem('labo-pixels', pixels ? '1' : '0'); } catch (_) {}
@@ -35,11 +40,12 @@
   reglerFaces();
   window.addEventListener('resize', () => { reglerFaces(); if (open && pixels) drawCabines(); });
 
-  window.labo = { show, hide, toggle, setBlanc, setPixels, get open() { return open; }, get blanc() { return blanc; }, get pixels() { return pixels; },
+  window.labo = { naitre, get naissance() { return !!nais; }, show, hide, toggle, setBlanc, setPixels, get open() { return open; }, get blanc() { return blanc; }, get pixels() { return pixels; },
     cabine: { W: CW, H: CH, TEINTES, dessin: cabine, teintes, balayage, avancee, CREATION, REPOS, LONG, brume, voiler, rangees, echelleDessin, tailleFaces,
       etatLisse, cabineLisse, HL, reduire, placePixels, fondPixels, couleursPixels, peindrePixels },
-    mobilier: { MEUBLES, liste: mobilier, bras, brasBas, brasHaut, plafond, sol, CABLES, meubleSVG, tramer, placeMeuble } };
-  // ── Touches ── Ctrl+Alt+L : ouvrir ou fermer (e.code : la touche L, quelle que soit la lettre que donne AltGr). E : l'éclairage. X : le style.
+    mobilier: { MEUBLES, liste: mobilier, bras, brasBas, brasHaut, plafond, sol, CABLES, meubleSVG, tramer, placeMeuble },
+    sortie: { scene: sceneNaissance, bonhomme, BW, BH, N, vapeur, porteOuverte } };
+  // ── Touches ── Ctrl+Alt+L : ouvrir ou fermer (e.code : la touche L, quelle que soit la lettre que donne AltGr). E : l'éclairage. X : le style. N : une naissance.
   window.addEventListener('keydown', e => {
     if (e.repeat) return;
     if (e.target && e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
@@ -50,6 +56,7 @@
     if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); hide(); }
     else if (k === 'e') { e.preventDefault(); e.stopImmediatePropagation(); setBlanc(!blanc); }
     else if (k === 'x') { e.preventDefault(); e.stopImmediatePropagation(); setPixels(!pixels); }
+    else if (k === 'n') { e.preventDefault(); e.stopImmediatePropagation(); naitre(); }
     else if (k === 'r') finish();                            // R : on passe dans la chambre (sa touche arrive juste après)
   }, true);
 })();

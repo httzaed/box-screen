@@ -614,3 +614,59 @@ test('mémoire graphique : cabines et meubles du fond dessinés à leur taille �
     assert.equal(bras.length, 1);
     assert.ok(!bras[0].style.zoom);
 });
+
+// ── Naissance (ui/labo/naissance.js) : un Phospho sort de son tube (touche N) ──
+const S = labo().api.sortie;
+
+test('naissance : la scène se déroule dans l\'ordre, du tube à la porte', () => {
+    const fin = S.scene(0, 960).fin, a = t => S.scene(t, 960);
+    assert.ok(fin > 20 && fin < 35, 'une trentaine de secondes au plus');
+    assert.equal(a(fin), null, 'la scène a une fin');
+    assert.equal(a(0).tube.niveau, 1); assert.equal(a(0).tube.verre, 0);
+    assert.equal(a(S.N.verre).tube.niveau, 0, 'le tube est vide avant que le verre se lève');
+    assert.equal(a(S.N.eveil).tube.verre, 1, 'le verre est levé avant qu\'il se réveille');
+    assert.ok(a(S.N.saut - .01).dans && !a(S.N.saut).dans, 'il quitte le tube au saut');
+    assert.equal(a(S.N.mains).Y, 0, 'il a atterri');
+    assert.equal(a(a(0).signe).porte, 0); assert.equal(a(a(0).signe + 1.5).porte, 1, 'la porte s\'ouvre pendant l\'au revoir');
+    for (const fini of ['porte', 'zoom', 'tableau']) assert.ok(a(fin - .001)[fini] < .05, fini + ' revient à sa place');
+});
+
+test('naissance : il ne se téléporte jamais, quelle que soit la largeur de la fenêtre', () => {
+    for (const demi of [720, 960, 1280]) {
+        let avant = null;
+        for (let t = S.N.saut; ; t += 1 / 30) {
+            const s = S.scene(t, demi);
+            if (!s) break;
+            if (!s.pose) continue;
+            if (avant) assert.ok(Math.hypot(s.X - avant.X, s.z - avant.z) < 30 && Math.abs(s.Y - avant.Y) < 50, `saut de place à ${t.toFixed(2)} s`);
+            avant = s;
+        }
+    }
+});
+
+test('naissance : toutes les poses se dessinent, avec des teintes connues et les pieds au sol', () => {
+    const fin = S.scene(0, 960).fin;
+    for (let t = 0; t < fin; t += .05) {
+        const s = S.scene(t, 960);
+        if (!s.pose) continue;
+        const g = S.bonhomme(s.pose);
+        assert.equal(g.length, S.BW * S.BH);
+        assert.ok(g.every(v => v < C.TEINTES.length));
+        if (!s.dans && s.Y === 0) assert.ok(g.slice(-3 * S.BW).some(v => v), `un pied touche le sol à ${t.toFixed(2)} s`);
+    }
+});
+
+test('naissance : le dessin normal d\'une cabine ne change pas, et le tube se vide', () => {
+    const plein = C.dessin(1, 3), vide = C.dessin(1, 3, { niveau: 0, verre: 1, corps: null, pied: 218 });
+    const blancs = g => g.reduce((n, v) => n + (v === 6 || v === 7 || v === 8 ? 1 : 0), 0);
+    assert.ok(blancs(vide) < blancs(plein) / 4, 'plus de liquide');
+});
+
+test('naissance : rien labo fermé, ni quand les animations sont coupées dans Windows', () => {
+    const l = labo();
+    assert.ok(!l.touche('n', 'KeyN').arret, 'labo fermé : N ne fait rien');
+    assert.equal(l.api.naitre(), false);
+    l.api.show();
+    assert.ok(l.touche('n', 'KeyN').arret);
+    assert.equal(l.api.naissance, false);
+});
