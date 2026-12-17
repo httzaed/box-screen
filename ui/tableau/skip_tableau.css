@@ -1,0 +1,32 @@
+/* ── Panneau 05 : Skip sur le dashboard (17 décembre, skip_tableau.js) ──
+   La colonne du boîtier est coupée en deux : le boîtier à gauche, Skip à droite. Skip est plus grand que son cadre
+   (demande de Hedi : une impression de grandeur) : son auréole monte dans la barre du haut, sa cape déborde sur les côtés.
+   Son nom est en bas, comme la plaque d'un socle. Dépassement du haut : « top » de .sk-corps. */
+.case-duo{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.case-duo>.pnl{display:flex;flex-direction:column;gap:10px;padding:14px;min-width:0;min-height:0}
+.case-duo .case-heading{flex:none;min-height:28px}
+.case-duo #pc3dwrap{height:calc(100% - 26px)}
+.case-duo .stage-caption{justify-content:center;padding:8px 10px;font-size:11px}
+/* Il passe devant l'en-tête et les panneaux d'à côté */
+.dashboard-column.avec-skip{position:relative;z-index:3}
+.skip-panel{position:relative;z-index:4;overflow:visible}
+.skip-panel .case-heading{position:relative;z-index:4;gap:8px}
+.sk-etat{margin-left:auto;min-width:0;display:flex;align-items:center;gap:7px;overflow:hidden;font:700 10px/20px 'JetBrains Mono',Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;color:var(--dim)}
+.sk-etat i{flex:none;width:7px;height:7px;background:var(--grn);box-shadow:0 0 8px var(--grn)}
+.skip-panel.sk-alerte .sk-etat{color:var(--amb)}
+.skip-panel.sk-alerte .sk-etat i{background:var(--amb);box-shadow:0 0 8px var(--amb)}
+.sk-scene{position:relative;flex:1;min-height:0;overflow:hidden;border:1px solid var(--p-l1,#123021);background:radial-gradient(190px 260px at 50% 42%,color-mix(in srgb,var(--grn) 20%,transparent),transparent 78%),var(--p-ecran,#010503)}
+.sk-sol{position:absolute;left:50%;bottom:8px;width:94%;height:44px;transform:translateX(-50%);border:1px solid var(--grn);border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--grn) 30%,transparent),transparent);box-shadow:0 0 22px color-mix(in srgb,var(--grn) 45%,transparent),inset 0 0 22px color-mix(in srgb,var(--grn) 35%,transparent);opacity:.75}
+.skip-panel.sk-alerte .sk-scene{--grn:var(--amb)}
+.sk-corps{position:absolute;z-index:3;top:-104px;bottom:64px;left:50%;width:124%;transform:translateX(-50%);pointer-events:none;opacity:0;transition:opacity .9s}
+.sk-corps.sk-la{opacity:1}
+.sk-corps canvas{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;pointer-events:none}
+.sk-souffle{position:absolute;inset:0;transform-origin:50% 100%}
+.sk-corps.sk-eteint .sk-metal{opacity:.14}
+.sk-corps.sk-eteint .sk-aur{opacity:.12}
+/* Le bouton : sa silhouette, rien au-delà du cadre (les boutons de la barre du haut restent à eux) */
+.sk-prise{position:absolute;inset:0 14px 52px;padding:0;margin:0;z-index:5;border:0;background:none;cursor:pointer}
+.sk-prise:focus-visible{outline:2px solid var(--grn);outline-offset:-4px}
+@media(min-width:1101px) and (max-height:980px){.case-duo{gap:12px}.case-duo>.pnl{padding:12px}.sk-corps{top:-88px;bottom:62px}}
+@media(max-width:1100px){.case-duo .case-stage{height:auto;min-height:360px}.sk-corps{top:8px;width:100%}}
+@media(prefers-reduced-motion:reduce){.sk-corps{transition:none}}

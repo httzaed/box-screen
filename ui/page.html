@@ -6,6 +6,7 @@
 /*@inclure ui/tableau/theme.css*/
 /*@inclure ui/valorant/theme_rouge.css*/
 /*@inclure ui/tableau/finitions.css*/
+/*@inclure ui/tableau/skip_tableau.css*/
 /*@inclure ui/valorant/tableau_de_bord.css*/
 /*@inclure ui/valorant/agent_direct.css*/
 /*@inclure ui/valorant/recap.css*/
@@ -39,6 +40,8 @@
 /*@inclure ui/tableau/theme_bad.js*/
 </script><script>
 /*@inclure ui/tableau/phare.js*/
+</script><script>
+/*@inclure ui/tableau/skip_tableau.js*/
 </script><script>
 /*@inclure ui/valorant/coeur.js*/
 /*@inclure ui/valorant/rendu.js*/
@@ -194,6 +197,7 @@
 /*@inclure ui/phospho/pause.js*/
 /*@inclure ui/phospho/lit.js*/
 /*@inclure ui/phospho/cachette.js*/
+/*@inclure ui/phospho/signes.js*/
 /*@inclure ui/phospho/copies.js*/
 /*@inclure ui/phospho/theremine.js*/
 /*@inclure ui/phospho/tenues.js*/
@@ -311,11 +315,14 @@
      Skip (17 décembre, skip.js et skip.css) : le copain de Phospho, un grand robot gris debout entre le rideau et la cheminée.
      Deux planches d'images (dossier skip/), coloriées ici avec la couleur du dashboard. Il suit Phospho des yeux, son cœur bat
      avec les basses, son auréole fait un tour par morceau ; clic sur lui : morceau suivant (POST /api/skip/suivant).
+     Il respire, tape du pied gauche en rythme, pianote, fait coucou (skip_mouv.js), et essaie de danser sur ton morceau le
+     plus écouté et sur le chouchou de Phospho (skip_danse.js).
      Test : node --test test_phosphor_skip.cjs
      Touche I : inventaire. Échap : fermer. Rien sur le boîtier, aucun appel à l'IA. Voir PLAN_PHOSPHO_CHAMBRE_DESIGN.md. -->
 <style>
 /*@inclure ui/chambre/chambre.css*/
 /*@inclure ui/chambre/skip.css*/
+/*@inclure ui/chambre/langue.css*/
 </style>
 <!--@inclure ui/chambre/chambre.html-->
 <script>
@@ -339,6 +346,10 @@
 /*@inclure ui/chambre/skip_fichier.js*/
 /*@inclure ui/chambre/skip_garde.js*/
 /*@inclure ui/chambre/skip_voix.js*/
+/*@inclure ui/chambre/langue.js*/
+/*@inclure ui/chambre/langue_carnet.js*/
+/*@inclure ui/chambre/skip_danse.js*/
+/*@inclure ui/chambre/skip_mouv.js*/
 /*@inclure ui/chambre/ouverture.js*/
 </script>
 <!-- ── Le chantier de Phospho, dans le labo : ses inventions, nuit après nuit (phospho_inventions.py) ──────

@@ -178,8 +178,9 @@ const normals={back:[0,0,1],backOut:[0,0,-1],rightIn:[-1,0,0],rightOut:[1,0,0],t
 const nodes={};let stamp=0;
 function render(ms){
  const q=casePreview, reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
- if(q.auto&&!q.drag&&!reduced)q.y+=.12;
- const fit=Math.min(1,pc3dwrap.clientWidth/480,pc3dwrap.clientHeight/560);
+ // Lâché, il reprend tout seul sa vue 3/4 et sa rotation (17 décembre : plus aucun réglage dans le panneau)
+ if(q.auto&&!q.drag){if(!reduced)q.y+=.12;q.x+=(-14-q.x)*.04;}
+ const fit=Math.min(1,pc3dwrap.clientWidth/272,pc3dwrap.clientHeight/380);
  pc3d.style.transform='scale('+q.zoom*fit+') rotateX('+q.x+'deg) rotateY('+q.y+'deg)';
  // Socle lumineux : suit la taille du boîtier (zoom, place dispo) et se pose sous sa base
  {const s=q.zoom*fit,ax=Math.abs(q.x*Math.PI/180),rw=Math.round(Math.hypot(W,D)*s*1.2),ry=Math.round(pc3dwrap.offsetTop+pc3dwrap.clientHeight/2+s*(H/2*Math.cos(ax)+D/2*Math.sin(ax))),k=rw+'|'+ry;
@@ -212,10 +213,9 @@ function render(ms){
  }
  requestAnimationFrame(render);
 }
-pc3dwrap.addEventListener('pointerdown',e=>{casePreview.drag=true;casePreview.auto=false;document.querySelector('[data-case-option="auto"]').setAttribute('aria-checked','false');casePreview.lx=e.clientX;casePreview.ly=e.clientY;pc3dwrap.setPointerCapture(e.pointerId)});
+pc3dwrap.addEventListener('pointerdown',e=>{casePreview.drag=true;casePreview.lx=e.clientX;casePreview.ly=e.clientY;pc3dwrap.setPointerCapture(e.pointerId)});
 pc3dwrap.addEventListener('pointermove',e=>{const q=casePreview;if(!q.drag)return;q.y+=(e.clientX-q.lx)*.5;q.x=clamp(q.x-(e.clientY-q.ly)*.4,-75,25);q.lx=e.clientX;q.ly=e.clientY;});
 for(const ev of ['pointerup','pointercancel'])pc3dwrap.addEventListener(ev,()=>casePreview.drag=false);
-pc3dwrap.addEventListener('wheel',e=>{e.preventDefault();casePreview.zoom=clamp(casePreview.zoom-e.deltaY*.0007,.35,1.1);document.getElementById('case-zoom').value=casePreview.zoom;},{passive:false});
 requestAnimationFrame(render);
 })();
 
