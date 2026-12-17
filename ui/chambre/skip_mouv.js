@@ -4,14 +4,40 @@
   // la place de ce bout du corps. Sans les planches, il respire seulement.
   // pied : en rythme, la pointe retombe pile sur le temps. main : une vague sur les doigts. coeur : quand Phospho est posé près de
   // lui. salut : quand tu ouvres la chambre (une fois par demi-heure), ou un clic sur lui quand rien ne joue.
+  // Et sa tête hoche à chaque temps (skip/hoche.webp : les hauteurs entre celles de tete.webp).
   // Rien de tout ça pendant qu'il garde, qu'il inspecte un fichier (skip_geste.js) ou qu'il danse (skip_danse.js) ; figé pendant le
   // coup de noir (skipNoir, skip.js).
-  const SKM = { PAS: 33, RIPPLE: 85, MONTE: 720, SALUT: 640, VA: 230, SALUTS: 6, COUCOU: 30 * 60000,
-    pied: { x: 195, y: 215, l: 125, h: 400, n: 7 }, main: { x: 330, y: 245, l: 85, h: 115, n: 8 },
+  const SKM = { PAS: 33, PAS_PIED: 14, RIPPLE: 85, MONTE: 720, SALUT: 640, VA: 230, SALUTS: 6, COUCOU: 30 * 60000,
+    pied: { x: 195, y: 215, l: 125, h: 400, n: 7, plus: 13 }, main: { x: 330, y: 245, l: 85, h: 115, n: 8 },
     coeur: { x: 140, y: 50, l: 262, h: 320, n: 10 }, salut: { x: 0, y: -30, l: 180, h: 400, n: 13 } };
+  // plus : la planche deux fois plus fluide (une image d'entre-deux après chacune). Combien d'images a celle-ci, 0 : pas la bonne.
+  const skMouvN = (nom, p) => { const Z = SKM[nom], n = p.l / Z.l; return p.h === Z.h * 5 && (n === Z.n || n === Z.plus) ? n : 0; };
   const SKM_NOMS = ['pied', 'main', 'coeur', 'salut'];
   // Hauteur de la pointe du pied (0 à 1) selon où on en est dans le temps (0 à 1) : au sol, elle monte, elle retombe pile sur le suivant.
   const skPied = p => p < .34 ? 0 : p < .7 ? skDoux((p - .34) / .36) : p < .87 ? 1 : Math.max(0, 1 - (p - .87) / .12);
+  // L'image du pied à montrer. n : combien la planche en a ; b : le rythme, ou null (le pied redescend) ; ici : l'image de maintenant.
+  const skPiedOu = (n, b, ici) => ici + Math.max(-5, Math.min(2, (b === null ? 0 : Math.round((n - 1) * skPied(b - Math.floor(b)))) - ici));
+  // ── Sa tête hoche ── Entre deux hauteurs de tete.webp (un rang), deux crans de plus. En bas pile sur le temps, plus bas un temps sur deux.
+  const SKH = { CRANS: [1, 2, 4, 5, 7, 8] };
+  const skHoche = b => { const p = b - Math.floor(b), v = p < .3 ? 1 - skDoux(p / .3) : p > .72 ? skDoux((p - .72) / .26) : 0; return Math.round(v * (Math.floor(p > .72 ? b + 1 : b) % 2 ? 3 : 4)); };
+  // pl : ses têtes (tetes, yeux) ; ici : [colonne, rang] ; k : de combien de crans il baisse la tête. → le n° de la tête à montrer
+  function skTeteN(pl, ici, k) {
+    const C = SKIP.cols; let r = ici[1] * 3 + (pl.hoche ? k : 0);
+    if (r > 9) r = 18 - r;                                             // déjà tout en bas : il la relève
+    return (r % 3 ? C * (SKIP.rangs + SKH.CRANS.indexOf(r)) : C * r / 3) + ici[0];
+  }
+  async function skHocheLire(pl) {
+    try {
+      const p = await skipLirePlanche('hoche'), T = SKIP.tete, N = SKH.CRANS.length;
+      if (pl.hoche || p.l !== T.l * SKIP.cols || p.h !== T.h * N * (SKIP.couches.length + 1)) return;
+      for (let j = 0; j < N; j++) for (let i = 0; i < SKIP.cols; i++) {
+        const c = {}, la = n => skipBout(p, i * T.l, (n * N + j) * T.h, T.l, T.h);
+        SKIP.couches.forEach((k, n) => { c[k] = la(n); });
+        pl.tetes.push(c); pl.yeux.push(la(SKIP.couches.length));
+      }
+      pl.hoche = true;
+    } catch (_) {}                                                     // pas encore calculée : il ne hoche pas
+  }
   // Quelle image pour un geste commencé il y a e ms. fin : quand il a commencé à redescendre (ms après le début), ou Infinity.
   function skMouvOu(nom, e, fin = Infinity) {
     const M = SKM;
@@ -89,23 +115,25 @@
   world.insertBefore(skChoc, skEl);
 
   // ── Les planches ──
-  const skM = { pl: {}, peint: new Map(), vue: { pied: 0, main: 0, coeur: 0, salut: 0 }, va: {}, pasA: 0, choc: -1e9, chocVu: '', main: 0, mesure: -1, phrase: -1, coucou: 0, pres: false };
+  const skM = { pl: {}, peint: new Map(), vue: { pied: 0, main: 0, coeur: 0, salut: 0 }, va: {}, pasA: 0, choc: -1e9, chocVu: '', piedA: 0, main: 0, hoche: 0, mesure: -1, phrase: -1, coucou: 0, pres: false };
   async function skipChargerMouv() {
+    skHocheLire(skPl);
     for (const nom of SKM_NOMS) {
-      try { const Z = SKM[nom], p = await skipLirePlanche(nom); if (p.l === Z.l * Z.n && p.h === Z.h * 5) skM.pl[nom] = p; } catch (_) {}   // pas encore calculée : il s'en passe
+      try { const p = await skipLirePlanche(nom); if (skMouvN(nom, p)) skM.pl[nom] = p; } catch (_) {}   // pas encore calculée : il s'en passe
     }
   }
   // Une image en couches aux couleurs du thème : [peu de feu, feu fort, lumières]. b : sa place dans la toile (éclairage, skip.js)
   const skTrois = (c, Z, b = { x: SKIP.corps.x + Z.x, y: SKIP.corps.y + Z.y, l: Z.l, h: Z.h }) => [d => skipPeindre(c, skT, SK_FEU[0], d, b), d => skipPeindre(c, skT, SK_FEU[1], d, b), d => skipLumiere(c.lum, skT, d)].map(f => skToile(Z, f));
   // Le bas de son corps est dans l'ombre (SK_ECLAIRAGE) : plus la pointe du pied se lève, plus ses bords prennent la lumière
-  function skPiedLumiere(c, i) {
+  // f : de 0 (au sol) à 1 (levée)
+  function skPiedLumiere(c, f) {
     const Z = SKM.pied, b = { l: Z.l, h: Z.h }, de = 342 * Z.l, haut = skipContre(c.forme, { ...b, y: -Z.h });
     c.contre = skipContre(c.forme, { ...b, x: SKIP.corps.x + Z.x, y: SKIP.corps.y + Z.y });
-    for (let n = de; n < haut.length; n++) c.contre[n] += haut[n] * .55 * i / (Z.n - 1);
+    for (let n = de; n < haut.length; n++) c.contre[n] += haut[n] * .55 * f;
   }
   function skMouvImage(nom, i) {
     const cle = nom + i;
-    if (!skM.peint.has(cle)) { const Z = SKM[nom], c = {}; SKIP.couches.forEach((k, n) => { c[k] = skipBout(skM.pl[nom], i * Z.l, n * Z.h, Z.l, Z.h); }); if (nom === 'pied') skPiedLumiere(c, i); skM.peint.set(cle, skTrois(c, Z)); }
+    if (!skM.peint.has(cle)) { const Z = SKM[nom], c = {}; SKIP.couches.forEach((k, n) => { c[k] = skipBout(skM.pl[nom], i * Z.l, n * Z.h, Z.l, Z.h); }); if (nom === 'pied') skPiedLumiere(c, i / (skMouvN(nom, skM.pl.pied) - 1)); skM.peint.set(cle, skTrois(c, Z)); }
     return skM.peint.get(cle);
   }
   // Les bouts du corps qui bougent en ce moment, par-dessus le corps au repos (aussi appelé par skipTete, dans la zone de la tête)
@@ -128,8 +156,9 @@
   }
   // Nouvelle couleur : on oublie les images peintes (drawSkip vient de repeindre le corps)
   function skipMouvTheme() { skM.peint.clear(); [skBas, skFeu, skLum].forEach((cv, k) => skipMouvFond(cv.getContext('2d'), k)); }
+  function skipHocher(k) { if (k !== skM.hoche) { skM.hoche = k; if (skPl.hoche) skipTete(); } }
   // Tout de suite au repos : un autre geste prend la place
-  function skipMouvStop() { for (const nom of SKM_NOMS) { delete skM.va[nom]; skipMouvPeindre(nom, 0); } if (+skM.chocVu) { skM.choc = -1e9; skM.chocVu = '0'; skChoc.style.opacity = 0; } }
+  function skipMouvStop() { skipHocher(0); for (const nom of SKM_NOMS) { delete skM.va[nom]; skipMouvPeindre(nom, 0); } if (+skM.chocVu) { skM.choc = -1e9; skM.chocVu = '0'; skChoc.style.opacity = 0; } }
   const skMouvLibre = () => !!skCorps && !still.matches && skG.etat === 'calme' && !skB.vue && !skB.quoi && !skF.g && !skDort() && !skipDanseOn();
   function skipMouv(nom, now) {
     if (!skM.pl[nom] || skM.va[nom] || !skMouvLibre() || (nom !== 'pied' && (skM.va.coeur || (nom === 'coeur' && (skM.va.salut || skM.va.main))))) return false;
@@ -146,9 +175,16 @@
   function skipBouge(t, b) {
     if (!skCorps) return;
     if (skB.quoi || skG.etat !== 'calme' || skF.g) { skipMouvStop(); return; }
+    const libre = skMouvLibre(), phrase = b === null ? -1 : Math.floor(b / 16) % 4;
+    if (skM.pl.pied && t - skM.piedA >= SKM.PAS_PIED) {                // le pied va vite : à chaque image de l'écran, le reste une sur deux
+      skM.piedA = t;
+      const ici = skM.vue.pied;
+      skipMouvPeindre('pied', skM.va.coeur ? 0 : skPiedOu(skMouvN('pied', skM.pl.pied), libre && phrase !== 3 ? b : null, ici));
+      if (ici && !skM.vue.pied && libre && b !== null) skM.choc = t;
+    }
     if (t - skM.pasA < SKM.PAS) return;
     skM.pasA = t;
-    const libre = skMouvLibre();
+    skipHocher(libre && b !== null ? skHoche(b) : 0);
     if (skM.coucou && t > skM.coucou && libre && skM.pl.salut) {
       if (t > skM.coucou + 15000) skM.coucou = 0;
       else if (skipSalut(t)) { skM.coucou = 0; try { localStorage.setItem('skip-coucou', String(Date.now())); } catch (_) {} }
@@ -156,7 +192,7 @@
     if (skDit && !skM.pres) skipMouv('coeur', t);                      // Phospho vient d'être posé contre lui
     skM.pres = skDit;
     // Les doigts : de temps en temps ; une phrase sur quatre, ils remplacent le pied, une vague par mesure
-    const mesure = b === null ? -1 : Math.floor(b / 4), phrase = b === null ? -1 : Math.floor(b / 16) % 4;
+    const mesure = b === null ? -1 : Math.floor(b / 4);
     if (phrase === 3 ? mesure !== skM.mesure : t > skM.main) { if (skM.main || phrase === 3) skipMouv('main', t); skM.main = t + 9000 + Math.random() * 14000; }
     skM.mesure = mesure;
     for (const nom of ['main', 'coeur', 'salut']) {
@@ -168,17 +204,12 @@
       skipMouvPeindre(nom, o.image);
       if (o.fini) delete skM.va[nom];
     }
-    if (skM.pl.pied) {
-      const la = libre && b !== null && phrase !== 3 && !skM.va.coeur ? Math.round((SKM.pied.n - 1) * skPied(b - Math.floor(b))) : 0, ici = skM.vue.pied;
-      skipMouvPeindre('pied', skM.va.coeur ? 0 : ici + Math.max(-5, Math.min(2, la - ici)));
-      if (ici && !skM.vue.pied && libre && b !== null) skM.choc = t;
-    }
     const o = (.75 * Math.exp(-(t - skM.choc) / 170)).toFixed(2);
     if (o !== skM.chocVu) { skM.chocVu = o; skChoc.style.opacity = o; }
   }
   // Prêté à Skip sur le dashboard (ui/tableau/skip_tableau.js, par window.chambre.skip) : des calculs et des lectures, rien de la pièce.
   // Le rythme et « qui danse » vivent ici même chambre fermée (boxscreen:beat, boxscreen:gouts).
   Object.assign(skipCalcul, { SKM, SKM_NOMS, SKD, ANNEAU: SKIP_ANNEAU, traits: skipTraits, planche: skipLirePlanche, bout: skipBout, toile: skToile,
-    mouvOu: skMouvOu, pied: skPied, piedLumiere: skPiedLumiere, rythme: skipRythme, souffle: skSouffleOu, anneauTourne: skAnneauTourne,
+    mouvOu: skMouvOu, hoche: skHoche, hocheLire: skHocheLire, teteN: skTeteN, piedOu: skPiedOu, mouvN: skMouvN, piedLumiere: skPiedLumiere, rythme: skipRythme, souffle: skSouffleOu, anneauTourne: skAnneauTourne,
     danseQui: () => skD.qui, danseNom: skDanseNom, danseEntre: skDanseEntre, danseDebut: skDanseDebut, danseSuite: skDanseSuite, danseDit: skipDanseDit,
     SKB, SKG, gesteOu: skGesteOu, lit: skipLit, balaye: skipBalaye, holo: skHolo, parle: skipParle });

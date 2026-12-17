@@ -118,5 +118,39 @@ class Gouts(unittest.TestCase):
         self.assertNotEqual(self.store.data["pas_son_truc"]["artist"], "Artiste 4")
 
 
+    def test_skip_danse_sur_le_plus_ecoute_de_hedi_et_sur_le_chouchou(self):
+        now = at("2026-12-03")
+        self.store.refresh(now, catalog())
+        joue = lambda n: {"artist": f"Artiste {n}", "title": f"Titre {n}", "started_at": now, "playing": True}
+        self.store.observe(now, joue(1))
+        self.assertEqual(self.store.view(now)["skip"], "hedi")
+        self.store.observe(now, joue(7))
+        self.assertIsNone(self.store.view(now)["skip"])
+        n = int(self.store.data["chouchou"]["title"].split()[1])
+        self.store.observe(now, joue(n))
+        self.assertEqual(self.store.view(now)["skip"], "phospho")
+        self.store.observe(now, None)
+        self.assertIsNone(self.store.view(now)["skip"])
+
+    def test_skip_danse_sur_le_morceau_que_hedi_ecoute_en_boucle_cette_semaine(self):
+        now = at("2026-12-17")
+        boucle = [play("Slayyyter", "OLD TECHNOLOGY", at("2026-12-16")) for _ in range(tastes.SEMAINE_MIN)]
+        joue = lambda a, t: {"artist": a, "title": t, "started_at": now, "playing": True}
+        for rows, attendu in ((boucle[1:], None), (boucle, "hedi")):
+            self.store.refresh(now, catalog() + rows)
+            self.store.observe(now, joue("Slayyyter", "OLD TECHNOLOGY"))
+            self.assertEqual(self.store.view(now)["skip"], attendu)
+        self.store.observe(now, joue("Artiste 1", "Titre 1"))
+        self.assertEqual(self.store.view(now)["skip"], "hedi", "celui de toujours compte encore")
+
+    def test_chouchou_au_nom_abime_reconnu_a_nouveau(self):
+        now = at("2026-12-03")
+        self.store.import_favorite({"artist": "Ronisia", "title": "Cuenta , Shay"}, now)
+        self.store.refresh(now, catalog() + [play("Ronisia", "Cuenta (Clip officiel) ft. Meryl, Shay", now)])
+        self.assertEqual(self.store.data["chouchou"]["tk"], "ronisia|cuenta")
+        self.assertEqual(self.store.data["chouchou"]["at"], now)
+        self.assertEqual(self.store.relation("Ronisia", "Cuenta"), "chouchou")
+
+
 if __name__ == "__main__":
     unittest.main()

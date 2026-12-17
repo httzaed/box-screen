@@ -1,5 +1,5 @@
 from piece_lib import *
-CORPS=zone(-.90,.90,-.06,2.46); TETE=zone(-.30,.34,2.26,3.00); AUR=zone(-.58,.58,2.12,3.26)
+CORPS=zone(-.90,.90,-.06,2.56); TETE=zone(-.30,.34,2.26,3.00); AUR=zone(-.58,.58,2.12,3.26)
 reset(); t0=time.time(); m=tout(); world(top=(.36,.385,.43),bot=(.05,.053,.060)); P,cp,tt,base=monter(m)
 def cam(z):
     for o in list(bpy.data.objects):
@@ -13,6 +13,12 @@ c=poser_tete(m,P,tt,base,math.radians(-15),.15); camvis(tt+c,False); cam(CORPS)
 for k in('base','piece','feu','lum'):
     if fait('c_'+k): continue
     lampes(k); emission(1 if k=='lum' else 0,0); tire('c_'+k,CORPS,160); print('tot corps',k,time.time()-t0,flush=True)
+# --- la cape seule (masque) : le feu de la cheminee la teinte moins
+if not fait('c_cape'):
+    cape=[o for o in cp if any(sl.material and sl.material.name.startswith('lame') for sl in o.material_slots)]
+    for o in cp+tt+c: o.is_holdout=o not in cape
+    lampes('base'); emission(0,0); tire('c_cape',CORPS,8)
+    for o in cp+tt+c: o.is_holdout=False
 # --- aureole, seule
 tous=cp+tt+c; caches=[o for o in tous]
 for o in caches: o.hide_render=True

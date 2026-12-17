@@ -2,8 +2,17 @@
 #chambre .ch-skip{opacity:0;transition:opacity .9s}
 #chambre .ch-skip.ch-sk-la{opacity:1}
 #chambre .ch-skip canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+/* Le sol s'allume sous son pied quand il tape (skip_mouv.js) */
+#chambre .ch-sk-choc{background:radial-gradient(closest-side,rgba(var(--sr),.95),rgba(var(--sr),.3) 45%,transparent)}
+/* Il danse (skip_danse.js) : son corps normal laisse la place, son auréole reste */
+#chambre .ch-sk-cache canvas:not(.ch-sk-aur):not(.ch-sk-arcs){visibility:hidden}
+#chambre .ch-sk-scene[hidden]{display:none}
 #chambre .ch-sk-feu{animation:ch-sk-feu 2.9s steps(22) infinite}
 @keyframes ch-sk-feu{0%{opacity:.42}9%{opacity:.7}16%{opacity:.5}27%{opacity:.86}34%{opacity:.58}46%{opacity:.36}55%{opacity:.74}63%{opacity:.52}71%{opacity:.92}80%{opacity:.6}90%{opacity:.34}100%{opacity:.42}}
+/* Le coup de noir avant un drop (skip.js) : sa silhouette noire par-dessus lui, l'auréole presque éteinte ; seuls ses yeux restent */
+#chambre .ch-skip .ch-sk-noir{opacity:0}
+#chambre .ch-sk-eteint .ch-sk-noir{opacity:.86}
+#chambre .ch-sk-eteint .ch-sk-aur,#chambre .ch-sk-eteint .ch-sk-arcs{opacity:.12}
 #chambre .ch-sk-prise{position:absolute;left:19%;top:5%;width:62%;height:93%;padding:0;margin:0;background:none;border:0;cursor:pointer;pointer-events:none;clip-path:polygon(34% 6%,50% 0,66% 6%,72% 24%,100% 33%,100% 92%,68% 100%,32% 100%,0 92%,0 33%,28% 24%)}
 #chambre .ch-sk-la .ch-sk-prise{pointer-events:auto}
 #chambre .ch-sk-prise:focus-visible{outline:0;background:rgba(var(--sr),.16)}

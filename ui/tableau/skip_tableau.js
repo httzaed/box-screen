@@ -43,14 +43,15 @@
   window.skipTableau = { calcul: { vise, arc, part } };
 
   let K = null, S = null, pl = null, T = [0, 1, 0], metal = null, lum = null, aur = null, charge = false, essaiA = 0;
-  let cle = '', ici = [12, 1], pasA = 0, cran = -1, raf = 0, avant = 0, env = 0, repos = 1, son = 0, phase = 0, vu = '';
+  let cle = '', ici = [12, 1], pasA = 0, cran = -1, raf = 0, avant = 0, repos = 1, son = 0, phase = 0, vu = '';
   let oeil = false, toiFin = 0, prochain = 0, cligne = 0, clicA = 0, lu = { pos: -1, t: 0 }, struct = { d: null, t: 0 }, eteint = false;
   let garde = { etat: 'calme', n: -1, objet: null, t: 0 }, holo = null, tourne = 0, tourneA = 0;
   const bras = { pl: null, quoi: '', t: 0, vue: 0, pasA: 0 };       // le geste de la main (SKB) ; vue : l'image montrée, 0 au repos
   // Ses mouvements. va : les gestes en cours ; vue : l'image montrée pour chaque bout du corps (0 : au repos)
-  const M = { pl: {}, peint: new Map(), va: {}, vue: { pied: 0, main: 0, coeur: 0, salut: 0 }, pasA: 0, main: 0, mesure: -1, choc: -1e9, chocVu: '', coucou: 0, charge: false };
+  const M = { pl: {}, peint: new Map(), va: {}, vue: { pied: 0, main: 0, coeur: 0, salut: 0 }, pasA: 0, piedA: 0, main: 0, hoche: 0, mesure: -1, choc: -1e9, chocVu: '', coucou: 0, charge: false };
   const D = { etat: '', t: 0, f: 0, b: 0, pas: 0, im: null, cle: '', charge: false, plusTard: 0, finA: 0, vue: -1 };
   const arcs = { a: 0, elan: 0, vu: '' }, air = { f: 0, b: 0, joue: 0 };
+  const pouls = { moy: 0, coup: 0 };
   let teteIm = null, pres = false, presDit = false, rougi = -1e9, souffleVu = '';
 
   // ── Images ──
@@ -61,6 +62,7 @@
     try {
       const [c, t] = await Promise.all([K.planche('corps'), K.planche('tete')]), P = K.SKIP, o = { corps: {}, aur: {}, tetes: [], yeux: [] };
       P.couches.forEach((k, n) => { o.corps[k] = K.bout(c, 0, n * P.corps.h, P.corps.l, P.corps.h); o.aur[k] = K.bout(c, P.corps.l, n * P.corps.h, P.aur.l, P.aur.h); });
+      o.corps.lum = K.sansCou(o.corps.lum, P.corps.l);              // le câble du cou en trop (skip.js)
       for (let j = 0; j < P.rangs; j++) for (let i = 0; i < P.cols; i++) {
         const une = n => K.bout(t, i * P.tete.l, (n * P.rangs + j) * P.tete.h, P.tete.l, P.tete.h), e = {};
         P.couches.forEach((k, n) => { e[k] = une(n); });
@@ -76,8 +78,9 @@
   async function chargerMouv() {
     if (M.charge) return;
     M.charge = true;
+    K.hocheLire(pl);                                                  // sa tête qui hoche (skip_mouv.js)
     for (const nom of K.SKM_NOMS) {
-      try { const Z = K.SKM[nom], p = await K.planche(nom); if (p.l === Z.l * Z.n && p.h === Z.h * S.couches.length) M.pl[nom] = p; } catch (_) {}   // pas là : il s'en passe
+      try { const p = await K.planche(nom); if (K.mouvN(nom, p)) M.pl[nom] = p; } catch (_) {}   // pas là : il s'en passe
     }
     try { const Z = K.SKB, p = await K.planche('geste'); if (p.l === Z.l * Z.n && p.h === Z.h * S.couches.length) bras.pl = p; } catch (_) {}   // sans elle, l'hologramme vient sans le geste
   }
@@ -89,7 +92,7 @@
     if (!M.peint.has(n)) {
       const Z = K.SKM[nom], c = {};
       S.couches.forEach((k, j) => { c[k] = K.bout(M.pl[nom], i * Z.l, j * Z.h, Z.l, Z.h); });
-      if (nom === 'pied') K.piedLumiere(c, i);
+      if (nom === 'pied') K.piedLumiere(c, i / (K.mouvN(nom, M.pl.pied) - 1));
       M.peint.set(n, [K.toile(Z, d => K.peindre(c, T, FEU, d, place(nom))), K.toile(Z, d => K.lumiere(c.lum, T, d))]);
     }
     return M.peint.get(n);
@@ -107,17 +110,17 @@
     });
   }
   function tete() {
-    const n = ici[1] * S.cols + ici[0], B = S.tete, c = pl.tetes[n];
+    const n = K.teteN(pl, ici, M.hoche), B = S.tete, c = pl.tetes[n];
     teteIm = [K.toile(B, d => K.peindre(c, T, FEU, d, B)), K.toile(B, d => K.lumiere(c.lum, T, d))];
     repeindre(B);
-    const y = K.toile(B, d => K.lumiere(pl.yeux[n], T, d)), cx = cYeux.getContext('2d');
+    const y = K.toile(B, d => K.lumiere(pl.yeux[n], T, d, K.BLANC)), cx = cYeux.getContext('2d');
     cx.clearRect(0, 0, cYeux.width, cYeux.height);
     cx.filter = 'blur(6px)'; cx.drawImage(y, B.x, B.y); cx.drawImage(y, B.x, B.y); cx.filter = 'none'; cx.drawImage(y, B.x, B.y);
   }
   function colorier() {
     T = K.teinte(getComputedStyle(document.body).getPropertyValue(alerte() ? '--amb' : '--grn'));
     metal = K.toile(S.corps, d => K.peindre(pl.corps, T, FEU, d, S.corps)); lum = K.toile(S.corps, d => K.lumiere(pl.corps.lum, T, d));
-    aur = [K.toile(S.aur, d => K.peindre(K.traits(pl.aur, S.aur.l, false), T, 1.2, d)), K.toile(S.aur, d => K.lumiere(pl.aur.lum, T, d))];
+    aur = [K.toile(S.aur, d => K.peindre(K.traits(pl.aur, S.aur.l, false), T, 1.2, d)), K.toile(S.aur, d => K.lumiere(pl.aur.lum, T, d, K.BLANC))];
     const ax = cArcs.getContext('2d');
     ax.clearRect(0, 0, S.aur.l, S.aur.h); ax.drawImage(K.toile(S.aur, d => K.peindre(K.traits(pl.aur, S.aur.l, true), T, 1.2, d)), 0, 0);
     M.peint.clear(); teteIm = null; danseOublier();
@@ -153,7 +156,8 @@
   const tient = () => !!(holo && holo.g) || !!bras.quoi || !!bras.vue;   // un fichier au-dessus de sa main, ou le bras pas encore redescendu
   const occupe = () => garde.etat !== 'calme' || tient() || fixe.matches || document.body.classList.contains('phospho-au-lit');
   function montrer(nom, i) { if (i !== M.vue[nom]) { M.vue[nom] = i; repeindre(place(nom)); } }
-  function arreter() { M.va = {}; for (const nom of K.SKM_NOMS) montrer(nom, 0); M.choc = -1e9; }
+  function hocher(k) { if (k !== M.hoche) { M.hoche = k; if (pl.hoche) tete(); } }
+  function arreter() { hocher(0); M.va = {}; for (const nom of K.SKM_NOMS) montrer(nom, 0); M.choc = -1e9; }
   function geste(nom, now) {
     if (!M.pl[nom] || M.va[nom] || occupe() || D.etat || M.va.coeur || (nom === 'coeur' && (M.va.salut || M.va.main))) return false;
     M.va[nom] = { t: now, fin: Infinity };
@@ -162,15 +166,22 @@
   }
   // b : où en est le rythme, ou null
   function bouger(now, b) {
+    const libre = !occupe() && !D.etat, phrase = b === null ? -1 : Math.floor(b / 16) % 4;
+    if (M.pl.pied && now - M.piedA >= K.SKM.PAS_PIED) {                // le pied à chaque image de l'écran, comme dans la chambre
+      M.piedA = now;
+      const i = M.vue.pied;
+      montrer('pied', M.va.coeur ? 0 : K.piedOu(K.mouvN('pied', M.pl.pied), libre && phrase !== 3 ? b : null, i));
+      if (i && !M.vue.pied && libre && b !== null) M.choc = now;
+    }
     if (now - M.pasA < K.SKM.PAS) return;
     M.pasA = now;
-    const libre = !occupe() && !D.etat;
+    hocher(libre && b !== null ? K.hoche(b) : 0);
     if (M.coucou && now > M.coucou && libre && M.pl.salut && geste('salut', now)) {
       M.coucou = 0;
       try { localStorage.setItem('skip-coucou-tableau', String(Date.now())); } catch (_) {}
     }
     // Les doigts : de temps en temps ; une phrase sur quatre, ils remplacent le pied, une vague par mesure
-    const mesure = b === null ? -1 : Math.floor(b / 4), phrase = b === null ? -1 : Math.floor(b / 16) % 4;
+    const mesure = b === null ? -1 : Math.floor(b / 4);
     if (phrase === 3 ? mesure !== M.mesure : now > M.main) { if (M.main || phrase === 3) geste('main', now); M.main = now + 9000 + Math.random() * 14000; }
     M.mesure = mesure;
     for (const nom of ['main', 'coeur', 'salut']) {
@@ -181,11 +192,6 @@
       const o = K.mouvOu(nom, e, v.fin);
       montrer(nom, o.image);
       if (o.fini) delete M.va[nom];
-    }
-    if (M.pl.pied) {
-      const la = libre && b !== null && phrase !== 3 && !M.va.coeur ? Math.round((K.SKM.pied.n - 1) * K.pied(b - Math.floor(b))) : 0, i = M.vue.pied;
-      montrer('pied', M.va.coeur ? 0 : i + Math.max(-5, Math.min(2, la - i)));
-      if (i && !M.vue.pied && libre && b !== null) M.choc = now;
     }
   }
   // Phospho posé contre lui, une fois que tu l'as lâché : il est gêné, et Skip met la main sur son cœur
@@ -233,31 +239,38 @@
   }
 
   // ── La danse ── Les images sont lues une par une et coloriées tout de suite, à sa taille à l'écran : [métal, lumières et leur halo].
-  const souffler = () => new Promise(r => setTimeout(r, 30));
+  // D'abord une sur huit : il peut déjà danser, par à-coups ; puis celles d'entre-deux arrivent pendant qu'il danse.
+  const souffler = () => new Promise(r => setTimeout(r, 8));
   function danseOublier() { if (D.etat) danseFin(performance.now()); D.im = null; }
   async function danseCharger() {
     if (D.charge || D.im || performance.now() < D.plusTard) return;
     D.charge = true;
-    const couleur = cle, Z = K.SKD, im = [], k = Math.min(1, souffle.clientHeight * (window.devicePixelRatio || 1) / Z.h), l = Math.round(Z.l * k), h = Math.round(Z.h * k);
+    const couleur = cle, Z = K.SKD, tout = Z.n + Z.entree, im = [], vues = new Set(), lues = new Map(), k = Math.min(1, souffle.clientHeight * (window.devicePixelRatio || 1) / Z.h), l = Math.round(Z.l * k), h = Math.round(Z.h * k);
     const reduire = (src, f) => { const cv = document.createElement('canvas'); cv.width = l; cv.height = h; f(cv.getContext('2d'), src); return cv; };
     try {
-      for (let i = 0; i < Z.n + Z.entree; i++) {
-        const p = await K.planche(K.danseNom(i)), c = {}, n = Z.l * Z.h;
+      for (const saut of [8, 4, 2, 1]) for (let i = 0; i < tout; i += saut) if (!vues.has(i)) vues.add(i);
+      const ordre = [...vues], lire = j => { if (j < tout && !lues.has(j)) { const q = K.planche(K.danseNom(ordre[j])); q.catch(() => {}); lues.set(j, q); } return lues.get(j); };
+      for (let j = 0; j < tout; j++) {
+        lire(j + 1); lire(j + 2);                                      // les deux suivantes arrivent pendant qu'il colorie celle-ci
+        const i = ordre[j], p = await lire(j), c = {}, n = Z.l * Z.h;
+        lues.set(j, null);
         if (p.l !== Z.l || p.h !== Z.h * S.couches.length) throw new Error('taille');
         S.couches.forEach((nom, j) => { c[nom] = p.g.subarray(j * n, (j + 1) * n); });
         await souffler();
         const m = reduire(K.toile(Z, d => K.peindre(c, T, FEU, d, Z)), (x, s) => x.drawImage(s, 0, 0, l, h));
         await souffler();
         const e = reduire(K.toile(Z, d => K.lumiere(c.lum, T, d)), (x, s) => { x.globalAlpha = .5; x.filter = 'blur(9px)'; x.drawImage(s, 0, 0, l, h); x.filter = 'none'; x.globalAlpha = 1; x.drawImage(s, 0, 0, l, h); });
-        im.push([m, e]);
+        if (cle !== couleur || (D.pret ? D.im !== im : !K.danseQui())) break;   // la couleur ou le morceau a changé, ou il a tout oublié
+        im[i] = [m, e];
+        if (i === 0) im.length = tout;
+        if (j === Math.ceil(tout / 8) - 1) { D.im = im; D.pret = true; D.finA = performance.now(); for (const cv of [cDanse, cDanseLum]) { cv.width = l; cv.height = h; } }
         await souffler();
-        if (cle !== couleur || !K.danseQui()) break;                  // la couleur ou le morceau a changé en route
       }
-      if (im.length === Z.n + Z.entree && cle === couleur) { D.im = im; D.finA = performance.now(); for (const cv of [cDanse, cDanseLum]) { cv.width = l; cv.height = h; } }
     } catch (_) { D.plusTard = performance.now() + 120000; }          // pas là : il se contente de taper du pied
-    D.charge = false;
+    D.charge = D.pret = false;
   }
   function danseMontrer(i) {
+    while (i > 0 && !D.im[i]) i--;                                     // pas encore coloriée : celle d'avant
     if (i === D.vue) return;
     D.vue = i;
     [cDanse, cDanseLum].forEach((cv, k) => { const cx = cv.getContext('2d'); cx.clearRect(0, 0, cv.width, cv.height); cx.drawImage(D.im[i][k], 0, 0); });
@@ -308,6 +321,8 @@
     const toi = vise(S, 0, 0);
     if (alerte() || oeil || now < toiFin) return toi;
     if (garde.etat === 'analyse') return fixe.matches ? (garde.objet ? [3, 3] : toi) : garde.objet ? K.lit(now - garde.t) : K.balaye(now - garde.t);
+    const jeu = window.phosphoJeu && window.phosphoJeu.regard;             // cache-cache (phospho/cachecache.js) : il le cherche partout
+    if (jeu) return jeu === 'toi' ? toi : K.balaye(now * .62);
     if (now > prochain) { if (prochain) toiFin = now + 2200 + Math.random() * 2600; prochain = now + 15000 + Math.random() * 30000; }
     const p = document.getElementById('bonhomme'), r = p && !p.hidden && p.getBoundingClientRect();
     if (!r || !r.width) return toi;
@@ -325,7 +340,7 @@
     const dt = avant ? Math.min(.2, (now - avant) / 1000) : 0, calme = fixe.matches;
     avant = now;
     let niveau = 0; try { niveau = borne(Number(state.level_peak ?? state.level) || 0, 0, 1); } catch (_) {}
-    env += (niveau - env) * (1 - Math.exp(-dt / (niveau > env ? .008 : .075)));
+    const coup = K.pouls(pouls, niveau, dt);                           // ce qui dépasse de la basse ambiante (SK_POULS, skip.js)
     if (niveau > .03) son = now;
     const silence = calme || now - son > 1000;
     repos += ((silence ? 1 : 0) - repos) * (1 - Math.exp(-dt / (silence ? .6 : .05)));
@@ -337,7 +352,7 @@
     if (!noir) { if (garde.etat !== 'calme' || tient()) arreter(); else if (!D.etat) bouger(now, b); }
     if (!noir && !D.etat && now - pasA > 48) {
       pasA = now;
-      const la = cible(now), neuf = calme ? la.map(Math.round) : K.pas(ici, la);
+      const la = K.nuque(cible(now)), neuf = calme ? la.map(Math.round) : K.pas(ici, la);
       if (neuf[0] !== ici[0] || neuf[1] !== ici[1]) { ici = neuf; tete(); }
     }
     brasTour(now);
@@ -347,10 +362,10 @@
       tourneA = now; cran = -1; aureole(K.SKG.ARC, tourne);
     }
     phase = (phase + dt * (garde.etat === 'menace' || pres ? 112 : 58) / 60) % 1;
-    const bat = .7 + .3 * K.bat(phase), coeur = noir ? 0 : calme ? .8 : voix !== null ? .35 + .65 * voix : alerte() ? .5 + .5 * K.bat(phase) : repos * bat + (1 - repos) * (.5 + .5 * env);
+    const bat = .7 + .3 * K.bat(phase), coeur = noir ? 0 : calme ? .8 : voix !== null ? .35 + .65 * voix : alerte() ? .5 + .5 * K.bat(phase) : repos * bat + (1 - repos) * K.coeurDe(coup);
     if (now > cligne + 130) { cligne = 0; if (!calme && !noir && !alerte() && Math.random() < dt / 5) cligne = now; }
-    const yeux = (voix !== null && !calme ? .45 + .55 * voix : cligne ? 0 : 1).toFixed(1), cleVu = coeur.toFixed(2) + yeux;
-    if (cleVu !== vu) { vu = cleVu; cLum.style.opacity = cDanseLum.style.opacity = cBrasLum.style.opacity = coeur.toFixed(2); cHalo.style.opacity = (coeur * .5).toFixed(2); cYeux.style.opacity = yeux; }
+    const yeux = (voix !== null && !calme ? .45 + .55 * voix : cligne ? 0 : 1).toFixed(1), halo = K.haloDe(coeur, noir || calme || voix !== null || alerte() ? 0 : coup * (1 - repos)).toFixed(2), cleVu = coeur.toFixed(2) + halo + yeux;
+    if (cleVu !== vu) { vu = cleVu; cLum.style.opacity = cDanseLum.style.opacity = cBrasLum.style.opacity = coeur.toFixed(2); cHalo.style.opacity = halo; cYeux.style.opacity = yeux; }
     const o = (.75 * Math.exp(-(now - M.choc) / 170)).toFixed(2);
     if (o !== M.chocVu) { M.chocVu = o; choc.style.opacity = o; }
     if (noir) return;                                                 // figé pendant le coup de noir
@@ -372,6 +387,8 @@
     if (c !== cle) { cle = c; colorier(); }
     const p = alerte() ? 1 : lecture(now).part, n = Math.round(p * 360);
     if (n !== cran && garde.etat !== 'analyse') { cran = n; aureole(p); }
+    const etat = garde.etat === 'calme' && window.phosphoJeu && window.phosphoJeu.on ? 'Cherche' : MOTS[garde.etat];   // cache-cache
+    if (mot.textContent !== etat) mot.textContent = etat;
     proche(now);
     if (!raf) { arriver(now); raf = requestAnimationFrame(image); }
   }

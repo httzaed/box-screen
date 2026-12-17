@@ -104,10 +104,11 @@ def tete(m,M,res=.0013,eye_open=.50,glow=True,regard=(0,0)):
         fp=plate(poly(u,z,[(-.02,.0430),(0,.0400),(.0090,.0470),(.030,.0620),(.062,.0705),(.092,.0655),(.103,.0740),(.092,.0960),(.060,.1090),(.024,.1130),(0,.1110),(-.02,.1110)]),.0020)
         fp=sillon2(fp,np.abs(poly(u,z,[(-.03,.0640),(0,.0610),(.026,.0745),(.060,.0815),(.084,.0800),(.074,.0930),(.050,.1000),(.02,.1035),(-.03,.1035)]))-.0009,d+.0005)
         def tr(cx,h,w): return np.maximum(-(x-cx+w*.5),(x-cx-w*.5)*h/math.hypot(h,w)+np.abs(z-.0855)*w/math.hypot(h,w)) if False else np.maximum(cx-w*.5-x,((x-cx-w*.5)*h+np.abs(z-.0835)*w)/math.hypot(h,w))
-        mk=np.minimum(np.minimum(tr(-.0105,.0062,.0095),tr(.0008,.0062,.0095)),np.maximum(np.abs(x-.0098)-.0013,np.abs(z-.0835)-.0062)); mk=np.maximum(mk,y)
+        xo,zo=x,z; x=x/1.5; z=.0835+(z-.0835)/1.5
+        mk=np.minimum(np.minimum(tr(-.0105,.0062,.0095),tr(.0008,.0062,.0095)),np.maximum(np.abs(x-.0098)-.0013,np.abs(z-.0835)-.0062))*1.5; x,z=xo,zo; mk=np.maximum(mk,y)
         fp=sub(fp,np.maximum(mk-.0006,-(d-.0002)),.0006); L['marque'].append(np.maximum(np.abs(d-.0007)-.0005,mk+.0002)); L['ti'].append(fp); del fp
         # arcades : longues lames qui filent vers les tempes
-        br=poly(u,z,[(.0080,.0335),(.0120,.0425),(.032,.0565),(.062,.0645),(.094,.0595),(.128,.0400),(.1380,.0240),(.116,.0320),(.088,.0470),(.060,.0520),(.034,.0455),(.0170,.0330)])
+        br=poly(u,z,[(.0100,.0470),(.0140,.0545),(.032,.0625),(.062,.0665),(.094,.0625),(.128,.0480),(.1380,.0350),(.116,.0395),(.088,.0505),(.060,.0548),(.034,.0515),(.0185,.0445)])
         L['poli'].append(plate(br,.0056,.0060,.0022))
         # nez : arete fine
         ns=poly(u,z,[(-.02,.0370),(.0058,.0350),(.0068,.012),(.0085,-.028),(.0135,-.046),(.0105,-.0535),(0,-.0565),(-.02,-.0565)])
@@ -124,11 +125,13 @@ def tete(m,M,res=.0013,eye_open=.50,glow=True,regard=(0,0)):
         lo=poly(u,z,[(-.02,-.0592),(.0120,-.0568),(.0205,-.0584),(.0440,-.0645),(.0580,-.0725),(.0590,-.100),(.0540,-.126),(.0500,-.148),(.0400,-.1680),(-.02,-.1735)])
         ga=lambda c,w_s: np.exp(-((z-c)/w_s)**2)
         zm=-.0985+2.6*u*u; um=np.clip(1-(u/.0310)**2,0,1)
-        rel=.0046*np.exp(-((z-zm-.0052+.0016*np.exp(-(u/.0035)**2))/.0046)**2)*um**.9+.0054*np.exp(-((z-zm+.0058)/.0054)**2)*np.clip(1-(u/.0262)**2,0,1)**.8
+        rel=.0012*np.exp(-((z-zm)/.0090)**2)*um
         rel=rel-.0022*ga(-.1185,.0060)*np.exp(-(u/.022)**2)+.0042*ga(-.1440,.0150)*np.exp(-(u/.024)**2)-.0009*np.exp(-(u/.0026)**2)*ga(-.0790,.0090)
         h_lo=.0012-u*.006+rel
         p=smax(np.abs(d-h_lo+.0068)-.0068,lo,.0024)
-        p=sub(p,np.maximum(np.maximum(np.abs(z-zm)-.0007,u-.0300),-(d-h_lo+.0040)),.0016)                     # ligne des levres
+        gr=np.maximum(np.abs(z-zm)-.0046,u-.0230)
+        p=sub(p,np.maximum(np.maximum(gr,np.abs(((x+.0021)/.0042)%1-.5)*.0042-.0009),-(d-h_lo+.0032)),.0007)   # grille de la bouche
+        L['lumd'].append(np.maximum(np.maximum(gr+.0010,np.abs(d-h_lo+.0034)-.0007),y))
         mj=np.maximum(np.abs(u-.0385-.10*(z+.10))-.0009,z+.0930)                                              # joints de la machoire mobile
         p=sub(p,np.maximum(mj,-(d-h_lo+.0030)),.0011)
         p=sub(p,np.maximum(np.abs(poly(u,z,[(.0455,-.074),(.0525,-.081),(.0530,-.104),(.0475,-.124),(.0450,-.100)]))-.0008,-(d-h_lo+.0018)),.0009)
@@ -231,3 +234,11 @@ def tete(m,M,res=.0013,eye_open=.50,glow=True,regard=(0,0)):
             p=surf(uu,vv,off,s); lathe([(0,.0021),(.8,.0021),(1,.0017),(1,.0011),(.55,.0010),(.55,0.0001)],T(p-n_*.0015),T(p+n_*.0007),m['poli'],20)
         # cables fins derriere la machoire
         for q in range(4): tube([T(surf(.170+.012*q,-.050,-.006,s)),T(surf(.175+.012*q,-.075,.004,s)),T(V((s*(.052-.008*q),.045+.008*q,-.125))),T(V((s*(.046-.008*q),.050+.008*q,-.18)))],.0034-.0004*(q%2),m['cable'] if q%2==0 else m['poli'],res=12)
+# ---------------------------------------------------------------- sa largeur (17 decembre : Hedi la trouvait trop fine)
+LARGE=1.18; ELARGIR=Matrix.Diagonal((LARGE,1,1,1))
+_fine=tete
+def tete(m,H,*a,**k):
+    """la tete, elargie d une oreille a l autre. Les formes elles-memes sont elargies : une place penchee et elargie a la fois serait deformee par Blender"""
+    av=set(bpy.data.objects); r=_fine(m,H,*a,**k); bpy.context.view_layer.update(); A=H@ELARGIR@H.inverted()
+    for o in [o for o in bpy.data.objects if o not in av]: W=o.matrix_world.copy(); o.data=o.data.copy(); o.data.transform(W.inverted()@A@W)
+    return r

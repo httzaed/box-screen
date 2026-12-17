@@ -73,7 +73,7 @@ test('la page a ses toiles : l\'auréole, ses traits, le corps, et la scène de 
 });
 
 test('la danse : il entre, danse en rythme, finit son pas quand la musique s\'arrête, et revient', () => {
-    const c = { Math, String, parseInt, document: {} };
+    const c = { Math, String, parseInt, document: {}, fetch: () => Promise.resolve({ ok: false }) };
     vm.runInNewContext('const skDoux = p => p < 0 ? 0 : p > 1 ? 1 : p * p * (3 - 2 * p);\n' + bout('  const SKD = {', '  const skScene = ')
         + '\nthis.d = { SKD, skDanseEntre, skDanseDebut, skDanseSuite };', c);
     const { SKD, skDanseEntre, skDanseDebut, skDanseSuite } = c.d, D = { etat: '', t: 0, f: 0, b: 0, pas: 0 };
@@ -98,4 +98,11 @@ test('il chante : son cœur et ses yeux suivent sa voix, il te regarde, et pas d
     assert.ok(bloc.includes('const voix = K.parle();') && bloc.includes('.35 + .65 * voix') && bloc.includes('.45 + .55 * voix'));
     assert.ok(/const b = .*voix === null && K\.coupure\(/.test(bloc));
     assert.ok(!bloc.includes('/skip/voix/'), 'le son n\'est joué qu\'une fois, par la chambre');
+});
+
+test('fluidité : le boîtier est dessiné sur des toiles, jamais en HTML refait sans arrêt', () => {
+    const b = bout('const casePreview = {', 'requestAnimationFrame(render);\r\n})();');
+    assert.ok(!b.includes('innerHTML') && b.includes('new OffscreenCanvas('));
+    assert.ok(!/cx\.font\s*=/.test(b), 'pas de police choisie sur une toile de la page');
+    assert.ok(page.includes("Object.defineProperty(Node.prototype, 'textContent'"), 'réécrire le même texte ne coûte rien');
 });

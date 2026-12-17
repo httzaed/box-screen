@@ -14,8 +14,8 @@ const bloc = page.slice(debut, ouverture);
 
 // Les fonctions de calcul, sans page (tout ce qui est avant la création des éléments)
 const ctx = { Math, Float32Array, Uint8ClampedArray, String, parseInt };
-vm.runInNewContext(bloc.slice(0, bloc.indexOf('  const skEl = ')) + '\nthis.s = { SKIP, skipVers, skipSol, skipPas, skipBat, skipTeinte, skipPeindre, skipLumiere };', ctx);
-const { SKIP, skipVers, skipSol, skipPas, skipBat, skipTeinte, skipPeindre, skipLumiere } = ctx.s;
+vm.runInNewContext(bloc.slice(0, bloc.indexOf('  const skEl = ')) + '\nthis.s = { SKIP, skipVers, skipNuque, skipSol, skipPas, skipBat, skipTeinte, skipPeindre, skipLumiere, skipContre, skipSansCou, skipPouls, skipCoeurDe, skipHaloDe };', ctx);
+const { SKIP, skipVers, skipNuque, skipSol, skipPas, skipBat, skipTeinte, skipPeindre, skipLumiere, skipContre } = ctx.s;
 
 test('dans la fermeture de la chambre, entre la télé et l\'ouverture', () => {
     assert.ok(debut > page.indexOf('  // ── La télé de Phospho (11 décembre)') && debut < ouverture);
@@ -62,6 +62,19 @@ test('Phospho posé à côté de lui : il le regarde, de chaque côté', () => {
     assert.ok(Math.abs(lit.z + 450) < 2 && lit.x < -1000, 'dans son lit, au fond à gauche');
 });
 
+test('pas de torticolis : il tourne la tête de 25° au plus, de chaque côté', () => {
+    const cols = Array.from({ length: 14 }, (_, c) => skipNuque([c, 2])[0]);
+    assert.ok(cols.every((v, c) => v > 2.5 && v < 9.5 && (!c || v > cols[c - 1])), cols.join(' '));
+    assert.ok(Math.abs(cols[6] - 6) < .01 && Math.abs(cols[7] - 7) < .1, 'de face, rien ne change');
+    assert.equal(skipNuque([13, 2])[1], 2);
+    for (const depart of [0, 13]) for (const cible of [0, 13]) {       // la case où il s'arrête vraiment
+        let ici = [depart, 1];
+        for (let i = 0; i < 30; i++) ici = skipPas(ici, skipNuque([cible, 1]));
+        assert.ok(ici[0] >= 3 && ici[0] <= 9, `${depart} vers ${cible} : ${ici[0]}`);
+    }
+    assert.ok(bloc.includes('skipNuque(skipCible(t))') && page.includes('K.nuque(cible(now))'), 'dans la chambre et sur le dashboard');
+});
+
 test('la tête va à sa cible une case à la fois, puis s\'arrête', () => {
     let ici = [0, 3], pas = 0;
     const la = [9.3, .2];
@@ -103,8 +116,36 @@ test('la couleur vient du thème, le métal reste gris', () => {
     const feu = skipPeindre({ metal: u(60), piece: u(0), feu: u(200), forme: u(255) }, rose, .34, new Uint8ClampedArray(4));
     assert.ok(feu[0] > feu[1], 'le feu le colore');
     assert.equal(skipLumiere(u(0), rose, new Uint8ClampedArray(4))[3], 0, 'pas de lumière : transparent');
-    const fort = skipLumiere(u(255), rose, new Uint8ClampedArray(4));
-    assert.ok(fort[3] === 255 && fort[1] > 180, 'au plus fort : presque blanc');
+    const fort = skipLumiere(u(255), rose, new Uint8ClampedArray(4), .8);
+    assert.ok(fort[3] === 255 && fort[1] > 180, 'ses yeux, au plus fort : presque blancs');
+});
+
+test('son éclairage : le bas dans l\'ombre, le contre-jour en haut seulement, l\'auréole comme avant', () => {
+    const l = 40, h = 40, plein = v => new Uint8Array(l * h).fill(v), T = skipTeinte('#2bff88');
+    const peint = y => skipPeindre({ metal: plein(120), piece: plein(120), feu: plein(0), lum: plein(0), forme: plein(255) }, T, .1, new Uint8ClampedArray(l * h * 4), { x: 0, y, l, h });
+    const milieu = (20 * l + 20) * 4;
+    assert.ok(peint(100)[milieu + 1] > peint(700)[milieu + 1] * 1.5, 'le torse est plus clair que les pieds');
+    const forme = plein(0);
+    for (let j = 12; j < h; j++) for (let i = 0; i < l; i++) forme[j * l + i] = 255;
+    const haut = skipContre(forme, { x: 0, y: 60, l, h }), bas = skipContre(forme, { x: 0, y: 600, l, h });
+    assert.ok(haut[12 * l + 20] > .4 && haut[25 * l + 20] === 0 && haut[5 * l + 20] === 0, 'sur le bord, pas dedans ni dehors');
+    assert.ok(bas.every(v => v === 0), 'rien sur les jambes');
+    const u = v => Uint8Array.of(v), o = skipPeindre({ metal: u(0), piece: u(150), feu: u(0), forme: u(255) }, T, 1.2, new Uint8ClampedArray(4));
+    assert.ok(o[1] > o[0] + 20, 'sans sa place : la teinte d\'origine');
+});
+
+test('le coup de noir : sur une coupure et juste avant un drop, seulement si le morceau est calé', () => {
+    const c = {}, d = bloc.indexOf('  function skipCoupure(');
+    vm.runInNewContext(bloc.slice(d, bloc.indexOf('  function skipNoir(', d)) + '\nthis.f = skipCoupure;', c);
+    const m = { ok: true, s: 60, tempo: 120, coupure: null, drop_dans: null };
+    assert.equal(c.f(null, 0), false);
+    assert.equal(c.f(m, 0), false);
+    assert.equal(c.f({ ...m, coupure: [59, 61] }, .5), true);
+    assert.equal(c.f({ ...m, coupure: [59, 61] }, 1.1), false, 'finie : il se rallume sans attendre le message suivant');
+    assert.equal(c.f({ ...m, drop_dans: 4 }, 0), false);
+    assert.equal(c.f({ ...m, drop_dans: .6 }, .2), true, 'dernier temps');
+    assert.equal(c.f({ ...m, drop_dans: .1 }, .2), false, 'le drop est passé');
+    assert.equal(c.f({ ...m, coupure: [0, 999] }, 2), false, 'plus de nouvelles : lumières normales');
 });
 
 test('rien de ce qui casse la pièce en 3D, et les mouvements réduits sont respectés', () => {
@@ -158,4 +199,32 @@ test('sa voix : le cœur et les yeux suivent le son, puis il se tait', async () 
     await c.v.skipDit({ id: 'abcdefghijk-12' });
     c.v.skipSeTait();
     assert.equal(c.v.skipParle(), null);
+});
+
+test('le câble du cou du corps est effacé sous le menton, le bas du cou et le reste ne changent pas', () => {
+    const l = SKIP.corps.l, lum = new Uint8Array(l * 100).fill(30);
+    for (let y = 0; y < 100; y++) for (let x = 207; x < 214; x++) lum[y * l + x] = 255;
+    const o = ctx.s.skipSansCou(lum, l);
+    for (let y = 0; y < 50; y++) for (let x = 0; x < l; x++) assert.equal(o[y * l + x], 30);
+    for (let y = 62; y < 100; y++) assert.equal(o[y * l + 210], 255);
+    assert.equal(lum[210], 255, "l'original n'est pas touché");
+    assert.ok(bloc.includes('pl.corps.lum = skipSansCou(') && page.includes('o.corps.lum = K.sansCou('), 'dans la chambre et sur le dashboard');
+});
+
+test('son cœur : pas de reflet fixe sur une lumière, et il ne devient pas gris quand il baisse', () => {
+    const u = v => Uint8Array.of(v), b = { x: 0, y: 0, l: 1, h: 1 }, T = skipTeinte('#b060ff');
+    const peint = lum => skipPeindre({ metal: u(150), piece: u(90), feu: u(200), lum: u(lum), forme: u(255), contre: [0] }, T, .1, new Uint8ClampedArray(4), b)[0];
+    assert.ok(peint(0) > 60 && peint(200) < peint(0) / 2.5, `le métal brille, le verre du cœur reste sombre dessous : ${peint(0)}, ${peint(200)}`);
+    const coeur = skipLumiere(u(255), T, new Uint8ClampedArray(4)), oeil = skipLumiere(u(255), T, new Uint8ClampedArray(4), .8);
+    assert.ok(coeur[2] - coeur[1] > 90 && oeil[2] - oeil[1] < 50, 'le cœur garde la couleur du thème, les yeux restent blancs au centre');
+});
+
+test('son cœur en musique : il claque sur chaque coup et retombe, même avec une basse continue', () => {
+    const { skipPouls, skipCoeurDe, skipHaloDe } = ctx.s, e = { moy: 0, coup: 0 }, vus = [];
+    // un coup tous les 0,5 s par-dessus une basse à 0,55, reçu 30 fois par seconde, dessiné 60 fois
+    for (let i = 0; i < 600; i++) { const t = Math.floor(i / 2) / 30 % .5, v = skipCoeurDe(skipPouls(e, Math.max(.55, Math.exp(-t / .09)), 1 / 60)); if (i > 300) vus.push(v); }
+    assert.ok(Math.max(...vus) > .85 && Math.min(...vus) < .45, `${Math.min(...vus)} à ${Math.max(...vus)}`);
+    for (let i = 0; i < 300; i++) skipPouls(e, 0, 1 / 60);
+    assert.ok(skipPouls(e, 1, 1 / 60) > .9, 'plein feu dès la première image');
+    assert.ok(skipHaloDe(1, 1) <= 1 && skipHaloDe(1, 1) > skipHaloDe(1, 0) + .3, 'le halo éclate sur le coup');
 });

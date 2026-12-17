@@ -76,6 +76,7 @@
 
   function applyGouts(state) {
     gouts = state || {};
+    window.dispatchEvent(new CustomEvent('boxscreen:gouts', { detail: gouts }));   // Skip danse sur certains morceaux (chambre/skip_danse.js)
     const reaction = gouts.reaction;
     if (reaction && reaction.id !== tasteSeen && !gameForMood() && !lyr.on) {
       tasteSeen = reaction.id;

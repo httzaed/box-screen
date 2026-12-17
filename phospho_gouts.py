@@ -11,6 +11,7 @@ import wrapped
 
 FILE = Path(__file__).with_name("phospho_gouts.json")
 WEEK = 7 * 86400
+SEMAINE_MIN = 5          # écoutes : en dessous, le premier de la semaine n'est pas encore « ton son »
 REFRESH = 60
 REACTION_S = 2.8
 
@@ -41,6 +42,17 @@ def _track(row):
     return {"artist": row["a"], "title": row["ti"], "ak": row["ak"], "tk": row["tk"]}
 
 
+def _meme_morceau(favorite, classes):
+    """Le chouchou rangé sous un nom abîmé (« Cuenta , Shay ») : le même morceau sous son vrai nom (« Cuenta »), sinon None.
+
+    L'ancienne extension YouTube mélangeait les invités (voir titres.py) : Phospho ne reconnaissait plus son morceau.
+    """
+    if not favorite or " , " not in favorite["title"] or any(row["tk"] == favorite["tk"] for row, _ in classes):
+        return None
+    debut = phospho_angles.identity(favorite["artist"], favorite["title"].split(" , ")[0])[1]
+    return next((_track(row) for row, _ in classes if row["tk"] == debut), None)
+
+
 class Gouts:
     def __init__(self, path):
         self.path = path
@@ -55,6 +67,8 @@ class Gouts:
         self.updated_at = None
         self.session = None
         self.affinity = None
+        self.preferes = set()    # les morceaux de Hedi (clés tk) : le plus écouté des 7 derniers jours et celui de toujours
+        self.skip = None         # sur quel morceau Skip danse : "hedi", "phospho" ou None
         self.reaction = None
         self.blush_at = None
 
@@ -98,9 +112,16 @@ class Gouts:
                 data.update(month=month, artiste_du_mois=None, pas_son_truc=None,
                             previous_artist=previous.get("ak") or data.get("previous_artist"))
 
+            classes = _rank(rows, "tk")
+            semaine = [x for x in _rank([row for row in rows if row["t"] > now - WEEK], "tk") if x[1] >= SEMAINE_MIN]
+            self.preferes = {x[0][0]["tk"] for x in (semaine, classes) if x}
             favorite = data.get("chouchou")
+            repare = _meme_morceau(favorite, classes)
+            if repare:
+                favorite = data["chouchou"] = {**repare, "at": favorite["at"]}
+                self.session = None
             if not favorite or now - favorite["at"] >= WEEK:
-                pool = _rank(rows, "tk")[1:9]
+                pool = classes[1:9]
                 options = [_track(row) for row, _ in pool]
                 alternate = [row for row in options if not favorite or row["tk"] != favorite["tk"]]
                 if options:
@@ -158,11 +179,12 @@ class Gouts:
     def observe(self, now, track):
         with self.lock:
             if not track or not track.get("playing"):
-                self.affinity = None
+                self.affinity = self.skip = None
                 return
             identity = phospho_angles.identity(track["artist"], track["title"])
             session = (identity[1], track["started_at"])
             self.affinity = self.relation(track["artist"], track["title"])
+            self.skip = "phospho" if self.affinity == "chouchou" else "hedi" if identity[1] in self.preferes else None
             if self.session == session:
                 return
             self.session = session
@@ -191,6 +213,7 @@ class Gouts:
                       and now - reaction["at"] < REACTION_S)
             return {key: self.data.get(key) for key in ("chouchou", "artiste_du_mois", "pas_son_truc")} | {
                 "affinite": self.affinity,
+                "skip": self.skip,
                 "reaction": {"id": reaction["id"], "elapsed_ms": round((now - reaction["at"]) * 1000)}
                 if active else None,
                 "rougit": self.blush_at if self.blush_at is not None and now - self.blush_at < 2 else None,

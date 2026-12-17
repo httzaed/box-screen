@@ -4,8 +4,8 @@ YAWS=[math.radians(-75+7.5*i) for i in range(14)]     # angles de la tete dans l
 PITCH=[.02,.15,.28,.41]
 def monter(m):
     """corps sans tete, tete posee a part (une seule fois), cou refait a chaque pose"""
-    P=pose_piece(0); vraie=corps.tete; corps.tete=lambda *a,**k:None
-    cp=ajoute(lambda:skip(m,P,.0013,.0034,.0028)); corps.tete=vraie
+    P=pose_piece(0); vraie=corps.tete; corps.tete=lambda *a,**k:None; vcou=corps.cou; corps.cou=lambda *a,**k:None   # le cou vient avec la tete : sinon il y en a deux
+    cp=ajoute(lambda:skip(m,P,.0013,.0034,.0028)); corps.tete=vraie; corps.cou=vcou
     M0=Matrix.Scale(1.27,4); av=set(bpy.data.objects); tete(m,M0,.0013,eye_open=.66); tt=[o for o in bpy.data.objects if o not in av]; bpy.context.view_layer.update()
     base={o.name:(M0.inverted()@o.matrix_world) for o in tt}; return P,cp,tt,base
 def poser_tete(m,P,tt,base,tot,pitch):

@@ -53,7 +53,7 @@
     if (!i) { skBToiles.forEach(cv => cv.getContext('2d').clearRect(0, 0, S.l, S.h)); return; }
     const c = {};
     SKIP.couches.forEach((k, n) => { c[k] = skipBout(skB.pl, i * S.l, n * S.h, S.l, S.h); });
-    [d => skipPeindre(c, skT, SK_FEU[0], d), d => skipPeindre(c, skT, SK_FEU[1], d), d => skipLumiere(c.lum, skT, d)].forEach((f, k) => {
+    [d => skipPeindre(c, skT, SK_FEU[0], d, S), d => skipPeindre(c, skT, SK_FEU[1], d, S), d => skipLumiere(c.lum, skT, d)].forEach((f, k) => {
       const cx = skBToiles[k].getContext('2d'), im = cx.createImageData(S.l, S.h);
       f(im.data); cx.putImageData(im, 0, 0);
     });

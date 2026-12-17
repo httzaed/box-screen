@@ -30,7 +30,7 @@ def render(path,w,h,spp=64,exposure=0,denoise=True):
     s=bpy.context.scene; s.render.engine='CYCLES'; c=s.cycles; c.device=carte(s); c.samples=spp; c.use_adaptive_sampling=True; c.adaptive_threshold=.02
     c.max_bounces=6; c.diffuse_bounces=2; c.glossy_bounces=5; c.transmission_bounces=4; c.caustics_reflective=False; c.caustics_refractive=False; c.sample_clamp_indirect=4; c.sample_clamp_direct=0
     c.use_denoising=denoise
-    if denoise: c.denoiser='OPENIMAGEDENOISE'; c.denoising_input_passes='RGB_ALBEDO_NORMAL'
+    if denoise: c.denoiser='OPENIMAGEDENOISE'; c.denoising_input_passes='RGB_ALBEDO_NORMAL'; c.denoising_use_gpu=c.device=='GPU'
     s.render.resolution_x=w; s.render.resolution_y=h; s.render.resolution_percentage=100; s.render.use_persistent_data=True
     s.view_settings.view_transform='Raw' if False else 'Standard'; s.view_settings.exposure=exposure
     s.render.image_settings.file_format='OPEN_EXR'; s.render.image_settings.color_depth='16'; s.render.filepath=path; s.render.threads_mode='AUTO'

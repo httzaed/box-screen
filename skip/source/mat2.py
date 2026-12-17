@@ -29,5 +29,5 @@ def mats2(acc=PINK,k=1.0):
     m['pupil']=emit('pupil',tuple(c*.6+.4 for c in acc),20*k)
     m['lame1']=alu('lame1',(.36,.372,.40),.27,.012,.08,(30,30,1)); m['lame2']=alu('lame2',(.17,.178,.20),.24,.012,.08,(30,30,1))
     m['oeil']=emit('oeil',tuple(c*.86+.14*w for c,w in zip(acc,(.9,.55,1.))),15*k)
-    m['marque']=emit('marque',(.86,.94,1),2.2); m['acc']=acc
+    m['marque']=emit('marque',(.86,.94,1),6.0); m['acc']=acc
     return m

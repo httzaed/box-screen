@@ -116,15 +116,14 @@ def torse(m,T,res=.0027):
         p=coque(d,pec,.0080-au*.02,.0075,.0034); p=sub(p,np.maximum(np.maximum(np.abs(g.x)-.0016,H*0-1),-(d+.02)),.0020)
         p=sub(p,np.maximum(np.abs(z-2.085-.62*(au-.07))-.0016,np.maximum(-(d+.01),.055-au)),.0016)
         p=sillon(p,Hb-.0400,d,.0040,.0015); p=sillon(p,np.maximum(poly(au,z,[(.072,2.110),(.080,2.222),(.106,2.232),(.118,2.190),(.120,2.120)]),-1),d,.0030,.0013)
-        for i in range(4): p=sub(p,np.maximum(np.maximum(np.abs(z-(2.200-.016*i)+.4*(au-.098))-.0024,np.abs(au-.099)-.011),-(d-.0020)),.0014)
         O['ti'].append(p)
         # entonnoir : anneaux en forme de coeur, de plus en plus profonds
-        for i in range(6): O[('poli','gun','ti','gun','acier','gun')[i]].append(np.where(fr,smax(np.abs(Hb-(.0200-.0098*i))-.0040,np.abs(d+.004+.0088*i)-.0075,.0016),1.))
+        for i in range(3): O[('poli','gun','ti')[i]].append(np.where(fr,smax(np.abs(Hb-(.0200-.0175*i))-.0056,np.abs(d+.004+.0150*i)-.0075,.0018),1.))
         # clavicules / col
         for (a,b,o,mm) in((2.270,2.292,.004,'acier'),(2.298,2.318,.002,'ti'),(2.324,2.342,.0,'acier')): O[mm].append(coque(d,np.maximum(a+.12*au-z,z-b-.12*au),o,.005,.0022))
         # flancs et ventre : lames qui se recouvrent
         for i in range(6):
-            z0=1.905-.037*i; q=(z-(z0-.42*(.09-au)*np.where(au<.09,1,.35)))/.034; reg=np.maximum(np.maximum((np.abs(q)-.5)*.034+.0018,.0125-au),au-(.150-.006*i)); reg=np.maximum(reg,-(Hb-.034))
+            z0=1.872-.037*i; q=(z-(z0+.42*(.09-au)*np.where(au<.09,1,.35)))/.034; reg=np.maximum(np.maximum((np.abs(q)-.5)*.034+.0018,.0125-au),au-(.150-.006*i)); reg=np.maximum(reg,-(Hb-.034))
             O['ti' if i%2==0 else 'acier'].append(coque(d,reg,.0040-.0060*(q+.5)+.001,.0046,.0020))
         reg=np.maximum(np.abs(u)-.0085,np.abs(((z-1.68)/.027)%1-.5)*.027-.0110); reg=np.maximum(np.maximum(reg,1.69-z),z-1.880); O['poli'].append(coque(d,np.where(fr,reg,1),.0030,.0050,.0018))
         # dos : omoplates, lames, colonne
@@ -135,10 +134,13 @@ def torse(m,T,res=.0027):
         # cotes sous les bras
         cs=poly(au,z,[(.137,2.195),(.178,2.215),(.176,2.110),(.158,2.020),(.138,2.040)]); O['acier'].append(coque(d,cs,.0030,.005,.0026))
         # bassin
-        bv=poly(au,z,[(-.03,1.612),(.030,1.622),(.095,1.655),(.120,1.640),(.112,1.585),(.066,1.540),(.030,1.478),(-.03,1.464)]); p=coque(d,bv,.0075,.0070,.0034); p=sillon(p,poly(au,z,[(-.03,1.594),(.026,1.602),(.084,1.630),(.100,1.622),(.092,1.590),(.056,1.554),(.022,1.500),(-.03,1.490)]),d,.0032); O['ti'].append(p)
+        bv=poly(au,z,[(-.03,1.612),(.030,1.622),(.095,1.655),(.120,1.640),(.112,1.585),(.066,1.540),(.030,1.478),(-.03,1.464)]); p=coque(d,bv,.0075,.0070,.0034); p=sillon(p,poly(au,z,[(-.03,1.594),(.026,1.602),(.084,1.630),(.100,1.622),(.092,1.590),(.056,1.554),(.022,1.500),(-.03,1.490)]),d,.0032)
+        for zc in(1.575,1.535): p=sub(p,np.maximum(np.abs(z-zc-.30*au)-.0022,-(d+.012)),.0014)
+        O['gun'].append(p)
         bh=poly(au,z,[(.130,1.650),(.215,1.668),(.290,1.655),(.290,1.560),(.230,1.500),(.180,1.530),(.128,1.590)]); O['acier'].append(coque(d,bh,.0050,.006,.003))
         # filets de lumiere : bord du coeur
         O['lumd'].append(np.where(fr,np.maximum(np.abs(Hb-.0262)-.0010,np.abs(d+.0030)-.0016),1.))
+        O['lumd'].append(np.where(fr,np.maximum(np.maximum(np.abs(g.x)-.0019,np.abs(d+.0012)-.0020),np.maximum(2.150-z,z-2.300)),1.))
         return {q_:a_.d for q_,a_ in O.items()}
     construire(champs,(-.31,-.235,1.43),(.31,.235,2.40),res,m,'torse',T)
     # le coeur
@@ -177,10 +179,40 @@ def epaule(c,s,m,T,res=.0021,k=1.,inc=-.20):
             o=g.mesh(q,m[key],'epaule',M)
             if s<0: o.data.flip_normals()
     ax=(M.to_3x3()@V((1,0,0))).normalized(); turbine(V(c)+ax*.080*k,ax,.049*k,m,.026*k,20)
+def epauliere(c,s,m,T):
+    """grandes epaulieres : quatre plaques epaisses qui epousent l epaule et descendent vers l exterieur, l attache de la cape devant"""
+    R=T.to_3x3(); C=V(c); q=lambda x,z,y=0: C+R@V((s*x,y,z))
+    for i in range(4):
+        e=.016*i
+        p0=q(-.120+.010*i,.150-.030*i); p1=q(-.010,.205-.028*i); p2=q(.175+e,.135-.040*i); p3=q(.215+e,-.035-.055*i)
+        lame((p0,p1,p2,p3),.168+.010*i,m,'ti' if i%2==0 else 'acier',ep=.0085,n=34,seg=(0,.55,1.0),out=(R@V((s*.55,0,1))).normalized())
+    for k in(-1,1): lame((q(.040,.175,k*.075),q(.150,.150,k*.090),q(.200,.040,k*.090),q(.218,-.030,k*.085)),.022,m,'poli',ep=.0050,n=20,seg=(0,1.0),out=(R@V((s*.55,0,1))).normalized())
+    a=q(.010,.150,-.110); n=(R@V((s*.15,-.75,.65))).normalized()
+    lathe([(0,.030),(.25,.032),(.75,.032),(1,.026)],a-n*.006,a+n*.012,m['poli'],48); lathe([(0,.018),(1,.018)],a+n*.012,a+n*.016,m['lum'],48); lathe([(0,.010),(1,.010)],a+n*.016,a+n*.020,m['gun'],32)
+    return a
+def col(m,T):
+    """col haut en lames autour du bas du cou, ouvert devant sur le filet de lumiere"""
+    t=lambda p:T@V(p)
+    for j,an in enumerate(range(44,317,26)):
+        a=math.radians(an); u=V((math.sin(a),-math.cos(a),0)); r0,r1=.118,.080
+        b=t((u.x*r0,.018+u.y*r0*.92,2.300)); h=t((u.x*r1*1.08,.018+u.y*r1,2.505))
+        lame((b,b.lerp(h,.40)+V((0,0,.01)),h-V((0,0,.03))+(T.to_3x3()@u)*.006,h),.058,m,'ti' if j%2==0 else 'acier',ep=.0040,n=20,seg=(0,1.0),out=(T.to_3x3()@u).normalized())
+    for an in(44,316):
+        a=math.radians(an); u=V((math.sin(a),-math.cos(a),0)); rod(t((u.x*.122,.018+u.y*.112,2.300)),t((u.x*.086,.018+u.y*.080,2.507)),.0018,m['lum'])
+def cou(m,P):
+    """le cou (suit la tete) : vertebres, cables, verins, filet de lumiere devant"""
+    T=P['T']; t=lambda p:T@V(p); H=P['tete']@ELARGIR; a=t((0,.020,2.335)); b=H@V((0,.055,-.105)); n=9
+    for i in range(n):
+        p,q=a.lerp(b,i/n),a.lerp(b,(i+1)/n); r=.047-.0010*i; lathe([(0,r*.80),(.14,r),(.46,r),(.56,r*.84),(.92,r*.84),(1,r*.78)],p,q,m['acier' if i%2 else 'gun'],72)
+    for s in(-1,1):
+        for q in range(5):
+            an=.35+q*.52; tube([t((s*math.sin(an)*.088,.018-math.cos(an)*.078,2.328)),a.lerp(b,.45)+V((s*math.sin(an)*.062,-math.cos(an)*.058,0)),H@V((s*math.sin(an)*.050,.045-math.cos(an)*.052,-.100)),H@V((s*math.sin(an)*.046,.050-math.cos(an)*.045,-.06))],.0072 if q%2==0 else .0054,m['cable'] if q%2==0 else m['poli'],res=12)
+        verin(t((s*.105,.075,2.30)),H@V((s*.050,.095,-.075)),.0085,m,.5)
+    tube([t((0,-.150,2.300)),t((0,-.112,2.335)),a.lerp(b,.40)+V((0,-.052,0)),a.lerp(b,.80)+V((0,-.050,0)),H@V((0,-.010,-.118))],.0026,m['lum'],res=8)
 def pied(an,s,m,yaw):
-    M=Matrix.Translation((an.x,an.y,0))@Matrix.Rotation(yaw,4,'Z')@Matrix.Scale(1.14,4); g=Grid((-.075,-.215,-.002),(.075,.105,.135),.0020); x,y,z=g.x,g.y,g.z
-    wy=np.interp(y,[-.21,-.17,-.10,-.02,.06,.10],[.020,.043,.050,.040,.034,.022]); hy=np.interp(y,[-.21,-.15,-.08,-.01,.05,.10],[.018,.038,.062,.095,.088,.050])
-    d=((np.abs(x)/wy)**2.4+(np.maximum(z,0)/hy)**2.4)**(1/2.4)-1; d=(d*.032).astype(np.float32)*np.ones_like(z); d=smax(d,np.maximum(-.205-y,y-.095),.008); d=smax(d,.003-z,.002)
+    M=Matrix.Translation((an.x,an.y,0))@Matrix.Rotation(yaw,4,'Z')@Matrix.Diagonal((1.10,1.34,1.10,1)); g=Grid((-.075,-.215,-.002),(.075,.105,.135),.0020); x,y,z=g.x,g.y,g.z
+    wy=np.interp(y,[-.21,-.17,-.10,-.02,.06,.10],[.010,.036,.050,.042,.036,.026]); hy=np.interp(y,[-.21,-.15,-.08,-.01,.05,.10],[.018,.038,.062,.095,.088,.050])
+    d=((np.abs(x)/wy)**4+(np.maximum(z,0)/hy)**4)**(1/4)-1; d=(d*.032).astype(np.float32)*np.ones_like(z); d=smax(d,np.maximum(-.205-y,y-.095),.008); d=smax(d,.003-z,.002)
     O={'gun':[d+.006],'ti':[],'acier':[],'poli':[]}
     for i,(a,b) in enumerate(((-.212,-.142),(-.138,-.096),(-.092,-.052),(-.048,-.006))):
         reg=np.maximum(np.maximum(a-y-.35*np.abs(x),y-b+.35*np.abs(x)),.011-z); p=smax(np.abs(d+.0015-.0012*i)-.0045,reg,.0020)
@@ -221,8 +253,9 @@ def lame(pts,larg,m,key,ep=.0035,n=40,seg=(.0,.30,.62,1.0),out=V((0,1,0))):
 
 def pose_base():
     P=dict(T=Matrix.Identity(4)); P['hanche']=[(-.112,.005,1.505),(.112,.005,1.505)]; P['genou']=[(-.150,-.045,.835),(.140,-.005,.835)]; P['cheville']=[(-.172,.035,.125),(.150,.060,.125)]; P['yaw']=[-.30,.16]
-    P['coude']=[(-.432,.045,1.765),(.432,.045,1.765)]; P['poignet']=[(-.492,-.110,1.420),(.492,-.110,1.420)]; P['av_bras']=[(-.75,-.65,0),(.75,-.65,0)]
-    P['main']=[dict(d=(-.10,-.22,-1),p=(.55,-.85,0),c=(.10,.16,.14)),dict(d=(.10,-.22,-1),p=(-.55,-.85,0),c=(.10,.16,.14))]
+    P['T']=Matrix.Translation((0,0,1.50))@Matrix.Rotation(-.030,4,'Y')@Matrix.Rotation(.035,4,'Z')@Matrix.Translation((0,0,-1.50))
+    P['coude']=[(-.410,.060,1.772),(.440,.020,1.758)]; P['poignet']=[(-.428,-.030,1.420),(.505,-.150,1.440)]; P['av_bras']=[(-.80,-.55,0),(.70,-.72,0)]
+    P['main']=[dict(d=(-.04,-.10,-1),p=(.80,-.55,0),c=(.42,.62,.56),po=(.40,.34,.30)),dict(d=(.12,-.26,-1),p=(-.55,-.85,0),c=(.08,.13,.11))]
     P['tete']=Matrix.Translation((0,-.052,2.690))@Euler((.02,0,0)).to_matrix().to_4x4()@Matrix.Scale(1.27,4); P['manteau']=manteau_debout; return P
 def skip(m,P,rt=.0013,rc=.0027,rm=.0021):
     T=P['T']; t=lambda p:T@V(p); R3=T.to_3x3()
@@ -240,21 +273,15 @@ def skip(m,P,rt=.0013,rc=.0027,rm=.0021):
         pied(a,s,m,P['yaw'][k])
         c=t((s*.305,.006,2.196)); e,w=[V(P[q][k]) for q in('coude','poignet')]; sphere(c,.078,m['gun']); lathe([(0,.060),(.4,.060),(.45,.066),(.9,.066),(1,.060)],t((s*.235,.004,2.195)),c,m['acier'],64)
         membre('bras',c.lerp(e,.12),c.lerp(e,.94),V(P['av_bras'][k]),m,rm); membre('avant',e.lerp(w,.06),e.lerp(w,.985),V(P['av_bras'][k]),m,rm)
-        cx=(c-e).cross(w-e); cx=cx.normalized() if cx.length>.01 else V((s,0,0)); articulation(e,cx,.044,.090,m); epaule(c+R3@V((s*.012,0,.012)),s,m,T,rm,.94)
+        cx=(c-e).cross(w-e); cx=cx.normalized() if cx.length>.01 else V((s,0,0)); articulation(e,cx,.044,.090,m); epaule(c+R3@V((s*.004,0,-.010)),s,m,T,rm,.74); attache=epauliere(c,s,m,T)
+        if P['manteau']: tube([attache+(R3@V((s*.02,.01,-.01))),attache+(R3@V((s*.06,.12,-.03))),t((s*.30,.165,2.262))],.0060,m['poli'],res=12)
         h_=P['main'][k]; main(w,h_['d'],h_['p'],m,h_['c'],h_.get('sp',.10),h_.get('po',(.30,.22,.18)),h_.get('s',-s),h_.get('k',1.12))
         tube([t((s*.20,.145,2.15)),c+V((s*.0,.110,-.07)),c.lerp(e,.55)+V((0,.078,0)),e+V((0,.062,.0)),e.lerp(w,.35)+V((0,.060,0))],.0075,m['cable'])
-    # cou
-    H=P['tete']; a=t((0,.020,2.335)); b=H@V((0,.055,-.105)); n=9
-    for i in range(n):
-        p,q=a.lerp(b,i/n),a.lerp(b,(i+1)/n); r=.047-.0010*i; lathe([(0,r*.80),(.14,r),(.46,r),(.56,r*.84),(.92,r*.84),(1,r*.78)],p,q,m['acier' if i%2 else 'gun'],72)
-    for s in(-1,1):
-        for q in range(5):
-            an=.35+q*.52; tube([t((s*math.sin(an)*.088,.018-math.cos(an)*.078,2.328)),a.lerp(b,.45)+V((s*math.sin(an)*.062,-math.cos(an)*.058,0)),H@V((s*math.sin(an)*.050,.045-math.cos(an)*.052,-.100)),H@V((s*math.sin(an)*.046,.050-math.cos(an)*.045,-.06))],.0072 if q%2==0 else .0054,m['cable'] if q%2==0 else m['poli'],res=12)
-        verin(t((s*.105,.075,2.30)),H@V((s*.050,.095,-.075)),.0085,m,.5)
+    cou(m,P); H=P['tete']                                       # plus de col() : Hedi l a trouve horrible (17 decembre)
     tete(m,H,rt,eye_open=P.get('oeil',.50),regard=P.get('regard',(0,0)))
     if P.get('aureole',True): aureole(m,H@Matrix.Translation((0,.155,.030))@Matrix.Rotation(.0,4,'X'),tour=P.get('tour',.68))
     if P.get('aureole',True):
-        for a_ in(0.9,-0.9,math.pi): d_=V((math.sin(a_),0,math.cos(a_))); C=V((0,.155,.030)); rod(H@(C+d_*.085+V((0,-.02,0))),H@(C+d_*.2640),.0040,m['poli'])
+        for a_ in(math.pi,): d_=V((math.sin(a_),0,math.cos(a_))); C=V((0,.155,.030)); rod(H@(C+d_*.085+V((0,-.02,0))),H@(C+d_*.2640),.0040,m['poli'])
     if P['manteau']:
         for s in(-1,1):
             for i in range(9):
