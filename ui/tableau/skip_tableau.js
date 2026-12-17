@@ -10,6 +10,7 @@
    rien), et oubliées 30 s après. Une alerte ou un fichier inspecté : il s'arrête net.
    Il suit Phospho des yeux sur le dashboard, te regarde si tu passes la souris sur lui, son cœur bat avec les basses,
    son auréole fait un tour par morceau, coup de noir avant un drop. Clic : morceau suivant.
+   Il chante (skip_voix.js joue le son, même chambre fermée) : son cœur et ses yeux suivent sa voix, et il te regarde.
    Un téléchargement analysé : il balaie sa main et le fichier apparaît en hologramme (skip_geste.js, skip_fichier.js).
    Windows Defender (SSE « skip_garde ») : son état est écrit en bas, couleur d'alerte en cas de menace, et un clic
    ouvre alors Sécurité Windows. Arrêté quand le dashboard n'est pas à l'écran.
@@ -328,8 +329,10 @@
     if (niveau > .03) son = now;
     const silence = calme || now - son > 1000;
     repos += ((silence ? 1 : 0) - repos) * (1 - Math.exp(-dt / (silence ? .6 : .05)));
+    const voix = K.parle();                                           // la force de sa voix (0 à 1), null quand il se tait
+    if (voix !== null) { toiFin = now + 900; prochain = Math.max(prochain, now + 9000); }
     danser(now);
-    const b = K.rythme(now), noir = !calme && garde.etat === 'calme' && !D.etat && !tient() && K.coupure(struct.d, (now - struct.t) / 1000);
+    const b = K.rythme(now), noir = !calme && garde.etat === 'calme' && !D.etat && !tient() && voix === null && K.coupure(struct.d, (now - struct.t) / 1000);
     if (noir !== eteint) { eteint = noir; corps.classList.toggle('sk-eteint', noir); }
     if (!noir) { if (garde.etat !== 'calme' || tient()) arreter(); else if (!D.etat) bouger(now, b); }
     if (!noir && !D.etat && now - pasA > 48) {
@@ -344,10 +347,10 @@
       tourneA = now; cran = -1; aureole(K.SKG.ARC, tourne);
     }
     phase = (phase + dt * (garde.etat === 'menace' || pres ? 112 : 58) / 60) % 1;
-    const bat = .7 + .3 * K.bat(phase), coeur = noir ? 0 : calme ? .8 : alerte() ? .5 + .5 * K.bat(phase) : repos * bat + (1 - repos) * (.5 + .5 * env);
+    const bat = .7 + .3 * K.bat(phase), coeur = noir ? 0 : calme ? .8 : voix !== null ? .35 + .65 * voix : alerte() ? .5 + .5 * K.bat(phase) : repos * bat + (1 - repos) * (.5 + .5 * env);
     if (now > cligne + 130) { cligne = 0; if (!calme && !noir && !alerte() && Math.random() < dt / 5) cligne = now; }
-    const cleVu = coeur.toFixed(2) + (cligne ? 'f' : 'o');
-    if (cleVu !== vu) { vu = cleVu; cLum.style.opacity = cDanseLum.style.opacity = cBrasLum.style.opacity = coeur.toFixed(2); cHalo.style.opacity = (coeur * .5).toFixed(2); cYeux.style.opacity = cligne ? 0 : 1; }
+    const yeux = (voix !== null && !calme ? .45 + .55 * voix : cligne ? 0 : 1).toFixed(1), cleVu = coeur.toFixed(2) + yeux;
+    if (cleVu !== vu) { vu = cleVu; cLum.style.opacity = cDanseLum.style.opacity = cBrasLum.style.opacity = coeur.toFixed(2); cHalo.style.opacity = (coeur * .5).toFixed(2); cYeux.style.opacity = yeux; }
     const o = (.75 * Math.exp(-(now - M.choc) / 170)).toFixed(2);
     if (o !== M.chocVu) { M.chocVu = o; choc.style.opacity = o; }
     if (noir) return;                                                 // figé pendant le coup de noir
@@ -396,7 +399,7 @@
   prise.addEventListener('pointerleave', () => { oeil = false; });
   window.addEventListener('boxscreen:beat', () => { arcs.elan = Math.min(1, arcs.elan + .55); });
   window.addEventListener('boxscreen:structure', e => { const d = e.detail; struct = { d: d && d.ok ? d : null, t: performance.now() }; });
-  window.addEventListener('boxscreen:skip_dit', () => { toiFin = performance.now() + 6000; });
+  window.addEventListener('boxscreen:skip_dit', () => { toiFin = performance.now() + 2000; });   // le temps que le son arrive ; ensuite, tant qu'il chante
   window.addEventListener('boxscreen:skip_garde', e => surGarde(e.detail));
   async function lireGarde() {
     if (document.hidden) return;

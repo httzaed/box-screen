@@ -181,4 +181,4 @@
   Object.assign(skipCalcul, { SKM, SKM_NOMS, SKD, ANNEAU: SKIP_ANNEAU, traits: skipTraits, planche: skipLirePlanche, bout: skipBout, toile: skToile,
     mouvOu: skMouvOu, pied: skPied, piedLumiere: skPiedLumiere, rythme: skipRythme, souffle: skSouffleOu, anneauTourne: skAnneauTourne,
     danseQui: () => skD.qui, danseNom: skDanseNom, danseEntre: skDanseEntre, danseDebut: skDanseDebut, danseSuite: skDanseSuite, danseDit: skipDanseDit,
-    SKB, SKG, gesteOu: skGesteOu, lit: skipLit, balaye: skipBalaye, holo: skHolo });
+    SKB, SKG, gesteOu: skGesteOu, lit: skipLit, balaye: skipBalaye, holo: skHolo, parle: skipParle });

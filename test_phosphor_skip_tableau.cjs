@@ -93,3 +93,9 @@ test('le fichier inspecté : le même hologramme que la chambre, et il s\'arrêt
     assert.ok(/const occupe = \(\) => garde\.etat !== 'calme' \|\| tient\(\)/.test(bloc), 'ni pied, ni danse, ni coucou pendant ce temps');
     assert.ok(bloc.includes("/^[a-z0-9]{1,7}$/.test(d.objet || '')"), 'une extension, jamais un nom de fichier');
 });
+
+test('il chante : son cœur et ses yeux suivent sa voix, il te regarde, et pas de coup de noir', () => {
+    assert.ok(bloc.includes('const voix = K.parle();') && bloc.includes('.35 + .65 * voix') && bloc.includes('.45 + .55 * voix'));
+    assert.ok(/const b = .*voix === null && K\.coupure\(/.test(bloc));
+    assert.ok(!bloc.includes('/skip/voix/'), 'le son n\'est joué qu\'une fois, par la chambre');
+});
