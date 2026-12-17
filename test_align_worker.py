@@ -150,7 +150,7 @@ class Extraits(unittest.TestCase):
 
         with patch.object(worker, "run_one", side_effect=one), patch.object(worker, "analyse_prete", return_value=False):
             worker.run(stop)
-        self.assertEqual(calls, ["mixage", "extraits", "align"])
+        self.assertEqual(calls, ["mixage", "extraits", "skip", "align"])
 
     def test_extraits_puis_analyse_puis_karaoke(self):
         import threading
@@ -165,7 +165,7 @@ class Extraits(unittest.TestCase):
 
         with patch.object(worker, "run_one", side_effect=one), patch.object(worker, "analyse_prete", return_value=True):
             worker.run(stop)
-        self.assertEqual(calls, ["mixage", "extraits", "analyse", "align"])
+        self.assertEqual(calls, ["mixage", "extraits", "skip", "analyse", "align"])
 
     def test_une_analyse_passe_avant_le_karaoke(self):
         import threading
@@ -180,7 +180,13 @@ class Extraits(unittest.TestCase):
 
         with patch.object(worker, "run_one", side_effect=one), patch.object(worker, "analyse_prete", return_value=True):
             worker.run(stop)
-        self.assertEqual(calls, ["mixage", "extraits", "analyse"])
+        self.assertEqual(calls, ["mixage", "extraits", "skip", "analyse"])
+
+    def test_skip_refuse_une_autre_version(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(worker, "download_audio", return_value=("x", "autreversio")), \
+                patch("builtins.print"):
+            worker.compute({"kind": "skip", "video_id": "abcdefghijk", "artist": "A", "title": "T"}, d)
+            self.assertIn("plus sur YouTube", json.loads(Path(d, "result.json").read_text(encoding="utf-8"))["error"])
 
     def test_analyse_ecrit_le_fichier(self):
         with tempfile.TemporaryDirectory() as directory:

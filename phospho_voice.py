@@ -30,7 +30,7 @@ SUITE_SECONDS = (2, 15)          # durée permise pour la fenêtre de réponse
 # Après ces commandes, pas de fenêtre de réponse : elles n'appellent pas de suite
 SUITE_SANS = {"cache_toi", "bonne_nuit", "suivant", "precedent", "pause", "lecture", "volume_plus", "volume_moins",
               "paroles_on", "paroles_off", "traduction_on", "traduction_off", "minuteur_annuler", "oui_vas_y",
-              "blind_test", "classement", "regarder_ecran"}
+              "blind_test", "classement", "regarder_ecran", "prendre_photo"}
 try:
     settings = {**defaults, **json.loads(FILE.read_text(encoding="utf-8"))}
 except (OSError, ValueError):
@@ -59,6 +59,12 @@ note = ""
 hide_after_reply = False
 announcements = []               # phrases à dire sans question (fin de minuteur), prises par le worker
 annonce = {"jusqua": 0.0}        # le worker lit une annonce jusqu'à cette heure (monotonic) : la musique baisse
+skip_parle = {"jusqua": 0.0}     # Skip parle jusqu'à cette heure (skip_voix.py) : la musique baisse aussi
+# Les annonces données au worker et pas encore finies (numéro → heure limite), et celles que Hedi a coupées d'un clic.
+# Le worker peut en avoir plusieurs d'avance : il demande pour chacune s'il peut encore la lire.
+en_route = {}
+annulees = set()
+EN_ROUTE_MAX = 180               # sans nouvelles depuis 3 min (worker relancé) : oubliée
 ANNONCE_MAX = 45                 # une annonce dont la fin n'arrive pas ne garde pas la musique basse plus longtemps
 # Mot de réveil : état vu par le worker, et compteurs du jour (jamais le texte entendu)
 wake = {"seen": -10.0, "listening": False, "model": False, "error": "", "day": "", "ok": 0, "faux": 0}
@@ -187,6 +193,15 @@ def _invite():
         return False
 
 
+def _attend_accord():
+    """Phospho vient de demander à un pote s'il veut être sur la photo (phospho_vue) : le micro reste ouvert."""
+    try:
+        import phospho_vue
+        return phospho_vue.attend_accord()
+    except Exception:
+        return False
+
+
 def _warm_llm():
     """Prépare Ollama pendant que Hedi parle, au cas où la question demanderait une réponse libre."""
     try:
@@ -206,15 +221,19 @@ def reset(message=""):
 
 
 def couper():
-    """Un clic sur Phospho pendant une conversation : il arrête tout (écoute, réflexion ou voix), sans rouvrir le
-    micro. Renvoie False s'il n'y a rien à arrêter. Pendant le blind test, le micro reste au jeu.
-    Le worker s'en rend compte seul : son prochain « check » lui dit que la demande n'existe plus."""
+    """Un clic sur Phospho : il se tait. Pendant une conversation, il arrête tout (écoute, réflexion ou voix), sans
+    rouvrir le micro. Sinon, il coupe ce qu'il dit tout seul (briefing, ménage, radio...) et renvoie "annonce".
+    Renvoie False s'il n'y a rien à arrêter. Pendant le blind test, le micro reste au jeu.
+    Le worker s'en rend compte seul : son prochain « check » (ou « annonce ») lui dit d'arrêter."""
     with lock:
-        if not valid() or ticket == quiz["ticket"]:
+        if not valid():
+            return "annonce" if _couper_skip() else _couper_annonces()
+        if ticket == quiz["ticket"]:
             return False
         stopped, hide = ticket, hide_after_reply
         coupe["ticket"] = stopped
         reset()
+        _couper_skip()
         import phospho_memory
         phospho_memory.couper_bulle(stopped)
         if hide:                                        # « cache-toi » : il se cache quand même
@@ -223,13 +242,43 @@ def couper():
         return True
 
 
+def _couper_skip():
+    """Skip parlait : il se tait, et Phospho ne traduit pas (skip_voix.py)."""
+    if time.monotonic() >= skip_parle["jusqua"]:
+        return False
+    import skip_voix
+    return skip_voix.couper()
+
+
+def _couper_annonces():
+    """Sous lock. Coupe l'annonce qu'il lit et celles qui attendent. "annonce", ou False s'il ne disait rien."""
+    now = time.monotonic()
+    for n in [n for n, fin in en_route.items() if now > fin]:
+        del en_route[n]
+        annulees.discard(n)
+    actives = [n for n in en_route if n not in annulees]
+    if not actives and not announcements:
+        return False
+    annulees.update(actives)
+    announcements.clear()
+    annonce["jusqua"] = 0.0                              # la musique remonte tout de suite
+    import phospho_memory
+    phospho_memory.couper_annonce()
+    try:
+        import phospho_radio
+        phospho_radio.voix_coupee()                      # la radio remonte aussi le son de YouTube
+    except Exception as exc:
+        print(f"[Radio] {type(exc).__name__}: {exc}", flush=True)
+    return "annonce"
+
+
 def occupe():
     """Phospho t'écoute, réfléchit, te répond ou lit une annonce : la musique baisse (phospho_sourdine.py).
     Léger (lu 7 fois par seconde) : pas de valid(), seulement l'état."""
     with lock:
         now = time.monotonic()
         return bool(ticket and phase in ("demandé", "écoute", "réflexion", "réponse") and now <= deadline) \
-            or now < annonce["jusqua"]
+            or now < annonce["jusqua"] or now < skip_parle["jusqua"]
 
 
 def valid():
@@ -318,7 +367,9 @@ def command(action, body, read_music):
                 if expires_at is not None and (time.time() >= expires_at or not settings["spoken"] or _competitive()):
                     continue
                 import phospho_humeur
-                return {**order, "voice": settings["voice"], "radio": settings["radio"],
+                numero = secrets.token_hex(8)
+                en_route[numero] = time.monotonic() + EN_ROUTE_MAX
+                return {**order, "annonce": numero, "voice": settings["voice"], "radio": settings["radio"],
                         "volume": settings["volume"], "length_scale": phospho_humeur.voice_speed()}
             return {}
         if action == "wake_ok":
@@ -345,9 +396,17 @@ def command(action, body, read_music):
             lock.notify_all()
             return {"id": ticket, "s": seconds}
         if action == "annonce":
-            # Le worker lit une annonce (debut) ou a fini (fin) : la musique baisse pendant ce temps
-            annonce["jusqua"] = time.monotonic() + ANNONCE_MAX if body.get("etat") == "debut" else 0.0
-            return {"ok": True}
+            # Le worker lit une annonce (debut) ou a fini (fin) : la musique baisse pendant ce temps.
+            # Avant de la fabriquer (attente) et pendant qu'il la lit (lecture), il demande si Hedi l'a coupée.
+            numero, moment = str(body.get("id") or ""), body.get("etat")
+            permis = numero not in annulees
+            if moment == "debut" and permis:
+                annonce["jusqua"] = time.monotonic() + ANNONCE_MAX
+            elif moment == "fin":
+                annonce["jusqua"] = 0.0
+                en_route.pop(numero, None)
+                annulees.discard(numero)
+            return {"ok": permis}
         if action == "wake":
             if not settings["wake"] or valid() or blocked(allow_hidden=True):
                 return {}
@@ -404,8 +463,8 @@ def command(action, body, read_music):
                 lock.acquire()
             if ticket != asked or phase != "réflexion" or not valid():
                 return {}
-            if follow_up and reply is None:
-                # Fenêtre de réponse : rien d'intelligible, ou une phrase qui n'était pas pour lui. Il se tait.
+            if reply is None and (follow_up or route["last"] == "skip"):
+                # Skip répond à sa place. Ou fenêtre de réponse : rien d'intelligible, ou une phrase qui n'était pas pour lui. Il se tait.
                 return {"silence": True, "voie": route["last"], "journal": journal_on()}
             import phospho_humeur
             import phospho_memory
@@ -446,7 +505,8 @@ def command(action, body, read_music):
             phase, deadline = "réponse", time.monotonic() + max(45, 25 + len(display) / 8)
             # La fenêtre de réponse s'ouvre après une vraie réponse, pas après une commande sans suite
             window = (settings["suite"] and not blush and bool(display) and not hide_after_reply
-                      and route["last"] in ("commande", "claude", "local", "ollama") and route.get("question") not in SUITE_SANS)
+                      and route["last"] in ("commande", "claude", "local", "ollama")
+                      and (route.get("question") not in SUITE_SANS or _attend_accord()))
             speech = reply
             if route["last"] in ("claude", "local") and reply:
                 import phospho_llm
@@ -530,6 +590,15 @@ def answer(text, read_music, *, metadata=None, suite=False):
         route["last"] = "suite (rien entendu)" if suite else "rien entendu"
         return None if suite else general["rien_entendu"]
     try:
+        import phospho_vue                     # un pote répond : « je suis d'accord pour la photo »
+        accord = phospho_vue.entendu(text)
+    except Exception as exc:
+        print(f"[VUE] {type(exc).__name__}: {exc}", flush=True)
+        accord = None
+    if accord:
+        route.update(last="commande", question="prendre_photo")
+        return accord
+    try:
         import phospho_qui                     # « retiens ma voix, c'est Cass », « oublie ma voix »
         voix = phospho_qui.entendu(text)
     except Exception as exc:
@@ -567,8 +636,21 @@ def answer(text, read_music, *, metadata=None, suite=False):
     if ordre:
         route.update(last="commande", question="ordre")
         return ordre
-    found = phospho_reponses.match(text)
     in_game = _in_game()
+    if not in_game:
+        try:
+            import skip_voix                   # « Skip, j'ai encore perdu » : il répond avec un bout de tes morceaux
+            skip = skip_voix.entendu(text)
+        except Exception as exc:
+            print(f"[Skip] {type(exc).__name__}: {exc}", flush=True)
+            skip = None
+        if skip == "":
+            route.update(last="skip", question="skip")
+            return None                        # Skip parle, Phospho se tait (il traduira après)
+        if skip:
+            route.update(last="commande", question="skip")
+            return skip
+    found = phospho_reponses.match(text)
     if "genesis" in _words(text).split():
         if in_game:
             route["last"] = "partie en cours"

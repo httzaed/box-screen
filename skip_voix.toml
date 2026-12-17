@@ -1,0 +1,22 @@
+# Les phrases de Phospho autour de Skip (skip_voix.py). Relu quand le fichier change.
+
+# Skip vient de répondre, et le cerveau local n'a pas donné de traduction
+traductions = [
+  "Je traduis pas, c'est privé.",
+  "Il a dit un truc profond. Enfin, je crois.",
+  "Moi je comprends tout, mais je garde pour moi.",
+  "Alors là, même moi j'ai pas compris.",
+  "C'est un compliment. Chez les robots, en tout cas.",
+  "Il a raison, comme d'habitude. C'est énervant.",
+]
+
+# Il n'a encore aucune phrase
+pas_de_voix = [
+  "Skip cherche encore sa voix. Laisse-lui le temps d'écouter tes morceaux.",
+  "Il te regarde, il t'a entendu, mais il a pas encore les mots.",
+]
+
+# Aucun dashboard ouvert pour jouer le son
+ferme = [
+  "Ouvre le dashboard, sinon on l'entend pas d'ici.",
+]

@@ -3,7 +3,8 @@
 Fait aussi les extraits de 15 s (extraits.py, route /api/extraits/...) : même bail, même calcul à part.
 Un extrait passe avant le karaoké : il ne prend que quelques secondes, même quand le PC est utilisé.
 Et l'analyse de la structure sonore (analyse_son.py, route /api/analyse/...), entre les extraits et le karaoké,
-seulement si librosa est installé (py -3.12 ia_setup.py analyse)."""
+seulement si librosa est installé (py -3.12 ia_setup.py analyse).
+Et les phrases de Skip (skip_voix.py, route /api/skip/...), juste avant l'analyse."""
 import json
 import os
 from contextlib import redirect_stderr
@@ -286,6 +287,17 @@ def analyse(job, directory):
     return {"source": source, "duree": data["duree"]}
 
 
+# ── La voix de Skip (skip_voix.py, skip_coupe.py) ───────────────────────────
+
+def phrases_skip(job, directory):
+    path, source = download_audio(job, directory)
+    if source != job["video_id"]:                    # les heures des phrases ne valent que pour la version calée
+        raise AudioDownloadError("La version calée n'est plus sur YouTube")
+    import skip_coupe
+    with open(os.devnull, "w", encoding="utf-8") as quiet, redirect_stderr(quiet):
+        return skip_coupe.fabriquer(job, path, directory)
+
+
 _ANALYSE_PRETE = None
 
 
@@ -312,6 +324,16 @@ def compute(job, directory):
         except Exception as exc:
             print(f"[Mixage] {type(exc).__name__}: {exc}", flush=True)
             result = {"error": "Préparation impossible. Vérifie le journal de l’atelier puis réessaie."}
+        Path(directory, "result.json").write_text(json.dumps(result), encoding="utf-8")
+        return
+    if job.get("kind") == "skip":
+        try:
+            result = phrases_skip(job, directory)
+        except Exception as exc:
+            stage = "Téléchargement audio" if isinstance(exc, AudioDownloadError) else "Coupe"
+            detail = str(exc).strip() or type(exc).__name__
+            print(f"[Skip] {stage} · {job['artist']} - {job['title']} : {detail[:1800]}", flush=True)
+            result = {"error": f"{stage} : {detail.splitlines()[0]}"[:240]}
         Path(directory, "result.json").write_text(json.dumps(result), encoding="utf-8")
         return
     if job.get("kind") == "analyse":
@@ -351,7 +373,7 @@ def start_calculation(job, directory):
                             stdin=subprocess.DEVNULL, creationflags=flags)
 
 
-TAGS = {"mixage": "[Mixage]", "extraits": "[Extraits]", "analyse": "[Analyse]", "align": "[Karaoké]"}
+TAGS = {"mixage": "[Mixage]", "extraits": "[Extraits]", "skip": "[Skip]", "analyse": "[Analyse]", "align": "[Karaoké]"}
 
 
 def run_one(base, stop):
@@ -388,7 +410,7 @@ def run_one(base, stop):
 def run(stop):
     while not stop.is_set():
         # La demande du mixeur passe avant les travaux automatiques.
-        for base in ("mixage", "extraits", "analyse", "align"):
+        for base in ("mixage", "extraits", "skip", "analyse", "align"):
             if stop.is_set():
                 break
             if base == "analyse" and not analyse_prete():

@@ -171,6 +171,18 @@ class Guetteur:
         return phrase(recap, matches, rng)
 
 
+def _skip(recap):
+    """Skip ajoute parfois son mot, quand Phospho a fini (skip_voix.py)."""
+    quoi = {"win": "gagner", "loss": "perdre"}.get((recap or {}).get("result"))
+    if not quoi:
+        return
+    try:
+        import skip_voix
+        skip_voix.reagir(f"Hedi vient de {quoi} un match de Valorant. Skip réagit.")
+    except Exception as exc:
+        print(f"[Skip] {type(exc).__name__}: {exc}", flush=True)
+
+
 def _dire(texte, humeur, visage):
     print(f"[MATCH] {texte}", flush=True)
     try:
@@ -206,6 +218,7 @@ def _boucle():
                 ecrire({"dit": g.dit})
             if dit:
                 _dire(*dit)
+                _skip(recap)
         except Exception as exc:                   # jamais d'arrêt de la boucle
             print(f"[MATCH] {type(exc).__name__}: {exc}", flush=True)
             time.sleep(30)
