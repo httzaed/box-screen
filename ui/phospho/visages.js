@@ -4,6 +4,7 @@
 
   // ── Dessin (même personnage que le char design) ──
   const FACE = {
+    signe: '<path transform="translate(140 94) scale(5)" style="fill:none;stroke:var(--bx-s);stroke-width:2;stroke-linecap:round;stroke-linejoin:round"/>',   // un signe de leur langue (signes.js)
     neutre: '<g class="bx-eyes"><rect x="150" y="126" width="20" height="38" rx="10"/><rect x="230" y="126" width="20" height="38" rx="10"/></g><rect data-mouth="line" x="186" y="190" width="28" height="6" rx="3"/>',
     concentre: '<g style="fill:none;stroke:var(--bx-s);stroke-width:6;stroke-linecap:round"><line x1="146" y1="122" x2="174" y2="129"/><line x1="254" y1="122" x2="226" y2="129"/></g><g class="bx-eyes"><rect x="147" y="137" width="27" height="11" rx="5.5"/><rect x="226" y="137" width="27" height="11" rx="5.5"/></g><rect data-mouth="line" x="188" y="190" width="24" height="5" rx="2.5"/>',
     chante: '<g style="fill:none;stroke:var(--bx-s);stroke-width:8;stroke-linecap:round"><path d="M146 150 Q 160 132 174 150"/><path d="M226 150 Q 240 132 254 150"/></g><ellipse data-mouth="open" id="bxm-sing" cx="200" cy="192" rx="12" ry="6"/><g id="bxm-note"><ellipse cx="270" cy="118" rx="7" ry="5" transform="rotate(-20 270 118)"/><path d="M276 116 V 92 q 10 4 10 14" style="fill:none;stroke:var(--bx-s);stroke-width:3;stroke-linecap:round"/></g>',

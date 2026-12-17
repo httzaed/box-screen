@@ -35,6 +35,7 @@
 #            prendre_photo (« prends une photo » de Hedi, phospho_vue.py : sa remarque arrive après),
 #            fenetres (les applis ouvertes, phospho_fenetres.py), ouvrir_source (phospho_internet.py),
 #            meteo (phospho_meteo.py), mission et dossier (phospho_missions.py),
+#            signes (le carnet des signes de Skip et Phospho, skip_langue.py),
 #            verifier_telechargements (Skip et Windows Defender, skip_garde.py : le résultat arrive après)
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
 #   humeur   (facultatif) le ton de sa voix : "calme", "excite" ou "agace". Sans : calme.
@@ -1034,6 +1035,19 @@ reponse = ["{phrase}", "Ok. {phrase}"]
 sinon = "{phrase}"
 action = "verifier_telechargements"
 hors_partie = true
+
+[[question]]
+nom = "signes"
+dit = ["le carnet des signes", "carnet de signes", "le carnet de vos signes", "montre moi les signes", "montre moi vos signes"]
+reponse = ["{phrase}", "Ok. {phrase}"]
+sinon = "{phrase}"
+action = "signes"
+hors_partie = true
+
+[[question]]
+nom = "signes_question"
+motifs = ['(^| )vous (vous )?(dites|disiez|racontez|parlez)( de)? quoi', '(^| )(de )?(quoi|qu est ce que) vous (vous )?(dites|parlez|racontez)', '(^| )(ca veut|veut|veulent) dire( quoi)? (ce|ces|vos|tes) signes?', '(^| )(ce|ces|vos|tes) signes? (ca )?(veut|veulent) dire quoi']
+reponse = ["On se dit rien. Pourquoi, t'as vu quelque chose ?", "C'est entre Skip et moi. T'as un carnet, non ?", "On parlait de toi. Enfin non. Laisse tomber.", "Des trucs de robots. Tu t'ennuierais, Hedi."]
 
 [[question]]
 nom = "surveiller_quoi"

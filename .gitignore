@@ -183,6 +183,8 @@ dashboard.json.tmp
 # La voix de Skip (skip_voix.py) : ses phrases et leurs notes ; l'essai du 17 décembre
 skip_voix/
 essai_skip/
+# La langue de Skip et Phospho (skip_langue.py) : les signes vus et percés
+skip_langue.json*
 # La radio de Phospho (phospho_radio.py)
 phospho_radio.json
 phospho_radio_log.jsonl*

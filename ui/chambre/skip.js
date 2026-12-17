@@ -2,16 +2,24 @@
   // Deux planches d'images en gris (dossier skip/, GET /skip/<nom>.webp), calculées en 3D depuis l'œil exact de la pièce :
   // corps.webp (le corps, puis l'auréole) et tete.webp (la tête sous 14 angles x 4 hauteurs). Chaque image est en couches :
   // métal, reflets de la pièce, feu de la cheminée, lumières, forme. Ici on leur donne la couleur du dashboard (--sig).
-  // Cinq toiles posées l'une sur l'autre ; ensuite seule l'opacité bouge, sauf la tête (quand il la tourne) et l'auréole :
-  // auréole, lui avec peu de feu, lui avec le feu fort (son opacité vacille en CSS), ses lumières (le cœur bat), ses yeux.
+  // Huit toiles posées l'une sur l'autre ; ensuite seule l'opacité bouge, sauf la tête (quand il la tourne) et l'auréole :
+  // auréole, ses 4 traits (ils tournent), lui avec peu de feu, lui avec le feu fort (son opacité vacille en CSS), sa silhouette noire (le coup de noir),
+  // le halo autour de ses lumières, ses lumières (le cœur bat), ses yeux. Son éclairage se règle dans SK_ECLAIRAGE.
   // Ce qu'il fait : il suit Phospho des yeux (même quand on le déplace), jette parfois un œil ailleurs, son cœur bat avec les
   // basses, son auréole fait un tour par morceau. Clic : morceau suivant (POST /api/skip/suivant).
+  // Les 4 traits autour de l'auréole tournent, il respire, tape du pied, fait coucou : skip_mouv.js. Il danse : skip_danse.js.
   // Il monte aussi la garde avec Windows Defender : skip_garde.js, juste après.
   const SKIP = { l: 405, h: 746.8, bas: -13.5, x: 174, z: -470, yeux: 606, ech: 1.043,
     corps: { x: 0, y: 164, l: 422, h: 615 }, tete: { x: 141, y: 61, l: 150, h: 174 }, aur: { x: 75, y: 0, l: 272, h: 268 },
     cols: 14, rangs: 4, y0: -75, pasY: 7.5, p0: .02, pasP: .13, couches: ['metal', 'piece', 'feu', 'lum', 'forme'], max: 3 };
   // Le cercle de lumière de l'auréole, dans sa toile : centre, puis les deux demi-axes (vus de biais).
   const SKIP_ANNEAU = { x: 128.2, y: 124.9, ux: 88.02, uy: .11, vx: 0, vy: -78.2 };
+  // Les 4 traits autour de l'auréole : tout ce qui est plus loin que 1,245 fois ce cercle. dehors : eux seuls, ou tout le reste.
+  function skipTraits(aur, l, dehors) {
+    const C = SKIP_ANNEAU, forme = aur.forme.slice();
+    for (let i = 0; i < forme.length; i++) if ((Math.hypot((i % l - C.x) / C.ux, (Math.floor(i / l) - C.y) / C.vy) > 1.245) !== dehors) forme[i] = 0;
+    return { ...aur, forme };
+  }
   const skBorne = (v, a, b) => Math.max(a, Math.min(b, v));
   // Un point de la pièce (x depuis le milieu, y depuis le sol, z) → où tourner la tête : [colonne, rang] (nombres à virgule).
   function skipVers(p, demi) {
@@ -35,11 +43,59 @@
     return c.map(v => v / M);
   }
   // Une image en couches (tableaux d'octets) → les octets à peindre. feu : force de la cheminée.
-  const skDe = new Float32Array(256), skVers = new Uint8ClampedArray(4097), SK_E = 6, SK_FEU = [.07, .34];
+  const skDe = new Float32Array(256), skVers = new Uint8ClampedArray(4097), SK_E = 6, SK_FEU = [.03, .16];
+  // Son éclairage (17 décembre, choix de Hedi : « plus badass »). teinte : la couleur du thème sur le métal ; pièce : les reflets
+  // gris de la pièce ; dur, durPiece : plus haut, des ombres plus noires ; ombre : ce que perd le bas du corps, de ombreDe à ombreA
+  // (hauteur dans la toile) ; contre : le trait de lumière sur le crâne et les épaules, éteint de contreDe à contreA ; halo : sa force.
+  const SK_ECLAIRAGE = { teinte: .16, piece: .34, dur: 1.2, durPiece: 1.35, gain: 1.15, ombre: .75, ombreDe: 300, ombreA: 680, contre: 1.5, contreDe: 200, contreA: 530, halo: .5 };
   for (let i = 0; i < 256; i++) skDe[i] = ((i / 255) ** 2.2) * SKIP.max;
   for (let i = 0; i < 4097; i++) { const e = i / 4096 * SK_E * .6; skVers[i] = Math.min(1, e * (2.51 * e + .03) / (e * (2.43 * e + .59) + .14)) ** (1 / 2.2) * 255; }
-  function skipPeindre(c, T, feu, out) {
-    const k = 4096 / SK_E;
+  const skMetal = skDe.map(v => v ** SK_ECLAIRAGE.dur * SK_ECLAIRAGE.gain), skPiece = skDe.map(v => (v * .7) ** SK_ECLAIRAGE.durPiece);
+  // Moyenne de la forme autour de chaque point (carré de rayon r), les bords de l'image prolongés
+  function skipFlou(f, l, h, r) {
+    const t = new Float32Array(l * h), o = new Float32Array(l * h), n = 2 * r + 1;
+    const passe = (de, vers, nb, pas, nl, saut) => {
+      for (let j = 0; j < nl; j++) {
+        const b = j * saut; let s = 0;
+        for (let i = -r; i <= r; i++) s += de[b + skBorne(i, 0, nb - 1) * pas];
+        for (let i = 0; i < nb; i++) { vers[b + i * pas] = s / n; s += de[b + Math.min(nb - 1, i + r + 1) * pas] - de[b + Math.max(0, i - r) * pas]; }
+      }
+    };
+    passe(f, t, l, 1, h, l); passe(t, o, h, l, l, 1);
+    return o;
+  }
+  // Le contre-jour : un trait de lumière sur les bords du haut et des côtés, pas dans les fentes de la cape. b : sa place dans la toile.
+  function skipContre(forme, b) {
+    const { l, h } = b, E = SK_ECLAIRAGE, o = new Float32Array(l * h), pres = skipFlou(forme, l, h, 2), loin = skipFlou(forme, l, h, 8);
+    for (let j = 0; j < h; j++) {
+      const haut = 1 - skBorne((j + b.y - E.contreDe) / (E.contreA - E.contreDe), 0, 1);
+      if (!haut) break;
+      for (let i = 0; i < l; i++) {
+        const n = j * l + i;
+        if (!forme[n] || pres[n] > 250) continue;
+        const gx = pres[n + (i < l - 1 ? 1 : 0)] - pres[n - (i ? 1 : 0)], gy = pres[n + (j < h - 1 ? l : 0)] - pres[n - (j ? l : 0)], g = Math.hypot(gx, gy) + .001;
+        o[n] = E.contre * haut * skBorne((255 - pres[n]) / 125, 0, 1) * skBorne((218 - loin[n]) / 50, 0, 1) * skBorne((gy * .8 + Math.abs(gx) * .55) / g, 0, 1);
+      }
+    }
+    return o;
+  }
+  // b : la place de l'image dans la toile de Skip ; sans elle (l'auréole), ni ombre ni contre-jour, et la teinte d'origine.
+  function skipPeindre(c, T, feu, out, b) {
+    const k = 4096 / SK_E, E = SK_ECLAIRAGE;
+    if (b) {
+      const R = c.contre || (c.contre = skipContre(c.forme, b));
+      for (let y = 0, i = 0, j = 0; y < b.h; y++) {
+        const f = 1 - E.ombre * skBorne((y + b.y - E.ombreDe) / (E.ombreA - E.ombreDe), 0, 1);
+        for (let x = 0; x < b.l; x++, i++, j += 4) {
+          const a = c.forme[i];
+          if (!a) { out[j + 3] = 0; continue; }
+          const p = skPiece[c.piece[i]], r = R[i], g = (skMetal[c.metal[i]] * .66 + p * E.piece) * f + r * .4, t = (p * E.teinte + skDe[c.feu[i]] * feu) * f + r * .6;
+          out[j] = skVers[Math.min(4096, (g + t * T[0]) * k) | 0]; out[j + 1] = skVers[Math.min(4096, (g + t * T[1]) * k) | 0];
+          out[j + 2] = skVers[Math.min(4096, (g + t * T[2]) * k) | 0]; out[j + 3] = a;
+        }
+      }
+      return out;
+    }
     for (let i = 0, j = 0; i < c.forme.length; i++, j += 4) {
       const a = c.forme[i];
       if (!a) { out[j + 3] = 0; continue; }
@@ -62,13 +118,13 @@
   const skEl = document.createElement('div');
   skEl.className = 'ch-flat ch-skip';
   Object.assign(skEl.style, { left: `calc(100% - ${SKIP.x + SKIP.l / 2}px)`, bottom: SKIP.bas + 'px', width: SKIP.l + 'px', height: SKIP.h + 'px', transform: `translateZ(${SKIP.z}px)` });
-  skEl.innerHTML = '<canvas class="ch-sk-aur"></canvas><canvas></canvas><canvas class="ch-sk-feu"></canvas><canvas class="ch-sk-lum"></canvas><canvas class="ch-sk-yeux"></canvas>'
+  skEl.innerHTML = '<canvas class="ch-sk-aur"></canvas><canvas class="ch-sk-arcs"></canvas><canvas></canvas><canvas class="ch-sk-feu"></canvas><canvas class="ch-sk-noir"></canvas><canvas class="ch-sk-halo"></canvas><canvas class="ch-sk-lum"></canvas><canvas class="ch-sk-yeux"></canvas>'
     + '<button class="ch-sk-prise" type="button" data-k="skip" aria-label="Skip : passer au morceau suivant" title="Skip"></button>';
   const skOmbre = document.createElement('div');                      // son ombre et un peu de sa lumière, au sol
   skOmbre.className = 'ch-flat ch-sk-ombre';
   Object.assign(skOmbre.style, { left: `calc(100% - ${SKIP.x + 170}px)`, bottom: '0', width: '340px', height: '200px', transformOrigin: 'center bottom', transform: `translateZ(${SKIP.z + 110}px) rotateX(90deg)` });
   world.append(skOmbre, skEl);
-  const [skAur, skBas, skFeu, skLum, skYeux] = skEl.querySelectorAll('canvas');
+  const [skAur, skArcs, skBas, skFeu, skNoir, skHalo, skLum, skYeux] = skEl.querySelectorAll('canvas');
   const skW = Math.round(SKIP.l * SKIP.ech), skH = Math.round(SKIP.h * SKIP.ech);
   let skPl = null, skCharge = 0, skCle = '', skT = [0, 1, 0], skIci = [8, 1], skPasA = 0, skTour = -1, skLu = { pos: 0, t: 0 }, skTitre = null;
   let skOeil = null, skFin = 0, skProchain = 0, skCligne = 0, skPres = false, skDit = false, skRougi = -1e9, skClicA = 0, skPhase = 0, skTemps = 0, skVu = ['', ''];
@@ -101,11 +157,13 @@
         pl.tetes.push(o); pl.yeux.push(cases(S.couches.length, j, i));
       }
       skPl = pl; skCle = '';
-      for (const cv of [skBas, skFeu, skLum]) { cv.width = skW; cv.height = skH; }
-      skYeux.width = S.tete.l; skYeux.height = S.tete.h; skAur.width = S.aur.l; skAur.height = S.aur.h;
+      for (const cv of [skBas, skFeu, skNoir, skLum]) { cv.width = skW; cv.height = skH; }
+      skHalo.width = skW >> 2; skHalo.height = skH >> 2;              // tout flou : le quart de la taille suffit
+      skYeux.width = S.tete.l; skYeux.height = S.tete.h; skAur.width = skArcs.width = S.aur.l; skAur.height = skArcs.height = S.aur.h;
       const place = (cv, b) => Object.assign(cv.style, { left: b.x / S.ech + 'px', top: b.y / S.ech + 'px', width: b.l / S.ech + 'px', height: b.h / S.ech + 'px' });
-      place(skYeux, S.tete); place(skAur, S.aur);
-      skipChargerGeste();
+      place(skYeux, S.tete); place(skAur, S.aur); place(skArcs, S.aur);
+      skArcs.style.transformOrigin = `${SKIP_ANNEAU.x / S.ech}px ${SKIP_ANNEAU.y / S.ech}px`;
+      skipChargerGeste().then(skipChargerMouv);
     } catch (e) { skCharge = 0; skFin = performance.now() + 30000; }   // serveur pas encore relancé : on réessaie plus tard, la place reste vide
   }
   const skToile = (b, f) => { const cv = document.createElement('canvas'); cv.width = b.l; cv.height = b.h; const cx = cv.getContext('2d'), im = cx.createImageData(b.l, b.h); f(im.data); cx.putImageData(im, 0, 0); return cv; };
@@ -116,19 +174,50 @@
       const cx = cv.getContext('2d');
       cx.clearRect(T.x, T.y, T.l, T.h);
       cx.save(); cx.beginPath(); cx.rect(T.x, T.y, T.l, T.h); cx.clip();
-      cx.drawImage(skCorps[k], S.corps.x, S.corps.y);
-      cx.drawImage(skToile(T, d => skipPeindre(c, skT, k ? SK_FEU[1] : SK_FEU[0], d)), T.x, T.y);
+      cx.drawImage(skCorps[k], S.corps.x, S.corps.y); skipMouvFond(cx, k);
+      cx.drawImage(skToile(T, d => skipPeindre(c, skT, k ? SK_FEU[1] : SK_FEU[0], d, T)), T.x, T.y);
       cx.restore();
     });
     const lx = skLum.getContext('2d');
     lx.clearRect(T.x, T.y, T.l, T.h);
     lx.save(); lx.beginPath(); lx.rect(T.x, T.y, T.l, T.h); lx.clip();
-    lx.drawImage(skCorps[2], S.corps.x, S.corps.y);
+    lx.drawImage(skCorps[2], S.corps.x, S.corps.y); skipMouvFond(lx, 2);
     lx.drawImage(skToile(T, d => skipLumiere(c.lum, skT, d)), T.x, T.y);
     lx.restore();
     const yx = skYeux.getContext('2d');
     yx.clearRect(0, 0, T.l, T.h);
-    yx.drawImage(skToile(T, d => skipLumiere(skPl.yeux[n], skT, d)), 0, 0);
+    const yeux = skToile(T, d => skipLumiere(skPl.yeux[n], skT, d));
+    yx.filter = 'blur(6px)'; yx.drawImage(yeux, 0, 0); yx.drawImage(yeux, 0, 0); yx.filter = 'none';   // leur halo, dessiné une fois par tête
+    yx.drawImage(yeux, 0, 0);
+  }
+  // Le halo : ses lumières, floues, deux fois (près et loin). Dessiné une fois par couleur.
+  function skipHalo() {
+    const S = SKIP.corps, cx = skHalo.getContext('2d');
+    cx.clearRect(0, 0, skHalo.width, skHalo.height);
+    cx.globalCompositeOperation = 'lighter';
+    for (const [flou, force] of [[1.5, .7], [6, 1]]) { cx.filter = `blur(${flou}px)`; cx.globalAlpha = force; cx.drawImage(skCorps[2], S.x / 4, S.y / 4, S.l / 4, S.h / 4); }
+    cx.filter = 'none'; cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+  }
+  // ── Le coup de noir (17 décembre) : sur un morceau analysé et calé (rythme_prevu.py), tout s'éteint sur une coupure et sur le
+  // dernier temps avant un drop. Il ne reste que ses yeux, il ne bouge plus ; puis tout se rallume d'un coup.
+  const skN = { d: null, t: 0, on: false, fin: -1e9 };
+  window.addEventListener('boxscreen:structure', e => { const d = e && e.detail; skN.d = d && d.ok ? d : null; skN.t = performance.now(); });
+  function skipCoupure(d, age) {                                      // d : le message « structure », age : ses secondes
+    if (!d || age > 1.5) return false;
+    const s = d.s + age, reste = d.drop_dans == null ? -1 : d.drop_dans - age;
+    return !!(d.coupure && s >= d.coupure[0] && s < d.coupure[1]) || (reste > 0 && reste <= Math.min(.6, 60 / (d.tempo || 120)));
+  }
+  function skipNoir(t, libre) {
+    const on = libre && skipCoupure(skN.d, (t - skN.t) / 1000);
+    if (on === skN.on) return on;
+    skN.on = on;
+    if (on) {                                                         // sa silhouette du moment, en noir
+      const cx = skNoir.getContext('2d');
+      cx.globalCompositeOperation = 'source-over'; cx.clearRect(0, 0, skW, skH); cx.drawImage(skBas, 0, 0);
+      cx.globalCompositeOperation = 'source-in'; cx.fillStyle = 'black'; cx.fillRect(0, 0, skW, skH);
+    } else skN.fin = t;
+    skEl.classList.toggle('ch-sk-eteint', on);
+    return on;
   }
   // L'auréole : le métal, et la ligne de lumière allumée jusqu'où en est le morceau, avec un point blanc au bout.
   let skAurT = null;
@@ -165,10 +254,12 @@
     if (cle !== skCle) {
       const S = SKIP;
       skCle = cle; skT = skipTeinte(getComputedStyle(root).getPropertyValue(skipGardeAlerte() ? '--amb' : '--sig'));
-      skCorps = SK_FEU.map(f => skToile(S.corps, d => skipPeindre(skPl.corps, skT, f, d))).concat(skToile(S.corps, d => skipLumiere(skPl.corps.lum, skT, d)));
+      skCorps = SK_FEU.map(f => skToile(S.corps, d => skipPeindre(skPl.corps, skT, f, d, S.corps))).concat(skToile(S.corps, d => skipLumiere(skPl.corps.lum, skT, d)));
       [skBas, skFeu, skLum].forEach((cv, k) => { const cx = cv.getContext('2d'); cx.clearRect(0, 0, skW, skH); cx.drawImage(skCorps[k], S.corps.x, S.corps.y); });
-      skAurT = [skToile(S.aur, d => skipPeindre(skPl.aur, skT, 1.2, d)), skToile(S.aur, d => skipLumiere(skPl.aur.lum, skT, d))];
-      skipTete(); skTour = -1;
+      skAurT = [skToile(S.aur, d => skipPeindre(skipTraits(skPl.aur, S.aur.l, false), skT, 1.2, d)), skToile(S.aur, d => skipLumiere(skPl.aur.lum, skT, d))];
+      const ax = skArcs.getContext('2d'); ax.clearRect(0, 0, S.aur.l, S.aur.h);
+      ax.drawImage(skToile(S.aur, d => skipPeindre(skipTraits(skPl.aur, S.aur.l, true), skT, 1.2, d)), 0, 0);
+      skipMouvTheme(); skipTete(); skipHalo(); skTour = -1;
       skEl.classList.add('ch-sk-la');
       skipPresente(now);
     }
@@ -219,7 +310,8 @@
     if (!skPl || !skCorps) return;
     const dt = skTemps ? Math.min(.2, (t - skTemps) / 1000) : 0;
     skTemps = t;
-    if (t - skPasA > 48) {
+    const noir = skipNoir(t, !still.matches && skG.etat === 'calme' && !skL.joue && !skB.quoi && !skB.vue && !skDort() && !skipDanseOn() && skipParle() === null);
+    if (!noir && t - skPasA > 48) {
       skPasA = t;
       const la = skipCible(t), neuf = still.matches ? la.map(Math.round) : skipPas(skIci, la);
       if (neuf[0] !== skIci[0] || neuf[1] !== skIci[1]) { skIci = neuf; skipTete(); }
@@ -227,24 +319,30 @@
     const garde = skipGardeCoeur(), dort = skDort() && !garde;
     skPhase = (skPhase + dt * (garde ? garde.bpm : dort ? 42 : skPres ? 112 : 58) / 60) % 1;
     skipGardeTour(t, skipBat(skPhase));
+    const temps = skipRythme(t);
+    skipDanseTour(t);
+    if (!noir) skipBouge(t, temps);                                   // avant le geste : il lui laisse la place
     skipGesteTour(t);
+    if (!noir) { skipArcs(dt, dort); skipSouffle(dt, dort, skipDanseOn() ? null : temps); }
     skipFicheTour(t);
-    const voix = skipParle();                                         // il parle (skip_voix.js) : le cœur et les yeux suivent sa voix
+    const voix = skipParle(), signe = skipSigneCoeur(t);              // signe : il parle à Phospho (langue.js), son cœur bat le rythme
+    // il parle (skip_voix.js) : le cœur et les yeux suivent sa voix
     if (voix !== null) { skOeil = 'toi'; skFin = t + 900; skProchain = Math.max(skProchain, t + 9000); }
-    const calme = (skPres ? .8 : .7) + .3 * skipBat(skPhase), coeur = still.matches ? .8 : voix !== null ? .35 + .65 * voix : garde ? garde.bas + garde.haut * skipBat(skPhase) : repos * calme + (1 - repos) * Math.max(skPres ? calme : 0, .5 + .5 * coup);
+    const calme = (skPres ? .8 : .7) + .3 * skipBat(skPhase), coeur = signe !== null ? signe : still.matches ? .8 : voix !== null ? .35 + .65 * voix : garde ? garde.bas + garde.haut * skipBat(skPhase) : repos * calme + (1 - repos) * Math.max(skPres ? calme : 0, .5 + .5 * coup);
     if (t > skCligne + 130) { if (skCligne) skCligne = 0; if (!still.matches && !skipGardeAlerte() && Math.random() < dt / 5) skCligne = t; }
-    const yeux = voix !== null && !still.matches ? .45 + .55 * voix : skCligne ? 0 : dort ? .4 : 1, vu = [(dort ? coeur * .6 : coeur).toFixed(2), yeux.toFixed(1)];
-    if (vu[0] !== skVu[0]) skLum.style.opacity = skBToiles[2].style.opacity = vu[0];
+    const yeux = voix !== null && !still.matches ? .45 + .55 * voix : skCligne ? 0 : dort ? .4 : 1, vu = [(noir ? 0 : t - skN.fin < 420 ? 1 : dort ? coeur * .6 : coeur).toFixed(2), (noir ? 1 : yeux).toFixed(1)];
+    if (vu[0] !== skVu[0]) { skLum.style.opacity = skBToiles[2].style.opacity = skDToiles[2].style.opacity = vu[0]; skHalo.style.opacity = skDHalo.style.opacity = (vu[0] * (t - skN.fin < 420 ? 1 : SK_ECLAIRAGE.halo)).toFixed(2); }
     if (vu[1] !== skVu[1]) skYeux.style.opacity = vu[1];
     skVu = vu;
   }
-  // Clic sur lui : morceau suivant (son signe sur le front). Rien ne joue : il te regarde, c'est tout.
+  // Clic sur lui : morceau suivant (son signe sur le front). Rien ne joue : il te regarde et te fait coucou.
   async function skipClic() {
     const now = performance.now();
     if (reading) closeReader();
     if (skipGardeClic(now)) return;
     skOeil = 'toi'; skFin = now + 2400; skCligne = now;
-    if (now - skClicA < 900 || !skipLecture(now).joue) return;
+    if (now - skClicA < 900) return;
+    if (!skipLecture(now).joue) { skipSalut(now); return; }            // rien ne joue : il te fait coucou
     skClicA = now;
     try { await fetch('/api/skip/suivant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (_) {}
   }
@@ -252,4 +350,4 @@
   skPrise.addEventListener('click', e => { e.stopPropagation(); skipClic(); });
   skPrise.addEventListener('pointerenter', () => { skOeil = 'toi'; skFin = performance.now() + 60000; });
   skPrise.addEventListener('pointerleave', () => { skFin = performance.now() + 500; });
-  const skipCalcul = { SKIP, vers: skipVers, sol: skipSol, pas: skipPas, bat: skipBat, teinte: skipTeinte, peindre: skipPeindre, lumiere: skipLumiere };
+  const skipCalcul = { SKIP, vers: skipVers, sol: skipSol, pas: skipPas, bat: skipBat, teinte: skipTeinte, peindre: skipPeindre, lumiere: skipLumiere, coupure: skipCoupure };

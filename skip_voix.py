@@ -544,6 +544,8 @@ A_SKIP = (re.compile(rf"^{DEVANT}{NOM}\b"), re.compile(rf"\b{NOM}$"),
           re.compile(rf"\b{NOM} (?:il |elle |tu |t )?(?:en )?(?:pense|penses|dit|dis|repond|reponds)\b"))
 # « skip cette chanson » : c'est la musique qu'on passe. « c'est qui Skip ? » : la question est pour Phospho
 PAS_A_SKIP = (re.compile(rf"\b{NOM} (?:(?:moi|nous) )?(?:ca|cette|ce|la|le|les|l) ?(?:musique|chansons?|morceaux?|son|titre|track|pub|intro|$)"),
+              # « vous vous dites quoi avec Skip ? » : leur langue (skip_langue.py), la question est pour Phospho
+              re.compile(r"\bvous (?:vous )?(?:dites|disiez|racontez|parlez)\b"),
               # « Skip, vérifie mes téléchargements » : une commande (skip_garde.py)
               re.compile(rf"\b{NOM} .*\b(?:verifi|scan|analys|inspect|control|regard)\w* .*\btelechargements?$"),
               re.compile(rf"\b(?:qui (?:est|c est)|c est qui|c est quoi|connais|penses quoi de|trouves comment|aimes?)(?: ton copain)? {NOM}$"))

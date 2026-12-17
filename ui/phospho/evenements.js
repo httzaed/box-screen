@@ -432,6 +432,7 @@
         if (pet.show.what === 'classement' && window.classement) window.classement.show(); // « Phospho, le classement », ou oui à sa proposition
         if (pet.show.what === 'labo' && window.labo && !window.labo.open) { if (litDort()) litGarder({ labo: true }); else window.labo.show(); }   // il a travaillé au labo cette nuit (il dort : à son réveil, lit.js)
         if (pet.show.what === 'dossier' && window.chambre) window.chambre.lire('dossier');   // « Phospho, montre-moi le dossier »
+        if (pet.show.what === 'signes' && window.chambre) window.chambre.signes();   // « Phospho, montre-moi le carnet des signes »
         if (pet.show.what === 'theremine') thShow(false);        // sa leçon de la nuit : le spectacle du matin
       }
       document.getElementById('phospho-bets').textContent = pet.bets ? 'Paris gagnés · ' + pet.wins + '/' + pet.bets : '';

@@ -1020,6 +1020,13 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 import skip_garde
                 self._send(200, "application/json", json.dumps(skip_garde.etat()))
+            elif p == "/api/skip/langue":
+                # Le carnet des signes de Skip et Phospho (skip_langue.py). Jamais le sens d'un signe pas percé.
+                if self.client_address[0] != "127.0.0.1":
+                    self._send(403, "application/json", "{}")
+                    return
+                import skip_langue
+                self._send(200, "application/json", json.dumps(skip_langue.vue(), ensure_ascii=False))
             elif p.startswith("/skip/voix/") and p.endswith(".ogg"):
                 # Une phrase de Skip (skip_voix.py), jouée par Web Audio (ui/chambre/skip_voix.js). Le PC seulement.
                 import skip_voix
@@ -1130,6 +1137,15 @@ class _Handler(BaseHTTPRequestHandler):
                     import phospho_reponses
                     phospho_reponses._suivant({})
                     self._send(200, "application/json", '{"ok": true}')
+                    return
+                if parts[:3] == ["api", "skip", "langue"] and parts[3:] in (["vu"], ["deviner"], ["chambre"], ["essai"]):
+                    # Leur langue (skip_langue.py) : échange vu, mot proposé, chambre ouverte, essai
+                    if (not self._local_panel_post() or self.headers.get_content_type() != "application/json"
+                            or not 0 < int(self.headers.get("Content-Length", 0) or 0) <= 2048):
+                        self._send(403, "application/json", "{}")
+                        return
+                    import skip_langue
+                    self._send(200, "application/json", json.dumps(skip_langue.recevoir(parts[3], _read_json_body(self)), ensure_ascii=False))
                     return
                 if parts[:3] == ["api", "skip", "garde"] and parts[3:] in (["vu"], ["essai"]):
                     # Clic sur Skip pendant une alerte, ou la scène pour de faux (python3 skip_garde.py --essai)
@@ -2306,6 +2322,11 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
         skip_voix.demarrer(_sse_broadcast, lambda: bool(_sse_clients))
     except Exception as e:
         print(f"[Skip] indisponible : {e}")
+    try:
+        import skip_langue                      # Skip et Phospho se parlent par signes : SSE « skip_langue »
+        skip_langue.demarrer(_sse_broadcast, lambda: bool(_sse_clients))
+    except Exception as e:
+        print(f"[SKIP] signes indisponibles : {e}")
     try:
         import phospho_radio                    # la radio de Phospho : compétitive, reprise, premier morceau
         phospho_radio.demarrer()

@@ -780,6 +780,7 @@ ACTIONS = {
     "meteo": (_phrase_de("phospho_meteo", "dire"), {"phrase"}),
     "mission": (_phrase_de("phospho_missions", "lancer"), {"phrase"}),
     "dossier": (_phrase_de("phospho_missions", "montrer", False), {"phrase"}),
+    "signes": (_phrase_de("skip_langue", "montrer", False), {"phrase"}),
     "verifier_telechargements": (_phrase_de("skip_garde", "verifier", False), {"phrase"}),
     "surveiller": (_surveiller, {"phrase"}),
     "surveiller_quoi": (_surveiller_quoi, {"phrase"}),

@@ -1,0 +1,65 @@
+/* Les signes de Skip et Phospho (langue.js, langue_carnet.js, phospho/signes.js). Le dessin d'un signe : un chemin sur 24 x 24 */
+#chambre .ch-sk-signes{pointer-events:none;background:rgba(0,0,0,.004);opacity:0;transition:opacity .7s}
+#chambre .ch-sk-signes.ch-la{opacity:1;transition:opacity .2s}
+#chambre .ch-sk-signes span{position:absolute;width:66px;height:66px;opacity:.07;transition:opacity .3s}
+#chambre .ch-sk-signes span.ch-la{opacity:1}
+#chambre .ch-sk-signes svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:color-mix(in srgb,var(--sig) 45%,white);stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+/* La lueur d'un signe : le même trait, plus large et presque transparent, dessous. Pas de filtre CSS dans la pièce en 3D. */
+#chambre .ch-cn path:first-child:not(:last-child),#chambre .ch-sk-signes path:first-child,#phospho-signes path:first-child{stroke:var(--sig,var(--grn));stroke-width:6.5;opacity:.28}
+#chambre .ch-sk-signes b{position:absolute;left:-30px;right:-30px;bottom:100%;margin-bottom:4px;text-align:center;font:700 19px/1 var(--font-display,Oxanium,sans-serif);color:var(--ink);text-shadow:0 0 6px var(--void),0 0 10px var(--sig)}
+#phospho-signes{position:fixed;z-index:9300;display:flex;gap:10px;padding:6px 10px;pointer-events:none;opacity:0;transition:opacity .5s}
+#phospho-signes.on{opacity:1;transition:opacity .15s}
+#phospho-signes span{display:flex;flex-direction:column-reverse;align-items:center;gap:3px;opacity:.1;transition:opacity .25s,transform .25s;transform:translateY(8px)}
+#phospho-signes span.on{opacity:1;transform:none}
+#phospho-signes svg{width:38px;height:38px;overflow:visible;fill:none;stroke:color-mix(in srgb,var(--grn) 45%,white);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#phospho-signes b{font:700 12px/1 var(--font-display,Oxanium,sans-serif);color:white;text-shadow:0 0 4px black,0 0 8px var(--grn)}
+#phospho-signes b:empty{display:none}
+/* Le carnet */
+#chambre .ch-cn{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(980px,calc(100% - 48px));height:min(680px,calc(100% - 96px));display:flex;flex-direction:column;box-sizing:border-box;padding:22px 26px;background:var(--panel);border:1px solid var(--l2);color:var(--txt)}
+#chambre .ch-cn[hidden]{display:none}
+#chambre .ch-cn header{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+#chambre .ch-cn h3{margin:0;font-size:24px;line-height:1.1;font-weight:800;text-transform:uppercase;color:var(--ink)}
+#chambre .cn-compte{flex:1;font-size:13px;color:var(--dim)}
+#chambre .cn-x{min-height:36px;min-width:44px;justify-content:center;font-size:16px}
+#chambre .cn-corps{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:26px}
+#chambre .cn-grille{overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;align-content:start;padding-right:4px}
+#chambre .cn-case{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;height:108px;padding:8px 6px;box-sizing:border-box;background:none;border:1px solid var(--l2);color:var(--dim);font:inherit;cursor:pointer}
+#chambre .cn-case:hover{border-color:var(--sig)}
+#chambre .cn-case:focus-visible,#chambre .cn-essai input:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
+#chambre .cn-case.cn-on{border-color:var(--sig);background:rgba(var(--sr),.14)}
+#chambre .cn-case b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;min-height:16px;line-height:16px}
+#chambre .cn-case.cn-perce b{color:var(--ink);font-weight:700}
+#chambre .cn-case.cn-vieux{cursor:default;opacity:.45;border-style:dashed}
+#chambre .cn-case.cn-vieux b{text-decoration:line-through}
+#chambre .ch-cn svg{width:40px;height:40px;overflow:visible;fill:none;stroke:var(--sig);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#chambre .cn-fiche{min-height:0;display:flex;flex-direction:column;gap:14px}
+#chambre .cn-haut{display:flex;align-items:center;gap:22px}
+#chambre .cn-haut>div{display:flex;flex-direction:column;gap:9px}
+#chambre .cn-haut strong{font-size:22px;line-height:1.1;font-weight:800;color:var(--ink)}
+#chambre .cn-grand svg{width:96px;height:96px}
+#chambre .cn-grand{padding:10px}
+#chambre .cn-rythme{display:flex;gap:6px;height:8px}
+#chambre .cn-rythme i{width:8px;height:8px;border-radius:4px;background:var(--sig)}
+#chambre .cn-rythme i.cn-long{width:26px}
+#chambre .cn-fois,#chambre .cn-scene time,#chambre .cn-faits{font-size:13px;color:var(--dim)}
+#chambre .cn-essai{display:flex;gap:8px;margin:0}
+#chambre .cn-essai input{flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 14px;background:var(--void);border:1px solid var(--l2);color:var(--ink);font:inherit;font-size:16px}
+#chambre .cn-essai input:disabled{opacity:.6}
+#chambre .cn-essai .ch-btn{min-height:44px;padding:0 18px;font-size:14px}
+#chambre .cn-essai .ch-btn:disabled{opacity:.35;cursor:default}
+#chambre .cn-mot{margin:0;font-size:16px;color:var(--ink)}
+#chambre .cn-mot.cn-juste{color:var(--sig);font-weight:700}
+#chambre .cn-scenes{flex:1;min-height:0;overflow:auto;padding-right:6px}
+#chambre .cn-scene{padding:12px 0;border-top:1px solid var(--l2)}
+#chambre .cn-scene time{display:block}
+#chambre .cn-scene time::first-letter{text-transform:uppercase}
+#chambre .cn-ligne{display:flex;align-items:center;gap:12px;margin:8px 0}
+#chambre .cn-ligne em{width:64px;font-style:normal;font-size:13px;color:var(--dim)}
+#chambre .cn-ligne .cn-signe{display:inline-flex;align-items:center;gap:7px;opacity:.6}
+#chambre .cn-ligne .cn-signe.cn-lui{opacity:1}
+#chambre .cn-ligne svg{width:28px;height:28px}
+#chambre .cn-ligne b{font-size:13px;font-weight:600;color:var(--ink)}
+#chambre .cn-faits{margin:6px 0 0;line-height:1.5}
+#chambre .cn-vide{font-size:16px;color:var(--dim)}
+@media (max-width:760px){#chambre .cn-corps{grid-template-columns:1fr;overflow:auto}#chambre .cn-scenes{overflow:visible}}
+@media (prefers-reduced-motion:reduce){#chambre .ch-sk-signes,#chambre .ch-sk-signes span,#phospho-signes,#phospho-signes span{transition:none}}

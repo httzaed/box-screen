@@ -16,7 +16,7 @@
   const play = (el, frames, opts) => { const a = el.animate(frames, opts); anims.push(a); return a; };
   function start() {
     open = true; root.hidden = false;
-    artTheme = null; lyrKey = null; drawArt(); drawLyrics(); drawFlap(); drawDetails(); drawTele(); drawSkip(); skipGardeEntree(); load();
+    artTheme = null; lyrKey = null; drawArt(); drawLyrics(); drawFlap(); drawDetails(); drawTele(); drawSkip(); skipMouvEntree(); skipGardeEntree(); load(); carnetLire(); skipSignePost('chambre');
     timer = setInterval(() => { drawArt(); drawLyrics(); drawFlap(); drawDetails(); drawTele(); drawSkip(); }, 250);   // drawTele : ui/chambre/tele.js, drawSkip : skip.js
     if (!raf) raf = requestAnimationFrame(pulse);
     dataTimer = setInterval(load, 60000);
@@ -39,7 +39,7 @@
   }
   function finish() {
     stopAnims(); busy = false;
-    closeReader();
+    closeReader(); carnetMontrer(false); skipSignesFin();
     open = false; root.hidden = true; document.body.classList.remove('chambre-open');
     cancelAnimationFrame(raf); raf = 0; lastT = 0;
     clearInterval(timer); clearInterval(dataTimer); stop();
@@ -112,7 +112,7 @@
   }
   window.chambre = { show, hide, get open() { return open; }, flapWrap, flapTitle,
     villePrete, villeRue, villeRuePrete, villeRame, villeTablier, villeEscalators, villeMarches, villeSprite, villeVehicules, villeTrafic, villeTraficRegles: VILLE_TRAFIC, villeArene: VILLE_ARENE, villeBoulevard: VILLE_BOULEVARD, villePalette, villePhase: phase, villeTaille: { W: VILLE_W, H: VILLE_H },   // pour l'écran de la ville (ui/ville/)
-    ville: villePixels, lit, derriere, lire, skip: skipCalcul };
+    ville: villePixels, lit, derriere, lire, signes, skip: skipCalcul };
   // La ville du mur est calculée une première fois au calme, après le chargement : l'ouverture de la chambre ne l'attend pas.
   (window.requestIdleCallback || (f => setTimeout(f, 3000)))(() => { try { villePrete(phase()); } catch (_) {} }, { timeout: 10000 });
   window.addEventListener('keydown', e => {
@@ -122,8 +122,9 @@
     const k = e.key.toLowerCase();
     if (k === 'r') { e.preventDefault(); e.stopImmediatePropagation(); open && !busy ? hide() : show(); return; }
     if (!open) return;
-    if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); !off.hidden ? closeOff() : reading ? closeReader() : hide(); }
+    if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); !off.hidden ? closeOff() : carnetOuvert() ? carnetMontrer(false) : reading ? closeReader() : hide(); }
     else if (reading && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); e.stopImmediatePropagation(); stepReader(k === 'arrowleft' ? -1 : 1); }
     else if (k === 'i') { e.preventDefault(); e.stopImmediatePropagation(); setInv(inv.hidden); }
+    else if (k === 'k' && !busy && !cnBtn.hidden) { e.preventDefault(); e.stopImmediatePropagation(); carnetMontrer(!carnetOuvert()); }   // le carnet des signes (langue_carnet.js)
   }, true);
 })();
