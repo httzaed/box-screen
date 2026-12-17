@@ -11,7 +11,7 @@ import os
 import re
 from threading import Event
 
-from launcher_console import ConsoleOutput, _BANNER_HOLD_TICKS, _header, enable_style, format_line
+from launcher_console import ConsoleOutput, _BANNER_HOLD_TICKS, _BOX_TAGS, _header, enable_style, format_line
 from launcher_watchdog import WatchdogLog, stalled, stop_child, mirror_output, listening_pids, remove_stale_tmp_dirs
 
 
@@ -90,8 +90,9 @@ class LauncherWatchdogTests(unittest.TestCase):
         visible = visible_log_rows(console.getvalue())
         self.assertIn(' LED ', visible[0])
         details = [row.strip(' │') for row in visible if '─' not in row]
-        self.assertEqual(len(details), 4)
-        for row, expected in zip(details, ('2 devices détectés', 'Carte mère', 'Clavier', 'Erreur USB')):
+        self.assertEqual(len(details), 5)       # l'erreur du panneau va dans ÉCRAN, l'alerte sans catégorie reste dans OVERFLOW
+        for row, expected in zip(details, ('2 devices détectés', 'Carte mère', 'Clavier', 'Erreur USB',
+                                           'Premiere alerte assez longue')):
             self.assertTrue(row.endswith(expected), row)
 
     def test_panel_summary_replaces_previous_report_and_routine_events_stay_in_log(self):
@@ -115,7 +116,8 @@ class LauncherWatchdogTests(unittest.TestCase):
         self.assertIn(' ÉCRAN ', rows[0])
         self.assertIn('720 images / 30 s', rows[1])
         self.assertTrue(rows[-1].startswith('└'))
-        self.assertEqual(overflow_rows(rows)[-1], 'Error sending response: délai dépassé')
+        self.assertIn(' SERVEUR + PC ', rows[-3])
+        self.assertIn('Error sending response: délai dépassé', rows[-2])
         self.assertNotRegex('\n'.join(rows), r'pos=|123\.4s|Client connected|10054|607 images')
         self.assertNotIn('\n', console.getvalue())
         self.assertIn('\x1b[?1049h', console.getvalue())
@@ -162,11 +164,13 @@ class LauncherWatchdogTests(unittest.TestCase):
         self.assertIn('Écran connecté', rows[valorant + 1].split('│')[1])
         self.assertIn('Score mis à jour', rows[valorant + 1])
         self.assertIn('Round terminé', rows[valorant + 2])
-        self.assertEqual(overflow_rows(rows)[-3:], ['Image prête', 'Vidéo synchronisée', 'Alerte récente'])
+        self.assertEqual(overflow_rows(rows), ['Alerte récente'])
         visible = '\n'.join(rows)
         self.assertNotRegex(visible, r'\[[A-Z ]+\]|\b\d{2}:\d{2}:\d{2}\b')
         self.assertIn('Dernière réponse', visible)
         self.assertNotIn('Première réponse', visible)
+        self.assertIn('Image prête', rows[valorant + 2].split('│')[1])
+        self.assertIn('Vidéo synchronisée', visible)
         self.assertEqual(log.getvalue(), history)
 
     def test_claude_debug_box_spans_the_width_under_the_phospho_band(self):
@@ -269,6 +273,52 @@ class LauncherWatchdogTests(unittest.TestCase):
                     self.assertFalse([line for line in content if line.startswith(':')])   # « canapé » et « : » restent ensemble
                 self.assertNotIn('[MENAGE', '\n'.join(rows))
 
+    def skip_rows(self, stream):
+        """Les lignes du cadre SKIP de la dernière image, ou None s'il n'est pas là."""
+        rows = visible_log_rows(stream.getvalue())
+        box = next((i for i, row in enumerate(rows) if ' SKIP ' in row), None)
+        if box is None:
+            return None
+        end = next(i for i in range(box + 1, len(rows)) if rows[i].startswith('└'))
+        return [row.split('│')[1].strip() for row in rows[box + 1:end]]
+
+    def test_skip_box_only_when_something_happens(self):
+        stream = io.StringIO()
+        with (patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=(160, 40)),
+              patch('launcher_console.threading.Thread'),                 # pas d'animation : le temps est à nous
+              patch('launcher_console.time.monotonic') as clock):
+            clock.return_value = 1000.0
+            console = ConsoleOutput(stream)
+            console.write('[PHOSPHO] prêt\n')
+            self.assertIsNone(self.skip_rows(stream))
+            console.write('[SKIP VOIX] Skip : « on y va » (A, B)\n')
+            console.write('[SKIP DIT] Phospho traduit : Il dit oui.\n')
+            self.assertEqual(self.skip_rows(stream), ['Skip : « on y va » (A, B)', 'Phospho traduit : Il dit oui.'])
+            clock.return_value = 1119.0
+            self.assertFalse(console._forget_expired())
+            clock.return_value = 1121.0
+            self.assertTrue(console._forget_expired())
+            console._redraw()
+            self.assertIsNone(self.skip_rows(stream))
+
+    def test_skip_alert_stays_in_red_until_it_is_over(self):
+        stream = io.StringIO()
+        with (patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=(160, 40)),
+              patch('launcher_console.threading.Thread'),
+              patch('launcher_console.time.monotonic') as clock):
+            clock.return_value = 1000.0
+            console = ConsoleOutput(stream)
+            console.write('[PHOSPHO] prêt\n')
+            console.write('[SKIP GARDE] MENACE trouvée par Windows Defender\n')
+            self.assertIn('\x1b[91mMENACE', stream.getvalue())
+            clock.return_value = 90000.0
+            self.assertFalse(console._forget_expired())
+            console.write("[SKIP GARDE] Calme : c'est réglé\n")
+            clock.return_value += 61
+            self.assertTrue(console._forget_expired())
+
     def test_launcher_and_led_boxes_follow_terminal_width(self):
         history = ('[HOTKEYS] Ctrl+Maj+←/→ mode · Ctrl+Maj+↑/↓ HUD · Ctrl+Alt+V simule Valorant\n'
                    '[LAUNCHER] Mode audio (manuel) · HUD lyrics · http://localhost:7420\n'
@@ -310,7 +360,7 @@ class LauncherWatchdogTests(unittest.TestCase):
     def test_display_respects_terminal_height_and_replaces_the_device_list(self):
         history = ('[LED] 2 devices détectés\n[LED]   • Ancien clavier\n'
                    '[LED] 1 devices détectés\n[LED]   • Nouveau clavier\n'
-                   '[BPM] 120\n[RENDER] paroles\n[YT] vidéo\n[PHOSPHO] prêt\n')
+                   '[BPM] 120\n[INCONNU] paroles\n[NOUVEAU] vidéo\n[PHOSPHO] prêt\n')
         log, console = io.StringIO(), io.StringIO()
         with (patch('sys.stdout', console),
               patch('launcher_console.enable_style', return_value=True),
@@ -356,7 +406,7 @@ class LauncherWatchdogTests(unittest.TestCase):
     def test_wide_terminal_displays_the_supplied_banner_above_status(self):
         banner = Path(__file__).with_name('launcher_banner.txt').read_text(encoding='ascii').splitlines()
         log, console = io.StringIO(), io.StringIO()
-        history = '[RENDER] paroles\n'
+        history = '[INCONNU] paroles\n'
         with (patch('sys.stdout', console),
               patch('launcher_console.enable_style', return_value=True),
               patch('launcher_console.shutil.get_terminal_size', return_value=(200, 30))):
@@ -420,7 +470,7 @@ class LauncherWatchdogTests(unittest.TestCase):
             stream = Terminal()
             console = ConsoleOutput(stream, flag)
             try:
-                console.write('[RENDER] paroles\n')
+                console.write('[INCONNU] paroles\n')
                 self.assertIn(green, stream.getvalue())
                 flag.touch()
                 self.assertTrue(turned_red.wait(timeout=2))
@@ -469,8 +519,84 @@ class LauncherWatchdogTests(unittest.TestCase):
             finally:
                 console.finish()
 
+    def show(self, history, size=(160, 60)):
+        stream = io.StringIO()
+        with (patch('launcher_console.enable_style', return_value=True),
+              patch('launcher_console.shutil.get_terminal_size', return_value=size),
+              patch('launcher_console.threading.Thread')):
+            console = ConsoleOutput(stream)
+            for line in history.splitlines(True):
+                console.write(line)
+        return visible_console_rows(stream.getvalue()), stream.getvalue()
+
+    def box(self, rows, title):
+        top = next(i for i, row in enumerate(rows) if f' {title} ' in row)
+        end = next(i for i in range(top, len(rows)) if '└' in rows[i])
+        return '\n'.join(rows[top:end])
+
+    def test_every_tag_of_the_code_has_a_box(self):
+        folder = Path(__file__).parent
+        missing = {}
+        for path in folder.glob('*.py'):
+            if '.before-' in path.name or path.name.startswith('test_'):
+                continue
+            text = path.read_text(encoding='utf-8', errors='replace')
+            tags = re.findall(r'(?:print|_afficher)\(\s*f?"\[([^\]\n{]{2,21})\] ', text) + re.findall(r'_debug\("([^"]+)"', text)
+            for tag in tags:
+                if tag.upper() not in _BOX_TAGS | {'WARN', 'OK'}:
+                    missing.setdefault(tag, set()).add(path.name)
+        self.assertEqual(missing, {}, 'à ranger dans _BOX_GROUPS (launcher_console.py)')
+
+    def test_known_categories_never_go_in_overflow(self):
+        history = ('[Karaoké] morceau aligné\n[Local] réponse locale\n[GPU] Suprim prête\n[MISSION] dossier écrit\n'
+                   '[LYRICS] [X] Aucun candidat\n[LYRICS] 48 lignes\n[ETAPE] 50e écoute\n[POULS] 72 bpm\n')
+        rows, raw = self.show(history)
+        self.assertNotIn('OVERFLOW', raw)
+        for title, text in (('ATELIER IA', 'morceau aligné'), ('CLAUDE + LOCAL', 'réponse locale'), ('LED', 'Suprim prête'),
+                            ('PHOSPHO AGIT', 'dossier écrit'), ('BPM + LYRICS', '[X] Aucun candidat'),
+                            ('BPM + LYRICS', '48 lignes'), ('YEUX', '72 bpm')):
+            self.assertIn(text, self.box(rows, title))
+        self.assertIn('\x1b[91m[X] Aucun candidat', raw)
+
+    def test_lines_glued_by_two_programs_are_separated(self):
+        rows, raw = self.show('[YT] Chynna @ 2.4s[LYRICS] YouTube: Chynna\n----------------------------------------[PC] mesure lente\n')
+        self.assertIn('YouTube: Chynna', self.box(rows, 'BPM + LYRICS'))
+        self.assertIn('mesure lente', self.box(rows, 'SERVEUR + PC'))
+        self.assertNotIn('OVERFLOW', raw)
+
+    def test_a_small_window_names_the_hidden_boxes(self):
+        history = ''.join(f'[{tag}] ligne {tag}\n' for tag in ('LAUNCHER', 'IPHONE', 'VUE', 'MENAGE', 'CLAUDE', 'LED', 'PANEL',
+                                                               'PC', 'MISSION', 'KARAOKÉ'))
+        rows, raw = self.show(history, (90, 24))
+        self.assertLessEqual(len(rows), 24)
+        shown = overflow_rows(rows)
+        self.assertEqual(len(shown), 1)
+        self.assertTrue(shown[0].startswith('Fenêtre trop petite, cadres cachés : '), shown)
+        tall, raw = self.show(history, (160, 34))                     # assez large : deux par deux, tout tient
+        self.assertNotIn('OVERFLOW', '\n'.join(tall))
+
+    def test_a_python_trace_becomes_one_line_in_the_box_of_its_file(self):
+        history = ('[LED] prêt\nTraceback (most recent call last):\n'
+                   '  File "C:\\Users\\tour\\box-screen\\led_fans.py", line 12, in run\n    _run_inner(stop_event)\n'
+                   '  File "C:\\Python\\openrgb\\network.py", line 3, in send\n    ~~~~^^^\nopenrgb.utils.OpenRGBDisconnected\n')
+        rows, raw = self.show(history)
+        self.assertIn('Erreur dans led_fans.py : openrgb.utils.OpenRGBDisconnected', self.box(rows, 'LED'))
+        self.assertNotIn('_run_inner', raw)
+        self.assertNotIn('OVERFLOW', raw)
+
+    def test_library_chatter_and_closed_pages_are_not_shown(self):
+        history = ('[PHOSPHO] prêt\nINFO: [environment.cc:12] Creating LiteRT environment\n'
+                   'WARNING: Logging before InitGoogle() is written to STDERR\n'
+                   'C:\\x\\librosa\\rhythm.py:289: UserWarning: n_fft=384 is too large\n  return stft(\n'
+                   "----------------------------------------\nException occurred during processing of request from ('1', 2)\n"
+                   'Traceback (most recent call last):\n  File "C:\\Python\\socketserver.py", line 3, in handle\n'
+                   'ConnectionAbortedError: [WinError 10053] An established connection was aborted\n')
+        rows, raw = self.show(history)
+        self.assertNotIn('OVERFLOW', raw)
+        self.assertNotRegex(raw, 'LiteRT|InitGoogle|stft|10053|Exception')
+
     def test_lines_without_a_box_go_in_the_overflow_box_with_their_color(self):
-        history = '[YT] Vidéo synchronisée\n[DASHBOARD] Page prête\n[ERROR] Plus de réseau\n'
+        history = '[INCONNU] Vidéo synchronisée\n[NOUVEAU] Page prête\n[ERROR] Plus de réseau\n'
         log, console = io.StringIO(), io.StringIO()
         with (patch('sys.stdout', console),
               patch('launcher_console.enable_style', return_value=True),

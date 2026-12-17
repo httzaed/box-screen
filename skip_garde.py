@@ -240,6 +240,21 @@ def etat():
                 "essai": bool(_e["essai"]), "objet": _e["objet"] if _e["etat"] == "analyse" else None}
 
 
+# Le cadre SKIP de la console du launcher (launcher_console.py). « Calme » au début : la ligne s'efface après une minute.
+CONSOLE = {"analyse": "Windows Defender analyse le PC, Skip surveille", "menace": "MENACE trouvée par Windows Defender",
+           "garde": "PROTECTION COUPÉE : Windows Defender ne protège plus en direct"}
+CONSOLE_FIN = {"propre": "analyse finie, rien trouvé", "arret": "analyse arrêtée avant la fin",
+               "regle": "c'est réglé", "vu": "tu as vu l'alerte"}
+
+
+def _console(message):
+    texte = CONSOLE.get(message["etat"]) or "Calme : " + CONSOLE_FIN.get(message["fin"], "rien à signaler")
+    objet = message.get("objet")
+    if objet:
+        texte = "Skip vérifie tes téléchargements" if objet == "dossier" else f"Skip vérifie un fichier téléchargé (.{objet})"
+    print(f"[SKIP GARDE] {texte}" + (" (scène d'essai, rien de vrai)" if message["essai"] else ""), flush=True)
+
+
 def publier():
     """Prévient la page si l'état a changé."""
     with _lock:
@@ -253,7 +268,7 @@ def publier():
         if neuf != "calme":
             _e["fin"] = None
         message = etat()
-        print(f"[SKIP] {neuf}" + (f" ({message['fin']})" if message["fin"] else ""), flush=True)
+        _console(message)
     if _diffuser:
         try:
             _diffuser("skip_garde", message)

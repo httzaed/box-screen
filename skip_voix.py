@@ -295,7 +295,9 @@ def finish(body):
             for p in [k for k in index["notes"] if k.startswith(m["source"] + "-")]:
                 del index["notes"][p]
             index["echecs"].pop(m["source"], None)
-            print(f"[Skip] {nom} : {len(faites)} phrases", flush=True)
+            reste = max(0, (_status.get("a_faire") or 1) - 1)
+            print(f"[SKIP ATELIER] {nom} : {len(faites)} phrases · "
+                  + (f"encore {reste} morceaux" if reste > 1 else "encore 1 morceau" if reste else "tout est coupé"), flush=True)
         except (ValueError, TypeError) as exc:
             index["echecs"][m["source"]] = {"at": time.time(), "sig": m["sig"], "raison": str(exc)[:240]}
             print(f"[Skip] Échec {nom} : {exc}", flush=True)
@@ -364,6 +366,9 @@ def trier_un_lot():
         index = lire_index()                               # l'atelier a pu ajouter un morceau entre-temps
         index["notes"].update({k: n for (k, _), n in zip(lot, notes)})
         ecrire_index(index)
+        faites, total = len(index["notes"]), len(vocabulaire(index))
+    if faites // LOT % 5 == 0 or faites >= total:             # une ligne sur cinq lots suffit
+        print(f"[SKIP ATELIER] Le cerveau local note ses phrases : {faites} sur {total}", flush=True)
     return len(lot)
 
 
@@ -500,7 +505,8 @@ def dire(cle, phrase, traduction):
         n = _parle["n"]
         _parle["jusqua"] = time.monotonic() + duree + 0.8
         phospho_voice.skip_parle["jusqua"] = _parle["jusqua"]      # la musique baisse
-    print(f"[Skip] {phrase['artist']} - {phrase['title']} ({cle}) · Phospho : {traduction}", flush=True)
+    print(f"[SKIP VOIX] Skip : « {phrase['texte']} » ({phrase['artist']}, {phrase['title']})", flush=True)
+    print(f"[SKIP DIT] Phospho traduit : {traduction}", flush=True)
     _relais["envoyer"]("skip_dit", {"id": cle, "duree": duree})
     t = threading.Timer(duree + 0.7, _traduire, (n, traduction))
     t.daemon = True
@@ -613,7 +619,7 @@ def _boucle():
             elif n == 0 and _presse["oui"] and _status["etat"] == "tout est prêt":
                 _presse["oui"] = False
                 s = statut()
-                print(f"[Skip] vocabulaire prêt : {s['phrases']} phrases, {s['bonnes']} bien notées", flush=True)
+                print(f"[SKIP ATELIER] Vocabulaire prêt : {s['phrases']} phrases, {s['bonnes']} bien notées", flush=True)
         except Exception as exc:                           # jamais d'arrêt de la boucle
             print(f"[Skip] {type(exc).__name__}: {exc}", flush=True)
             time.sleep(60)
