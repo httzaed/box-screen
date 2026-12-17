@@ -18,6 +18,7 @@ quelqu'un regarde (`watching()`). Sans image depuis LIVE_AGE secondes (dashboard
 
 Test : python3 -m unittest test_phospho_page
 """
+import hashlib
 import json
 import re
 import threading
@@ -31,6 +32,7 @@ KIT_DIR = ICI / "phospho_kit"
 
 TENUES = ("normal", "valo")
 MAX_SVG = 2_000_000
+_version = {"cle": None, "v": ""}
 _POLICES = re.compile(r"@font-face\{font-family:'(?:Oxanium|JetBrains Mono)'[^}]*\}")
 _cache = {"cle": None, "css": ""}
 
@@ -56,13 +58,35 @@ def polices():
     return _cache["css"]
 
 
+def palettes():
+    """Les couleurs du dashboard (ui/tableau/palettes.css), ou "" si le fichier manque : la page reste verte."""
+    try:
+        return "\n" + DASHBOARD.with_name("palettes.css").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
 def page():
-    """Le texte de la page, avec les polices du dashboard, ou None si le fichier manque."""
+    """Le texte de la page, avec les polices et les palettes du dashboard, ou None si le fichier manque."""
     try:
         html = PAGE.read_text(encoding="utf-8")
     except OSError:
         return None
-    return html.replace("/*POLICES*/", polices(), 1)
+    html = html.replace("/*POLICES*/", polices() + palettes(), 1)
+    return html.replace("/*VERSION*/", hashlib.sha1(html.encode("utf-8")).hexdigest()[:12], 1)
+
+
+def version():
+    """L'empreinte de la page servie maintenant (dans /api/phospho/companion). Une page ouverte avec une autre version se
+    recharge : la fenêtre du prompteur reste ouverte quand le launcher redémarre. Recalculée seulement si un fichier change."""
+    try:
+        cle = [(f.stat().st_mtime_ns, f.stat().st_size) for f in (PAGE, DASHBOARD, DASHBOARD.with_name("palettes.css"))]
+    except OSError:
+        return ""
+    if _version["cle"] != cle:
+        m = re.search(r"const PAGE_V = '(\w*)'", page() or "")
+        _version.update(cle=cle, v=m.group(1) if m else "")
+    return _version["v"]
 
 
 def save_svg(tenue, data):

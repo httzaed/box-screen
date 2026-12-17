@@ -18,6 +18,7 @@
     // Une seule pièce à la fois : la chambre se ferme (elle est dessinée au-dessus, on la voit repartir)
     try { if (window.chambre && window.chambre.open) window.chambre.hide(); } catch (_) {}
     stopAnims(); busy = false;
+    lireFondateurs();
     open = true; root.hidden = false; ouvertA = performance.now();
     document.body.classList.add('labo-ici');               // Phospho passe au-dessus du labo tout de suite
     if (!raf) raf = requestAnimationFrame(pulse);

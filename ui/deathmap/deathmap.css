@@ -1,4 +1,4 @@
-#deathmap{--ink:#eafff2;position:fixed;inset:0;z-index:9100;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:16px clamp(14px,1.6vw,30px) 10px;overflow:hidden;background:color-mix(in srgb,var(--grn) 3%,#010302);color:var(--ink);font-family:var(--font-terminal);font-size:13px;line-height:1.4}
+#deathmap{--ink:var(--p-ink,#eafff2);position:fixed;inset:0;z-index:9100;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:16px clamp(14px,1.6vw,30px) 10px;overflow:hidden;background:color-mix(in srgb,var(--grn) 3%,var(--p-void,#010302));color:var(--ink);font-family:var(--font-terminal);font-size:13px;line-height:1.4}
 body.valo #deathmap{--ink:#fbf4f5;background:#08080e}
 #deathmap[hidden],#deathmap [hidden]{display:none!important}
 #deathmap button{font:inherit;color:inherit}
@@ -38,7 +38,7 @@ body.valo #deathmap{--ink:#fbf4f5;background:#08080e}
 #deathmap .dm-focus{display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,25vw,430px);gap:12px;min-height:0}
 #deathmap .dm-stage{position:relative;min-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--pan)}
 #deathmap .dm-stage canvas{cursor:crosshair}
-#deathmap .dm-tip{position:absolute;z-index:2;max-width:270px;padding:8px 10px;border:1px solid var(--g-radar);border-radius:6px;background:#010302f2;font-size:12px;line-height:1.5;pointer-events:none}
+#deathmap .dm-tip{position:absolute;z-index:2;max-width:270px;padding:8px 10px;border:1px solid var(--g-radar);border-radius:6px;background:color-mix(in srgb,var(--p-void,#010302) 95%,transparent);font-size:12px;line-height:1.5;pointer-events:none}
 #deathmap .dm-tip b{display:block;color:var(--grn)}
 #deathmap .dm-side{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
 #deathmap .dm-nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}

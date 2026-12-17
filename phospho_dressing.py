@@ -18,7 +18,7 @@ Ce module ne parle à aucune IA et ne touche pas au réseau. Le dessin des tenue
     observe(now)     les tenues qui arrivent avec le temps (appelé par view)
     du_jour(now)     la tenue qu'il porte maintenant, et pourquoi
     imposer(id)      Hedi choisit (None : il rend le choix à Phospho)
-    bas_du_jour(now) en bas : le pantalon ou un des trois kilts (BAS), et qui l'a choisi
+    bas_du_jour(now) en bas : le pantalon ou un des quatre kilts (BAS), et qui l'a choisi
     imposer_bas(id)  Hedi choisit le bas (None : il rend le choix à Phospho)
     dit(id)          la page a annoncé une nouvelle tenue
     view()           tout ce que la page et le dressing montrent
@@ -156,10 +156,11 @@ _COUTURE = {row["id"]: row for row in COUTURE}
 _JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 _MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
          "novembre", "décembre")
-# Le bas : le pantalon, ou un kilt (tartan noir, lignes vertes, rouges, ou les deux ; demande de Hedi, 9 décembre).
+# Le bas : le pantalon, ou un kilt (tartan noir, lignes vertes, rouges, les deux, ou à la couleur du dashboard ; demande de Hedi, 9 décembre).
 # Il change tout seul certains matins (KILT_JOURS : à peu près un jour sur trois), Hedi peut choisir dans le dressing (touche K).
 # Pas de kilt avec le pyjama ni la salopette (SANS_KILT) : il garde le pantalon.
-BAS = {"pantalon": "Le pantalon", "kilt-vert": "Le kilt vert", "kilt-rouge": "Le kilt rouge", "kilt-mixte": "Le kilt vert et rouge"}
+BAS = {"pantalon": "Le pantalon", "kilt-vert": "Le kilt vert", "kilt-rouge": "Le kilt rouge", "kilt-mixte": "Le kilt vert et rouge",
+       "kilt-couleur": "Le kilt à la couleur du dashboard"}
 KILT_JOURS = 0.33
 SANS_KILT = ("pyjama", "salopette")
 KILT_RAISONS = ["Kilt aujourd'hui, Hedi. Il fait courant d'air, mais c'est la classe, non ?",

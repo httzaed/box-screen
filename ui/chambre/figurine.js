@@ -63,11 +63,12 @@
   holo.innerHTML = '<i class="ch-holo-cone"></i><canvas width="' + HOLO_COLS * HOLO_CW + '" height="' + HOLO_ROWS * HOLO_CH + '"></canvas><i class="ch-holo-scan"></i>';
   const holoCv = holo.querySelector('canvas');
   let holoAgent = '', holoTheme = '', holoGrid = null, holoJeton = 0;
+  const holoCouleur = () => document.body.classList.contains('valo') ? 'valo' : (document.body.dataset || {}).couleur || 'vert';
   function holoDessiner() {
     const ctx = holoCv.getContext('2d');
     ctx.clearRect(0, 0, holoCv.width, holoCv.height);
     if (!holoGrid) return;
-    holoTheme = document.body.classList.contains('valo') ? 'valo' : 'vert';
+    holoTheme = holoCouleur();
     const sig = getComputedStyle(root).getPropertyValue('--sig').trim() || '#2bff88';
     let max = 0;
     for (const ligne of holoGrid) for (const v of ligne) max = Math.max(max, v);
@@ -123,6 +124,6 @@
     if (f.slug !== holoAgent) { holoAgent = f.slug; holoCharger(f); }
   }
   function holoSuitTheme() {
-    if (holoGrid && holoTheme !== (document.body.classList.contains('valo') ? 'valo' : 'vert')) holoDessiner();
+    if (holoGrid && holoTheme !== holoCouleur()) holoDessiner();
   }
 

@@ -23,6 +23,42 @@ function shortTrack(t) {
   return s || String(t || '');
 }
 
+// L'extension YouTube abîme les invités : « Video ft. Ravyn Lenae » arrive en « Video  Lenae ft.  ravyn » (premier
+// mot en minuscules, déplacé à la fin). Les deux espaces après « ft. » signent ce cas ; le trou est l'endroit d'où
+// il vient. On remet le nom dans l'ordre, pour l'affichage seulement : les paroles et les décalages choisis
+// sont rangés sous le nom abîmé.
+function remettreInvite(titre) {
+  const m = /^(.*?)\s*ft\. {2,}(\S+)\s*$/i.exec(String(titre || ''));
+  if (!m) return titre;
+  const corps = m[1], trou = /\( | {2,}| (?=,)/.exec(corps);
+  let avant = trou ? corps.slice(0, trou.index) : corps.replace(/\s*\($/, '');
+  let suite = trou ? corps.slice(trou.index + trou[0].length) : '', apres = '';
+  const fin = /\s+[–—|]\s|\s*[(\[]/.exec(suite);                 // « La Mas Viral – JETSKI » : le titre reprend au tiret
+  if (fin) { apres = suite.slice(fin.index); suite = suite.slice(0, fin.index); }
+  suite = suite.replace(/[)\]]\s*$/, '').trim();
+  let mot = m[2].replace(/[)\]]+$/, '');
+  const crie = suite.length > 1 && suite === suite.toUpperCase() && suite !== suite.toLowerCase();
+  mot = crie || /^[a-z]{1,3}$/.test(mot) ? mot.toUpperCase() : mot.charAt(0).toUpperCase() + mot.slice(1);
+  return `${avant.trim()}${apres} ft. ${mot}${suite.startsWith(',') || !suite ? '' : ' '}${suite}`;
+}
+
+// Le serveur envoie « artiste - titre » : on sépare les deux, et l'invité (« ft. ») passe à côté de l'artiste.
+// `artiste` (s'il est connu) évite de couper au mauvais endroit un nom qui contient « - ». Si le titre répète
+// l'artiste (YouTube), on l'enlève.
+function separerMorceau(track, artiste) {
+  const s = String(track || '');
+  const a = artiste && s.startsWith(artiste + ' - ') ? artiste : s.includes(' - ') ? s.slice(0, s.indexOf(' - ')) : '';
+  let titre = shortTrack(remettreInvite(s.includes(' - ') ? s.slice(a.length + 3) : s)), nom = a.trim();
+  const debut = nom.toLowerCase() + ' - ';
+  if (nom && titre.toLowerCase().startsWith(debut)) titre = titre.slice(debut.length).trim() || titre;
+  const ft = /\s*[(\[]?\s*\b(?:ft|feat|featuring)\b\.?\s+([^()\[\]]+)[)\]]?/i.exec(titre);
+  if (nom && ft && ft.index > 0) {
+    titre = (titre.slice(0, ft.index) + ' ' + titre.slice(ft.index + ft[0].length)).replace(/\s+/g, ' ').replace(/\s-\s*$/, '').trim();
+    nom += ' ft. ' + ft[1].trim();
+  }
+  return { artiste: nom, titre };
+}
+
 // Aide des raccourcis : bouton « ? » de la barre du haut ou touche ?
 (() => {
   const dlg = document.getElementById('help-keys');
@@ -43,7 +79,12 @@ function updateTransport() {
   // Update track name
   const trackEl = document.getElementById('trackname');
   if (trackEl) {
-    trackEl.textContent = state.track ? shortTrack(state.track) : 'En attente d’un morceau';
+    const morceau = separerMorceau(state.track, liveLyrics && liveLyrics.artist);
+    trackEl.textContent = state.track ? morceau.titre : 'En attente d’un morceau';
+    const artistEl = document.getElementById('trackartist');
+    artistEl.textContent = morceau.artiste;
+    artistEl.title = morceau.artiste;
+    artistEl.hidden = !morceau.artiste;
     trackEl.title = state.track || '';
   }
 
@@ -55,10 +96,10 @@ function updateTransport() {
     const isCurrentlyPlaying = playBtn.classList.contains('playing');
     if (shouldBePlaying !== isCurrentlyPlaying) {
       if (shouldBePlaying) {
-        playBtn.textContent = 'Lecture en cours';
+        playBtn.textContent = 'En lecture';
         playBtn.classList.add('playing');
       } else {
-        playBtn.textContent = 'En attente / pause';
+        playBtn.textContent = state.track ? 'En pause' : 'En attente';
         playBtn.classList.remove('playing');
       }
     }

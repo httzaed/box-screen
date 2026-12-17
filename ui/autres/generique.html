@@ -6,7 +6,7 @@
      Vu jusqu'à la dernière carte (« Bonne nuit »), il envoie l'évènement « generique-fin » (detail.fin = true) :
      Phospho va se coucher dans son lit (ui/phospho/lit.js). Fermé avant, detail.fin = false : il reste debout. -->
 <style>
-#generique{position:fixed;inset:0;z-index:9600;overflow:hidden;background:#010302;color:var(--ink);font-family:var(--font-terminal);cursor:pointer;user-select:none;-webkit-user-select:none}
+#generique{position:fixed;inset:0;z-index:9600;overflow:hidden;background:var(--p-void,#010302);color:var(--ink);font-family:var(--font-terminal);cursor:pointer;user-select:none;-webkit-user-select:none}
 body.valo #generique{background:#08080e}
 #generique[hidden]{display:none}
 #generique .gq-roll{position:absolute;left:0;right:0;top:100%;display:flex;flex-direction:column;align-items:center;padding:0 24px;will-change:transform}

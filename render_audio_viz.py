@@ -45,7 +45,24 @@ F_BPM_LABEL = _font(20)
 F_TIME = _font(16)
 
 
+# Couleurs d'origine, gardées quand le dashboard est vert (ou si couleurs.py manque)
+_ORIGINE = {"sig": (43, 255, 136), "fond": (4, 25, 14), "ink": (234, 255, 243),
+            "viz1": (140, 82, 255), "viz2": (255, 145, 77), "label": (180, 160, 255)}
+
+
+def _tons():
+    """Les couleurs de l'écran : celles du dashboard (couleurs.py, page de réglages)."""
+    try:
+        import couleurs
+        return couleurs.boitier()
+    except Exception:
+        return _ORIGINE
+
+
 def _get_color(t):
+    tons = _tons()
+    if tons["viz1"] != _ORIGINE["viz1"]:
+        return tuple(int(a + (b - a) * t) for a, b in zip(tons["viz1"], tons["viz2"]))
     r = int(140 + (255 - 140) * t)
     g = int(82 + (145 - 82) * math.pow(t, 0.5))
     b = int(255 * (1 - t * 0.7) + 77 * t)
@@ -56,7 +73,8 @@ def _draw_ambience(draw, img, level: float, bass: float, beat_pulse: float, y_of
     """
     Dessine une visualisation ambience style "flower" avec 4 couches de blobs rotatifs.
     """
-    G = (43, 255, 136)
+    tons = _tons()
+    G = tons["sig"]
     cx, cy = WIDTH // 2, (HEIGHT - y_offset) // 2 + y_offset
 
     # Beat impulsion décroissante (1→0 sur 150ms)
@@ -72,7 +90,7 @@ def _draw_ambience(draw, img, level: float, bass: float, beat_pulse: float, y_of
     max_dim = max(WIDTH, HEIGHT - y_offset)
 
     # Version sans beat (fond sombre)
-    bg_color = (4, 25, 14)
+    bg_color = tons["fond"]
     if beat > 0.01:
         bg_beat = Image.new("RGBA", (WIDTH, HEIGHT), (*bg_color, int(beat * 30)))
         img.paste(bg_beat, (0, 0), bg_beat)
@@ -181,11 +199,12 @@ def _draw_ambience(draw, img, level: float, bass: float, beat_pulse: float, y_of
                 alpha_step = int(beat_alpha * (1 - i / steps) * 0.5)
                 if alpha_step > 0:
                     draw.ellipse([cx - r_step, cy - r_step, cx + r_step, cy + r_step],
-                               fill=(234, 255, 243, alpha_step))
+                               fill=(*tons["ink"], alpha_step))
 
 
 def _draw_spectrum(draw, img, spec, level, bass, beat_active, bpm):
     """Mode spectrum original - barres miroir avec glow"""
+    tons = _tons()
     start_x = 50
     total_width = WIDTH - 100
     bar_count = 96
@@ -249,27 +268,27 @@ def _draw_spectrum(draw, img, spec, level, bass, beat_active, bpm):
         gw = bar_w + (2-g) * 5
         gx = 18 - (gw - bar_w) // 2
         draw.rectangle([gx, left_y, gx + gw, left_y + side_h],
-                       fill=(140, 82, 255, 15 + g * 12))
+                       fill=(*tons["viz1"], 15 + g * 12))
     draw.rectangle([18, left_y, 18 + bar_w, left_y + side_h],
-                   fill=(140, 82, 255, 255))
+                   fill=(*tons["viz1"], 255))
 
     # Right bar
     for g in range(2):
         gw = bar_w + (2-g) * 5
         gx = right_x - (gw - bar_w) // 2
         draw.rectangle([gx, right_y, gx + gw, right_y + side_h],
-                       fill=(255, 145, 77, 15 + g * 12))
+                       fill=(*tons["viz2"], 15 + g * 12))
     draw.rectangle([right_x, right_y, right_x + bar_w, right_y + side_h],
-                   fill=(255, 145, 77, 255))
+                   fill=(*tons["viz2"], 255))
 
     # ── BPM (top left) ────────────────────────────────────────────────────────
     if bpm:
         glow_alpha = 90 + (50 if beat_active else 0)
         for g in range(2):
             draw.text((50 + g*2, 35 + g*2), f"{int(bpm)}",
-                      font=F_BPM, fill=(140, 82, 255, glow_alpha - g*30))
+                      font=F_BPM, fill=(*tons["viz1"], glow_alpha - g*30))
         draw.text((50, 35), f"{int(bpm)}", font=F_BPM, fill=(255, 255, 255, 255))
-        draw.text((165, 65), "BPM", font=F_BPM_LABEL, fill=(180, 160, 255, 180))
+        draw.text((165, 65), "BPM", font=F_BPM_LABEL, fill=(*tons["label"], 180))
 
     # ── Timestamp (top right) ────────────────────────────────────────────────────
     now_str = datetime.now().strftime("%H:%M:%S")
@@ -300,13 +319,14 @@ def _draw_waveform(draw, img, level, bass, beat_active):
         points.append((x, y))
 
     if len(points) >= 2:
+        G = _tons()["sig"]
         # Glow
         for offset in [2, 4, 6]:
             glow_points = [(x + offset if i % 2 else x - offset, y) for i, (x, y) in enumerate(points)]
-            draw.line(glow_points, fill=(43, 255, 136, 30), width=2, joint='curve')
+            draw.line(glow_points, fill=(*G, 30), width=2, joint='curve')
 
         # Main line
-        draw.line(points, fill=(43, 255, 136, 200), width=2, joint='curve')
+        draw.line(points, fill=(*G, 200), width=2, joint='curve')
 
     # Center line
     draw.line([(50, center_y), (WIDTH - 50, center_y)], fill=(255, 255, 255, 50), width=1)

@@ -1,4 +1,4 @@
-#zapping{--ink:#eafff2;position:fixed;inset:0;z-index:9100;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;padding:16px clamp(14px,1.6vw,30px) 10px;overflow:hidden;background:color-mix(in srgb,var(--grn) 3%,#010302);color:var(--ink);font-family:var(--font-terminal);font-size:14px;line-height:1.4}
+#zapping{--ink:var(--p-ink,#eafff2);position:fixed;inset:0;z-index:9100;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;padding:16px clamp(14px,1.6vw,30px) 10px;overflow:hidden;background:color-mix(in srgb,var(--grn) 3%,var(--p-void,#010302));color:var(--ink);font-family:var(--font-terminal);font-size:14px;line-height:1.4}
 body.valo #zapping{--ink:#fbf4f5;background:#08080e}
 #zapping[hidden],#zapping [hidden]{display:none!important}
 #zapping button{font:inherit;color:inherit}

@@ -21,6 +21,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+import couleurs
 import phospho_gouts
 import phospho_humeur
 
@@ -336,7 +337,7 @@ def frame(outfit: str = "normal"):
             return _cache["img"]
     if mouthless is not None:
         sprite = mouthless.copy()
-        ink = "#ff2b3f" if outfit == "valo" else "#2bff88"
+        ink = "#ff2b3f" if outfit == "valo" else couleurs.boitier()["sig"]
         ImageDraw.Draw(sprite).ellipse((142, 159 - mouth, 158, 159 + mouth), fill=ink)
     else:
         sprite = _sprite(outfit, face) or _sprite(outfit, "neutre")

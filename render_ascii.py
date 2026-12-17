@@ -133,7 +133,16 @@ class ASCIIRenderer:
             ImageDraw.Draw(s_img).text((0, 0), c, font=font, fill=(255, 255, 255))
             self._stamps[c] = np.array(s_img, dtype=np.float32) / 255.0
 
-        # Pré-calculer le gradient horizontal
+        self._degrade()
+
+        # Calculer les offsets pour centrer
+        self._x_off = (self.width - self._cw * self._cols) // 2
+        self._y_off = (self.height - self._ch * len(self._base_lines)) // 2
+
+        self._initialized = True
+
+    def _degrade(self) -> None:
+        """Pré-calcule le dégradé horizontal."""
         t_arr = np.linspace(0, 1, self._cols, dtype=np.float32)
         self._grad = np.stack([
             self.start_color[0] + (self.end_color[0] - self.start_color[0]) * t_arr,
@@ -141,11 +150,13 @@ class ASCIIRenderer:
             self.start_color[2] + (self.end_color[2] - self.start_color[2]) * t_arr,
         ], axis=1).astype(np.float32)  # (cols, 3)
 
-        # Calculer les offsets pour centrer
-        self._x_off = (self.width - self._cw * self._cols) // 2
-        self._y_off = (self.height - self._ch * len(self._base_lines)) // 2
-
-        self._initialized = True
+    def set_colors(self, start: tuple[int, int, int], end: tuple[int, int, int]) -> None:
+        """Change le dégradé (la couleur du dashboard, couleurs.py), sans refaire le reste."""
+        if (start, end) == (self.start_color, self.end_color):
+            return
+        self.start_color, self.end_color = start, end
+        if self._initialized:
+            self._degrade()
 
     def _vhs_effect(self, lines: list[str]) -> list[str]:
         """Applique les effets VHS à une liste de lignes."""
@@ -287,6 +298,14 @@ def build_frame(
             start_color=start_color,
             end_color=end_color,
         )
+
+    if (start_color, end_color) == (DEFAULT_START_COLOR, DEFAULT_END_COLOR):
+        try:
+            import couleurs
+            tons = couleurs.boitier()
+            _default_renderer.set_colors(tons["ascii1"], tons["ascii2"])
+        except Exception:
+            pass                                            # sans couleurs.py : le dégradé d'origine
 
     return _default_renderer.build_frame(bg=bg, y_offset=y_offset)
 

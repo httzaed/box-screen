@@ -117,7 +117,7 @@
   }
   function drawArt() {
     const valo = document.body.classList.contains('valo'), ph = phase(), m = morceauMur();
-    const key = (valo ? 'valo-' : 'vert-') + ph, cle = key + '|' + m.texte + '|' + m.eteint;
+    const key = (valo ? 'valo' : (document.body.dataset || {}).couleur || 'vert') + '-' + ph, cle = key + '|' + m.texte + '|' + m.eteint;
     if (artTheme === cle) return;
     const tout = !artTheme || artTheme.split('|')[0] !== key;                       // thème ou moment : tout ; sinon la rue seule
     artTheme = cle;

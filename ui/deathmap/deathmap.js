@@ -43,7 +43,7 @@
   for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) K[(y + R) * W + x + R] = Math.exp(-(x * x + y * y) / (2 * (R / 2.4) ** 2));
   const heats = new Map();                                              // cartes déjà calculées (vidées à chaque rechargement)
   function heat(list, key) {
-    key += '|' + list.length + '|' + JSON.stringify(f) + '|' + document.body.classList.contains('valo');
+    key += '|' + list.length + '|' + JSON.stringify(f) + '|' + document.body.classList.contains('valo') + ((document.body.dataset || {}).couleur || 'vert');
     if (heats.has(key)) return heats.get(key);
     const g = new Float32Array(N * N);
     let max = 0;
@@ -363,7 +363,7 @@
     if (pnl.hidden === on) { pnl.hidden = !on; board.classList.toggle('dm', on); pnlKey = ''; }
     if (!on || $('valo-ingame').hidden) return;
     const r = pcv.getBoundingClientRect();
-    const key = [m.name, side, list.length, Math.round(r.width), Math.round(r.height), document.body.classList.contains('valo'), !!picture(m)].join('|');
+    const key = [m.name, side, list.length, Math.round(r.width), Math.round(r.height), document.body.classList.contains('valo'), (document.body.dataset || {}).couleur || 'vert', !!picture(m)].join('|');
     if (key === pnlKey || r.width < 4) return;
     pnlKey = key;
     draw(pcv, m, list, false, 'pnl' + side);

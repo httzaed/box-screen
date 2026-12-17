@@ -42,7 +42,7 @@ class FauxCerveau:
     def __init__(self):
         self.s = {"enabled": True, "models": ["qwen3.5:9b", "gemma3:4b"], "claude": True,
                   "claude_key": "sk-ant-secret", "claude_model": "claude-sonnet-5-5", "claude_daily": 300,
-                  "claude_outils": True}
+                  "claude_outils": True, "carnet": True, "internet": False, "internet_max": 20}
         self.recu = []
 
     def settings(self):
@@ -114,7 +114,7 @@ class Catalogue(unittest.TestCase):
 class Lire(Base):
     def test_valeurs_lues_dans_chaque_module(self):
         e = rg.etat()
-        self.assertEqual([p["id"] for p in e["parties"]], ["voix", "reveil", "cerveau", "led", "yeux", "menage"])
+        self.assertEqual([p["id"] for p in e["parties"]], ["dashboard", "voix", "reveil", "cerveau", "led", "yeux", "menage"])
         self.assertEqual(self.valeur("voix.volume", e)["valeur"], 0.65)
         self.assertEqual(self.valeur("reveil.wake_seuil", e)["valeur"], 0.0)
         self.assertEqual(self.valeur("cerveau.ollama", e)["valeur"], "qwen3.5:9b")

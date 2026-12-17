@@ -110,7 +110,7 @@ test('la chambre donne la place du lit, et ses repères existent', () => {
 test('le sommeil passe avant ses autres états, et le clic le réveille', () => {
   const w = page.slice(page.indexOf('  function wanted() {'), page.indexOf('  // prio : 1 petit'));
   assert.ok(w.indexOf('litEtat()') > w.indexOf('th.state && !splash'), 'dans wanted(), après le thérémine');
-  assert.ok(page.includes("if (dort) { if (e.type === 'pointerup') litClic(); return; }"), 'position.js : le clic le réveille');
+  assert.ok(page.includes("if (dort) { if (e.type === 'pointerup' && !(await couperConversation())) litClic(); return; }"), 'position.js : le clic le réveille');
   assert.ok(page.includes("if (shownFace === 'dodo' && now() - wokeAt > 4000 && !lyr.on && !litDort())"), 'la souris ne le réveille pas');
 });
 

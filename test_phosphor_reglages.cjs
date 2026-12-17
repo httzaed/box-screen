@@ -91,7 +91,7 @@ function dom() {
   const ids = {};
   const mk = (tag, id, parent) => { const e = new El(tag); e.attrs.id = id; ids[id] = e; (parent || body).append(e); return e; };
   const root = mk('div', 'reglages'); root.hidden = true;
-  mk('p', 'rg-etat', root); mk('button', 'rg-close', root); mk('div', 'rg-grille', root);
+  mk('p', 'rg-etat', root); mk('button', 'rg-close', root); mk('div', 'rg-couleur', root); mk('div', 'rg-grille', root);
   mk('button', 'rg-bouton');
   const document = { body, createElement: t => new El(t), getElementById: id => ids[id] || null,
                      querySelectorAll: s => body.querySelectorAll(s), querySelector: s => body.querySelector(s),
@@ -102,8 +102,9 @@ function dom() {
 function etatServeur() {
   const r = (cle, sorte, valeur, plus) => ({ cle, partie: cle.split('.')[0], nom: cle, sorte, aide: 'aide de ' + cle, valeur, ...(plus || {}) });
   return {
-    parties: ['voix', 'reveil', 'cerveau', 'led', 'yeux', 'menage'].map(id => ({ id, nom: id, sous_titre: '', fichier: id + '.json' })),
+    parties: ['dashboard', 'voix', 'reveil', 'cerveau', 'led', 'yeux', 'menage'].map(id => ({ id, nom: id, sous_titre: '', fichier: id + '.json' })),
     reglages: [
+      r('dashboard.couleur', 'choix', 'vert', { format: 'palette', choix: [['vert', 'Vert'], ['rouge', 'Rouge'], ['violet', 'Violet'], ['bleu', 'Bleu']] }),
       r('voix.spoken', 'oui_non', true),
       r('voix.voice', 'choix', 'fr_FR-tom-medium', { choix: [['fr_FR-tom-medium', 'Tom'], ['fr_FR-siwis-medium', 'Siwis']], depend: 'voix.spoken' }),
       r('voix.volume', 'nombre', 0.65, { mini: 0, maxi: 1, pas: 0.05, format: 'pourcent', depend: 'voix.spoken' }),
@@ -140,7 +141,7 @@ function monde(autres) {
   let ecoute = null;
   const dits = [];
   const window = { phospho: { dire: t => dits.push(t) }, addEventListener: (t, f) => { ecoute = f; }, ...(autres || {}) };
-  vm.runInNewContext(script, { window, document, fetch, JSON, Promise, Math, String, Number, Object, Array, Set,
+  vm.runInNewContext(script, { window, document, fetch, CustomEvent: class { constructor(type) { this.type = type; } }, JSON, Promise, Math, String, Number, Object, Array, Set,
                                setInterval: () => 1, clearInterval() {},
                                setTimeout: (f, ms) => { timers.set(++numero, { f, ms }); return numero; },
                                clearTimeout: id => timers.delete(id) });
@@ -158,6 +159,25 @@ function monde(autres) {
            refuser: m => { refus = m; } };
 }
 
+test('la couleur du dashboard : une pastille par palette, la page change tout de suite', async () => {
+  const evenements = [];
+  const w = monde({ dispatchEvent: ev => evenements.push(ev) });
+  w.touche('u');
+  await w.attendre();
+  const l = w.ligne('dashboard.couleur'), pastilles = l.querySelectorAll('.rg-pal');
+  assert.equal(l.parent, w.document.getElementById('rg-couleur'));
+  assert.deepEqual(pastilles.map(b => b.className), ['rg-pal pal-vert', 'rg-pal pal-rouge', 'rg-pal pal-violet', 'rg-pal pal-bleu']);
+  pastilles[2].click();
+  assert.equal(w.document.body.dataset.couleur, 'violet');
+  await w.attendre();
+  assert.deepEqual(w.posts, [{ cle: 'dashboard.couleur', valeur: 'violet' }]);
+  assert.deepEqual(evenements.map(ev => ev.type), ['boxscreen:couleur']);
+  assert.equal(l.querySelectorAll('.rg-pal')[2].getAttribute('aria-pressed'), 'true');
+  w.touche('ArrowUp');                                   // au clavier : ↑ depuis le premier réglage, puis ← →
+  w.touche('ArrowRight');
+  assert.equal(w.document.body.dataset.couleur, 'bleu');
+});
+
 test('U ouvre la page : six cartes en trois colonnes', async () => {
   const w = monde();
   assert.equal(w.touche('u').stop, true);
@@ -168,7 +188,7 @@ test('U ouvre la page : six cartes en trois colonnes', async () => {
   const cols = w.root.querySelectorAll('.rg-col');
   assert.equal(cols.length, 3);
   assert.deepEqual(cols.map(c => c.children.map(x => x.dataset.partie)), [['voix', 'led'], ['reveil', 'yeux'], ['cerveau', 'menage']]);
-  assert.equal(w.root.querySelectorAll('.rg-ligne').length, 10);
+  assert.equal(w.root.querySelectorAll('.rg-ligne').length, 11);                                      // les 10 des cartes, et la couleur dans l'en-tête
   assert.equal(w.ligne('voix.volume').querySelector('.rg-val').textContent, '65 %');
   assert.equal(w.ligne('cerveau.claude_daily').querySelector('.rg-val').textContent, '300 appels');
   assert.equal(w.ligne('reveil.wake_seuil').querySelector('.rg-val').textContent, 'auto');   // 4 choix : en pas à pas
@@ -176,8 +196,14 @@ test('U ouvre la page : six cartes en trois colonnes', async () => {
   assert.ok(w.root.textContent.includes("Aujourd'hui : 3 réveils, 1 faux."));
 });
 
-test('U ne fait rien quand un autre grand écran est ouvert', async () => {
-  const w = monde({ zapping: { open: true } });
+test('U ouvre par-dessus les autres écrans, sauf pendant une partie du jeu de rythme', async () => {
+  const z = monde({ zapping: { open: true }, chambre: { open: true }, rythme: { open: true, joue: false } });
+  assert.equal(z.touche('u').stop, true);
+  await z.attendre();
+  assert.equal(z.rg.open, true);
+  assert.equal(z.touche('Escape').stop, true);                              // Échap ferme les réglages, pas l'écran dessous
+  assert.equal(z.rg.open, false);
+  const w = monde({ rythme: { open: true, joue: true } });
   assert.equal(w.touche('u').stop, false);
   await w.attendre();
   assert.equal(w.rg.open, false);

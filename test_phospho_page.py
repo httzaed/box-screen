@@ -44,6 +44,11 @@ class PageTest(unittest.TestCase):
         with mock.patch.object(phospho_page, "PAGE", page), mock.patch.object(phospho_page, "DASHBOARD", self.dir / "non.html"):
             self.assertEqual(phospho_page.page(), "<style></style>")
 
+    def test_la_page_connait_sa_version(self):
+        v = phospho_page.version()
+        self.assertRegex(v, r"^\w{12}$")
+        self.assertIn(f"const PAGE_V = '{v}'", phospho_page.page())
+
     def test_la_vraie_page_est_entiere(self):
         # Les écritures croisées Windows / VM ont déjà coupé des fichiers : on vérifie la fin.
         if not phospho_page.PAGE.is_file():

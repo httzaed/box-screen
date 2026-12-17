@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   // ── Réglages (touche U, 11 décembre) ── ce qui ne se réglait qu'en ouvrant un JSON, rangé en six cartes :
-  // voix, réveil, cerveau (Claude), LED, yeux, ménage. Le serveur (reglages.py) lit chaque réglage dans son fichier
+  // voix, réveil, cerveau (Claude), LED, yeux, ménage. Et la couleur du dashboard, en haut, à côté du titre. Le serveur (reglages.py) lit chaque réglage dans son fichier
   // et le change par le module qui le possède : la page ne fait que montrer et envoyer un réglage à la fois.
   // GET /api/reglages toutes les 4 s quand c'est ouvert ; POST /api/reglages {cle, valeur} ; {essai: 'voix'}.
   const $ = id => document.getElementById(id);
@@ -37,6 +37,14 @@
     etatEl.classList.toggle('err', !!err);
   }
 
+  // La couleur du dashboard (couleurs.py) : le serveur l'écrit sur <body> au chargement ; ici, on la change tout de suite.
+  function teindre(id) {
+    const d = document.body && document.body.dataset;
+    if (!d || !id || (d.couleur || 'vert') === id) return;
+    d.couleur = id;
+    window.dispatchEvent(new CustomEvent('boxscreen:couleur', { detail: { couleur: id } }));   // les images de Phospho suivent (kit.js)
+  }
+
   // ── Les contrôles ──
   function bouton(texte, quoi, aria) {
     const b = el('button', '', texte);
@@ -58,6 +66,18 @@
       const b = bouton('', () => changer(r.cle, 0));
       b.className = 'rg-oui';
       ctl.append(b);
+    } else if (r.format === 'palette') {
+      // Les couleurs du dashboard : une pastille par palette (.pal-<couleur>, ui/tableau/palettes.css)
+      ligne.classList.add('rg-couleurs');
+      ctl.classList.add('rg-palettes');
+      (r.choix || []).forEach(c => {
+        const b = bouton('', () => envoyer(r.cle, c[0]));
+        b.className = 'rg-pal pal-' + c[0];
+        const tons = el('span', 'rg-tons');
+        for (let i = 0; i < 5; i++) tons.append(el('i'));
+        b.append(tons, el('b', '', c[1]));
+        ctl.append(b);
+      });
     } else if (r.sorte === 'choix' && (r.choix || []).length <= 3) {
       const seg = el('div', 'rg-seg');
       (r.choix || []).forEach(c => seg.append(bouton(c[1], () => envoyer(r.cle, c[0]))));
@@ -97,10 +117,16 @@
   function construire() {
     grille.innerHTML = '';
     lignes = [];
+    const haut = $('rg-couleur');                // la couleur du dashboard : dans l'en-tête, sans carte (la page tient toujours en 1080p)
+    haut.innerHTML = '';
     const cols = COLONNES.map(() => grille.appendChild(el('div', 'rg-col')));
-    const ordre = COLONNES.flat();
+    const ordre = [...COLONNES.flat(), 'dashboard'];     // au clavier, la couleur vient en dernier : ↑ depuis le premier réglage
     const parties = etat.parties.slice().sort((a, b) => (ordre.indexOf(a.id) + 99) % 99 - (ordre.indexOf(b.id) + 99) % 99);
     for (const p of parties) {
+      if (p.id === 'dashboard') {
+        etat.reglages.filter(r => r.partie === p.id).forEach(r => { const l = construireLigne(r); haut.append(l); lignes.push(l); });
+        continue;
+      }
       const carte = el('section', 'rg-carte');
       carte.dataset.partie = p.id;
       const tete = el('div', 'rg-tete');
@@ -144,6 +170,9 @@
       } else if (r.sorte === 'texte') {
         const inp = ligne.querySelector('input');
         if (document.activeElement !== inp) inp.value = v === null || v === undefined ? '' : String(v);
+      } else if (r.format === 'palette') {
+        ligne.querySelectorAll('.rg-pal').forEach((b, i) => b.setAttribute('aria-pressed', String(r.choix[i] && r.choix[i][0] === v)));
+        teindre(v);
       } else if (ligne.querySelector('.rg-seg')) {
         ligne.querySelectorAll('.rg-seg button').forEach((b, i) => b.setAttribute('aria-pressed', String(r.choix[i] && r.choix[i][0] === v)));
       } else {
@@ -294,6 +323,7 @@
 
   async function show() {
     if (open) return;
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());     // l'aide ou le choix des paroles passeraient devant
     open = true;
     const g = ++gen;
     root.hidden = false;
@@ -327,18 +357,16 @@
   window.reglages = { show, hide, toggle: () => (open ? hide() : show()), get open() { return open; },
                       get etat() { return etat; } };
 
-  // ── Touches ── U ouvre si aucun autre grand écran n'est ouvert. Ouvert : il prend toutes les touches.
+  // ── Touches ── U ouvre partout, par-dessus l'écran du moment (chambre, ville, Wrapped, Valorant...), qu'on retrouve en fermant.
+  // Seule exception : une partie du jeu de rythme en train de se jouer. Ouvert : il prend toutes les touches.
   // Placé avant le jeu de rythme : ses touches passent avant celles des autres écrans.
-  const busy = () => ['rythme', 'blindtest', 'classement', 'zapping', 'deathmap', 'generique', 'chambre', 'labo', 'dressing']
-      .some(n => window[n] && window[n].open)
-    || ['wrapped', 'lyrics-only'].some(id => { const e = document.getElementById(id); return e && !e.hidden; })
-    || !!document.querySelector('dialog[open]');
+  const occupe = () => !!(window.rythme && window.rythme.joue);
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const k = e.key.toLowerCase();
     if (!open) {
       if (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
-      if (k !== 'u' || e.repeat || busy()) return;
+      if (k !== 'u' || e.repeat || occupe()) return;
       e.preventDefault(); e.stopImmediatePropagation(); show();
       return;
     }

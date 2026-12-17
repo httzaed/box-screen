@@ -68,15 +68,42 @@ function initCanvases() {
   setupCanvas(miniCanvas);
 }
 
+// ── La couleur de l'aperçu ── la même que la visu de l'écran du boîtier (couleurs.py, render_audio_viz.py) : celle du
+// dashboard, même pendant le mode Valorant. Vert : les couleurs d'origine, écrites ici. Sinon, la palette (.pal-<couleur>).
+const ECRAN_VERT = { sig: '#2bff88', bas: '#0f7a45', nuit: '#010402', fond: '#04190e', coup: '#12510e', encre: '#eafff3',
+                     paroles: '#aaffc5', bande: '#9affc1', gris: '#7c9e88', noir: '#010a05', noirVhs: '#010804', second: '#19c46a' };
+const ECRAN_TONS = { sig: 'sig', bas: 'actif', nuit: 'ecran', fond: 'pan2', coup: 'l2', encre: 'ink',
+                     paroles: 'ctl', bande: 'ctl', gris: 'dim', noir: 'ecran', noirVhs: 'ecran', second: 'aplat' };
+let ecranTeinte = 'vert', EC = ECRAN_VERT;
+const rgbDe = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
+function teinterEcran() {
+  const id = (document.body.dataset || {}).couleur || 'vert';
+  if (id === ecranTeinte) return;
+  ecranTeinte = id; EC = ECRAN_VERT;
+  if (id !== 'vert') {
+    const e = document.createElement('i');
+    e.className = 'pal-' + id; e.hidden = true;
+    document.body.append(e);
+    const cs = getComputedStyle(e);
+    EC = {};
+    for (const k in ECRAN_TONS) {
+      const v = cs.getPropertyValue('--p-' + ECRAN_TONS[k]).trim();
+      EC[k] = /^#[0-9a-f]{6}$/i.test(v) ? v : ECRAN_VERT[k];
+    }
+    e.remove();
+  }
+  spectrumGradientCache = ambienceBgGradientCache = ambienceBgGradientBeatCache = ambienceCoreGradientCache = ambienceCoreGradientBeatCache = null;
+}
+
 function drawSpectrum(ctx, w, h) {
   const N = audioData.bands.length;
   const bw = w / N;
-  const G = '#2bff88';
+  const G = EC.sig;
 
   // Créer ou réutiliser le gradient vertical pleine hauteur
   if (!spectrumGradientCache) {
     spectrumGradientCache = ctx.createLinearGradient(0, h, 0, 0);
-    spectrumGradientCache.addColorStop(0, '#0f7a45');
+    spectrumGradientCache.addColorStop(0, EC.bas);
     spectrumGradientCache.addColorStop(1, G);
   }
 
@@ -88,7 +115,7 @@ function drawSpectrum(ctx, w, h) {
 }
 
 function drawWaveform(ctx, w, h) {
-  const G = '#2bff88';
+  const G = EC.sig;
   ctx.lineWidth = 2;
   ctx.strokeStyle = G;
   ctx.shadowColor = G;
@@ -114,7 +141,7 @@ function drawWaveform(ctx, w, h) {
 }
 
 function drawAmbience(ctx, w, h) {
-  const G = '#2bff88';
+  const G = EC.sig;
   const cx = w / 2, cy = h / 2;
 
   // Beat impulsion decroissante (1→0 sur 150ms)
@@ -126,12 +153,12 @@ function drawAmbience(ctx, w, h) {
   if (!ambienceBgGradientCache || !ambienceBgGradientBeatCache || maxDim !== cachedCanvasMaxDim) {
     // Version sans beat
     ambienceBgGradientCache = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxDim * 0.72);
-    ambienceBgGradientCache.addColorStop(0, 'rgba(4,25,14,1)');
-    ambienceBgGradientCache.addColorStop(1, '#010402');
+    ambienceBgGradientCache.addColorStop(0, EC.fond);
+    ambienceBgGradientCache.addColorStop(1, EC.nuit);
     // Version avec beat
     ambienceBgGradientBeatCache = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxDim * 0.72);
-    ambienceBgGradientBeatCache.addColorStop(0, 'rgba(18,81,14,1)');
-    ambienceBgGradientBeatCache.addColorStop(1, '#010402');
+    ambienceBgGradientBeatCache.addColorStop(0, EC.coup);
+    ambienceBgGradientBeatCache.addColorStop(1, EC.nuit);
     cachedCanvasMaxDim = maxDim;
   }
 
@@ -204,11 +231,11 @@ function drawAmbience(ctx, w, h) {
     const fade = 1 - L / layers;
 
     if (L === 0) {
-      ctx.fillStyle = 'rgba(43,255,136,' + (0.05 + beat * 0.10) + ')';
+      ctx.fillStyle = 'rgba(' + rgbDe(EC.sig) + ',' + (0.05 + beat * 0.10) + ')';
       ctx.fill();
     }
 
-    ctx.strokeStyle = 'rgba(43,255,136,' + Math.min(1, 0.18 + 0.62 * fade + 0.25 * energy) + ')';
+    ctx.strokeStyle = 'rgba(' + rgbDe(EC.sig) + ',' + Math.min(1, 0.18 + 0.62 * fade + 0.25 * energy) + ')';
     ctx.lineWidth = 2.4 - L * 0.35;
     ctx.shadowColor = G;
     ctx.shadowBlur = 4 + 16 * fade;
@@ -221,13 +248,13 @@ function drawAmbience(ctx, w, h) {
   const cr = baseR * (0.40 + 0.28 * b1 + 0.30 * beat);
   if (!ambienceCoreGradientCache || !ambienceCoreGradientBeatCache) {
     ambienceCoreGradientCache = ctx.createRadialGradient(0, 0, 0, 0, 0, CORE_GRADIENT_RADIUS);
-    ambienceCoreGradientCache.addColorStop(0, 'rgba(234,255,243,0.85)');
-    ambienceCoreGradientCache.addColorStop(0.4, 'rgba(43,255,136,.4)');
-    ambienceCoreGradientCache.addColorStop(1, 'rgba(43,255,136,0)');
+    ambienceCoreGradientCache.addColorStop(0, `rgba(${rgbDe(EC.encre)},0.85)`);
+    ambienceCoreGradientCache.addColorStop(0.4, `rgba(${rgbDe(EC.sig)},.4)`);
+    ambienceCoreGradientCache.addColorStop(1, `rgba(${rgbDe(EC.sig)},0)`);
     ambienceCoreGradientBeatCache = ctx.createRadialGradient(0, 0, 0, 0, 0, CORE_GRADIENT_RADIUS);
-    ambienceCoreGradientBeatCache.addColorStop(0, 'rgba(234,255,243,1.0)');
-    ambienceCoreGradientBeatCache.addColorStop(0.4, 'rgba(43,255,136,.5)');
-    ambienceCoreGradientBeatCache.addColorStop(1, 'rgba(43,255,136,0)');
+    ambienceCoreGradientBeatCache.addColorStop(0, EC.encre);
+    ambienceCoreGradientBeatCache.addColorStop(0.4, `rgba(${rgbDe(EC.sig)},.5)`);
+    ambienceCoreGradientBeatCache.addColorStop(1, `rgba(${rgbDe(EC.sig)},0)`);
   }
 
   ctx.shadowBlur = 0;
@@ -252,7 +279,7 @@ function drawAmbience(ctx, w, h) {
 }
 
 function drawMiniSpectrum(ctx, w, h) {
-  ctx.fillStyle = '#010402';
+  ctx.fillStyle = EC.nuit;
   ctx.fillRect(0, 0, w, h);
 
   // audioData.bands est deja downsamplee (56 bandes) → prendre 1 sur 2 → 28 → utiliser 24
@@ -261,7 +288,7 @@ function drawMiniSpectrum(ctx, w, h) {
   for (let i = 0; i < n; i++) {
     // Prendre 1 sur 2 dans les bands deja downsamplees pour couvrir tout le spectre
     const bh = (audioData.bands[Math.floor(i * 56 / n)] || 0) * h * 0.92;
-    ctx.fillStyle = '#2bff88';
+    ctx.fillStyle = EC.sig;
     ctx.globalAlpha = 0.85;
     ctx.fillRect(i * bw + 1, h - bh, bw - 2, bh);
   }
@@ -347,7 +374,7 @@ async function pollLiveLyrics() {
 }
 function drawLiveLyrics(ctx,w,h) {
   const data=liveLyrics;
-  ctx.fillStyle='#010a05';ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=EC.noir;ctx.fillRect(0,0,w,h);
   ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowBlur=0;
   const size=Math.max(15,Math.min(32,w/34));
   ctx.font=size+'px Consolas, monospace';
@@ -355,30 +382,31 @@ function drawLiveLyrics(ctx,w,h) {
   // Wrap by measured width, including words longer than a line, without truncating lyrics.
   const rows=[];let row='';for(const ch of text){if(row && ctx.measureText(row+ch).width>w*.86){rows.push(row);row='';}row+=ch;}if(row)rows.push(row);
   const lh=size*1.4,total=rows.length*lh;
-  ctx.fillStyle='#7c9e88';ctx.font=Math.max(12,size*.55)+'px Consolas, monospace';
+  ctx.fillStyle=EC.gris;ctx.font=Math.max(12,size*.55)+'px Consolas, monospace';
   if(data?.previous_line)ctx.fillText(data.previous_line,w/2,h/2-total/2-lh*.8,w*.85);
-  ctx.fillStyle='#aaffc5';ctx.font='bold '+size+'px Consolas, monospace';
+  ctx.fillStyle=EC.paroles;ctx.font='bold '+size+'px Consolas, monospace';
   rows.forEach((line,i)=>ctx.fillText(line,w/2,h/2-total/2+lh*(i+.5),w*.9));
-  ctx.font=Math.max(12,size*.55)+'px Consolas, monospace';ctx.fillStyle='#7c9e88';
+  ctx.font=Math.max(12,size*.55)+'px Consolas, monospace';ctx.fillStyle=EC.gris;
   if(data?.next_line)ctx.fillText(data.next_line,w/2,h/2+total/2+lh*.8,w*.85);
   ctx.restore();
 }
 
 const vhsAsciiLines = ["         *%@@@@@@@@@@@@@@@@@@-       #@@@@@@@@@@@@@@@@@@@@@@@+         :@@@@@@@@@@@@@@@@@@@#+        @@@@@@@@@@          :[@@@@@@@@@@@@@@@@@@[","     =%@@@@@@@@@@@@@@@@@@@@@@-        %@@@@@@@@@@@@@@@@@@@@@@+          <@@@@@@@@@@@@@@@@@@@@@@%:    @@@@@@@@@[       [@@@@@@@@@@@@@@@@@@@@@@[","   +@@@@@@@@@@@@@@@@@@@@@@@@@-        +@@@@@@@@@@@@@@@@@@@@@@*           @@@@@@@@@@@@@@@@@@@@@@@@%   %@@@@@@@@      #@@@@@@@@@@@@@@@@@@@@@@@@[","  )@@@@@@@@@@@@@@@@@@@@@@@@@@-         %@@@@@@@@@@@@@@@@@@@@@>           >@@@@@@@@@@@@@@@@@@@@@@@@%  }@@@@@@@}     @@@@@@@@@@@@@@@@@@@@@@@@@@[","  @@@@@@@@@@@@@@@@@@@@@@@@@@@-         <@@@@@@@@@@@@@@@@@@@@@)            @@@@@@@@@@@@@@@@@@@@@@@@@= )@@@@@@@+    #@@@@@@@@@@@@@@@@@@@@@@@@@@["," +@@@@@@@@@#]+:   =>}#@@@@@@@-         +@@@@@@@@@@@@@@%#}<<}@[            %@@@@@@@@@@@@@@@@@#}<>}@@  *@@@@@@@     %@@@@@@@@%}>=   -*]#%@@@@@@["," +@@@@%>                 +#@@-         :@@@@@@@@@@#+        *#            *@@@@@@@@@@@@@)        >}  -@@@@@@]     %@@@@[                  ]@@[","  @@%                       --         :@@@@@@@#           :@@             @@@@@@@@@@)           @    @@@@@@-     #@@)                       >","  [@                                   =@@@@@#            }@@@             %@@@@@@@)           ]@*    @@@@@@       @)","   %]              ---                 <@@@%            [@@@@@*            #@@@@@@           =@@%     %@@@@@       <%              :--","    %@@@@@@@@@@@@@@@@@@@@@@            #@@[           >@@@@@@@[            [@@@@}           %@@@      >@@@@#        -@@@@@@@@@@@@@@@@@@@@@@}","     :@@@@@@@@@@@@@@@@@@@@@@@          @@%           %@@@@@@@@%            [@@@%          =@@@@}       @@@@<          }@@@@@@@@@@@@@@@@@@@@@@<","        }@@@@@@@@@@@@@@@@@@@@@        #@#          >@@@@@@@@@@@            }@@@          [@@@@@        @@@@*            <@@@@@@@@@@@@@@@@@@@@@}","           )@@@@@@@@@@@@@@@@@@%       @@*         [@@@@@@@@@@@@%           #@@@         #@@@@@@:       %@@@+               +#@@@@@@@@@@@@@@@@@@","               :)%@@@@@@@@@@@@@      @@@         [@@@@@@@@@@@@@@           @@@]        <@@@@@@@#       [@@@>                    *#@@@@@@@@@@@@@#","                       >%@@@@@@-    +@@@        -@@@@@@@@@@@@@@@<          @@@)        @@@@@@@@@%       @@@]                           -[@@@@@@@"," @@%*                        #@-    @@@@        @@@@@@@@@@@@@@@@@         <@@@#       <@@@@@@@@@@@@#    %@@@     =@%[                        +@@"," @@@@@@@@@@]-                >@    #@@@@*       @@@@@@@@@@@@@@@@@]        %@@@@       ]@@@@@@@@@@@@@@@@@@@@@     =@@@@@@@@@#*                 @#"," @@@@@@@@@@@@@@@@@@@@@@@@@@@@@%   [@@@@@}       @@@@@@@@@@@@@@@@@@=       @@@@@=      )@@@@@@@@@@@@@@@@@@@@@:    =@@@@@@@@@@@@@@@@@@@@@@@@@@@@@"," @@@@@@@@@@@@@@@@@@@@@@@@@@@@%    @@@@@@@*      @@@@@@@@@@@@@@@@@@%      +@@@@@@      =@@@@@@@@@@@@@@@@@@@@@[    =@@@@@@@@@@@@@@@@@@@@@@@@@@@@<"," @@@@@@@@@@@@@@@@@@@@@@@@@@@%    @@@@@@@@@      =@@@@@@@@@@@@@@@@@@%     @@@@@@@}      %@@@@@@@@@@@@@@@@@@@@@    =@@@@@@@@@@@@@@@@@@@@@@@@@@@+"," @@@@@@@@@@@@@@@@@@@@@@@@@@:    #@@@@@@@@@@      }@@@@@@@@@@@@@@@@@@[   +@@@@@@@@[      @@@@@@@@@@@@@@@@@@@@@}   =@@@@@@@@@@@@@@@@@@@@@@@@@#"," @@@@@@@@@@@@@@@@@@@@@@@}      )@@@@@@@@@@@#      %@@@@@@@@@@@@@@@@@@)  @@@@@@@@@@>     :@@@@@@@@@@@@@@@@@@@@@=  =@@@@@@@@@@@@@@@@@@@@@@@:"," }##%%%@@@@@@@@@@@%#)          }}}}}}}}}}}}}[      }}}}}}}}}}}}}}}}}}}]<}}}}}}}}}}}*     :}}}}}}}}}}}}}}}}}}}}}  -##%%%%@@@@@@@@@@%#}-","  %@@@@@@@@@@@@@* [@@@@@@@@@@@@%    #@@@@@@@@@@@@   }@%          =%   #@@@@@@@@@@@@   +@  %@@@@@@@@@@@@@) :@   +@@@@@@@@@@@@)   @@=          @=","        *@        }%           ]}  []           [@  }@:@<        =%  <@           +}  +@        -@        :@   @            @   @ #%         @=","        *@        [%           ]}  []           ]@  }@  }%       =%  <@               +@        -@        :@   @            @   @  -@>       @-","        *@        [%           ]}  []           ]@  }@    @[     =%  *@               +@        -@        :@   @            @   @    }%      @=","        *@        }@%%%%%%%%%%%@=  [@%%%%%%%%%%%@@  }@     #@    =%    >)))))))))]@[  +@        -@        :@   @            @   @      @]    @=","        *@        [%      :@>      []           ]@  }@       %}  =%               *@  +@        -@        :@   @            @   @       [@   @-","        *@        [%        [%     []           ]@  }@        )@ =%   :           *@  +@        -@        :@   @            @   @         @} @=","        *@        }%          @]   []           ]@  }@          %@%   @%##########@>  +@        -@        :@   [@##########@%   @          ]@@="];
 function drawAsciiVhs(ctx,w,h) {
- ctx.save();ctx.fillStyle='#010804';ctx.fillRect(0,0,w,h);
+ ctx.save();ctx.fillStyle=EC.noirVhs;ctx.fillRect(0,0,w,h);
  const t=performance.now()/1000, cols=Math.max(...vhsAsciiLines.map(l=>l.length));
  ctx.font='10px Consolas, monospace';
  const cell=ctx.measureText('M').width/10;
  const size=Math.min(w*.92/(cols*cell),h*.82/(vhsAsciiLines.length*1.12)),lh=size*1.12;
  const x=(w-cols*cell*size)/2,y=(h-vhsAsciiLines.length*lh)/2;
- ctx.font=size+'px Consolas, monospace';ctx.textAlign='left';ctx.textBaseline='top';ctx.shadowColor='#2bff88';ctx.shadowBlur=5;
- vhsAsciiLines.forEach((line,i)=>{const band=Math.abs(i/vhsAsciiLines.length-(t*.18)%1)<.045;ctx.fillStyle=band?'#9affc1':'#2bff88';ctx.globalAlpha=.78+Math.sin(t*9+i*.3)*.08;ctx.fillText(line,x+(band?Math.sin(t*32+i)*size*.4:Math.sin(t*2+i*.2)*.4),y+i*lh);});
+ ctx.font=size+'px Consolas, monospace';ctx.textAlign='left';ctx.textBaseline='top';ctx.shadowColor=EC.sig;ctx.shadowBlur=5;
+ vhsAsciiLines.forEach((line,i)=>{const band=Math.abs(i/vhsAsciiLines.length-(t*.18)%1)<.045;ctx.fillStyle=band?EC.bande:EC.sig;ctx.globalAlpha=.78+Math.sin(t*9+i*.3)*.08;ctx.fillText(line,x+(band?Math.sin(t*32+i)*size*.4:Math.sin(t*2+i*.2)*.4),y+i*lh);});
  ctx.shadowBlur=0;ctx.globalAlpha=.16;ctx.fillStyle='#000';for(let row=0;row<h;row+=3)ctx.fillRect(0,row,w,1);ctx.restore();
 }
 
 function drawAudioViz() {
   if (!sctx || !mctx) return;
+  teinterEcran();
 
   // Interpolation donnees audio -> affichage, a CHAQUE frame et pour TOUS les modes
   // Asymetrique : attaque rapide (transitoires nettes), retombee douce
@@ -418,15 +446,15 @@ function drawAudioViz() {
     drawAsciiVhs(sctx, sw, sh);
   } else if (!isAudioMode) {
     // Draw placeholder for non-audio modes
-    sctx.fillStyle = '#010402';
+    sctx.fillStyle = EC.nuit;
     sctx.fillRect(0, 0, sw, sh);
 
     // Draw mode name centered (terminal style)
-    sctx.fillStyle = '#2bff88';
+    sctx.fillStyle = EC.sig;
     sctx.font = '14px Consolas, monospace';
     sctx.textAlign = 'center';
     sctx.textBaseline = 'middle';
-    sctx.shadowColor = '#2bff88';
+    sctx.shadowColor = EC.sig;
     sctx.shadowBlur = 8;
 
     const displayMode = state.mode || state.hud || 'unknown';
@@ -439,17 +467,17 @@ function drawAudioViz() {
     if (cascade === 'audio') {
       drawAmbience(sctx, sw, sh);
     } else if (cascade === 'lyrics') {
-      sctx.fillStyle = '#010402';
+      sctx.fillStyle = EC.nuit;
       sctx.fillRect(0, 0, sw, sh);
-      sctx.fillStyle = '#2bff88';
+      sctx.fillStyle = EC.sig;
       sctx.font = '14px Consolas, monospace';
       sctx.textAlign = 'center';
       sctx.textBaseline = 'middle';
-      sctx.shadowColor = '#2bff88';
+      sctx.shadowColor = EC.sig;
       sctx.shadowBlur = 8;
       sctx.fillText('♪ lyrics', sw / 2, sh / 2 - 18);
       sctx.font = '14px Consolas, monospace';
-      sctx.fillStyle = '#19c46a';
+      sctx.fillStyle = EC.second;
       sctx.fillText((state.current_line || '…').slice(0, 60), sw / 2, sh / 2 + 14);
       sctx.shadowBlur = 0;
       sctx.textAlign = 'left';

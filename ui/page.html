@@ -2,6 +2,7 @@
 /*@inclure ui/tableau/base.css*/
 /*@inclure ui/tableau/une_page.css*/
 /*@inclure ui/tableau/polices.css*/
+/*@inclure ui/tableau/palettes.css*/
 /*@inclure ui/tableau/theme.css*/
 /*@inclure ui/valorant/theme_rouge.css*/
 /*@inclure ui/tableau/finitions.css*/
@@ -37,6 +38,8 @@
 </script><script>
 /*@inclure ui/tableau/theme_bad.js*/
 </script><script>
+/*@inclure ui/tableau/phare.js*/
+</script><script>
 /*@inclure ui/valorant/coeur.js*/
 /*@inclure ui/valorant/rendu.js*/
 /*@inclure ui/valorant/recap.js*/
@@ -71,6 +74,7 @@
      et le change par le module qui le possède. Rien à relancer. Jamais de clé : la page sait seulement si elle est là.
      Placé avant le jeu de rythme : ouvert, il prend toutes les touches en premier. ↑ ↓ choisir, ← → changer,
      Entrée oui ou non, U ou Échap fermer. Bouton roue dentée dans l'en-tête, à côté du ? (#rg-bouton).
+     U marche sur tous les écrans, par-dessus, sauf pendant une partie du jeu de rythme.
      window.reglages.show() / hide() / toggle(). Test : node --test test_phosphor_reglages.cjs -->
 <style>
 /*@inclure ui/reglages/reglages.css*/
@@ -214,6 +218,7 @@
 </style>
 <!--@inclure ui/ville/ville.html-->
 <script>
+/*@inclure ui/ville/habitants.js*/
 /*@inclure ui/ville/ville.js*/
 </script>
 <!-- ── Le dressing de Phospho (touche H) : sa troisième pièce, même coquille que le labo ────────────────────
@@ -276,6 +281,7 @@
 /*@inclure ui/labo/cabines.js*/
 /*@inclure ui/labo/pixels.js*/
 /*@inclure ui/labo/mobilier.js*/
+/*@inclure ui/labo/fondateurs.js*/
 /*@inclure ui/labo/naissance.js*/
 /*@inclure ui/labo/commandes.js*/
 </script>

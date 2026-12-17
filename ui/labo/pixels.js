@@ -123,7 +123,7 @@
     d.set(fond);
     // Tout ce qui est debout dans la pièce, de l'objet le plus lointain au plus proche : cabines, meubles, bras
     const debout = pxMeubles.slice();
-    for (const c of cabines) { const pl = placePixels(WL, c.cote, c.z); debout.push({ z: c.z, pl, sp: reduire(sn && c === nais.cabine ? cabine(sn.tube.p, t, sn.tube.p >= 1 ? sn.tube : null) : cabine(av(c), t), pl.w, pl.h), pal: c.pal }); }
+    for (const [i, c] of cabines.entries()) { const pl = placePixels(WL, c.cote, c.z), g = sn && sn.tubes.get(i); debout.push({ z: c.z, pl, sp: reduire(g ? cabine(g.tube.p, t, g.tube.p >= 1 ? g.tube : null) : cabine(av(c), t), pl.w, pl.h), pal: c.pal }); }
     if (sn) {
       debout.push(...naissanceObjets(sn, WL)); camera(sn);
       const i = debout.findIndex(o => o.m && o.m.nom === 'tableau'), q = debout[i];        // le tableau roule sur le côté

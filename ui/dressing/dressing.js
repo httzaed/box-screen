@@ -173,7 +173,7 @@
     const b = vue.bas || { id: 'pantalon', nom: 'Le pantalon', par: 'phospho' };
     $('dr-bas-nom').textContent = b.nom;
     $('dr-bas-cap').textContent = b.par === 'hedi' ? 'En bas · choisi par toi :' : 'En bas :';
-    $('dr-bas-btn').textContent = b.id === 'pantalon' ? 'K · Kilt' : 'K · ' + (b.id === 'kilt-rouge' ? 'Kilt mixte' : b.id === 'kilt-mixte' ? 'Pantalon' : 'Kilt rouge');
+    $('dr-bas-btn').textContent = 'K · ' + ({ pantalon: 'Kilt vert', 'kilt-vert': 'Kilt rouge', 'kilt-rouge': 'Kilt mixte', 'kilt-mixte': 'Kilt couleur' }[b.id] || 'Pantalon');
     const src = P().apercu ? P().apercu(t.id, null, b.id) : '';
     if (src !== mirroirSrc) { mirroirSrc = src; miroir.querySelector('img').src = src; }
     const c = vue.couture;
@@ -213,7 +213,7 @@
     if (!vue || vue.tenue.par !== 'hedi' || !P().porter) return;
     if (await P().porter(null)) { try { P().react('content', 'hausse_epaules', 2400); } catch (_) {} }
   }
-  // K : le bas suivant (pantalon, kilt vert, kilt rouge, kilt vert et rouge, puis de nouveau le pantalon). C'est Hedi qui choisit.
+  // K : le bas suivant (pantalon, kilt vert, kilt rouge, kilt vert et rouge, kilt à la couleur du dashboard, puis de nouveau le pantalon). C'est Hedi qui choisit.
   async function changerBas() {
     if (!vue || !P().porterBas) return;
     if (vue.tenue && (vue.tenue.id === 'pyjama' || vue.tenue.id === 'salopette')) { try { P().dire('Pas de kilt avec ça, Hedi. Tu me vois en pyjama-kilt ?', 4000); } catch (_) {} return; }

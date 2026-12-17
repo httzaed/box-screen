@@ -1,4 +1,4 @@
-#blindtest{--ink:#eafff2;position:fixed;inset:0;z-index:9100;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:14px;padding:16px clamp(14px,1.6vw,30px) 10px;overflow:hidden;background:color-mix(in srgb,var(--grn) 3%,#010302);color:var(--ink);font-family:var(--font-terminal);font-size:14px;line-height:1.4}
+#blindtest{--ink:var(--p-ink,#eafff2);position:fixed;inset:0;z-index:9100;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:14px;padding:16px clamp(14px,1.6vw,30px) 10px;overflow:hidden;background:color-mix(in srgb,var(--grn) 3%,var(--p-void,#010302));color:var(--ink);font-family:var(--font-terminal);font-size:14px;line-height:1.4}
 body.valo #blindtest{--ink:#fbf4f5;background:#08080e}
 #blindtest[hidden],#blindtest [hidden]{display:none!important}
 #blindtest button,#blindtest input{font:inherit;color:inherit}
@@ -29,7 +29,7 @@ body.bt-ici #phospho-bulle{z-index:9103!important}
 #blindtest .bt-tag{padding:6px 12px;border:1px solid var(--line);border-radius:99px;color:var(--dim);font-size:13px}
 #blindtest .bt-tag.on{border-color:var(--grn);background:color-mix(in srgb,var(--grn) 18%,var(--pan));color:var(--ink);font-weight:700}
 #blindtest form{display:flex;gap:8px;width:min(560px,100%)}
-#blindtest input{flex:1;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#020803;font-size:16px}
+#blindtest input{flex:1;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--p-fond,#020803);font-size:16px}
 #blindtest input:focus{outline:none;border-color:var(--grn)}
 #blindtest input.non{animation:bt-non .35s}
 @keyframes bt-non{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
@@ -78,6 +78,6 @@ body.bt-ici #phospho-bulle{z-index:9103!important}
 #blindtest .bt-potes .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
 #blindtest .bt-potes .ma{display:flex;gap:3px}
 #blindtest .bt-potes .ma i{width:18px;height:18px;border:1px solid var(--line);border-radius:3px;font-style:normal;font-size:10px;line-height:16px;text-align:center;color:var(--dim)}
-#blindtest .bt-potes .ma i.on{border-color:var(--grn);background:var(--grn);color:#010302;font-weight:700}
+#blindtest .bt-potes .ma i.on{border-color:var(--grn);background:var(--grn);color:var(--p-void,#010302);font-weight:700}
 #blindtest .bt-potes b{font-family:var(--font-display);font-size:20px;font-variant-numeric:tabular-nums}
 #blindtest .bt-qui{margin:4px 0 0!important;color:var(--ink)}

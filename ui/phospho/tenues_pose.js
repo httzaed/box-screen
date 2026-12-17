@@ -176,11 +176,25 @@
 
   // Aperçu d'une tenue, en image (les identifiants du dessin restent à l'intérieur de l'image : aucun conflit avec le vrai Phospho).
   // forme : 'phospho' (lui, debout), 'cintre' (les habits seuls, sans tête ni mains ni chaussures).
+  // Ses habits dans la couleur du dashboard, même quand le mode Valorant est affiché (aperçus, images du boîtier).
+  function habits() {
+    const base = { l: '#4fc486', m: '#1d7347', d: '#0a2e1c', s: '#2bff88', g: '#03140b' };
+    const id = (document.body.dataset || {}).couleur || 'vert';
+    if (id === 'vert') return base;
+    const e = document.createElement('i');
+    e.className = 'pal-' + id; e.hidden = true;
+    document.body.append(e);
+    const cs = getComputedStyle(e), lu = { l: 'ml', m: 'mm', d: 'md', s: 'sig', g: 'mg' };
+    for (const k in lu) base[k] = cs.getPropertyValue('--p-' + lu[k]).trim() || base[k];
+    e.remove();
+    return base;
+  }
   const pristineTenue = SVGEL.cloneNode(true);
   const apercus = {};
   function apercu(id, forme, basId) {
     const grn = getComputedStyle(document.body).getPropertyValue('--grn').trim() || '#2bff88';
-    const cle = [id, forme || 'phospho', grn, dress.artiste, basId || ''].join('|');
+    const h = habits();
+    const cle = [id, forme || 'phospho', grn, h.l, dress.artiste, basId || ''].join('|');
     if (apercus[cle]) return apercus[cle];
     const s = pristineTenue.cloneNode(true);
     s.querySelectorAll('[data-face]').forEach(g => { if (g.dataset.face !== 'neutre') g.remove(); else g.setAttribute('display', 'inline'); });
@@ -206,7 +220,7 @@
       }
     }
     s.setAttribute('viewBox', vb);
-    const css = `svg{--bx-l:#4fc486;--bx-m:#1d7347;--bx-d:#0a2e1c;--bx-s:${grn};--bx-g:#03140b}`;
+    const css = `svg{--bx-l:${h.l};--bx-m:${h.m};--bx-d:${h.d};--bx-s:${grn};--bx-g:${h.g}}`;
     const txt = new XMLSerializer().serializeToString(s).replace('>', `><style>${css}</style>`);
     return (apercus[cle] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(txt));
   }

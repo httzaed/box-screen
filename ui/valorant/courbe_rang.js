@@ -386,7 +386,7 @@
   $('vs-pop-x').addEventListener('click', trendClose);
   popEl.addEventListener('click', e => { if (e.target === popEl) trendClose(); });
   window.addEventListener('keydown', e => {                          // avant les autres touches de l'écran
-    if (popEl.hidden || statsEl.hidden) return;
+    if (popEl.hidden || statsEl.hidden || body.classList.contains('rg-ici')) return;      // réglages ouverts par-dessus
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); trendClose(); return; }
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.altKey && !e.metaKey) {
       const d = statsData(), tr = (d && d.trend) || {}, ks = TREND_ORDRE.filter(k => tr[k] && (tr[k].serie || []).length);

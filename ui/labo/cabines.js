@@ -131,26 +131,37 @@
       img.src = svgUrl;
     } catch (_) { fin(); }
   }
+  // Le réglage qui amène la couleur du thème au bleu du labo blanc (teinte 212). Le thème blanc n'a pas de teinte : on lui en donne une.
+  function versLeBleu(theme) {
+    const connu = { vert: 66, rouge: -142 }[theme];
+    if (connu) return `hue-rotate(${connu}deg)`;
+    const h = getComputedStyle(document.body).getPropertyValue('--grn').trim();
+    const [r, v, b] = /^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : [43, 255, 136];
+    const max = Math.max(r, v, b), d = max - Math.min(r, v, b);
+    if (d < 40) return 'sepia(1) saturate(4) hue-rotate(172deg)';
+    const teinte = 60 * (max === r ? ((v - b) / d + 6) % 6 : max === v ? (b - r) / d + 2 : (r - v) / d + 4);
+    return `hue-rotate(${Math.round(212 - teinte)}deg)`;
+  }
   // La photo pour l'éclairage du moment : telle quelle, ou avec le sweat tourné au bleu dans le labo blanc. Rapide (une copie d'image).
   function developper(cle) {
     photoCle = cle;
     if (!photoBase) return;
-    if (!cle.endsWith('blanc')) photo = photoBase;
-    else { const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = 420; cv.height = 540; g.filter = `hue-rotate(${cle.startsWith('rouge') ? -142 : 66}deg)`; g.drawImage(photoBase, 0, 0); photo = cv; }
+    if (!cle.endsWith(' lumiere')) photo = photoBase;
+    else { const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = 420; cv.height = 540; g.filter = versLeBleu(cle.split(' ')[0]); g.drawImage(photoBase, 0, 0); photo = cv; }
     for (const c of cabines) c.cle = '';                   // toutes les toiles seront retracées avec cette photo
   }
   // Prendre la photo au calme, labo fermé : après le chargement de la page, et quand le thème change (vert ou rouge)
   let photoPrevue = false;
   function photoAuCalme() {
     if (photoPrevue) return;
-    const theme = () => document.body.classList.contains('valo') ? 'rouge' : 'vert';
+    const theme = () => document.body.classList.contains('valo') ? 'rouge' : (document.body.dataset || {}).couleur || 'vert';
     if (photoTheme === theme()) return;
     photoPrevue = true;
     const prendre = () => { photoPrevue = false; if (!open && photoTheme !== theme()) photoPhospho(theme()); };
     if (window.requestIdleCallback) window.requestIdleCallback(prendre, { timeout: 6000 }); else { const m = setTimeout(prendre, 3000); if (m && m.unref) m.unref(); }
   }
   { const m = setTimeout(photoAuCalme, 4000); if (m && m.unref) m.unref(); }
-  if (typeof MutationObserver === 'function') new MutationObserver(photoAuCalme).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  if (typeof MutationObserver === 'function') new MutationObserver(photoAuCalme).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-couleur'] });
   // Le voile du fond sur une cabine ou un meuble : --k (0 à 0,8), --kp (le même en pourcentage, pour mélanger les couleurs), --pr (ce qui reste des lumières)
   const voiles = (el, k) => { el.style.setProperty('--k', k.toFixed(2)); el.style.setProperty('--kp', Math.round(k * 100) + '%'); el.style.setProperty('--pr', (1 - k).toFixed(2)); };
   // Taille de dessin d'une cabine selon sa profondeur (mémoire graphique, voir le style des faces). Une cabine du fond est vue 4 fois

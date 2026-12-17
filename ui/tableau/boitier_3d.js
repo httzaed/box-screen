@@ -157,7 +157,7 @@ function palette(t, p) {
   const tint = off ? '#dfe7e2' : p.fanHex;
   css.wht = `color:#e4ece7;text-shadow:0 0 4px ${hexA(tint, 0.35)}`;
   css.wht2 = `color:${off ? '#8f9a94' : 'color-mix(in oklab, #cfd8d3 70%, ' + tint + ')'}`;
-  css.scr = 'color:#2bff88;text-shadow:0 0 6px #2bff88'; css.scr2 = 'color:#19c46a;text-shadow:0 0 4px #2bff88'; css.mesh = 'color:#8f9a94'; css.pnl = 'color:#3d5148'; css.dim = 'color:#557564'; css.txt = 'color:#8fb0a0';
+  css.scr = 'color:var(--p-sig,#2bff88);text-shadow:0 0 6px var(--p-sig,#2bff88)'; css.scr2 = 'color:var(--p-aplat,#19c46a);text-shadow:0 0 4px var(--p-sig,#2bff88)'; css.mesh = 'color:#8f9a94'; css.pnl = 'color:var(--p-l3,#3d5148)'; css.dim = 'color:var(--p-ghost,#557564)'; css.txt = 'color:var(--p-dim,#8fb0a0)';
   css.ram = 'color:#1f2a25'; css.hi = 'color:#eef5f1;text-shadow:0 0 6px rgba(238,245,241,.4)'; css.gl = 'color:rgba(220,240,230,.13)';
   return css;
 }

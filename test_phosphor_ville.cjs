@@ -18,10 +18,16 @@ const css = fs.readFileSync('ui/chambre/chambre.css', 'utf8');
 function couleurs(selecteur) {
     const bloc = css.slice(css.indexOf(selecteur + '{') + selecteur.length + 1);
     const out = {};
-    for (const m of bloc.slice(0, bloc.indexOf('}')).matchAll(/(--[\w-]+):(#[0-9a-fA-F]{6})\b/g)) out[m[1]] = m[2];
+    for (const m of bloc.slice(0, bloc.indexOf('}')).matchAll(/(--[\w-]+):(?:var\(--p-\w+,)?(#[0-9a-fA-F]{6})\b/g)) out[m[1]] = m[2];
     return out;
 }
 const THEMES = { vert: couleurs('#chambre'), valo: couleurs('body.valo #chambre') };
+// Les autres couleurs du dashboard (ui/tableau/palettes.css) : les tons de la chambre, pris dans la palette.
+const TONS = { '--void': 'void', '--l3': 'l3', '--ml': 'ml', '--sig': 'sig', '--ink': 'ink', '--amb': 'amb', '--mm': 'mm', '--faint': 'faint', '--dim': 'dim', '--ghost': 'ghost' };
+for (const m of fs.readFileSync('ui/tableau/palettes.css', 'utf8').matchAll(/\[data-couleur=(\w+)\][^{]*\{([^}]*)\}/g)) {
+    const p = Object.fromEntries(m[2].split(';').map(x => x.split(':')));
+    THEMES[m[1]] = Object.fromEntries(Object.entries(TONS).map(([k, v]) => [k, p['--p-' + v]]));
+}
 const HEURES = { jour: 12, couchant: 19, nuit: 23 };
 const OPACITE = [0.9, 0.85, 0.95, 1];        // opacité des quatre plans dans le style (.ch-l0 à .ch-l3)
 
@@ -93,9 +99,9 @@ test('la même ville en vert et en rouge : seules les couleurs changent (choix d
     }
 });
 
-test('la ville reste plus sombre que la pièce, dans les deux thèmes', () => {
+test('la ville reste plus sombre que la pièce, dans toutes les couleurs', () => {
     // Mesuré le 11 décembre : moyenne 0,14 à 0,15 ; pixels presque blancs 3 % au plus (le vert la nuit).
-    for (const theme of ['vert', 'valo']) for (const heure of Object.keys(HEURES)) {
+    for (const theme of Object.keys(THEMES)) for (const heure of Object.keys(HEURES)) {
         const c = clarte(theme, mur(theme, heure).images);
         assert.ok(c.moyenne < 0.2, `ville trop claire (${theme}, ${heure}) : ${c.moyenne.toFixed(3)}`);
         assert.ok(c.clairs < 0.035, `trop de pixels presque blancs (${theme}, ${heure}) : ${(c.clairs * 100).toFixed(1)} %`);

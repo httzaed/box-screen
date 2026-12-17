@@ -1,4 +1,4 @@
-#bonhomme{--bx-l:#4fc486;--bx-m:#1d7347;--bx-d:#0a2e1c;--bx-s:var(--grn,#2bff88);--bx-g:#03140b;
+#bonhomme{--bx-l:var(--p-ml,#4fc486);--bx-m:var(--p-mm,#1d7347);--bx-d:var(--p-md,#0a2e1c);--bx-s:var(--grn,#2bff88);--bx-g:var(--p-mg,#03140b);
   position:fixed;left:0;top:0;width:120px;height:154px;z-index:8000;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
   filter:drop-shadow(0 10px 18px rgba(0,0,0,.55))}
 #bonhomme.drag{cursor:grabbing}
@@ -30,7 +30,7 @@ body.valo #bonhomme{--bx-l:#e0525c;--bx-m:#94202b;--bx-d:#3a080e;--bx-s:var(--gr
 @media(prefers-reduced-motion:reduce){#phospho-bulle{transition:none}}
 #bonhomme.lyr{transition:transform .5s cubic-bezier(.2,.9,.25,1),width .5s cubic-bezier(.2,.9,.25,1),height .5s cubic-bezier(.2,.9,.25,1)}
 /* Écran de Phospho agrandi pour les paroles (touche P) */
-#phospho-tv{--bx-s:var(--grn,#2bff88);--bx-g:#03140b;position:fixed;left:0;top:0;width:10px;height:10px;z-index:7999;display:none;box-sizing:border-box;border-radius:34px;cursor:pointer;
+#phospho-tv{--bx-s:var(--grn,#2bff88);--bx-g:var(--p-mg,#03140b);position:fixed;left:0;top:0;width:10px;height:10px;z-index:7999;display:none;box-sizing:border-box;border-radius:34px;cursor:pointer;
   background:linear-gradient(160deg,#3d424e,#20232b 50%,#111318);transform-origin:50% 100%;
   box-shadow:4px -3px 0 #2a2e37,8px -6px 0 #20232a,12px -8px 0 #181a20,16px -11px 0 #101216,0 34px 90px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1.5px rgba(255,255,255,.06);
   transition:left .6s cubic-bezier(.2,.9,.25,1),top .6s cubic-bezier(.2,.9,.25,1),width .6s cubic-bezier(.2,.9,.25,1),height .6s cubic-bezier(.2,.9,.25,1),border-radius .6s}

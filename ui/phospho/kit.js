@@ -8,10 +8,7 @@
       'triste', 'ko', 'colere', 'surpris', 'pieces', 'supporter', 'fatigue', 'veille', 'ennui', 'boude', 'grimace', 'ouf', 'rougit'];
     FACES.push(...FACES.filter(face => !['ko', 'veille', 'chante2'].includes(face)).map(face => 'muet' + face));
     const OUTFITS = {
-      normal: () => {
-        const g = document.body.classList.contains('valo') ? '' : getComputedStyle(document.body).getPropertyValue('--grn').trim();
-        return { l: '#4fc486', m: '#1d7347', d: '#0a2e1c', s: g || '#2bff88', g: '#03140b' };
-      },
+      normal: () => habits(),                                         // la couleur du dashboard (tenues_pose.js)
       valo: () => ({ l: '#e0525c', m: '#94202b', d: '#3a080e', s: '#ff2b3f', g: '#160407' })
     };
     function svgFor(outfit, face) {
@@ -82,6 +79,7 @@
     setTimeout(() => exportKit(false), 8000);
     window.addEventListener('phospho:hood', () => setTimeout(() => exportKit(false), 600));
     window.addEventListener('phospho:tenue', () => setTimeout(() => exportKit(false), 1500));   // nouvelle tenue : le boîtier et le bureau la reprennent
+    window.addEventListener('boxscreen:couleur', () => setTimeout(() => exportKit(false), 4000));  // nouvelle couleur du dashboard (réglages)
     window.phosphoKit = () => exportKit(true);
   })();
 

@@ -1,9 +1,10 @@
 """La page de réglages du dashboard (touche U, 11 décembre).
 
-Ce qui ne se réglait qu'en ouvrant un fichier JSON, rangé au même endroit, en six parties : voix, réveil,
-cerveau (Claude), LED, yeux (la caméra 4K), ménage (la caméra du salon).
+Ce qui ne se réglait qu'en ouvrant un fichier JSON, rangé au même endroit, en sept parties : couleur du
+dashboard, voix, réveil, cerveau (Claude), LED, yeux (la caméra 4K), ménage (la caméra du salon).
 
 Chaque réglage reste dans son fichier et passe par le module qui le possède :
+  dashboard       dashboard.json, lu par couleurs.py (les palettes sont dans ui/tableau/palettes.css)
   voix et réveil  phospho_voice.configure  (phospho_voice.json)
   cerveau         phospho_llm.configure    (phospho_llm.json)
   LED             led_fans.set_cfg         (led_config.json)
@@ -34,6 +35,7 @@ ROOT = Path(__file__).resolve().parent
 VISAGE = ROOT / "vue" / "mon_visage.npy"        # les empreintes du visage de Hedi (vue_visage.py), comptées ici
 
 PARTIES = (
+    ("dashboard", "Couleur", "Le dashboard, ses pièces et Phospho. En mode Valorant, le rouge reste.", "dashboard.json"),
     ("voix", "Voix", "Comment Phospho te parle", "phospho_voice.json"),
     ("reveil", "Réveil", "Comment il t'écoute", "phospho_voice.json"),
     ("cerveau", "Cerveau", "Qui écrit ses phrases et ses réponses", "phospho_llm.json"),
@@ -56,6 +58,9 @@ def _r(cle, nom, sorte, aide="", src=None, champ=None, **plus):
 
 
 REGLAGES = [
+    # ── Dashboard ──
+    _r("dashboard.couleur", "Couleur du dashboard", "choix",
+       "En mode Valorant, le rouge reste.", "dashboard", format="palette"),
     # ── Voix ──
     _r("voix.spoken", "Réponse à voix haute", "oui_non", "Non : il te répond seulement dans sa bulle.", "voix"),
     _r("voix.voice", "Sa voix", "choix", "Les deux voix Piper installées.", "voix",
@@ -98,6 +103,14 @@ REGLAGES = [
     _r("cerveau.claude_outils", "Claude fouille tes données", "oui_non",
        "Pour répondre, il peut chercher dans ta musique, tes matchs et ton PC. Chaque recherche coûte un appel.",
        "cerveau", depend="cerveau.claude"),
+    _r("cerveau.internet", "Internet", "oui_non",
+       "Claude cherche sur le web quand ta question en a besoin. 1 centime de dollar par recherche, plus la lecture.",
+       "cerveau", depend="cerveau.claude"),
+    _r("cerveau.internet_max", "Recherches par jour", "nombre", "Au-delà, il dit qu'il a fini pour aujourd'hui.", "cerveau",
+       mini=0, maxi=100, pas=5, entier=True, unite="recherches", depend="cerveau.internet"),
+    _r("cerveau.carnet", "Il retient ce que tu lui dis", "oui_non",
+       "Ses notes restent sur le PC. « Phospho, oublie ça » en retire une. Non : il ne note rien et ne s'en sert pas.",
+       "cerveau", depend="cerveau.enabled"),
     _r("cerveau.ollama", "Modèle de secours (Ollama)", "choix", "Le petit secours quand ni le local ni Claude ne répondent.", "cerveau",
        depend="cerveau.enabled"),
     # ── LED ──
@@ -148,6 +161,9 @@ def _module(nom):
     if nom == "menage":
         import menage
         return menage
+    if nom == "dashboard":
+        import couleurs
+        return couleurs
     raise ValueError(nom)
 
 
@@ -173,6 +189,8 @@ def _choix(r, valeur=None):
     """Les choix possibles, [[valeur, nom]]. Une valeur actuelle hors liste y est ajoutée (on ne la perd pas)."""
     if r["cle"] == "cerveau.claude_model":
         choix = [[m, _nom_claude(m)] for m in _module("cerveau").CLAUDE_PRICES]
+    elif r["cle"] == "dashboard.couleur":
+        choix = [list(c) for c in _module("dashboard").COULEURS]
     elif r["cle"] == "cerveau.ollama":
         choix = [[m, m] for m in (_module("cerveau").settings().get("models") or [])]
     else:
@@ -270,7 +288,7 @@ def changer(cle, valeur, now=None):
         mod.configure({"model": v} if r["champ"] == "ollama" else {r["champ"]: v})
     elif r["src"] == "led":
         mod.set_cfg(**{r["champ"]: v})
-    elif r["src"] == "vue":
+    elif r["src"] in ("vue", "dashboard"):
         _ecrire_json(mod.CONFIG, {r["champ"]: v})
     else:
         _ecrire_json(mod.REGLAGES, {r["champ"]: v})
@@ -359,6 +377,14 @@ def _infos_cerveau():
             cout = (int(c.get("entree") or 0) * prix[0] + int(c.get("sortie") or 0) * prix[1]) / 1e6
             texte += f", environ {_prix(cout)} $"
         lignes.append(texte + ".")
+    if c.get("cle") and mod.settings().get("internet"):
+        try:
+            import phospho_internet
+            n = phospho_internet.compte()
+            if n["recherches"]:
+                lignes.append(f"Internet aujourd'hui : {_pluriel(n['recherches'], 'recherche')}, {_prix(n['cout'])} $.")
+        except Exception:
+            pass
     if c.get("erreur"):
         lignes.append("Claude en pause : " + str(c["erreur"]))
     return lignes

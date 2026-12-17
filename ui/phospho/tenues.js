@@ -202,12 +202,14 @@
   };
   // ── Fin des tenues
 
-  // ── Le bas : le pantalon ou un kilt ── (phospho_dressing.py : BAS, bas_du_jour). Trois kilts, même coupe, tartan noir à lignes
-  // vertes, rouges, ou vertes et rouges (couleurs fixes : elles ne suivent pas le thème). Coupe : plissé sur les côtés et derrière,
+  // ── Le bas : le pantalon ou un kilt ── (phospho_dressing.py : BAS, bas_du_jour). Quatre kilts, même coupe, tartan noir à lignes
+  // vertes, rouges, ou vertes et rouges (couleurs fixes : elles ne suivent pas le thème), ou de la
+  // couleur du dashboard (kilt-couleur, demande de Hedi, 17 décembre : elle suit les réglages, et le rouge de Valorant). Coupe : plissé sur les côtés et derrière,
   // tablier plat devant avec sa frange, épingle à kilt, sangle et boucle sur le côté (pas de sporran : retiré à la demande de Hedi).
   // Dessous : des bas de kilt noirs montant au genou, revers et jarretières à rubans (les « flashes ») de la couleur du kilt.
   // Le kilt est posé dans le corps, entre les jambes et le haut : le bas du sweat passe par-dessus sa ceinture.
-  const KILTS = { 'kilt-vert': ['#2bff88', '#2bff88'], 'kilt-rouge': ['#ff2b3f', '#ff2b3f'], 'kilt-mixte': ['#2bff88', '#ff2b3f'] };
+  const KILTS = { 'kilt-vert': ['#2bff88', '#2bff88'], 'kilt-rouge': ['#ff2b3f', '#ff2b3f'], 'kilt-mixte': ['#2bff88', '#ff2b3f'],
+                  'kilt-couleur': ['var(--bx-s)', 'var(--bx-s)'] };
   // Le tartan : un vrai motif tissé. Fond noir ; deux larges bandes gris anthracite qui se croisent (là où elles se croisent,
   // le carreau est plus clair) ; une bande sombre étroite ; deux fines lignes jumelles de la première couleur et une ligne
   // de la seconde. Par-dessus, le sergé (fines diagonales du tissage, motif bxm-serge).
@@ -216,8 +218,8 @@
       <rect y="0" width="48" height="18" fill="#3a3e48" opacity=".42"/><rect x="0" width="18" height="48" fill="#3a3e48" opacity=".42"/>
       <rect y="6" width="48" height="6" fill="#000" opacity=".55"/><rect x="6" width="6" height="48" fill="#000" opacity=".55"/>
       <rect y="30" width="48" height="4" fill="#23262d" opacity=".8"/><rect x="30" width="4" height="48" fill="#23262d" opacity=".8"/>
-      <rect y="25" width="48" height="1.2" fill="${c1}" opacity=".9"/><rect x="25" width="1.2" height="48" fill="${c1}" opacity=".9"/>
-      <rect y="14.6" width="48" height=".8" fill="${c2}" opacity=".8"/><rect x="14.6" width=".8" height="48" fill="${c2}" opacity=".8"/>
+      <rect y="25" width="48" height="1.2" style="fill:${c1}" opacity=".9"/><rect x="25" width="1.2" height="48" style="fill:${c1}" opacity=".9"/>
+      <rect y="14.6" width="48" height=".8" style="fill:${c2}" opacity=".8"/><rect x="14.6" width=".8" height="48" style="fill:${c2}" opacity=".8"/>
     </pattern>`;
   // La forme, vue de face : un cylindre évasé. Le haut est caché sous l'ourlet du sweat ; le bas s'arrondit vers nous
   // (plus bas au milieu qu'aux côtés), ce qui donne le volume.
@@ -260,7 +262,7 @@
     // L'épingle à kilt : une petite épée d'argent, pommeau avec une pierre qui luit, posée en biais sur le tablier
     const epingle = `<g transform="rotate(-62 162 432)"><path d="M150 432 L174 432" style="stroke:#c9ced8;stroke-width:1.8;stroke-linecap:round"/>
       <path d="M174 432 l4 -1.2 l0 2.4 Z" fill="#c9ced8"/><path d="M152 428.5 L152 435.5" style="stroke:#c9ced8;stroke-width:2;stroke-linecap:round"/>
-      <circle cx="148.2" cy="432" r="2.3" fill="#c9ced8"/><circle cx="148.2" cy="432" r="1.3" fill="${c2}" filter="url(#bxm-glow)"/></g>`;
+      <circle cx="148.2" cy="432" r="2.3" fill="#c9ced8"/><circle cx="148.2" cy="432" r="1.3" style="fill:${c2}" filter="url(#bxm-glow)"/></g>`;
     // Deux groupes, que la physique fait bouger (tenues_pose.js : kiltPhysique) :
     //   .kilt-swing   toute la jupe, accrochée à la taille (200, 402) : elle traîne derrière les hanches, s'évase, se soulève ;
     //   .kilt-avant   ce qui n'existe que devant (tablier, frange, épingle) : caché quand il est de dos.
@@ -290,6 +292,6 @@
     return `<rect x="${x + 2}" y="424" width="40" height="44" rx="6" fill="#15171c"/><rect x="${x + 2}" y="424" width="40" height="44" rx="6" fill="url(#bxm-rib)" opacity=".7"/>
       <rect x="${x + 1}" y="443" width="42" height="10" rx="4" fill="#1a1c22"/><rect x="${x + 1}" y="443" width="42" height="10" rx="4" fill="url(#bxm-rib)"/>
       <path d="M${x + 3} 449.5 L${x + 41} 449.5" style="stroke:${c1};stroke-width:1.4" opacity=".9" filter="url(#bxm-glow)"/>
-      <path d="M${o} 448 l-1.5 10 l2 -2 l2 2 l-0.5 -10 Z M${o + 4} 448 l0.5 9 l1.8 -1.8 l1.8 1.8 l-1 -9 Z" fill="${c2}" opacity=".95"/>`;
+      <path d="M${o} 448 l-1.5 10 l2 -2 l2 2 l-0.5 -10 Z M${o + 4} 448 l0.5 9 l1.8 -1.8 l1.8 1.8 l-1 -9 Z" style="fill:${c2}" opacity=".95"/>`;
   }
 
