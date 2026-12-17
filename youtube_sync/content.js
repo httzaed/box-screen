@@ -8,7 +8,14 @@ let lastArtist = '';
 let lastTitle = '';
 let lastVideoId = '';
 
+// music.youtube.com : une autre page, lue par musique.js
+const SUR_MUSIC = window.location.hostname === 'music.youtube.com';
+
 function getVideoId() {
+    if (SUR_MUSIC && !document.querySelector('.ad-showing')) {
+        const id = youtubeMusic.numero(document, window.location.href);
+        if (id) return id;
+    }
     const patterns = [
         /[?&]v=([^&]+)/,
         /\/embed\/([^/?]+)/,
@@ -71,6 +78,11 @@ function getPlaybackPosition() {
     return null;
 }
 
+// Le temps dans le morceau : sur YouTube Music, pas celui de la vidéo (voir horloge() de musique.js)
+function positionMorceau(video) {
+    return SUR_MUSIC ? youtubeMusic.horloge(document, video, getVideoId()).position : video.currentTime;
+}
+
 let lastSendWarning = 0;
 let syncConnected = false;
 function sendToBoxScreen(data) {
@@ -94,13 +106,16 @@ function sendToBoxScreen(data) {
 }
 
 // Phospho DJ : « mets du Peggy Gou » → Box Screen renvoie la vidéo à lancer, on change dans le même onglet.
-// Seule une adresse de vidéo YouTube est acceptée.
+// Seule une adresse de vidéo YouTube est acceptée. Sur YouTube Music, on reste sur YouTube Music.
 function openIfAsked(response) {
-    if (response?.navigate && /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(response.navigate)
-            && response.navigate !== window.location.href) {
-        console.log('[BoxScreen] Phospho DJ:', response.navigate);
-        window.location.href = response.navigate;
-    }
+    const id = (/^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/.exec(response?.navigate || '') || [])[1];
+    if (!id) return;
+    const adresse = SUR_MUSIC ? 'https://music.youtube.com/watch?v=' + id : response.navigate;
+    if (adresse === window.location.href) return;
+    console.log('[BoxScreen] Phospho DJ:', adresse);
+    // YouTube Music demande « Quitter le site ? » quand un morceau joue : Phospho resterait bloqué dessus
+    if (SUR_MUSIC) window.addEventListener('beforeunload', e => e.stopImmediatePropagation(), {capture: true, once: true});
+    window.location.href = adresse;
 }
 
 // Extraits du blind test (Box Screen joue 15 s d'un morceau) : « pause » met la vidéo en pause,
@@ -158,14 +173,18 @@ function sayAlive() {
 }
 
 setInterval(() => {
-    const position = getPlaybackPosition();
+    let position = getPlaybackPosition();
     if (position === null) { sayAlive(); return; }
 
-    const info = getVideoInfo();
+    const info = SUR_MUSIC ? youtubeMusic.stable(document, window.location.href) : getVideoInfo();
+    if (!info) { sayAlive(); return; }   // YouTube Music : une pub, ou le morceau est en train de changer
     const videoId = info.videoId;
+    const video = document.querySelector('video.html5-main-video');
+    let duree = video?.duration;
+    if (SUR_MUSIC) ({position, duree} = youtubeMusic.horloge(document, video, videoId));
 
     if (videoId !== lastVideoId) {
-        console.log('[BoxScreen] Video:', videoId, 'Channel:', info.channel, 'Title:', info.title);
+        console.log('[BoxScreen] Video:', videoId, 'Channel:', info.artist || info.channel, 'Title:', info.title);
     }
 
     const positionChanged = Math.abs(position - lastPosition) > 0.3;
@@ -175,7 +194,7 @@ setInterval(() => {
 
     let rawChannel = info.channel || '';
     let rawTitle = info.title || '';
-    let artist = '';
+    let artist = info.artist || '';      // YouTube Music donne l'artiste ; ailleurs, on le cherche plus bas
     let title = rawTitle;
 
     // Clean title first (remove YouTube/Music suffixes)
@@ -187,7 +206,7 @@ setInterval(() => {
                               rawChannel.includes('Music');
 
     // Try to extract artist from title "Artist - Song" format
-    if (title.includes(' - ')) {
+    if (!artist && title.includes(' - ')) {
         const parts = title.split(' - ');
         const potentialArtist = parts[0].trim();
 
@@ -230,7 +249,8 @@ setInterval(() => {
         artist: artist || 'Unknown',
         title: title || 'Unknown',
         position: Math.round(position * 10) / 10,
-        duration: Math.round(document.querySelector('video.html5-main-video')?.duration || 0),
+        duration: Math.round(duree || 0),
+        music: SUR_MUSIC,                // la version de YouTube Music n'est pas toujours celle du clip
         timestamp: Date.now()
     });
 

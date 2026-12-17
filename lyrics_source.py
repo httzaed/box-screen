@@ -73,6 +73,7 @@ _youtube_captions_tried = False  # se souvenir si on a déjà essayé les captio
 _youtube_last_video_id = None  # dernier video_id confirmé comme actif
 _youtube_video_ids_seen = {}  # timestamp de dernière vue de chaque video_id
 _youtube_moved_t  = None    # dernière fois où la position YouTube a avancé
+_youtube_music = False      # la vidéo joue sur music.youtube.com (version audio, pas toujours celle du clip)
 _youtube_duration = None    # durée de la vidéo envoyée par l'extension (s)
 
 
@@ -114,7 +115,8 @@ def youtube_now() -> dict | None:
                 "duration": _youtube_duration}
 
 
-def set_youtube_position(video_id: str, artist: str, title: str, position: float, duration=None) -> bool:
+def set_youtube_position(video_id: str, artist: str, title: str, position: float, duration=None,
+                         music=False) -> bool:
     """
     Appelé par le control_server quand l'extension Chrome envoie des données.
     Filtre les vidéos de playlist pour ne garder que la vraie vidéo active.
@@ -149,7 +151,7 @@ def set_youtube_position(video_id: str, artist: str, title: str, position: float
     # Nouvelle vidéo active confirmée
     if duration:
         _note_duration(duration)
-    global _youtube_moved_t, _youtube_duration
+    global _youtube_moved_t, _youtube_duration, _youtube_music
     with _lock:
         video_changed = video_id != _youtube_video_id
         try:
@@ -164,6 +166,7 @@ def set_youtube_position(video_id: str, artist: str, title: str, position: float
         _youtube_artist = artist
         _youtube_title = title
         _youtube_video_id = video_id
+        _youtube_music = bool(music)
         _youtube_last_video_id = video_id
         return video_changed
 
@@ -3081,7 +3084,9 @@ def _same_playback_track(artist, title, other_artist, other_title):
     first_artist = _normalize_for_match(_remove_topic_noise(artist))
     second_artist = _normalize_for_match(_remove_topic_noise(other_artist))
     if first == second:
-        return not first_artist or not second_artist or first_artist == second_artist
+        return (not first_artist or not second_artist or first_artist == second_artist
+                # YouTube Music : l'extension dit « LinLin », Windows « LinLin et Theodora »
+                or _artiste_principal(artist) == _artiste_principal(other_artist) != "")
     return first == f"{second_artist} - {second}" or second == f"{first_artist} - {first}"
 
 
@@ -3110,6 +3115,116 @@ def _adopt_song_settings(src: tuple, dst: tuple) -> bool:
         _mark_cache_dirty()
     _flush_cache_if_dirty()
     print(f"[LYRICS] réglages repris de « {src[0]} - {src[1]} » pour « {dst[0]} - {dst[1]} »")
+    return True
+
+
+# ── YouTube Music ─────────────────────────────────────────────────────────────
+# Le même morceau y a un autre nom (« D GA (feat. Theodora) » / « D GA (ft. Theodora) ») et souvent un autre
+# son : la version audio, sans l'intro du clip. Les paroles se partagent, les réglages de temps non.
+
+_REGLAGES_TEMPS = ("offset", "offset_source", "offset_at", "auto_offset_raw", "auto_score", "speed", "speed_ok",
+                   "karaoke_aligned", "align_failure")
+_MEME_SON_S = 1.5          # deux durées plus proches que ça : le même enregistrement
+
+
+def _artiste_principal(artist: str) -> str:
+    first = re.split(r"\s+(?:feat\.?|ft\.?|featuring|x|&|et|and)\s+|;\s*|,\s+(?!the\s)",
+                     _remove_topic_noise(artist or ""), maxsplit=1, flags=re.IGNORECASE)[0]
+    return _catalog_key(first)
+
+
+def _meme_morceau(artist: str, title: str) -> tuple:
+    """Ce qui reste d'un morceau sans les invités ni les mentions : (artiste, titre, version)."""
+    who, t = _artiste_principal(artist), title or ""
+    if " - " in t and _artiste_principal(t.split(" - ", 1)[0]) == who:
+        t = t.split(" - ", 1)[1]
+    return who, _catalog_key(_normalize_for_match(t)), _detect_version_suffix(t)
+
+
+def _duree_connue(entry: dict, artist: str, title: str, sauf=None) -> float:
+    """Durée de la version sur laquelle ce morceau a été réglé, 0 si on ne sait pas."""
+    try:
+        known = entry.get("duree") or (entry.get("karaoke_aligned") or {}).get("duration")
+        if known:
+            return float(known)
+        import wrapped
+        want = _meme_morceau(artist, title)
+        for play in reversed(wrapped.load_history()):
+            if (play.get("vid") and play["vid"] != sauf and play.get("duration")
+                    and _meme_morceau(play.get("artist"), play.get("title")) == want):
+                return float(play["duration"])
+    except Exception as e:
+        print(f"[LYRICS] durée d'avant inconnue : {type(e).__name__}")
+    return 0.0
+
+
+def _choisir_version(artist: str, title: str, music: bool, duration=None, video_id=None) -> bool:
+    """Le clip et la version de YouTube Music ont chacun leurs réglages de temps, dans la même entrée.
+
+    « regle_sur » dit à qui sont ceux en place ; les autres attendent dans « versions ». Même durée : même son,
+    les réglages servent aux deux. Renvoie True si les réglages en place ont changé.
+    """
+    cache, key = _get_disk_cache(), _cache_key(artist, title)
+    want = "music" if music else "youtube"
+    duration = float(duration or 0)
+    with _cache_lock:
+        entry = cache.get(key)
+        if entry is None:
+            if not music:
+                return False
+            entry = cache[key] = {"artist": artist, "title": title, "regle_sur": want}
+        here = entry.get("regle_sur", "youtube")
+        if here == want:
+            if duration and entry.get("duree") != duration:
+                entry["duree"] = duration
+                _mark_cache_dirty()
+            return False
+        before = _duree_connue(entry, artist, title, sauf=video_id)
+        if before and duration and abs(before - duration) <= _MEME_SON_S:
+            return False
+        versions = entry.setdefault("versions", {})
+        kept = {k: entry.pop(k) for k in _REGLAGES_TEMPS if k in entry}
+        if before:
+            kept["duree"] = before
+        versions[here] = kept
+        entry.pop("duree", None)
+        entry.update(versions.pop(want, {}))
+        if duration:
+            entry["duree"] = duration
+        entry["regle_sur"] = want
+        _mark_cache_dirty()
+    _flush_cache_if_dirty()
+    print(f"[LYRICS] réglages de la version {'YouTube Music' if music else 'YouTube'} : {artist} - {title}")
+    return True
+
+
+def _reprendre_jumeau(artist: str, title: str, duration=None) -> bool:
+    """Pas encore de paroles sous ce nom : on reprend celles du même morceau gardé sous un autre nom
+    (choisies dans le menu d'abord). Le décalage ne suit que si c'est le même son."""
+    import copy
+    cache, key = _get_disk_cache(), _cache_key(artist, title)
+    if _timed((cache.get(key) or {}).get("synced")):
+        return False
+    want = _meme_morceau(artist, title)
+    if not want[0] or not want[1]:
+        return False
+    twins = [e for k, e in list(cache.items()) if k != key and isinstance(e, dict) and _timed(e.get("synced"))
+             and _meme_morceau(e.get("artist"), e.get("title")) == want]
+    if not twins:
+        return False
+    best = max(twins, key=lambda e: (bool(e.get("chosen")), e.get("offset_source") in ("manual", "auto"),
+                                     e.get("last_played") or 0))
+    fields = ["synced", "plain", "source", "chosen", "chosen_source", "chosen_at"]
+    duration = float(duration or 0)
+    before = _duree_connue(best, best.get("artist"), best.get("title")) if duration else 0
+    if before and abs(before - duration) <= _MEME_SON_S:
+        fields += _REGLAGES_TEMPS
+    with _cache_lock:
+        entry = cache.setdefault(key, {"artist": artist, "title": title})
+        entry.update({k: copy.deepcopy(best[k]) for k in fields if k in best})
+        _mark_cache_dirty()
+    _flush_cache_if_dirty()
+    print(f"[LYRICS] paroles reprises de « {best.get('artist')} - {best.get('title')} » pour « {artist} - {title} »")
     return True
 
 
@@ -3157,6 +3272,7 @@ def _run():
     FAIL_CLEAR     = 15  # 15 échecs = 30 secondes avant de désactiver (était 5)
     last_fetch_t   = -FETCH_INTERVAL
     last_yt_key    = None
+    last_yt_version = None   # dernière vidéo passée par _choisir_version
 
     # ── Position tracking ─────────────────────────────────────────────────
     smtc_pos        = None    # dernière position SMTC reçue (secondes)
@@ -3228,6 +3344,7 @@ def _run():
             with _lock:
                 yt_artist, yt_title, yt_id = _youtube_artist, _youtube_title, _youtube_video_id
                 yt_pos, yt_pos_t = _youtube_pos, _youtube_pos_t
+                yt_music, yt_duration = _youtube_music, _youtube_duration
             yt_key = None
             if yt_artist and yt_title and yt_pos is not None and yt_pos_t is not None and now - yt_pos_t < 3:
                 yt_key = f"yt:{yt_id or '?'}|{yt_artist.lower()}|{yt_title.lower()}"
@@ -3295,6 +3412,16 @@ def _run():
                                 print(f"[LYRICS] reprise des réglages impossible : {e}")
                             need_refetch = True
 
+                    # YouTube Music ou YouTube : chacun ses réglages de temps (_choisir_version)
+                    if yt_key != last_yt_version:
+                        last_yt_version = yt_key
+                        try:
+                            if _choisir_version(_clean_artist(_remove_topic_noise(yt_artist)), yt_title,
+                                                yt_music, yt_duration, yt_id):
+                                need_refetch = True
+                        except Exception as e:
+                            print(f"[LYRICS] réglages de la version impossibles : {e}")
+
                     if need_refetch:
                         # Annule toute recherche en cours
                         global _current_search_key
@@ -3336,6 +3463,11 @@ def _run():
                                 _adopt_song_settings(windows_name, (artist, title))
                         except Exception as e:
                             print(f"[LYRICS] reprise des réglages impossible : {e}")
+
+                        try:
+                            _reprendre_jumeau(artist, title, yt_duration)
+                        except Exception as e:
+                            print(f"[LYRICS] reprise des paroles impossible : {e}")
 
                         # Première écoute jamais ? (vérifier avant _fetch qui ajoute au cache)
                         _first_listen_mode = _cache_key(artist, title) not in _get_disk_cache()
@@ -3466,6 +3598,11 @@ def _run():
                                     "loading": True,  # <- État de chargement
                                 }
     
+                            try:
+                                _reprendre_jumeau(artist, title)
+                            except Exception as e:
+                                print(f"[LYRICS] reprise des paroles impossible : {e}")
+
                             # Première écoute jamais ? (vérifier avant _fetch_lyrics qui ajoute au cache)
                             _first_listen_mode = _cache_key(artist, title) not in _get_disk_cache()
     

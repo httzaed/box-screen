@@ -1,15 +1,21 @@
 {
   "manifest_version": 3,
   "name": "Box Screen Lyrics Sync",
-  "version": "1.5",
+  "version": "1.7",
   "description": "Send YouTube video timecode to Box Screen for lyrics sync",
   "permissions": ["activeTab"],
   "host_permissions": ["http://localhost:7420/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
+      "matches": ["*://music.youtube.com/*"],
+      "js": ["lecteur.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
       "matches": ["*://www.youtube.com/*", "*://music.youtube.com/*"],
-      "js": ["mixage.js", "content.js"],
+      "js": ["mixage.js", "musique.js", "content.js"],
       "run_at": "document_idle"
     }
   ]

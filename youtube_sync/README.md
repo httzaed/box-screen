@@ -24,6 +24,8 @@ Chrome/Edge extension pour sync les lyrics avec YouTube en temps réel.
 - L'extension lit le temps YouTube via `player.getCurrentTime()`
 - Envoie artiste, titre, position à notre API HTTP toutes les 500ms
 - Le module lyrics_source utilise cette position pour sync les lyrics
+- Marche sur youtube.com et sur music.youtube.com (`musique.js` lit la barre du lecteur)
+- Après un changement de l'extension : la recharger dans `chrome://extensions`, puis recharger l'onglet YouTube
 - Priorité sur SMTC (Windows Media Session)
 
 ## Désinstallation

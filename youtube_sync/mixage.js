@@ -29,6 +29,8 @@ const ouvrirMixage = (() => {
         let ctx, savedMute, debut, offset, vitesse, timer;
         const courant = () => active?.fermer === fermer;
         const videoValide = () => getVideoId() === id && video.isConnected;
+        // YouTube Music : le temps de la vidéo n'est pas celui du morceau (content.js, positionMorceau)
+        const temps = () => typeof positionMorceau === 'function' ? positionMorceau(video) : video.currentTime;
         const jouable = () => !video.paused && !video.ended && !video.seeking && video.readyState >= 3
             && !document.querySelector('.html5-video-player.ad-showing');
 
@@ -68,9 +70,9 @@ const ouvrirMixage = (() => {
                 return;
             }
             if (!nodes.size) {
-                if (video.muted || video.currentTime >= buffers.q.duration) return;
+                if (video.muted || temps() >= buffers.q.duration) return;
                 debut = ctx.currentTime;
-                offset = video.currentTime;
+                offset = temps();
                 vitesse = video.playbackRate;
                 for (const key of Object.keys(touches)) {
                     const src = ctx.createBufferSource(), gain = ctx.createGain();
@@ -139,7 +141,7 @@ const ouvrirMixage = (() => {
                     }
                 } else if (nodes.size) {
                     const avance = offset + (ctx.currentTime - debut) * vitesse;
-                    if (!jouable() || Math.abs(avance - video.currentTime) > 0.12) {
+                    if (!jouable() || Math.abs(avance - temps()) > 0.12) {
                         stopAudio();
                         mix();
                     }
