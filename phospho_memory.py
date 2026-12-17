@@ -809,6 +809,13 @@ def couper_bulle(ticket):
             _companion.until = time.time()
 
 
+def couper_annonce():
+    """Hedi a fait taire Phospho d'un clic pendant une annonce : sa bulle se ferme aussi."""
+    with _lock:
+        if _companion is not None:
+            _companion.until = time.time()
+
+
 def like(reply_id):
     with _lock:
         return _companion is not None and _companion.like(reply_id, time.time())

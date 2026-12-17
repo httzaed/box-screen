@@ -154,6 +154,14 @@ class Antenne(Base):
         radio.position({"videoId": second, "position": 0.4, "duration": 200}, now=303.0)
         self.assertEqual(self.dire.call_count, 1)                              # un morceau sur 2 : il se tait
 
+    def test_un_clic_le_fait_taire_le_son_remonte(self):
+        radio._etat["remonte_a"] = 500.0
+        self.assertEqual(radio.ordre_youtube("position", now=100.0), {})
+        radio.voix_coupee()
+        self.assertEqual(radio.ordre_youtube("position", now=100.0), {"remonte": True})
+        radio.voix_coupee()                                                # rien à remonter : rien
+        self.assertEqual(radio.ordre_youtube("position", now=101.0), {})
+
     def test_un_morceau_qui_joue_passe_avant(self):
         radio.position({"videoId": "autrevideo1", "position": 50, "duration": 200}, now=99.0)
         self.assertTrue(radio.allumer(now=100.0)["attend"])

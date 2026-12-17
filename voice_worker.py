@@ -1449,8 +1449,11 @@ class Wake:
 
 
 def say_aloud(order, speech):
-    """Synthèse et lecture d’une annonce spontanée, micro fermé."""
+    """Synthèse et lecture d’une annonce spontanée, micro fermé. Un clic sur Phospho la coupe (phospho_voice.couper)."""
+    numero = order.get("annonce")
     try:
+        if not _annonce("attente", numero):
+            return                                     # coupée pendant qu'elle attendait son tour
         expires_at = order.get("expires_at", float("inf"))
         if time.time() >= expires_at:
             return
@@ -1460,29 +1463,38 @@ def say_aloud(order, speech):
         playback_id = "annonce-" + uuid.uuid4().hex
         args = _prepare_playback(data, playback_id)
         child = None
-        _annonce("debut")                              # la musique baisse pendant l'annonce (phospho_sourdine.py)
         try:
+            if not _annonce("debut", numero):          # la musique baisse pendant l'annonce (phospho_sourdine.py)
+                return
             child = subprocess.Popen(args, stdin=subprocess.PIPE,
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             child.stdin.write(data)
             child.stdin.close()
+            limit = time.monotonic() + 40
+            while numero and child.poll() is None:
+                if not _annonce("lecture", numero) or time.monotonic() > limit:
+                    child.terminate()
+                    break
+                time.sleep(0.1)
             child.wait(timeout=40)
         except subprocess.TimeoutExpired:
             child.terminate()
             child.wait()
         finally:
             _voice_levels(playback_id, stop=True)
-            _annonce("fin")
     except Exception as exc:
         print(f"[Voix] annonce impossible ({type(exc).__name__}: {exc})", flush=True)
+    finally:
+        _annonce("fin", numero)
 
 
-def _annonce(etat):
-    """Prévient le serveur qu'une annonce commence ou finit. Jamais bloquant pour la voix."""
+def _annonce(etat, numero=None):
+    """Prévient le serveur où en est une annonce. False seulement si Hedi l'a coupée d'un clic.
+    Jamais bloquant pour la voix : sans réponse du serveur, l'annonce continue."""
     try:
-        api("annonce", timeout=1, etat=etat)
+        return api("annonce", timeout=1, etat=etat, id=numero).get("ok") is not False
     except Exception:
-        pass
+        return True
 
 
 def poll_orders(orders, stop):

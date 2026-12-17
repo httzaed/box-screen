@@ -21,7 +21,7 @@ class Base(unittest.TestCase):
             patch.object(vue, "_en_partie", lambda: self.partie),
             patch.object(vue, "_valorant_ouvert", lambda now=None: self.valo_ouvert),
             patch.object(vue, "EN_FOND", False),
-            patch.object(vue, "_ecrire", lambda d, avant: self.claude),
+            patch.object(vue, "_ecrire", lambda d, avant, duo=False: self.claude),
             # Les potes (phospho_potes) : remplacés ici, testés dans test_phospho_potes
             patch("phospho_potes.vus"),
             patch("phospho_potes.consigne", return_value={}),
@@ -97,6 +97,189 @@ class Accord(Base):
         self.assertEqual(1, mesure["x"])
         self.assertIsNone(mesure["sourire"])
         self.assertFalse(vue.etat({"present": True, "x": None, "y": 0}, now=2))
+
+
+class PhotoVoulue(Base):
+    """« Phospho, prends une photo » (17 décembre)."""
+    def setUp(self):
+        super().setUp()
+        self.invite, self.atelier, self.menage = False, True, False
+        self.voix, self.connue = None, True
+        for nom, f in (("_qui_parle", lambda now: self.voix), ("_voix_connue", lambda: self.connue)):
+            p = patch.object(vue, nom, f)
+            p.start()
+            self.addCleanup(p.stop)
+        for nom, f in (("_invite", lambda now: self.invite), ("_atelier", lambda: self.atelier),
+                       ("_menage_regarde", lambda: self.menage)):
+            p = patch.object(vue, nom, f)
+            p.start()
+            self.addCleanup(p.stop)
+        p = patch.object(vue, "_liberer_carte")
+        self.carte = p.start()
+        self.addCleanup(p.stop)
+
+    def infos(self):
+        return [d["quoi"] for t, d in self.envois if t == "vue_info"]
+
+    def test_regard_allume_la_photo_part(self):
+        vue.touche(0)
+        self.la(1)
+        self.assertIsNone(vue.demander(10))
+        self.assertFalse(vue.consigne(10)["photo"])
+        self.la(10.1)
+        self.assertTrue(vue.consigne(10.2)["photo"])
+        self.assertFalse(vue.consigne(10.3)["photo"])                 # une seule
+        self.carte.assert_called_once_with()
+        self.assertEqual(["allume", "photo_oui"], self.infos())
+        self.assertIn("déjà", vue.demander(11))
+        vue.photo({"tenue": "sweat", "phrase": "Encore ce sweat ?"}, now=20)
+        self.la(100)
+        self.assertNotIn("vue_demande", self.types())                 # il n'en redemande pas tout de suite
+        self.assertEqual(0, vue.status(100)["demandes_aujourdhui"])
+
+    def test_regard_eteint_o_ouvre_et_prend(self):
+        self.assertIn("O", vue.demander(0))
+        self.assertFalse(vue.consigne(1)["regard"])                   # rien sans la touche
+        vue.touche(5)
+        self.la(8)
+        self.assertFalse(vue.consigne(8.1)["photo"])                  # le temps de reconnaître les visages
+        self.la(8 + vue.VOULUE_LA)
+        self.assertTrue(vue.consigne(10)["photo"])
+
+    def test_o_trop_tard_allume_seulement(self):
+        vue.demander(0)
+        vue.touche(vue.VOULUE_O + 1)
+        self.la(40)
+        self.la(45)
+        self.assertFalse(vue.consigne(46)["photo"])
+
+    OUI = "Phospho, je suis d'accord pour la photo."
+
+    def a_deux(self):
+        vue.touche(0)
+        self.la(1, autres=1, potes=["1"])
+        self.la(5, autres=1, potes=["1"])
+        return vue.demander(5)
+
+    def test_il_demande_au_pote_et_attend_son_oui(self):
+        question = self.a_deux()
+        self.assertTrue(question.startswith("Sam, "))
+        self.assertIn("Claude", question)                             # le pote sait où va la description
+        self.assertLessEqual(len(question), 200)                      # une annonce est coupée à 200 lettres
+        self.assertTrue(vue.attend_accord(6))
+        self.la(6, autres=1)
+        self.assertFalse(vue.consigne(6)["photo"])
+        self.voix = "hedi"
+        self.assertIn("pas à toi", vue.entendu(self.OUI, 7))          # Hedi ne dit pas oui à sa place
+        self.voix = None
+        self.assertIn("pas sûr", vue.entendu("Oui", 8))
+        self.la(8, autres=1)
+        self.assertFalse(vue.consigne(8)["photo"])
+        self.voix = "pote"
+        self.assertIn("Merci", vue.entendu(self.OUI, 9))
+        self.assertFalse(vue.attend_accord(9))
+        self.la(9.1, autres=1)
+        c = vue.consigne(9.2)
+        self.assertEqual((c["photo"], c["duo"]), (True, True))
+
+    def test_rien_du_pote_n_est_garde(self):
+        self.a_deux()
+        self.voix = "autre"
+        vue.entendu(self.OUI, 6)
+        self.la(6.1, autres=1)
+        vue.consigne(6.2)
+        vue.photo({"tenue": "pull jaune", "phrase": "Ce pull jaune, vous le partagez ?"}, now=15)
+        self.assertIn("vue_remarque", self.types())
+        self.assertIsNone(vue.status(16)["derniere"])
+        self.assertEqual("", vue.consigne(16)["avant"])
+        self.assertNotIn("tenue", (self.root / "phospho_vue_log.jsonl").read_text(encoding="utf-8"))
+        self.assertFalse(vue._etat["duo"])
+
+    def test_un_non_compte_toujours(self):
+        for phrase in ("Non", "Je veux pas être sur la photo", "Non merci, pas de photo", "Pas d'accord"):
+            vue._remise_a_zero()
+            self.a_deux()
+            self.assertIn("pas de photo", vue.entendu(phrase, 6), phrase)
+            self.assertFalse(vue.attend_accord(6))
+        vue._remise_a_zero()
+        self.a_deux()
+        self.voix = "pote"
+        vue.entendu(self.OUI, 6)
+        self.assertIn("pas de photo", vue.entendu("Non, en fait pas de photo", 7))   # il change d'avis à temps
+        self.la(8, autres=1)
+        self.assertFalse(vue.consigne(8)["photo"])
+
+    def test_ce_qui_ne_repond_pas_passe(self):
+        self.assertIsNone(vue.entendu("Oui", 0))                      # rien n'est demandé
+        self.a_deux()
+        self.voix = "hedi"
+        self.assertIsNone(vue.entendu("Ok mets du son de Doja Cat alors", 6))
+        self.assertIsNone(vue.entendu("Prends une photo", 6))
+        self.voix = "pote"
+        self.assertIsNone(vue.entendu(self.OUI, 5 + vue.ACCORD_S + 1))   # trop tard
+        vue._remise_a_zero()
+        self.a_deux()
+        self.assertIn("Merci", vue.entendu("Pourquoi pas", 6))
+
+    def test_refuse_si_trop_de_monde_ou_voix_de_hedi_inconnue(self):
+        vue.touche(0)
+        self.la(1, autres=2)
+        self.assertEqual(vue.TROP, vue.demander(2))
+        self.la(3, autres=1)
+        self.connue = False
+        self.assertIn("ta voix", vue.demander(3))
+        self.assertFalse(vue.attend_accord(3))
+
+    def test_une_deuxieme_personne_arrive_apres_le_oui(self):
+        self.a_deux()
+        self.voix = "pote"
+        vue.entendu(self.OUI, 6)
+        self.la(6.1, autres=1)
+        self.la(6.2, autres=2)
+        self.assertFalse(vue.consigne(6.3)["photo"])
+
+    def test_regard_eteint_avec_un_invite_entendu(self):
+        self.invite = True
+        self.assertIn("redemande", vue.demander(0))
+        vue.touche(1)
+        self.la(2)
+        self.la(10)
+        self.assertFalse(vue.consigne(11)["photo"])
+
+    def test_o_ouvre_et_decouvre_un_pote_il_lui_demande(self):
+        vue.demander(0)
+        vue.touche(2)
+        self.la(3, autres=1)
+        self.la(5, autres=1)
+        self.assertFalse(vue.consigne(5)["photo"])
+        self.assertIn("vue_accord", self.types())
+        self.assertIn("d'accord pour la photo", self.dit[-1])
+        self.assertTrue(vue.attend_accord(6))
+
+    def test_quelqu_un_arrive_juste_avant_le_clic(self):
+        vue.touche(0)
+        self.la(1)
+        vue.demander(5)
+        self.la(5.1)
+        self.la(5.2, autres=1)
+        self.assertFalse(vue.consigne(5.3)["photo"])
+
+    def test_refus_dits(self):
+        self.atelier = False
+        self.assertIn("atelier", vue.demander(0))
+        self.atelier, self.valo_ouvert = True, True
+        self.assertIn("Valo", vue.demander(0))
+        self.valo_ouvert, self.menage = False, True
+        self.assertIn("appart", vue.demander(0))
+
+    def test_o_eteint_annule(self):
+        vue.touche(0)
+        vue.demander(1)
+        vue.touche(2)
+        vue.touche(3)
+        self.la(4)
+        self.la(8)
+        self.assertFalse(vue.consigne(9)["photo"])
 
 
 class Photo(Base):

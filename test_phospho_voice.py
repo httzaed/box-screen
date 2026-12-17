@@ -25,6 +25,9 @@ class Dialogue(unittest.TestCase):
         self.enterContext(patch("phospho_humeur.snapshot", return_value={"niveau": "normal", "raisons": []}))
         self.enterContext(patch.object(voice, "wake", dict(voice.wake, day="", ok=0, faux=0)))
         self.enterContext(patch.object(voice, "settings", dict(voice.defaults)))
+        self.enterContext(patch.object(voice, "announcements", []))
+        self.enterContext(patch.object(voice, "en_route", {}))
+        self.enterContext(patch.object(voice, "annulees", set()))
         self.enterContext(patch("ia_workers.workers.status", return_value={"voix": "en marche"}))
         self.reply = self.enterContext(patch("phospho_llm.reply", return_value=None))
         # Les échanges des tests ne vont jamais dans le vrai phospho_conversation.jsonl
@@ -606,6 +609,50 @@ class MotDeReveil(Dialogue):
         token = self.command("suite")["id"]
         self.assertTrue(voice.couper())
         self.assertEqual(self.command("check", id=token), {})
+
+    def test_le_micro_reste_ouvert_pour_l_accord_du_pote(self):
+        for attend, suite in ((True, voice.settings["suite_s"]), (False, 0)):
+            with patch("phospho_vue.demander", return_value="Tu veux bien ?"), \
+                    patch("phospho_vue.attend_accord", return_value=attend):
+                token = self.command("wake", score=0.9)["id"]
+                self.command("thinking", id=token)
+                r = self.command("heard", id=token, text="Prends une photo")
+                self.assertEqual((r["text"], r["suite"]), ("Tu veux bien ?", suite))
+                self.command("done", id=token)
+        with patch("phospho_vue.entendu", return_value="Merci !") as entendu:
+            token = self.command("wake", score=0.9)["id"]
+            self.command("thinking", id=token)
+            self.assertEqual(self.command("heard", id=token, text="je suis d'accord pour la photo")["text"], "Merci !")
+        entendu.assert_called_once_with("je suis d'accord pour la photo")
+
+    def test_un_clic_coupe_ce_qu_il_dit_tout_seul(self):
+        self.assertFalse(voice.couper())
+        for phrase in ("Le briefing.", "L'arrêté du jour.", "La suite."):
+            voice.announce(phrase)
+        un, deux = self.command("cmd")["annonce"], self.command("cmd")["annonce"]    # le worker en prend d'avance
+        self.assertTrue(self.command("annonce", etat="debut", id=un)["ok"])
+        self.assertTrue(voice.occupe())
+        with patch("phospho_radio.voix_coupee") as radio:
+            self.assertEqual(voice.couper(), "annonce")
+        radio.assert_called_once_with()
+        self.memory.couper_annonce.assert_called_once_with()
+        self.assertFalse(voice.occupe())                                             # la musique remonte
+        self.assertEqual(voice.announcements, [])
+        self.assertFalse(self.command("annonce", etat="lecture", id=un)["ok"])       # la voix s'arrête
+        self.command("annonce", etat="fin", id=un)
+        self.assertFalse(self.command("annonce", etat="attente", id=deux)["ok"])     # la suivante ne part pas
+        self.command("annonce", etat="fin", id=deux)
+        self.assertEqual((voice.en_route, voice.annulees), ({}, set()))
+        self.assertFalse(voice.couper())                                             # le clic d'après est normal
+        voice.announce("Plus tard.")
+        trois = self.command("cmd")["annonce"]
+        self.assertTrue(self.command("annonce", etat="attente", id=trois)["ok"])     # il peut reparler
+        self.command("annonce", etat="fin", id=trois)
+
+    def test_une_annonce_oubliee_par_le_worker_ne_bloque_pas_les_clics(self):
+        voice.en_route["vieille"] = voice.time.monotonic() - 1
+        self.assertFalse(voice.couper())
+        self.assertEqual(voice.en_route, {})
 
     def test_un_clic_ne_coupe_pas_le_micro_du_blind_test(self):
         self.assertTrue(voice.listen(blindtest=True))

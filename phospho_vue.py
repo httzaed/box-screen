@@ -9,6 +9,10 @@ Rien ne s'allume sans l'accord de Hedi (choix du 10 décembre) :
      Sans O dans les 20 s, pas de photo. Le modèle local d'Ollama (qwen3-vl) la décrit,
      Phospho en fait une remarque. Rien ne part sur Internet ; seule la dernière photo est gardée
      (vue/derniere.jpg, hors git).
+     Hedi peut aussi la demander (17 décembre) : « Phospho, prends une photo » (demander()). Sa phrase vaut accord.
+     Regard éteint : Phospho lui dit d'appuyer sur O, et la photo part dès qu'il le voit.
+     Avec un pote : Phospho lui demande son accord, et c'est le pote qui doit dire oui, de sa voix (phospho_qui.py).
+     Hedi ne peut pas dire oui à sa place. Un seul pote à la fois. Sa description n'est pas gardée.
 
 Il te reconnaît (11 décembre, vue_visage.py) : seul ton visage compte comme « Hedi » (présence, regard, photo).
 Les autres visages sont seulement comptés (« autres ») : Phospho ne demande pas de photo et n'en prend pas
@@ -46,6 +50,7 @@ import re
 import secrets
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -65,6 +70,11 @@ DEMANDES_JOUR = 6
 ABSENT_FIN = 20 * 60            # parti depuis 20 min : le regard s'éteint (il faudra rappuyer sur O)
 VU_EN_DIRECT = 3                # s : sans nouvelle du worker depuis plus longtemps, on ne sait pas
 PHOTO_MAX = 5 * 60              # une photo en cours depuis plus longtemps est abandonnée
+VOULUE_O = 30                   # s pour appuyer sur O après « prends une photo », regard éteint
+VOULUE_S = 30                   # s pour le voir seul devant l'écran, regard allumé ; après, pas de photo
+VOULUE_LA = 1.5                 # s devant l'écran avant le clic : le temps de reconnaître les visages
+ACCORD_S = 60                   # s pour que le pote dise oui
+DUO_SEUL = 10                   # s après le oui du pote : s'il n'est pas dans le cadre, la photo part sans lui
 NB_AUTRES = 5                   # autres visages comptés au plus
 TELE_L, TELE_H = 96, 72         # la télé de la chambre : 96 x 72 cases (4/3, comme un vieux poste)
 TELE_DEMANDE = 3                # s : la page a regardé la télé il y a moins de 3 s, le worker envoie des images
@@ -92,7 +102,8 @@ _cfg_cache = [None, None]       # (mtime, réglages)
 def _nouvel_etat():
     return dict(regard=False, present=False, vu=None, present_depuis=None, absent_depuis=None, maj=None,
                 demande=None, photo_ok=False, photo_en_cours=None, derniere_demande=0.0, refus=0,
-                jour=None, demandes=0, retour=False, derniere=None, autres=0, noms=[])
+                jour=None, demandes=0, retour=False, derniere=None, autres=0, noms=[],
+                voulue=None, accord=None, duo=False, duo_depuis=0.0)
 
 
 _etat = _nouvel_etat()
@@ -247,7 +258,7 @@ def touche(now=None):
             info = {"regard": _etat["regard"], "quoi": "photo_non"}
             _afficher("VUE PHOTO", _pas_seul(_etat["autres"], _etat["noms"]))
         elif _etat["demande"] is not None and now - _etat["demande"] <= DEMANDE_S:
-            _etat.update(demande=None, photo_ok=True, refus=0)
+            _etat.update(demande=None, photo_ok=True, refus=0, duo=False)
             info = {"regard": _etat["regard"], "quoi": "photo_oui"}
             _afficher("VUE PHOTO", "oui · photo en cours…")
         elif _etat["regard"]:
@@ -256,12 +267,190 @@ def touche(now=None):
             info = {"regard": False, "quoi": "eteint"}
             _afficher("VUE", "éteinte · O (ou Ctrl+Alt+O) pour l'allumer")
         else:
-            _etat.update(regard=True, present=False, vu=None, present_depuis=None, absent_depuis=now, maj=None)
+            voulue = now + VOULUE_S if _etat["voulue"] and now <= _etat["voulue"] else None
+            _etat.update(regard=True, present=False, vu=None, present_depuis=None, absent_depuis=now, maj=None,
+                         voulue=voulue)
             info = {"regard": True, "quoi": "allume", "partie": _en_partie()}
             _afficher("VUE", "allumée · l'atelier ouvre la caméra…")
     _journal({"at": round(now), "quoi": info["quoi"]})
     _envoyer("vue_info", info)
     return info
+
+
+def _atelier():
+    """L'atelier des yeux (vue_worker.py) tourne."""
+    try:
+        from ia_workers import workers
+        return workers.status().get("vue") == "en marche"
+    except Exception:
+        return False
+
+
+def _invite(now):
+    """Quelqu'un d'autre que Hedi est là, vu ou entendu (phospho_potes)."""
+    try:
+        import phospho_potes
+        return bool(phospho_potes.invite(now))
+    except Exception:
+        return False
+
+
+def _menage_regarde():
+    try:
+        import menage
+        return menage._occupe.locked()
+    except Exception:
+        return False
+
+
+def _liberer_carte():
+    """Sort le cerveau local de la carte graphique : le modèle d'images a besoin de la place. Dans un fil, plusieurs
+    essais (« Phospho » vient peut-être de le faire charger). La photo elle-même prend 3 s : ça laisse le temps."""
+    def run():
+        for _ in range(8):
+            try:
+                import phospho_llm
+                if phospho_llm.liberer_local():
+                    return
+            except Exception:
+                return
+            time.sleep(1)
+    threading.Thread(target=run, daemon=True, name="vue-carte").start()
+
+
+def demander(now=None):
+    """« Phospho, prends une photo » (phospho_reponses). None : elle part dès qu'il est vu seul devant l'écran.
+    Sinon, ce que Phospho répond à la place."""
+    now = time.time() if now is None else now
+    if not _atelier():
+        return "Mes yeux ne marchent pas là, Hedi. L'atelier de la caméra est éteint."
+    if _en_partie() or _valorant_ouvert(now):
+        return "Valo est ouvert, la photo prendrait des minutes. Redemande-moi quand il est fermé."
+    if _menage_regarde():
+        return "Je suis en train de regarder ton appart. Redemande-moi dans une minute."
+    invite = _invite(now)
+    with _lock:
+        if _etat["photo_ok"] or (_etat["photo_en_cours"] and now - _etat["photo_en_cours"] <= PHOTO_MAX):
+            return "Deux secondes, j'en ai déjà une en cours."
+        _etat.update(accord=None, duo=False)
+        if not _etat["regard"]:
+            if invite:
+                return "J'ai les yeux fermés. Appuie sur O, puis redemande-moi : je dois voir qui est là."
+            _etat["voulue"] = now + VOULUE_O
+            _afficher("VUE PHOTO", "demandée par toi · O pour ouvrir la caméra")
+            return "J'ai les yeux fermés. Appuie sur O et je la prends."
+        if invite or _autres(now):
+            _etat.update(voulue=None, demande=None)
+            return _demander_accord(now)
+        _etat.update(voulue=now + VOULUE_S, demande=None)
+    _journal({"at": round(now), "quoi": "photo_voulue"})
+    return None
+
+
+# ── L'accord d'un pote ──
+
+TROP = "Vous êtes trop nombreux, je ne saurais pas qui dit oui. Une photo avec une seule personne à la fois."
+OUI = re.compile(r"\b(?:oui|ouais|ok|okay|d accord|vas y|je veux bien|ca marche|ca me va|bien sur|carrement|avec plaisir|"
+                 r"pourquoi pas|pas de (?:souci|probleme))\b")
+NON = re.compile(r"\b(?:non|nan|pas|jamais|refuse|aucune)\b")
+PAS_UN_NON = re.compile(r"\b(?:pourquoi pas|pas de (?:souci|probleme))\b")
+
+
+def _voix_connue():
+    """Phospho a appris la voix de Hedi : sans elle, il ne peut pas savoir qui dit oui."""
+    try:
+        import phospho_qui
+        return phospho_qui.hedi() is not None
+    except Exception:
+        return False
+
+
+def _qui_parle(now):
+    """« hedi », « pote », « autre », ou None (pas sûr) : la voix de la phrase en cours."""
+    try:
+        import phospho_qui
+        d = phospho_qui.dernier(now)
+        return d["qui"] if d else None
+    except Exception:
+        return None
+
+
+def _demander_accord(now):
+    """Sous _lock. Ce que Phospho demande au pote. Rien n'est pris tant qu'il n'a pas dit oui lui-même."""
+    if _autres(now) > 1:
+        return TROP
+    if not _voix_connue():
+        return "Je ne reconnais pas encore ta voix, Hedi. Je ne pourrais pas savoir si c'est ton pote qui dit oui."
+    _etat["accord"] = now + ACCORD_S
+    _afficher("VUE PHOTO", "Phospho demande son accord à ton pote…")
+    noms = _etat["noms"] if _autres(now) else []
+    return ((f"{noms[0]}, " if len(noms) == 1 else "") + "Hedi veut une photo avec toi. Elle reste sur son PC, mais je la "
+            "décris à Claude, sur internet. Si tu veux bien, dis : « Phospho, je suis d'accord pour la photo ».")
+
+
+def attend_accord(now=None):
+    """Le pote n'a pas encore répondu : phospho_voice garde le micro ouvert après la question."""
+    now = time.time() if now is None else now
+    with _lock:
+        return bool(_etat["accord"] and now <= _etat["accord"])
+
+
+def entendu(texte, now=None):
+    """La réponse à « tu veux bien être sur la photo ? » (phospho_voice.answer). Ce que Phospho dit, ou None."""
+    now = time.time() if now is None else now
+    mots = unicodedata.normalize("NFKD", str(texte).lower())
+    mots = [m for m in re.findall(r"[a-z0-9]+", "".join(c for c in mots if not unicodedata.combining(c))) if m != "phospho"]
+    w = " ".join(mots)
+    with _lock:
+        attend = bool(_etat["accord"] and now <= _etat["accord"])
+        duo = bool(_etat["duo"] and (_etat["voulue"] or _etat["photo_ok"]))
+    if not (attend or duo) or not mots or (len(mots) > 4 and "photo" not in mots):
+        return None
+    if NON.search(PAS_UN_NON.sub(" ", w)):              # un non compte toujours, qui que ce soit
+        with _lock:
+            _etat.update(accord=None, voulue=None, photo_ok=False, duo=False)
+            _afficher("VUE PHOTO", "pas d'accord · pas de photo")
+        _journal({"at": round(now), "quoi": "accord_non"})
+        return "Pas de souci, pas de photo."
+    if not attend or not OUI.search(w):
+        return None
+    qui = _qui_parle(now)
+    if qui == "hedi":
+        return "C'est pas à toi de dire oui, Hedi. Je veux l'entendre de ton pote."
+    if qui not in ("pote", "autre"):
+        return "Je ne suis pas sûr de qui parle. Redis-moi la phrase en entier : « je suis d'accord pour la photo »."
+    with _lock:
+        if not _etat["regard"]:
+            _etat["accord"] = None
+            return "Merci ! Mais la caméra vient de s'éteindre. Rallumez-la avec O et redemandez-moi."
+        _etat.update(accord=None, duo=True, duo_depuis=now, voulue=now + VOULUE_S, demande=None)
+        _afficher("VUE PHOTO", "ton pote est d'accord · photo dès que vous êtes devant")
+    _journal({"at": round(now), "quoi": "accord_oui"})
+    return "Merci ! Mettez-vous tous les deux devant la caméra, et bougez pas."
+
+
+def _voulue(now):
+    """Sous _lock. La photo que Hedi a demandée : "photo_oui" (elle part), "photo_non" (trop tard), "accord" (quelqu'un
+    est là, il faut lui demander), ou None."""
+    e = _etat
+    if not e["voulue"]:
+        return None
+    if now > e["voulue"]:
+        e.update(voulue=None, duo=False)
+        _afficher("VUE PHOTO", _pas_seul(e["autres"], e["noms"]) if e["autres"] else "pas faite : tu n'étais pas devant la caméra")
+        return "photo_non"
+    if _valorant_ouvert(now) or not e["present"] or now - (e["present_depuis"] or now) < VOULUE_LA:
+        return None
+    if e["duo"]:
+        if e["autres"] > 1 or (not e["autres"] and now - e["duo_depuis"] < DUO_SEUL):
+            return None                                # trop de monde, ou le pote n'est pas encore dans le cadre
+    elif e["autres"]:
+        e["voulue"] = None
+        return "accord"
+    # Il vient d'en avoir une : Phospho n'en redemande pas tout de suite. Ne compte pas dans ses 6 demandes par jour.
+    e.update(voulue=None, demande=None, photo_ok=True, refus=0, derniere_demande=now)
+    _afficher("VUE PHOTO", "demandée par toi · photo en cours…")
+    return "photo_oui"
 
 
 def consigne(now=None):
@@ -273,8 +462,8 @@ def consigne(now=None):
     with _lock:
         if _etat["photo_en_cours"] and now - _etat["photo_en_cours"] > PHOTO_MAX:
             _etat["photo_en_cours"] = None
-        if _etat["photo_ok"] and _autres(now):
-            _etat["photo_ok"] = False                  # quelqu'un est arrivé entre le oui et la photo
+        if _etat["photo_ok"] and _autres(now) > (1 if _etat["duo"] else 0):
+            _etat.update(photo_ok=False, duo=False)                  # quelqu'un est arrivé entre le oui et la photo
             annulee = _pas_seul(_etat["autres"], _etat["noms"])
         photo = bool(_etat["photo_ok"] and _etat["regard"] and not partie)
         if photo:
@@ -290,6 +479,7 @@ def consigne(now=None):
         reponse = {"regard": _etat["regard"] and not partie, "photo": photo, "camera": str(cfg["camera"]),
                    "modele": str(cfg["modele"]), "avant": avant, "decor": str(cfg["decor"] or "")[:600],
                    "seuil": cfg["seuil"], "pouls": pouls,
+                   "duo": bool(photo and _etat["duo"]),
                    "tele": bool(_etat["regard"] and not partie and _tele["vu"] is not None
                                 and now - _tele["vu"] < TELE_DEMANDE)}
     try:
@@ -344,7 +534,7 @@ def etat(body, now=None):
         if mesure["x"] is None or mesure["y"] is None:
             return False
     cfg = reglages()
-    envois, demande, parti = [], None, False
+    envois, demande, parti, voulue, question = [], None, False, None, None
     with _lock:
         if not _etat["regard"]:
             return False
@@ -365,6 +555,8 @@ def etat(body, now=None):
         if not parti:
             _afficher("VUE", "allumée · " + _ligne_vue(_etat["present"], autres, noms))
             envois.append(("vue", {**mesure, "decalage": cfg["decalage"]}))
+            voulue = _voulue(now)
+            question = _demander_accord(now) if voulue == "accord" else None
             demande = _demande(now, cfg)
     if parti:
         _afficher("VUE", "éteinte : parti depuis 20 min · O pour rallumer")
@@ -378,6 +570,15 @@ def etat(body, now=None):
         phospho_potes.vus(present, autres, potes, now)
     except Exception as exc:
         print(f"[POTES] {type(exc).__name__}: {exc}", flush=True)
+    if question:
+        _journal({"at": round(now), "quoi": "accord_demande"})
+        _envoyer("vue_accord", {"texte": question, "secondes": 12})
+        _dire(question)
+    elif voulue:
+        if voulue == "photo_oui":
+            _liberer_carte()
+        _journal({"at": round(now), "quoi": voulue})
+        _envoyer("vue_info", {"regard": True, "quoi": voulue})
     if demande:
         _journal({"at": round(now), "quoi": "demande"})
         _envoyer("vue_demande", {"texte": demande, "secondes": DEMANDE_S})
@@ -397,6 +598,7 @@ def _demande(now, cfg):
     if e["jour"] != _jour(now):
         e.update(jour=_jour(now), demandes=0)
     if (not cfg["photos"] or not e["regard"] or not e["present"] or e["photo_ok"] or e["photo_en_cours"]
+            or e["voulue"] or (e["accord"] and now <= e["accord"])
             or e["autres"]                                     # quelqu'un d'autre est là : pas de photo
             or e["demandes"] >= DEMANDES_JOUR or now - (e["present_depuis"] or now) < PRESENT_AVANT or _en_partie()
             or _valorant_ouvert(now)):                       # Valorant ouvert : la photo ne finit pas
@@ -422,8 +624,9 @@ def photo(body, now=None):
     if not isinstance(body, dict):
         return False
     with _lock:
-        _etat["photo_en_cours"] = None
-        d_avant = _etat["derniere"]
+        duo = _etat["duo"]
+        _etat.update(photo_en_cours=None, duo=False)
+        d_avant = None if duo else _etat["derniere"]
     if body.get("erreur") or body.get("personne") is False:
         raison = "personne" if body.get("personne") is False else _propre(body.get("erreur"), 200)
         _afficher("VUE PHOTO", "ratée : " + ("personne sur la photo" if raison == "personne" else raison))
@@ -437,23 +640,24 @@ def photo(body, now=None):
     locale = _propre(body.get("phrase"), 160)
     _afficher("VUE PHOTO", "vue · Phospho cherche quoi te dire…")
     if EN_FOND:
-        threading.Thread(target=_remarque, args=(d, locale, avant, now), daemon=True, name="vue-remarque").start()
+        threading.Thread(target=_remarque, args=(d, locale, avant, now, duo), daemon=True, name="vue-remarque").start()
     else:
-        _remarque(d, locale, avant, now)
+        _remarque(d, locale, avant, now, duo)
     return True
 
 
-def _ecrire(d, avant):
+def _ecrire(d, avant, duo=False):
     """La phrase écrite par Claude (phospho_llm.remarque_photo), ou None."""
     try:
         import phospho_llm
-        return phospho_llm.remarque_photo(d, avant)
+        return phospho_llm.remarque_photo(d, avant, duo=duo)
     except Exception:
         return None
 
 
-def _remarque(d, locale, avant, now):
-    phrase, source = _ecrire(d, avant), "claude"
+def _remarque(d, locale, avant, now, duo=False):
+    """duo : la photo avec un pote. Phospho fait sa remarque, mais la description n'est gardée nulle part."""
+    phrase, source = _ecrire(d, avant, **({"duo": True} if duo else {})), "claude"
     if not phrase:
         phrase, source = locale, "yeux"
     phrase = _propre(phrase, 160)
@@ -461,9 +665,10 @@ def _remarque(d, locale, avant, now):
         _journal({"at": round(now), "quoi": "phrase_refusee", "phrase": phrase, "source": source})
         phrase = ""
     with _lock:
-        _etat["derniere"] = {**d, "phrase": phrase, "at": now}
+        if not duo:
+            _etat["derniere"] = {**d, "phrase": phrase, "at": now}
         present = _etat["regard"] and _etat["present"]
-    _journal({"at": round(now), "quoi": "photo", **d, "phrase": phrase, "source": source})
+    _journal({"at": round(now), "quoi": "photo", **({"duo": True} if duo else d), "phrase": phrase, "source": source})
     heure = time.strftime("%H:%M", time.localtime(now))
     _afficher("VUE PHOTO", f"{heure} « {phrase} »" + (" (yeux)" if source == "yeux" else "") if phrase
               else f"{heure} · rien à dire")

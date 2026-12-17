@@ -1293,6 +1293,20 @@ class RemarquePhoto(unittest.TestCase):
                 patch.object(llm, "_claude_ready", lambda: False):
             self.assertIsNone(llm.remarque_photo({"tenue": "x"}))
 
+    def test_avec_un_pote_la_consigne_change(self):
+        from unittest.mock import patch
+        import phospho_llm as llm
+        vu = []
+        def fake(messages, schema, **k):
+            vu.append(messages[0]["content"])
+            return json.dumps({"reponse": "Vous avez prévu quoi ?"})
+        with patch.object(llm, "settings", lambda: {"enabled": True}), patch.object(llm, "_in_game", lambda: False), \
+                patch.object(llm, "_claude_ready", lambda: True), patch.object(llm, "_claude", fake):
+            llm.remarque_photo({"tenue": "x"})
+            llm.remarque_photo({"tenue": "x"}, duo=True)
+        self.assertNotIn("ils sont deux", vu[0])
+        self.assertIn("ils sont deux", vu[1])
+
 
 class Local(Base):
     """Le cerveau local (14 décembre) : Mistral sur la 4090 d'abord, Claude pour les questions difficiles."""

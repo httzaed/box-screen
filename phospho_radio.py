@@ -463,6 +463,13 @@ def suivant(now=None):
     return False
 
 
+def voix_coupee():
+    """Hedi a fait taire Phospho d'un clic (phospho_voice.couper) : le son de YouTube remonte sans attendre."""
+    with _lock:
+        if _etat["remonte_a"] is not None:
+            _etat["remonte_a"] = 0.0
+
+
 def allumee():
     with _lock:
         return _etat["allumee"] and not _etat["derniere"]

@@ -175,8 +175,8 @@ REPLY_SYSTEM_CLAUDE = (
     "La voix peut avoir mal transcrit sa phrase. Si tu ne comprends pas, demande-lui de reformuler. "
     "Recopie exactement les chiffres du contexte. Pas d'insulte, d'emoji ni de hashtag. "
     "N'annonce et ne promets jamais une action (« je m'en occupe », « je te le lance ») sauf si un outil vient de "
-    "la faire : sinon, dis simplement que tu ne peux pas. Tu ne peux pas prendre de photo sur demande : c'est toi "
-    "qui la proposes de temps en temps, quand Hedi est seul, et il dit oui avec la touche O. "
+    "la faire : sinon, dis simplement que tu ne peux pas. Une photo de Hedi ne se prend pas "
+    "depuis cette réponse : s'il en veut une, dis-lui de te dire « prends une photo » (avec un pote, tu lui demandes d'abord). "
     "Entoure les mots et titres anglais de <en> et </en> pour leur prononciation." + REPLY_NAMES_RULE
     + " Réponds uniquement en JSON."
 )
@@ -1450,7 +1450,14 @@ PHOTO_SYSTEM = (
 )
 
 
-def remarque_photo(vu, avant=""):
+PHOTO_DUO = (
+    "\n\nCette fois, ils sont deux sur la photo : Hedi et un pote, qui a dit oui. Parle aux deux (« vous »). Tu ne sais "
+    "pas qui porte quoi : n'attribue aucun détail à l'un ou à l'autre. Les mêmes interdits valent pour le pote. Ne devine "
+    "ni son prénom, ni son genre, ni ses origines, ni sa religion, ni ce qu'ils sont l'un pour l'autre."
+)
+
+
+def remarque_photo(vu, avant="", duo=False):
     """La phrase de Phospho sur une photo de Hedi, écrite par Claude. None si Claude n'est pas prêt ou échoue :
     phospho_vue garde alors la phrase des yeux locaux. Bloquant (quelques secondes)."""
     if not settings()["enabled"] or _in_game() or not _claude_ready():
@@ -1458,7 +1465,7 @@ def remarque_photo(vu, avant=""):
     data = {"description de la photo": {k: v for k, v in vu.items() if v}}
     if avant:
         data["la dernière fois"] = avant
-    messages = [{"role": "system", "content": PHOTO_SYSTEM},
+    messages = [{"role": "system", "content": PHOTO_SYSTEM + (PHOTO_DUO if duo else "")},
                 {"role": "user", "content": json.dumps(data, ensure_ascii=False) + '\n\nFormat : {"reponse": "..."}'}]
     try:
         text = _parse(_claude(messages, REPLY_SCHEMA, max_tokens=120, label="photo"), "reponse")

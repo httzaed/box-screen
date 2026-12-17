@@ -48,6 +48,28 @@ class Annonce(unittest.TestCase):
         speech.synth.assert_called_once()
         popen.assert_not_called()
 
+    def test_un_clic_arrete_la_lecture(self):
+        speech = Mock()
+        speech.synth.return_value = (np.full(1600, 0.1, np.float32), RATE)
+        dits = []
+        def api(action, timeout=6, **body):
+            if action == "annonce":
+                dits.append(body["etat"])
+                return {"ok": dits.count("lecture") < 2}
+            return {}
+        with patch.object(voice_worker, "api", api), patch.object(voice_worker.time, "sleep"), \
+                patch.object(voice_worker.subprocess, "Popen") as popen:
+            popen.return_value.poll.return_value = None
+            voice_worker.say_aloud({"say": "Le briefing", "annonce": "a1"}, speech)
+        popen.return_value.terminate.assert_called_once_with()
+        self.assertEqual(dits, ["attente", "debut", "lecture", "lecture", "fin"])
+
+    def test_annonce_coupee_avant_son_tour(self):
+        speech = Mock()
+        with patch.object(voice_worker, "api", return_value={"ok": False}):
+            voice_worker.say_aloud({"say": "La suite", "annonce": "a2"}, speech)
+        speech.synth.assert_not_called()
+
     def test_erreur_de_voix_sans_planter(self):
         speech = Mock()
         speech.synth.side_effect = RuntimeError("voix absente")
@@ -272,6 +294,20 @@ class ClicArrete(unittest.TestCase):
 class DemandeGrosWhisper(unittest.TestCase):
     """5 décembre : les demandes passent par un Whisper plus gros (noms propres, anglais), et le nom
     « Phospho » mal écrit en tête est retiré d'après l'heure des mots."""
+
+    def setUp(self):
+        # la liste des noms éteinte, quel que soit le vrai réglage de Hedi (phospho_oreilles.json)
+        noms = patch("phospho_noms.actif", return_value=False)
+        noms.start()
+        self.addCleanup(noms.stop)
+
+    def test_liste_des_noms_allumee(self):
+        big = self._big(" Phospho ? Cass est là ?", [("fr", 0.97)])
+        with patch("phospho_noms.actif", return_value=True), \
+                patch("phospho_noms.indice", return_value="Hedi, Cass. Phospho ?") as indice:
+            self._speech(big).ask(np.zeros(4 * RATE, np.float32), 1.7)
+        indice.assert_called_once_with(True)
+        self.assertEqual(big.transcribe.call_args.kwargs["initial_prompt"], "Hedi, Cass. Phospho ?")
 
     def _speech(self, big=None):
         speech = Speech()

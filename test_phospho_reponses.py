@@ -621,6 +621,28 @@ class Rappel(unittest.TestCase):
         self.assertIn("Dans combien de temps", ask("rappelle-moi de sortir le linge"))
 
 
+class PrendrePhoto(unittest.TestCase):
+    def test_phrases_reconnues(self):
+        for phrase in ("Phospho, prends une photo", "Prends-moi en photo", "Prend une petite photo de moi.",
+                       "Tu peux me prendre en photo ?", "Fais une photo", "Prends-nous en photo",
+                       "Tu peux prendre une photo ?"):
+            self.assertEqual((rep.match(phrase) or {}).get("nom"), "prendre_photo", phrase)
+
+    def test_phrases_qui_n_en_sont_pas(self):
+        for phrase in ("Ne prends pas de photo", "Prends pas une photo", "Arrête, prends plus une photo",
+                       "Pourquoi tu m'as pris en photo ?", "Prends une photo de mon écran", "Regarde la photo",
+                       "Prends une photo du salon", "C'est quoi cette photo ?"):
+            self.assertNotEqual((rep.match(phrase) or {}).get("nom"), "prendre_photo", phrase)
+
+    def test_il_la_prend_ou_dit_pourquoi(self):
+        vue = Mock()
+        with patch.dict(sys.modules, phospho_vue=vue):
+            vue.demander.return_value = None
+            self.assertIn("bouge pas", ask("Prends une photo").lower())
+            vue.demander.return_value = "J'ai les yeux fermés."
+            self.assertEqual(ask("Prends une photo"), "J'ai les yeux fermés.")
+
+
 class MenageRegarder(unittest.TestCase):
     def test_il_lance_le_releve_ou_dit_pourquoi(self):
         self.assertEqual(rep.match("Phospho, c'est rangé ?")["nom"], "menage_regarder")

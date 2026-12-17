@@ -4,6 +4,7 @@
   //   boxscreen:vue          10 fois par seconde quand Hedi est là : present, x, y (-1 à 1), sourire, baille, yeux, decalage
   //   boxscreen:vue_info     allume, eteint, parti (20 min sans lui : éteint), photo_oui, photo_non, photo_ratee
   //   boxscreen:vue_demande  il demande une photo (bulle 20 s)
+  //   boxscreen:vue_accord   il demande à un pote s'il veut être sur la photo
   //   boxscreen:vue_remarque ce qu'il dit après la photo
   // Ce qu'il en fait : ses yeux te suivent (le curseur passe avant s'il vient de bouger), il sait que tu es là
   // (comme si tu bougeais la souris : pas de veille devant toi), il te salue quand tu reviens,
@@ -108,6 +109,13 @@
     vue.demandeJusqua = now() + ms;
     react('ecoute', idlePose(), 2400, 2, false, 'hein');
     say(d.texte || 'Je peux te prendre en photo ? Appuie sur O.', ms);
+  });
+
+  window.addEventListener('boxscreen:vue_accord', e => {
+    const d = e.detail || {};
+    if (!d.texte) return;
+    react('ecoute', idlePose(), 2400, 2, false, 'hein');
+    say(d.texte, (d.secondes || 12) * 1000);
   });
 
   window.addEventListener('boxscreen:vue_remarque', e => {

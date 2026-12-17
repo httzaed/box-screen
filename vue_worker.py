@@ -87,6 +87,12 @@ CONSIGNE_DECOR = (" The room behind him never changes, here is what it contains:
                   "do not put it in details and do not mention it in the phrase: focus on Hedi, what he wears, "
                   "holds or does, and what is new on the desk.")
 CONSIGNE_AVANT = " Last time you saw him: {avant}. If something changed (clothes, look, activity), you may point it out."
+# La photo avec un pote (17 décembre) : il a dit oui lui-même (phospho_vue.entendu)
+CONSIGNE_DUO = (
+    " IMPORTANT, this time there are two people: Hedi and a friend who agreed to be in the photo. You cannot tell which "
+    "one is Hedi, so never say who wears what by name. Describe both in the fields, and write phrase to both of them "
+    "(vous). All the rules above apply to the friend too. Never guess the friend's name, gender, origin or religion, "
+    "nor what they are to each other.")
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -407,9 +413,9 @@ def prendre_photo(camera, fichier):
     raise RuntimeError("photo ratée : " + erreur)
 
 
-def decrire(fichier, modele, avant="", decor=""):
+def decrire(fichier, modele, avant="", decor="", duo=False):
     consigne = (CONSIGNE + (CONSIGNE_DECOR.format(decor=decor) if decor else "")
-                + (CONSIGNE_AVANT.format(avant=avant) if avant else ""))
+                + (CONSIGNE_DUO if duo else CONSIGNE_AVANT.format(avant=avant) if avant else ""))
     corps = json.dumps({
         "model": modele, "prompt": consigne, "images": [base64.b64encode(fichier.read_bytes()).decode()],
         "format": SCHEMA, "stream": False, "keep_alive": 0,          # la carte graphique est libérée juste après
@@ -429,7 +435,8 @@ def faire_photo(camera, c):
         if not camera:
             raise RuntimeError("caméra introuvable")
         fichier = prendre_photo(camera, PHOTO)
-        resultat = decrire(fichier, c.get("modele") or "qwen3-vl:8b-instruct", c.get("avant") or "", c.get("decor") or "")
+        resultat = decrire(fichier, c.get("modele") or "qwen3-vl:8b-instruct", c.get("avant") or "", c.get("decor") or "",
+                           duo=c.get("duo") is True)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
         resultat = {"erreur": str(e)[:200]}
     try:
