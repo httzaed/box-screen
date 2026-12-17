@@ -1,0 +1,12 @@
+/* Skip de près (skip_pres.js) : son visage plein écran, par-dessus tout sauf les étapes. Seuls transform et opacity bougent. */
+#skp{position:fixed;inset:0;z-index:9200;overflow:hidden;cursor:pointer;opacity:0;transition:opacity .45s ease;
+  background:radial-gradient(ellipse 70% 80% at 62% 44%,color-mix(in srgb,var(--grn,#2bff88) 7%,#000),#000 72%)}
+#skp[hidden]{display:none}
+#skp.skp-la{opacity:1}
+#skp .skp-scene{position:absolute;transform:scale(.18);opacity:0;transition:transform .5s cubic-bezier(.5,0,.8,.4),opacity .35s ease;will-change:transform,opacity}
+#skp.skp-la .skp-scene{transform:none;opacity:1;transition:transform .75s cubic-bezier(.16,.84,.3,1),opacity .5s ease}
+#skp canvas{position:absolute;pointer-events:none}
+#skp .skp-aide{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);font:600 11px/1 var(--font-terminal,monospace);letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;
+  color:var(--grn,#2bff88);opacity:0;transition:opacity .5s ease;pointer-events:none}
+#skp.skp-la .skp-aide{opacity:.42;transition:opacity .8s ease 1.4s}
+@media (prefers-reduced-motion:reduce){#skp,#skp .skp-scene{transition:none}#skp .skp-scene{transform:none}}
