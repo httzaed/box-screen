@@ -84,9 +84,10 @@ def nouveau_numero(index, rng=secrets.randbelow):
 
 # ── Les morceaux voulus ─────────────────────────────────────────────────────
 
-def morceaux_voulus(now=None):
+def morceaux_voulus(now=None, tous=False):
     """Les morceaux qui doivent avoir un extrait, du plus utile au moins utile :
     top 10 de la semaine, puis les 60 plus écoutés, puis les 20 oubliés.
+    tous : puis tout le reste de l'historique, du plus au moins écouté (pour analyse_son, pas pour les extraits).
     Chaque entrée : {"cle", "artist", "title", "vid", "duration", "pour"}. Sans durée connue : pas d'extrait."""
     import wrapped
     now = now or datetime.now()
@@ -116,6 +117,8 @@ def morceaux_voulus(now=None):
     ordre = ([(c, "semaine") for c, _ in semaine.most_common(TOP_SEMAINE)]
              + [(c, "tout") for c, _ in tout.most_common(TOP_TOUT)]
              + [(c, "oubli") for c, _ in oublies])
+    if tous:
+        ordre += [(c, "reste") for c, _ in tout.most_common()]
     out, vus = [], set()
     for cle, pour in ordre:
         d = info[cle]

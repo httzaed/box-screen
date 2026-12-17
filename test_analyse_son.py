@@ -33,7 +33,7 @@ class Base(unittest.TestCase):
         self.enterContext(patch.object(analyse_son, "_status", {"etat": "en attente"}))
         self.enterContext(patch.object(analyse_son, "version", return_value=1))
         self.en_partie = self.enterContext(patch.object(analyse_son, "_en_partie", return_value=False))
-        self.repos = self.enterContext(patch.object(analyse_son, "_repos", return_value=600))
+        self.repos = self.enterContext(patch.object(analyse_son, "_repos", return_value=1000))
 
     def ecrire(self, travail, data):
         Path(travail["sortie"]).write_text(json.dumps(data), encoding="utf-8")
@@ -53,7 +53,7 @@ class Travail(Base):
         self.assertEqual(analyse_son.status()["etat"], "pause en partie")
 
     def test_pas_quand_le_pc_est_utilise(self):
-        self.repos.return_value = 20
+        self.repos.return_value = 14 * 60
         self.assertIsNone(analyse_son.job())
         self.assertEqual(analyse_son.status()["etat"], "en pause (PC utilisé)")
 
@@ -107,6 +107,14 @@ class Travail(Base):
             analyse_son.finish({"id": t["id"], "source": "s", "duree": 200})
         self.assertIsNone(analyse_son.job())
         self.assertEqual(analyse_son.status()["prets"], 2)
+
+
+class Bibliotheque(Base):
+    def test_toute_la_bibliotheque_est_demandee(self):
+        analyse_son._liste["at"] = None
+        with patch("extraits.morceaux_voulus", return_value=[M2]) as voulus:
+            self.assertEqual(analyse_son.job()["artist"], "B")
+        voulus.assert_called_once_with(tous=True)
 
 
 class Profil(unittest.TestCase):

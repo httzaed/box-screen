@@ -186,6 +186,27 @@ class Morceaux(unittest.TestCase):
         blocs = decoupe(ids, list(range(0, len(ids), 4)))
         self.assertEqual([(a, b, g) for a, b, g in blocs], [(0, 64, 0), (64, 96, 2)])
 
+    def test_temps_sans_doublon_ni_sur_la_fin(self):
+        from analyse_calcul import HOP, temps_distincts
+        for temps, attendu in (([1.0, 2.0, 3.0, 3.999], [1.0, 2.0, 3.0]), ([1.0, 2.0, 2.001, 3.0], [1.0, 2.0, 3.0]),
+                               ([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]), ([], [])):
+            out = temps_distincts(np.array(temps, dtype=float), 4.0)
+            self.assertEqual(list(out), attendu)
+            if attendu:
+                cadres = librosa.time_to_frames(np.r_[out, 4.0], sr=SR, hop_length=HOP)
+                m = np.zeros((2, 1 + int(4.0 * SR) // HOP))
+                self.assertEqual(librosa.util.sync(m, cadres, pad=False).shape[1], len(out))
+
+    def test_un_temps_sur_la_fin_ne_plante_plus(self):
+        import analyse_calcul
+        from unittest.mock import patch
+        mix, pistes = fabriquer()
+        vrai = analyse_calcul.caler
+        fin = len(mix) / SR - 0.001
+        with patch.object(analyse_calcul, "caler", lambda t, r: np.r_[vrai(t, r), fin]):
+            r = analyse_calcul.analyser_audio(mix, pistes)
+        self.assertTrue(r["parties"])
+
     def test_caler(self):
         from analyse_calcul import caler
         temps = np.array([1.02, 1.52, 2.02, 2.52, 3.02, 3.52])

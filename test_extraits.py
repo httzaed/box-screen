@@ -51,6 +51,16 @@ class Choix(Base):
         voulus = extraits.morceaux_voulus(NOW)
         self.assertEqual([(m["cle"], m["pour"]) for m in voulus], [("star|hit", "semaine"), ("vieux|tube", "oubli")])
 
+    def test_tous_ajoute_le_reste_a_la_fin(self):
+        self.enterContext(patch.object(extraits, "TOP_TOUT", 1))
+        self.rows = ([ecoute("star", "hit", NOW - timedelta(days=2))] * 20
+                     + [ecoute("une", "fois", NOW - timedelta(days=30))]
+                     + [ecoute("trois", "fois", NOW - timedelta(days=30))] * 3
+                     + [ecoute("sans", "duree", NOW - timedelta(days=30), duree=None)] * 4)
+        self.assertEqual([(m["cle"], m["pour"]) for m in extraits.morceaux_voulus(NOW, tous=True)],
+                         [("star|hit", "semaine"), ("trois|fois", "reste"), ("une|fois", "reste")])
+        self.assertEqual([m["cle"] for m in extraits.morceaux_voulus(NOW)], ["star|hit"])   # le blind test ne change pas
+
     def test_sans_duree_ou_trop_long_pas_d_extrait(self):
         self.rows = [ecoute("a", "sans", NOW, duree=None), ecoute("b", "mix", NOW, duree=3600),
                      ecoute("c", "ok", NOW)]

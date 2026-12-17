@@ -27,6 +27,8 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import titres
+
 ROOT = Path(__file__).resolve().parent
 HISTORY_FILE = ROOT / "listening_history.jsonl"
 EXCLUDE_FILE = ROOT / "wrapped_exclude.json"
@@ -147,9 +149,12 @@ def chaine(artist, title):
     return (head, tail) if head and tail else (artist, title)
 
 
-def clean_title(raw, artist=""):
-    """Renvoie (titre propre, [invités])."""
+def clean_title(raw, artist="", repare=True):
+    """Renvoie (titre propre, [invités]). Les « ft. » mélangés par l'ancienne extension YouTube sont remis
+    dans l'ordre (titres.py) : les écoutes d'avant et d'après comptent pour le même morceau."""
     t = _ZW.sub("", str(raw or ""))
+    if repare:
+        t = titres.reparer(t)
     t = re.sub(r"@\S+", "", t)
     t = _TAG_RE.sub("", t)
     t = t.split(" | ")[0]

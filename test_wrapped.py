@@ -10,7 +10,9 @@ import wrapped
 
 class CleanTests(unittest.TestCase):
     def test_titles(self):
-        self.assertEqual(wrapped.clean_title("Open Arms ft.  deela", "Little Simz"), ("Open Arms", ["deela"]))
+        self.assertEqual(wrapped.clean_title("Open Arms ft.  deela", "Little Simz"), ("Open Arms", ["Deela"]))
+        self.assertEqual(wrapped.clean_title("Video (Visualizer)  Lenae ft.  ravyn", "KAYTRANADA"), ("Video", ["Ravyn Lenae"]))
+        self.assertEqual(wrapped.clean_title("Video (Visualizer) ft. Ravyn Lenae", "KAYTRANADA"), ("Video", ["Ravyn Lenae"]))
         self.assertEqual(wrapped.clean_title("B.M.S (by my side) (Clip Officiel)", "Rambo Goyard")[0], "B.M.S (by my side)")
         self.assertEqual(wrapped.clean_title("Kali Uchis – telepatía [Official Music Video]", "KALI UCHIS")[0], "telepatía")
         self.assertEqual(wrapped.clean_title("Sober | A COLORS SHOW", "Mahalia")[0], "Sober")

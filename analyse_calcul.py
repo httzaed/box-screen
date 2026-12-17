@@ -102,6 +102,14 @@ def _par_temps(courbe, cadres):
     return np.array(out)
 
 
+def temps_distincts(temps, duree, sr=SR, hop=HOP):
+    """Les temps qui ont chacun leur image : sans doublon, et aucun sur l'image de la fin du morceau.
+    Sinon librosa.util.sync rend une colonne de moins que de temps et l'analyse plante."""
+    cadres = np.floor(np.asarray(temps) * sr / hop).astype(int)
+    avant = np.r_[-1, np.maximum.accumulate(cadres)[:-1]] if len(cadres) else cadres
+    return temps[(cadres > avant) & (cadres < int(duree * sr / hop))]
+
+
 def _bande(spec, freqs, lo, hi):
     return spec[(freqs >= lo) & (freqs < hi)].sum(axis=0)
 
@@ -474,7 +482,7 @@ def analyser_audio(mix, pistes=None, sr=SR):
     coups = batterie(drums, sr)
     t_mix, _ = attaques(enveloppe(mix, sr, 30, None), 0.08)
     temps = caler(temps, np.r_[coups["kicks"], coups["caisses"], t_mix])
-    temps = temps[(temps >= 0) & (temps < duree)]
+    temps = temps_distincts(temps[(temps >= 0) & (temps < duree)], duree)
     cadres = librosa.time_to_frames(np.r_[temps, duree], sr=sr, hop_length=HOP)
 
     chroma = librosa.feature.chroma_cqt(y=harmonique, sr=sr, hop_length=HOP)

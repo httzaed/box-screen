@@ -7,8 +7,10 @@ Qui fait quoi :
    (demucs) et l'analyse (librosa). L'atelier écrit lui-même le fichier d'analyse à l'endroit donné.
 
 Règles :
-- Mêmes morceaux que les extraits : top 10 de la semaine, 60 plus écoutés, 20 oubliés (`extraits.morceaux_voulus`).
-- Seulement quand le PC n'est pas utilisé depuis 5 min (demucs est lourd), jamais en partie.
+- Toute la bibliothèque (15 décembre) : d'abord les morceaux des extraits (top 10 de la semaine, 60 plus écoutés,
+  20 oubliés), puis tout le reste, du plus au moins écouté (`extraits.morceaux_voulus(tous=True)`).
+  Il faut la durée du morceau : sans elle, il attend la prochaine écoute.
+- Seulement quand le PC n'est pas utilisé depuis 15 min (demucs est lourd), jamais en partie.
 - Un échec n'est pas retenté avant 7 jours. Une analyse d'une ancienne version (`analyse_calcul.VERSION`) est refaite.
 - Les heures d'une analyse sont celles de la version YouTube analysée (`source`).
 
@@ -34,7 +36,7 @@ INDEX = DIR / "index.json"
 RETRY = 7 * 86400       # un échec attend une semaine
 BAIL = 30.0             # s : le travail est rendu si l'atelier ne donne plus de nouvelles
 CACHE_S = 600.0         # s : la liste des morceaux voulus est recalculée au plus toutes les 10 min
-REPOS_S = 300           # s sans clavier ni souris avant d'analyser (comme le rattrapage du karaoké)
+REPOS_S = 900           # s sans clavier ni souris avant d'analyser (15 min, choix de Hedi)
 
 _lock = threading.Lock()
 _active = None
@@ -78,7 +80,7 @@ def _voulus():
     import extraits
     now = time.monotonic()
     if _liste["at"] is None or now - _liste["at"] > CACHE_S:
-        _liste["morceaux"] = extraits.morceaux_voulus()
+        _liste["morceaux"] = extraits.morceaux_voulus(tous=True)
         _liste["at"] = now
     return _liste["morceaux"]
 
@@ -336,4 +338,6 @@ if __name__ == "__main__":
     else:
         index = lire_index()
         print(f"Analyses prêtes : {len(index['morceaux'])} · échecs : {len(index['echecs'])}")
+        import analyse_calcul
+        print(f"Reste à analyser : {len(a_faire(_voulus(), index, analyse_calcul.VERSION))} morceaux")
         print(texte_profil(profil(_toutes(), _ecoutes())))

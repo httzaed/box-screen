@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Box Screen Lyrics Sync",
-  "version": "1.4",
+  "version": "1.5",
   "description": "Send YouTube video timecode to Box Screen for lyrics sync",
   "permissions": ["activeTab"],
   "host_permissions": ["http://localhost:7420/*"],

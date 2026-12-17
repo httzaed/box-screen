@@ -187,6 +187,7 @@ class ExtensionGoesQuiet(WhoeverSeesTheSongFirst):
     # L'extension réécrit le titre (« ft. » déplacé) : les deux noms ne se comparent pas lettre à lettre.
     WINDOWS = ("Kaytranada", "KAYTRANADA - Video (Visualizer) ft. Ravyn Lenae", 0.065776)
     YOUTUBE = ("vid", "KAYTRANADA", "Video (Visualizer)  Lenae ft.  ravyn")
+    BON = "Video (Visualizer) ft. Ravyn Lenae"     # le nom réparé (titres.py) ; les réglages sont sous l'ancien
 
     def quiet(self, playing=True):
         self.entry("kaytranada", self.YOUTUBE[2], synced=LINES, offset=-2.0, offset_source="manual")
@@ -203,7 +204,7 @@ class ExtensionGoesQuiet(WhoeverSeesTheSongFirst):
     def test_same_song_same_lyrics_and_the_clock_keeps_running(self):
         frames, load = self.quiet()
         self.assertEqual(load.call_count, 1)                      # un seul chargement : pas de va-et-vient
-        self.assertEqual(self.titles[1:], [self.YOUTUBE[2]] * 6)
+        self.assertEqual(self.titles[1:], [self.BON] * 6)
         self.assertEqual([round(state["raw_position"], 1) for state, _ in frames[1:]],
                          [20.0, 22.0, 25.5, 28.0, 30.0, 31.0])
         self.assertTrue(all(state["lines"] and offset == -2.0 for state, offset in frames[1:]))
@@ -221,7 +222,7 @@ class ExtensionGoesQuiet(WhoeverSeesTheSongFirst):
         self.entry("other artist", "Next song", synced=OTHER)
         self.play([(101.0, (*self.YOUTUBE, 20.0), self.WINDOWS),
                    (106.5, None, other), (109.0, None, other)])
-        self.assertEqual(self.titles[1:], [self.YOUTUBE[2], "Next song", "Next song"])
+        self.assertEqual(self.titles[1:], [self.BON, "Next song", "Next song"])
 
     both_orders = None
     test_same_lyrics_and_offset_in_both_orders = None

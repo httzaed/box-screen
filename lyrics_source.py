@@ -16,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 import site
 
+import titres
+
 # Les deux lanceurs (launcher.py et phosphor.py) partagent ces dépendances.
 # Préserver la priorité des paquets déjà installés dans le Python actif.
 site.addsitedir(str(Path(__file__).resolve().parent / ".phosphor-deps"))
@@ -121,6 +123,7 @@ def set_youtube_position(video_id: str, artist: str, title: str, position: float
     global _youtube_pos, _youtube_pos_t, _youtube_artist, _youtube_title, _youtube_video_id
     global _youtube_last_video_id, _youtube_video_ids_seen, _youtube_captions_tried
 
+    title = titres.reparer(title)   # « Lenae ft.  ravyn » (extension d'avant la 1.5) → « ft. Ravyn Lenae »
     now = time.monotonic()
     _youtube_video_ids_seen[video_id] = now
 
@@ -423,28 +426,12 @@ def _clean_artist(artist: str) -> str:
 
 def _normalize_featuring(title: str) -> str:
     """
-    Corrige les featuring mal formés dans le titre.
-    Exemples :
+    Corrige les featuring mélangés par l'ancienne extension (titres.py, reconnus à leurs deux espaces)
+    et normalise « ft. ». Un titre juste ne bouge pas : « Game On ft. JT » reste « Game On ft. JT ».
       - "Multiply  J ft.  juicy" -> "Multiply ft. Juicy J"
-      - "Song Name X ft. Y" -> "Song Name ft. X Y" (réparation inversion)
     """
     import re as _re
-    t = " ".join(title.split())  # normalise espaces
-
-    # Pattern spécifique: "Nom Initiale ft. Suffixe" où l'initiale devrait être après ft.
-    # Ex: "Multiply J ft. juicy" -> "Multiply ft. Juicy J"
-    # Le pattern: (mot) (initiale/court) ft. (suffixe)
-    ft_match = _re.search(r'(\S+)\s+(\S{1,3})\s+ft\s*\.\s*(\S+)', t, _re.IGNORECASE)
-    if ft_match:
-        base, initial, suffix = ft_match.groups()
-        # Si l'initiale est vraiment courte (1-3 caractères) et le suffixe n'est pas "the", "a", etc
-        if len(initial) <= 3 and suffix.lower() not in ['the', 'a', 'an', 'dj', 'mc']:
-            # Inverser: suffixe + initiale (capitalisés)
-            feat_name = f"{suffix.capitalize()} {initial.upper()}"
-            t = f"{base} ft. {feat_name}"
-            t = " ".join(t.split())
-            print(f"[LYRICS] featuring réparé: '{title}' -> '{t}'")
-            return t
+    t = " ".join(titres.reparer(title).split())  # normalise espaces
 
     # Normaliser le format "ft." -> " ft. "
     t = _re.sub(r'\s*[Ff][Tt]\.\s*', ' ft. ', t)
@@ -3336,6 +3323,12 @@ def _run():
                                 "loading": True,  # <- État de chargement
                             }
     
+                        # Morceau réglé avant la réparation des « ft. » (titres.py) : ses réglages sont rangés
+                        # sous l'ancien nom mélangé, on les reprend.
+                        try:
+                            _adopt_song_settings((artist, titres.abimer(title)), (artist, title))
+                        except Exception as e:
+                            print(f"[LYRICS] reprise des réglages impossible : {e}")
                         # Même morceau déjà réglé sous son nom Windows : on reprend ses réglages.
                         try:
                             windows_name = _windows_name()

@@ -215,21 +215,9 @@ setInterval(() => {
         artist = rawChannel || 'Unknown';
     }
 
-    // Clean up any remaining duplicates in title (e.g. "ft. X ft. X")
-    const featPattern = /ft\.\s+[^\s,]+/gi;
-    const feats = title.match(featPattern) || [];
-    if (feats.length > 0) {
-        const uniqueFeats = [...new Set(feats.map(f => f.toLowerCase()))];
-        // Replace all with unique set
-        title = title.replace(featPattern, '');
-        if (uniqueFeats.length > 0) {
-            title = title.trim() + ' ' + uniqueFeats.map(f => {
-                // Capitalize properly
-                const parts = f.split('.');
-                return parts[0] + '. ' + parts[1].charAt(0).toUpperCase() + parts[1].slice(1);
-            }).join(' ');
-        }
-    }
+    // « ft. X ft. X » → « ft. X ». Le nom de l'invité n'est jamais coupé ni déplacé (avant la 1.5, seul son
+    // premier mot était gardé, à la fin : « ft. Ravyn Lenae » → « Lenae ft. ravyn », voir titres.py).
+    title = title.replace(/(\bft\.\s+[^()\[\]]+?)(?:\s+\1)+(?=\s|$)/gi, '$1');
 
     // Remove any trailing junk
     title = title.replace(/\s*\(Official[^)]*\)/gi, '')
