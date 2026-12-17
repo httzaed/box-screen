@@ -71,6 +71,25 @@ test('la tête va à sa cible une case à la fois, puis s\'arrête', () => {
     assert.deepEqual([...skipPas([9, 0], [9.6, .5])], [9, 0], 'Phospho qui danse sur place ne le fait pas trembler');
 });
 
+test('Phospho posé tout près : gêné quand tu le lâches, pas pendant que tu le tiens', () => {
+    const d = bloc.indexOf('  function skipProche(now) {'), f = bloc.slice(d, bloc.indexOf('  function skipPresente(now) {', d));
+    const loin = { left: 100, right: 220, top: 700, bottom: 854, width: 120, height: 154 }, pres = { ...loin, left: 1420, right: 1540 };
+    const c = { Math, ici: loin, tenu: false, vus: [], skPres: false, skDit: false, skRougi: -1e9, skOeil: 'toi', skProchain: 0, skG: { etat: 'calme' }, skDort: () => false };
+    c.skPhospho = () => c.ici;
+    c.skEl = { getBoundingClientRect: () => ({ left: 1343, right: 1609, top: 413, bottom: 904, width: 266, height: 491 }) };
+    c.$ = () => ({ classList: { contains: k => k === 'drag' && c.tenu } });
+    c.window = { phospho: { react: (...a) => c.vus.push(a[0]) } };
+    vm.runInNewContext(f + '\nthis.proche = skipProche;', c);
+    c.proche(0); assert.equal(c.vus.length, 0);
+    c.tenu = true; c.ici = pres; c.proche(250); c.proche(500);
+    assert.equal(c.vus.length, 0, 'tenu : il attend');
+    assert.equal(c.skPres, true, 'mais le cœur de Skip bat déjà plus vite');
+    c.tenu = false; c.proche(750);
+    assert.deepEqual([...c.vus], ['gene']); assert.equal(c.skOeil, null, 'Skip le regarde');
+    c.proche(1000); c.proche(9000); assert.equal(c.vus.length, 1, 'une seule fois tant qu\'il reste là');
+    c.ici = loin; c.proche(9250); c.ici = pres; c.proche(9500); assert.equal(c.vus.length, 2, 'reposé plus tard : encore');
+});
+
 test('son cœur : deux coups puis du repos', () => {
     assert.ok(skipBat(.12) > .95 && skipBat(.32) > .6 && skipBat(.22) < .3 && skipBat(.8) < .01);
 });
@@ -102,4 +121,41 @@ test('le serveur : les images, et le clic seulement depuis le PC', () => {
     const route = py.slice(py.indexOf('if parts == ["api", "skip", "suivant"]:'));
     assert.ok(route.slice(0, 400).includes('self._local_panel_post()'));
     assert.ok(bloc.includes("fetch('/api/skip/suivant', { method: 'POST'"));
+});
+
+test('sa voix : le son vient du serveur, jamais d\'une balise audio, et seulement sur le PC', () => {
+    const voix = bloc.slice(bloc.indexOf('  // ── La voix de Skip'));
+    assert.ok(voix.length > 500 && !/<audio|new Audio\(/.test(voix.replace(/\/\/.*/g, '')));
+    assert.ok(voix.includes("fetch('/skip/voix/' + d.id + '.ogg')") && voix.includes('SK_ICI'));
+    assert.ok(page.includes("'etape', 'skip_dit', 'skip_tais'"), 'les évènements arrivent par le SSE');
+});
+
+test('sa voix : le cœur et les yeux suivent le son, puis il se tait', async () => {
+    const voix = bloc.slice(bloc.indexOf('  // ── La voix de Skip'), bloc.indexOf("  window.addEventListener('boxscreen:skip_dit'"));
+    let force = .3, demandes = [], source = null;
+    const noeud = () => ({ connect() {}, gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {} } });
+    class AudioContext {
+        constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+        decodeAudioData() { return Promise.resolve({ duration: 2 }); }
+        createAnalyser() { return { ...noeud(), getFloatTimeDomainData: t => t.fill(force) }; }
+        createGain() { return noeud(); }
+        createBufferSource() { return (source = { ...noeud(), start() {}, stop() {} }); }
+    }
+    const c = { location: { hostname: '127.0.0.1' }, AudioContext, Float32Array, Math, console, Error,
+                fetch: u => { demandes.push(u); return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(null) }); } };
+    vm.runInNewContext(voix + '\nthis.v = { skipDit, skipParle, skipSeTait };', c);
+    assert.equal(c.v.skipParle(), null);
+    await c.v.skipDit({ id: '../../secret-1' });
+    assert.deepEqual(demandes, []);
+    await c.v.skipDit({ id: 'abcdefghijk-12' });
+    assert.deepEqual(demandes, ['/skip/voix/abcdefghijk-12.ogg']);
+    for (let i = 0; i < 12; i++) c.v.skipParle();
+    assert.ok(c.v.skipParle() > .9);
+    force = 0;
+    assert.ok(c.v.skipParle() > .5, 'redescend doucement');
+    source.onended();
+    assert.equal(c.v.skipParle(), null);
+    await c.v.skipDit({ id: 'abcdefghijk-12' });
+    c.v.skipSeTait();
+    assert.equal(c.v.skipParle(), null);
 });

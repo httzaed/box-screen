@@ -32,8 +32,10 @@
 #            phospho_surveille.py : il fabrique la phrase lui-même),
 #            leds (« mets les LED en blanc », phospho_leds.py),
 #            regarder_ecran (« c'est quoi ça ? », phospho_ecran.py : la vraie réponse arrive après),
+#            prendre_photo (« prends une photo » de Hedi, phospho_vue.py : sa remarque arrive après),
 #            fenetres (les applis ouvertes, phospho_fenetres.py), ouvrir_source (phospho_internet.py),
-#            meteo (phospho_meteo.py), mission et dossier (phospho_missions.py)
+#            meteo (phospho_meteo.py), mission et dossier (phospho_missions.py),
+#            verifier_telechargements (Skip et Windows Defender, skip_garde.py : le résultat arrive après)
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
 #   humeur   (facultatif) le ton de sa voix : "calme", "excite" ou "agace". Sans : calme.
 #            Seulement pour les réponses, pas pour « sinon ». Certaines sources choisissent le ton
@@ -992,6 +994,20 @@ sinon = "{pourquoi}"
 action = "regarder_ecran"
 hors_partie = true
 
+# Il te prend en photo à ta demande (phospho_vue.demander). Avec un pote : il lui demande d'abord son accord.
+[[question]]
+nom = "prendre_photo"
+motifs = ['(^| )(prends?|fais) (moi |nous )?(vite )?(une |la )?(petite |autre |nouvelle )?photo( |$)',
+          '(^| )prends? (moi|nous) (vite )?en photo( |$)',
+          '(^| )(tu peux|peux tu|tu veux bien|veux tu|tu veux|tu pourrais|pourrais tu|vas y tu peux) (me |nous )?(prendre|faire) (en|une|la) (petite |autre |nouvelle )?photo( |$)']
+sans = ["pas", "jamais", "plus", "arrete", "pourquoi", "comment", "quand", "ecran", "fenetre", "capture", "salon", "appart",
+        "appartement", "chambre", "ville", "ciel"]
+reponse = ["Bouge pas, Hedi.", "Ok, bouge pas.", "Deux secondes, bouge pas."]
+sinon = "{pourquoi}"
+action = "prendre_photo"
+hors_partie = true
+humeur = "excite"
+
 # Les couleurs et la lumière des LED, et la couleur du dashboard (phospho_leds.py). Les modes restent dans le panneau Éclairage.
 [[question]]
 nom = "leds"
@@ -1010,6 +1026,14 @@ motifs = ['(^| )(previens|prevenir|avertis|avertir|alerte)( moi| nous)? (quand|d
 reponse = ["{phrase}", "Ok Hedi. {phrase}"]
 sinon = "{phrase}"
 action = "surveiller"
+
+[[question]]
+nom = "verifier_telechargements"
+motifs = ['(^| )(verifie|verifier|verifies|scanne|scan|scanner|analyse|analyser|inspecte|inspecter|controle|controler|regarde)( moi)?( tout)? (mes|mon|le|les)( dossier)?( de| des)? telechargements?( s il te plait)?$']
+reponse = ["{phrase}", "Ok. {phrase}"]
+sinon = "{phrase}"
+action = "verifier_telechargements"
+hors_partie = true
 
 [[question]]
 nom = "surveiller_quoi"

@@ -16,7 +16,7 @@
   const play = (el, frames, opts) => { const a = el.animate(frames, opts); anims.push(a); return a; };
   function start() {
     open = true; root.hidden = false;
-    artTheme = null; lyrKey = null; drawArt(); drawLyrics(); drawFlap(); drawDetails(); drawTele(); drawSkip(); load();
+    artTheme = null; lyrKey = null; drawArt(); drawLyrics(); drawFlap(); drawDetails(); drawTele(); drawSkip(); skipGardeEntree(); load();
     timer = setInterval(() => { drawArt(); drawLyrics(); drawFlap(); drawDetails(); drawTele(); drawSkip(); }, 250);   // drawTele : ui/chambre/tele.js, drawSkip : skip.js
     if (!raf) raf = requestAnimationFrame(pulse);
     dataTimer = setInterval(load, 60000);
@@ -112,7 +112,7 @@
   }
   window.chambre = { show, hide, get open() { return open; }, flapWrap, flapTitle,
     villePrete, villeRue, villeRuePrete, villeRame, villeTablier, villeEscalators, villeMarches, villeSprite, villeVehicules, villeTrafic, villeTraficRegles: VILLE_TRAFIC, villeArene: VILLE_ARENE, villeBoulevard: VILLE_BOULEVARD, villePalette, villePhase: phase, villeTaille: { W: VILLE_W, H: VILLE_H },   // pour l'écran de la ville (ui/ville/)
-    ville: villePixels, lit, lire, skip: skipCalcul };
+    ville: villePixels, lit, derriere, lire, skip: skipCalcul };
   // La ville du mur est calculée une première fois au calme, après le chargement : l'ouverture de la chambre ne l'attend pas.
   (window.requestIdleCallback || (f => setTimeout(f, 3000)))(() => { try { villePrete(phase()); } catch (_) {} }, { timeout: 10000 });
   window.addEventListener('keydown', e => {

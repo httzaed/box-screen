@@ -99,8 +99,8 @@ function connectSSE() {
   });
 
   // Les yeux de Phospho (phospho_vue.py) : regard en direct, accord, demande de photo, remarque.
-  // etape : une étape de ton écoute (etapes.py), montrée par ui/etapes/.
-  ['vue', 'vue_info', 'vue_demande', 'vue_remarque', 'etape'].forEach(type => {
+  // etape : une étape de ton écoute (etapes.py), montrée par ui/etapes/. skip_dit, skip_tais : la voix de Skip (ui/chambre/skip_voix.js). skip_garde : Skip et Windows Defender.
+  ['vue', 'vue_info', 'vue_demande', 'vue_accord', 'vue_remarque', 'etape', 'skip_dit', 'skip_tais', 'skip_garde'].forEach(type => {
     eventSource.addEventListener(type, e => {
       try { window.dispatchEvent(new CustomEvent('boxscreen:' + type, { detail: JSON.parse(e.data) })); }
       catch (err) {}

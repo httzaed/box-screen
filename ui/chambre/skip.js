@@ -6,8 +6,9 @@
   // auréole, lui avec peu de feu, lui avec le feu fort (son opacité vacille en CSS), ses lumières (le cœur bat), ses yeux.
   // Ce qu'il fait : il suit Phospho des yeux (même quand on le déplace), jette parfois un œil ailleurs, son cœur bat avec les
   // basses, son auréole fait un tour par morceau. Clic : morceau suivant (POST /api/skip/suivant).
+  // Il monte aussi la garde avec Windows Defender : skip_garde.js, juste après.
   const SKIP = { l: 405, h: 746.8, bas: -13.5, x: 174, z: -470, yeux: 606, ech: 1.043,
-    corps: { x: 0, y: 188, l: 422, h: 591 }, tete: { x: 141, y: 61, l: 150, h: 174 }, aur: { x: 75, y: 0, l: 272, h: 268 },
+    corps: { x: 0, y: 164, l: 422, h: 615 }, tete: { x: 141, y: 61, l: 150, h: 174 }, aur: { x: 75, y: 0, l: 272, h: 268 },
     cols: 14, rangs: 4, y0: -75, pasY: 7.5, p0: .02, pasP: .13, couches: ['metal', 'piece', 'feu', 'lum', 'forme'], max: 3 };
   // Le cercle de lumière de l'auréole, dans sa toile : centre, puis les deux demi-axes (vus de biais).
   const SKIP_ANNEAU = { x: 128.2, y: 124.9, ux: 88.02, uy: .11, vx: 0, vy: -78.2 };
@@ -70,7 +71,7 @@
   const [skAur, skBas, skFeu, skLum, skYeux] = skEl.querySelectorAll('canvas');
   const skW = Math.round(SKIP.l * SKIP.ech), skH = Math.round(SKIP.h * SKIP.ech);
   let skPl = null, skCharge = 0, skCle = '', skT = [0, 1, 0], skIci = [8, 1], skPasA = 0, skTour = -1, skLu = { pos: 0, t: 0 }, skTitre = null;
-  let skOeil = null, skFin = 0, skProchain = 0, skCligne = 0, skPres = false, skRougi = -1e9, skClicA = 0, skPhase = 0, skTemps = 0, skVu = ['', ''];
+  let skOeil = null, skFin = 0, skProchain = 0, skCligne = 0, skPres = false, skDit = false, skRougi = -1e9, skClicA = 0, skPhase = 0, skTemps = 0, skVu = ['', ''];
 
   // Une planche (image grise, couches l'une sous l'autre) → { couche: octets } pour un morceau de l x h.
   async function skipLirePlanche(nom) {
@@ -104,6 +105,7 @@
       skYeux.width = S.tete.l; skYeux.height = S.tete.h; skAur.width = S.aur.l; skAur.height = S.aur.h;
       const place = (cv, b) => Object.assign(cv.style, { left: b.x / S.ech + 'px', top: b.y / S.ech + 'px', width: b.l / S.ech + 'px', height: b.h / S.ech + 'px' });
       place(skYeux, S.tete); place(skAur, S.aur);
+      skipChargerGeste();
     } catch (e) { skCharge = 0; skFin = performance.now() + 30000; }   // serveur pas encore relancé : on réessaie plus tard, la place reste vide
   }
   const skToile = (b, f) => { const cv = document.createElement('canvas'); cv.width = b.l; cv.height = b.h; const cx = cv.getContext('2d'), im = cx.createImageData(b.l, b.h); f(im.data); cx.putImageData(im, 0, 0); return cv; };
@@ -130,16 +132,18 @@
   }
   // L'auréole : le métal, et la ligne de lumière allumée jusqu'où en est le morceau, avec un point blanc au bout.
   let skAurT = null;
-  function skipAureole(part) {
+  // depuis : où l'arc commence (0 à 1) ; force : sa lumière ; point : le point blanc au bout (skip_garde.js s'en sert aussi).
+  function skipAureole(part, depuis = 0, force = 1, point = true) {
     const S = SKIP.aur, cx = skAur.getContext('2d'), C = SKIP_ANNEAU;
     cx.clearRect(0, 0, S.l, S.h);
     cx.drawImage(skAurT[0], 0, 0);
     cx.globalAlpha = .13; cx.drawImage(skAurT[1], 0, 0); cx.globalAlpha = 1;
     if (part <= 0) return;
-    const pt = a => [C.x + C.ux * Math.sin(a) + C.vx * Math.cos(a), C.y + C.uy * Math.sin(a) + C.vy * Math.cos(a)], fin = part * 2 * Math.PI;
+    const pt = a => [C.x + C.ux * Math.sin(a) + C.vx * Math.cos(a), C.y + C.uy * Math.sin(a) + C.vy * Math.cos(a)], deb = depuis * 2 * Math.PI, fin = deb + part * 2 * Math.PI;
     cx.save(); cx.beginPath(); cx.moveTo(C.x, C.y);
-    for (let a = 0; a <= fin + .001; a += Math.min(.1, Math.max(.01, fin - a || .01))) { const [x, y] = pt(a); cx.lineTo(C.x + (x - C.x) * 1.4, C.y + (y - C.y) * 1.4); if (a >= fin) break; }
-    cx.closePath(); cx.clip(); cx.drawImage(skAurT[1], 0, 0); cx.restore();
+    for (let a = deb; a <= fin + .001; a += Math.min(.1, Math.max(.01, fin - a || .01))) { const [x, y] = pt(a); cx.lineTo(C.x + (x - C.x) * 1.4, C.y + (y - C.y) * 1.4); if (a >= fin) break; }
+    cx.closePath(); cx.clip(); cx.globalAlpha = skBorne(force, 0, 1); cx.drawImage(skAurT[1], 0, 0); cx.restore();
+    if (!point) return;
     const [x, y] = pt(fin), g = cx.createRadialGradient(x, y, 0, x, y, 9), sig = skT.map(v => Math.round(255 * v ** (1 / 2.2))).join(',');
     g.addColorStop(0, '#fff'); g.addColorStop(.28, `rgba(${sig},.95)`); g.addColorStop(1, `rgba(${sig},0)`);
     cx.fillStyle = g; cx.fillRect(x - 9, y - 9, 18, 18);
@@ -157,10 +161,10 @@
   function drawSkip() {
     const now = performance.now(), B = document.body;
     if (!skPl) { if (now > skFin) skipCharger(); return; }
-    const cle = (B.classList.contains('valo') ? 'valo' : (B.dataset || {}).couleur || 'vert');
+    const cle = (B.classList.contains('valo') ? 'valo' : (B.dataset || {}).couleur || 'vert') + (skipGardeAlerte() ? ' alerte' : '');
     if (cle !== skCle) {
       const S = SKIP;
-      skCle = cle; skT = skipTeinte(getComputedStyle(root).getPropertyValue('--sig'));
+      skCle = cle; skT = skipTeinte(getComputedStyle(root).getPropertyValue(skipGardeAlerte() ? '--amb' : '--sig'));
       skCorps = SK_FEU.map(f => skToile(S.corps, d => skipPeindre(skPl.corps, skT, f, d))).concat(skToile(S.corps, d => skipLumiere(skPl.corps.lum, skT, d)));
       [skBas, skFeu, skLum].forEach((cv, k) => { const cx = cv.getContext('2d'); cx.clearRect(0, 0, skW, skH); cx.drawImage(skCorps[k], S.corps.x, S.corps.y); });
       skAurT = [skToile(S.aur, d => skipPeindre(skPl.aur, skT, 1.2, d)), skToile(S.aur, d => skipLumiere(skPl.aur.lum, skT, d))];
@@ -169,7 +173,7 @@
       skipPresente(now);
     }
     const m = skipLecture(now), cran = Math.round(m.part * 360);
-    if (cran !== skTour) { skTour = cran; skipAureole(m.part); }
+    if (skG.etat === 'calme' && !skG.fige && cran !== skTour) { skTour = cran; skipAureole(m.part); }
     if (m.titre !== skTitre) { if (skTitre !== null && m.titre && !skOeil) { skOeil = 'gare'; skFin = now + 2600; } skTitre = m.titre; }   // nouveau morceau : il lit le tableau
     skipProche(now);
   }
@@ -180,7 +184,8 @@
     const W = root.clientWidth || innerWidth, H = root.clientHeight || innerHeight, demi = W / 2;
     const toi = { x: 0, y: H / 2, z: 900 };
     if (skOeil && now > skFin) skOeil = null;
-    const r = skPhospho(), dort = skDort();
+    const r = skPhospho(), dort = skDort(), garde = skipGardeCible(now, toi, demi);
+    if (garde) return garde;
     if (!skOeil && !dort && now > skProchain) {
       if (skProchain) { skOeil = ['toi', 'toi', 'ville', 'gare'][Math.floor(Math.random() * 4)]; skFin = now + 2200 + Math.random() * 2600; }
       skProchain = now + 15000 + Math.random() * 30000;
@@ -190,11 +195,14 @@
     if (skOeil === 'gare') return [SKIP.cols - 1, 0];
     return skipVers(skipSol(r, W, H, dort), demi);
   }
-  // Phospho posé tout près de lui : leurs cœurs s'emballent.
+  // Phospho tout près de lui : le cœur de Skip s'emballe. Une fois que tu l'as lâché (pas pendant que tu le tiens : sa pose
+  // « attrapé » passe devant tout, et le lâcher efface sa réaction), Phospho est gêné et Skip se tourne vers lui.
   function skipProche(now) {
     const r = skPhospho(), s = skEl.getBoundingClientRect();
     const pres = !!r && !skDort() && Math.hypot((r.left + r.right - s.left - s.right) / 2, Math.max(0, s.top + s.height * .45 - r.bottom, r.top - s.bottom)) < s.width * .62 + r.width * .4;
-    if (pres && !skPres && now - skRougi > 20000 && window.phospho) { skRougi = now; window.phospho.react('gene', 'gene', 2600); }
+    const tenu = pres && $('bonhomme').classList.contains('drag');
+    if (!pres) skDit = false;
+    else if (!tenu && !skDit && skG.etat === 'calme' && !(window.phosphoCache && window.phosphoCache.on) && now - skRougi > 4000 && window.phospho) { skDit = true; skRougi = now; skOeil = null; skProchain = now + 15000; window.phospho.react('gene', 'gene', 3200); }
     skPres = pres;
   }
   function skipPresente(now) {
@@ -216,12 +224,17 @@
       const la = skipCible(t), neuf = still.matches ? la.map(Math.round) : skipPas(skIci, la);
       if (neuf[0] !== skIci[0] || neuf[1] !== skIci[1]) { skIci = neuf; skipTete(); }
     }
-    const dort = skDort();
-    skPhase = (skPhase + dt * (dort ? 42 : skPres ? 112 : 58) / 60) % 1;
-    const calme = (skPres ? .8 : .7) + .3 * skipBat(skPhase), coeur = still.matches ? .8 : repos * calme + (1 - repos) * Math.max(skPres ? calme : 0, .5 + .5 * coup);
-    if (t > skCligne + 130) { if (skCligne) skCligne = 0; if (!still.matches && Math.random() < dt / 5) skCligne = t; }
-    const yeux = skCligne ? 0 : dort ? .4 : 1, vu = [(dort ? coeur * .6 : coeur).toFixed(2), yeux.toFixed(1)];
-    if (vu[0] !== skVu[0]) skLum.style.opacity = vu[0];
+    const garde = skipGardeCoeur(), dort = skDort() && !garde;
+    skPhase = (skPhase + dt * (garde ? garde.bpm : dort ? 42 : skPres ? 112 : 58) / 60) % 1;
+    skipGardeTour(t, skipBat(skPhase));
+    skipGesteTour(t);
+    skipFicheTour(t);
+    const voix = skipParle();                                         // il parle (skip_voix.js) : le cœur et les yeux suivent sa voix
+    if (voix !== null) { skOeil = 'toi'; skFin = t + 900; skProchain = Math.max(skProchain, t + 9000); }
+    const calme = (skPres ? .8 : .7) + .3 * skipBat(skPhase), coeur = still.matches ? .8 : voix !== null ? .35 + .65 * voix : garde ? garde.bas + garde.haut * skipBat(skPhase) : repos * calme + (1 - repos) * Math.max(skPres ? calme : 0, .5 + .5 * coup);
+    if (t > skCligne + 130) { if (skCligne) skCligne = 0; if (!still.matches && !skipGardeAlerte() && Math.random() < dt / 5) skCligne = t; }
+    const yeux = voix !== null && !still.matches ? .45 + .55 * voix : skCligne ? 0 : dort ? .4 : 1, vu = [(dort ? coeur * .6 : coeur).toFixed(2), yeux.toFixed(1)];
+    if (vu[0] !== skVu[0]) skLum.style.opacity = skBToiles[2].style.opacity = vu[0];
     if (vu[1] !== skVu[1]) skYeux.style.opacity = vu[1];
     skVu = vu;
   }
@@ -229,6 +242,7 @@
   async function skipClic() {
     const now = performance.now();
     if (reading) closeReader();
+    if (skipGardeClic(now)) return;
     skOeil = 'toi'; skFin = now + 2400; skCligne = now;
     if (now - skClicA < 900 || !skipLecture(now).joue) return;
     skClicA = now;

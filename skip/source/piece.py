@@ -7,7 +7,7 @@ PX,PZ=800,-470                   # ou il se tient dans la piece (X depuis le mil
 CAM=V((-PX*U,-(900-PZ)*U,540*U)) # l oeil de la page, depuis ses pieds
 FACE=math.radians(-17)           # il est un peu tourne vers le milieu de la piece
 D=1.4                            # pixels d image par pixel de piece
-OUT='/home/claude/skip/o/piece'; os.makedirs(OUT,exist_ok=True)
+OUT=os.path.join(os.getcwd(),'o','piece'); os.makedirs(OUT,exist_ok=True); os.makedirs('cache',exist_ok=True)   # a lancer depuis skip/source
 G=Matrix.Rotation(FACE,4,'Z')
 def zone(x0,x1,z0,z1): return dict(x0=x0,x1=x1,z0=z0,z1=z1,w=round((x1-x0)/U*D),h=round((z1-z0)/U*D))
 CORPS=zone(-.90,.90,-.06,2.62); TETE=zone(-.42,.42,2.20,3.02); AUR=zone(-.58,.58,2.12,3.26)
@@ -46,14 +46,7 @@ def lire(nom):
     import OpenEXR
     c=OpenEXR.File(f'{OUT}/{nom}.exr').channels(); k=list(c)[0]; a=c[k].pixels if len(c)==1 else np.stack([c[q].pixels for q in 'RGBA'],-1); return np.ascontiguousarray(a).astype(np.float32)
 def cou_tete(m,P,rt):
-    T=P['T']; t=lambda p:T@V(p); H=P['tete']; a=t((0,.020,2.335)); b=H@V((0,.055,-.105)); n=9
-    for i in range(n):
-        p,q=a.lerp(b,i/n),a.lerp(b,(i+1)/n); r=.047-.0010*i; lathe([(0,r*.80),(.14,r),(.46,r),(.56,r*.84),(.92,r*.84),(1,r*.78)],p,q,m['acier' if i%2 else 'gun'],72)
-    for s in(-1,1):
-        for q in range(5):
-            an=.35+q*.52; tube([t((s*math.sin(an)*.088,.018-math.cos(an)*.078,2.328)),a.lerp(b,.45)+V((s*math.sin(an)*.062,-math.cos(an)*.058,0)),H@V((s*math.sin(an)*.050,.045-math.cos(an)*.052,-.100)),H@V((s*math.sin(an)*.046,.050-math.cos(an)*.045,-.06))],.0072 if q%2==0 else .0054,m['cable'] if q%2==0 else m['poli'],res=12)
-        verin(t((s*.105,.075,2.30)),H@V((s*.050,.095,-.075)),.0085,m,.5)
-    tete(m,H,rt,eye_open=P.get('oeil',.62),regard=P.get('regard',(0,0)))
+    corps.cou(m,P); tete(m,P['tete'],rt,eye_open=P.get('oeil',.62),regard=P.get('regard',(0,0)))
 def pose_piece(yaw=0,pitch=.13):
     P=pose_base(); P['aureole']=False; P['oeil']=.66
     P['tete']=Matrix.Translation((0,-.052,2.690))@Matrix.Rotation(yaw,4,'Z')@Matrix.Rotation(pitch,4,'X')@Matrix.Scale(1.27,4); return P

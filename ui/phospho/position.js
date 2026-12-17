@@ -22,11 +22,11 @@
   window.addEventListener('resize', place);
   root.addEventListener('wheel', e => {
     e.preventDefault();
-    if (root.classList.contains('lyr') || litDort()) return;          // au lit : sa taille vient du lit
+    if (root.classList.contains('lyr') || litDort() || cacheOn()) return;          // au lit, ou caché derrière Skip : sa taille vient de là
     setSize(W * (e.deltaY < 0 ? 1.1 : 1 / 1.1), true);
     saveSize();
   }, { passive: false });
-  root.addEventListener('dblclick', () => { if (!root.classList.contains('lyr') && !litDort()) { setSize(120, true); saveSize(); } });
+  root.addEventListener('dblclick', () => { if (!root.classList.contains('lyr') && !litDort() && !cacheOn()) { setSize(120, true); saveSize(); } });
   root.addEventListener('contextmenu', e => {
     e.preventDefault();
     if (root.classList.contains('lyr')) return;
@@ -94,15 +94,17 @@
     start.lx = e.clientX;
     pos.x = start.x + dx; pos.y = start.y + dy; place();
   });
-  // En pleine conversation (il écoute, réfléchit ou parle), un clic l'arrête. Le serveur décide : l'état lu par
-  // la page a jusqu'à 1,25 s de retard.
+  // En pleine conversation (il écoute, réfléchit ou parle), ou quand il parle tout seul (briefing, ménage, radio),
+  // un clic l'arrête. Le serveur décide : l'état lu par la page a jusqu'à 1,25 s de retard.
   async function couperConversation() {
+    let quoi;
     try {
       const r = await fetch('/api/voice/couper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      if (!r.ok || !(await r.json()).ok) return false;
+      quoi = r.ok && (await r.json()).ok;           // true : une conversation ; 'annonce' : il parlait tout seul
+      if (!quoi) return false;
     } catch (err) { return false; }
     voiceLevels = null; voicePhase = '';
-    if (bulleVoiceId) hideBulle();
+    if (bulleVoiceId || quoi === 'annonce') hideBulle();
     document.getElementById('voice-indicator').hidden = true;
     react('content', 'hoche', 1200, 5, true);       // un hochement de tête : « ok, j'arrête »
     return true;

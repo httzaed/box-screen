@@ -493,6 +493,13 @@ def _regarder_ecran(ctx):
     return {ECHEC: True, "pourquoi": pourquoi} if pourquoi else {}
 
 
+def _prendre_photo(_ctx):
+    """« Phospho, prends une photo » (phospho_vue.demander). La photo part juste après, la remarque suit."""
+    import phospho_vue
+    pourquoi = phospho_vue.demander()
+    return {ECHEC: True, "pourquoi": pourquoi} if pourquoi else {}
+
+
 def _fenetres(_ctx):
     """« Quelles fenêtres sont ouvertes ? » (phospho_fenetres.py)."""
     import phospho_fenetres
@@ -767,11 +774,13 @@ ACTIONS = {
     "rappel_lancer": (_rappel_lancer, {"duree", "rappel", "pourquoi"}),
     "leds": (_leds, {"phrase"}),
     "regarder_ecran": (_regarder_ecran, {"pourquoi"}),
+    "prendre_photo": (_prendre_photo, {"pourquoi"}),
     "fenetres": (_fenetres, {"phrase"}),
     "ouvrir_source": (_ouvrir_source, {"phrase"}),
     "meteo": (_phrase_de("phospho_meteo", "dire"), {"phrase"}),
     "mission": (_phrase_de("phospho_missions", "lancer"), {"phrase"}),
     "dossier": (_phrase_de("phospho_missions", "montrer", False), {"phrase"}),
+    "verifier_telechargements": (_phrase_de("skip_garde", "verifier", False), {"phrase"}),
     "surveiller": (_surveiller, {"phrase"}),
     "surveiller_quoi": (_surveiller_quoi, {"phrase"}),
     "surveiller_stop": (_surveiller_stop, {"phrase"}),

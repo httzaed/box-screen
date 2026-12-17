@@ -1013,6 +1013,32 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(200,"image/webp",f.read_bytes())
                 else:
                     self._send(404,"text/plain","Not found")
+            elif p == "/api/skip/garde":
+                # Skip monte la garde (skip_garde.py) : calme, analyse, menace ou garde
+                if self.client_address[0] != "127.0.0.1":
+                    self._send(403, "application/json", "{}")
+                    return
+                import skip_garde
+                self._send(200, "application/json", json.dumps(skip_garde.etat()))
+            elif p.startswith("/skip/voix/") and p.endswith(".ogg"):
+                # Une phrase de Skip (skip_voix.py), jouée par Web Audio (ui/chambre/skip_voix.js). Le PC seulement.
+                import skip_voix
+                f = skip_voix.chemin(p[len("/skip/voix/"):-len(".ogg")]) if self.client_address[0] == "127.0.0.1" else None
+                if f:
+                    self._send(200, "audio/ogg", f.read_bytes())
+                else:
+                    self._send(404, "text/plain", "Not found")
+            elif p == "/api/skip/job":
+                # Atelier IA seulement (align_worker) : le prochain morceau où couper des phrases pour Skip
+                if self.client_address[0] != "127.0.0.1" or self.headers.get("Origin"):
+                    self._send(403, "application/json", "null")
+                    return
+                import skip_voix
+                self._send(200, "application/json", json.dumps(skip_voix.job(), ensure_ascii=False))
+            elif p == "/api/skip/status":
+                # Où en est le vocabulaire de Skip
+                import skip_voix
+                self._send(200, "application/json", json.dumps(skip_voix.statut(), ensure_ascii=False))
             elif p=="/api/led/color":
                 # Get current LED fan color
                 try:
@@ -1088,6 +1114,14 @@ class _Handler(BaseHTTPRequestHandler):
                     import etapes
                     self._send(200, "application/json", json.dumps(etapes.essai(), ensure_ascii=False))
                     return
+                if parts == ["api", "skip", "maintenant"]:
+                    # python3 skip_voix.py --maintenant : couper et trier ses phrases sans attendre le repos du PC
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import skip_voix
+                    self._send(200, "application/json", json.dumps(skip_voix.maintenant(), ensure_ascii=False))
+                    return
                 if parts == ["api", "skip", "suivant"]:
                     # Clic sur Skip dans la chambre (ui/chambre/skip.js) : morceau suivant, comme « Phospho, suivant »
                     if not self._local_panel_post():
@@ -1096,6 +1130,18 @@ class _Handler(BaseHTTPRequestHandler):
                     import phospho_reponses
                     phospho_reponses._suivant({})
                     self._send(200, "application/json", '{"ok": true}')
+                    return
+                if parts[:3] == ["api", "skip", "garde"] and parts[3:] in (["vu"], ["essai"]):
+                    # Clic sur Skip pendant une alerte, ou la scène pour de faux (python3 skip_garde.py --essai)
+                    if (not self._local_panel_post() or self.headers.get_content_type() != "application/json"
+                            or not 0 < int(self.headers.get("Content-Length", 0) or 0) <= 2048):
+                        self._send(403, "application/json", "{}")
+                        return
+                    import skip_garde
+                    corps = _read_json_body(self)
+                    result = (skip_garde.vu() if parts[3] == "vu" else
+                              skip_garde.essai(str(corps.get("scene") or "tout") if isinstance(corps, dict) else "tout"))
+                    self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
                     return
                 if parts == ["api", "gpu"]:
                     # Un réglage des LED de la carte graphique (gpu_led.py) : posé par son fil, sans attendre
@@ -1160,7 +1206,7 @@ class _Handler(BaseHTTPRequestHandler):
                     import mixage
                     self._send(200, "application/json", json.dumps(mixage.demander(lyrics_source.youtube_now())))
                     return
-                if k in ("analyse", "mixage") and len(parts) == 3 and parts[2] in ("result", "heartbeat"):
+                if k in ("analyse", "mixage", "skip") and len(parts) == 3 and parts[2] in ("result", "heartbeat"):
                     # Atelier IA : même contrôle que les extraits juste en dessous
                     if (self.client_address[0] != "127.0.0.1" or self.headers.get("Origin")
                             or self.headers.get_content_type() != "application/json"
@@ -1169,6 +1215,8 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     if k == "mixage":
                         import mixage as atelier
+                    elif k == "skip":
+                        import skip_voix as atelier
                     else:
                         import analyse_son as atelier
                     body = _read_json_body(self)
@@ -2248,6 +2296,16 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
         etapes.demarrer(_sse_broadcast)
     except Exception as e:
         print(f"[ETAPE] indisponible : {e}")
+    try:
+        import skip_garde                       # Skip monte la garde : le journal de Windows Defender (SSE « skip_garde »)
+        skip_garde.demarrer(_sse_broadcast)
+    except Exception as e:
+        print(f"[SKIP] indisponible : {e}")
+    try:
+        import skip_voix                        # la voix de Skip : SSE « skip_dit », tri de ses phrases
+        skip_voix.demarrer(_sse_broadcast, lambda: bool(_sse_clients))
+    except Exception as e:
+        print(f"[Skip] indisponible : {e}")
     try:
         import phospho_radio                    # la radio de Phospho : compétitive, reprise, premier morceau
         phospho_radio.demarrer()

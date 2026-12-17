@@ -1,0 +1,28 @@
+# Ce que Phospho dit quand Skip monte la garde (skip_garde.py). Relu à chaque phrase.
+# {fichier} : le nom du fichier trouvé par Defender (jamais à voix haute, ni devant un invité).
+
+menace = ["Hedi ! Defender a trouvé un truc louche : {fichier}. Je reste derrière Skip.",
+          "Hedi, y a une menace sur ton PC : {fichier}. Skip est devant, moi derrière."]
+menace_voix = ["Hedi ! Defender a trouvé un truc louche. Je reste derrière Skip.",
+               "Hedi, y a une menace sur ton PC. Skip est devant, moi derrière."]
+quarantaine = ["C'est réglé, Hedi. Defender l'a mis en quarantaine.", "Ouf. Defender l'a enfermé en quarantaine."]
+supprime = ["C'est réglé, Hedi. Defender l'a supprimé.", "Ouf. Defender s'en est débarrassé."]
+bloque = ["C'est réglé, Hedi. Defender l'a bloqué.", "Ouf. Defender l'a bloqué."]
+autorise = ["Tu l'as autorisé, Hedi. Skip le laisse passer.", "Ok, tu l'as autorisé. Skip se calme."]
+regle = ["C'est réglé, Hedi. Defender s'en est occupé."]
+echec = ["Hedi, Defender n'a pas réussi à s'en débarrasser. Clique sur Skip, ça ouvre Sécurité Windows."]
+coupee = ["Hedi, la protection de Windows est coupée. Skip reste en garde tant qu'elle n'est pas revenue."]
+revenue = ["La protection de Windows est revenue, Hedi. Skip se détend."]
+
+essai = ["C'est un essai, Hedi : y a aucun virus. Mais je reste derrière Skip."]
+essai_regle = ["Fin de l'essai. Tout va bien, Hedi."]
+essai_coupee = ["C'est un essai, Hedi : ta protection marche. Skip fait semblant de monter la garde."]
+
+# « Phospho, vérifie mes téléchargements » : au départ, puis à la fin (une menace a ses phrases plus haut)
+verifie_debut = ["Skip regarde tes téléchargements, Hedi. Je te dis.", "Skip passe tout le dossier au peigne fin, Hedi."]
+verifie = ["Rien à signaler dans tes téléchargements, Hedi.", "C'est propre, Hedi. Skip a tout regardé."]
+verifie_rate = ["L'analyse de tes téléchargements n'est pas allée au bout, Hedi. Tu réessaies plus tard ?"]
+
+[reglages]
+# Skip regarde chaque fichier qui arrive dans Téléchargements (dossiers : phospho_surveille.toml). false : il ne le fait plus.
+telechargements = true

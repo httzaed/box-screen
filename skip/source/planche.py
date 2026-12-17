@@ -1,6 +1,6 @@
 """EXR -> les deux planches grises de skip/ (corps.webp, tete.webp) + les reperes de l aureole"""
 import numpy as np,cv2,json,os,sys,OpenEXR
-O='/home/claude/skip/o/piece/'; D='/root/bs/skip/'; os.makedirs(D,exist_ok=True); geo=json.load(open(O+'geo.json')); MAX=3
+O='o/piece/'; D='../'; os.makedirs(D,exist_ok=True); geo=json.load(open(O+'geo.json')); MAX=3
 def lire(n):
     f=O+n+'.exr'
     if not os.path.exists(f): return None
@@ -17,7 +17,10 @@ def couches(pre,lum,bloom):
     for k in('piece','feu'): r.append(enc(plein(Y(lire(pre+k)),al)))
     L=np.zeros_like(al) if lum is None else halo(lum,*bloom); r.append(enc(L)); r.append((np.clip(al,0,1)*255+.5).astype(np.uint8)); return r
 CW,CH=geo['corps']['w'],geo['corps']['h']; AW,AH=geo['aur']['w'],geo['aur']['h']; TW,TH=geo['tete']['w'],geo['tete']['h']; print('corps',CW,CH,'aur',AW,AH,'tete',TW,TH)
-c=couches('c_',lumi(lire('c_lum')),((2,6,18),.55)); a=couches('a_',lumi(lire('a_lum')),((1.5,4),.5)); P=np.zeros((CH*5,CW+AW),np.uint8)
+c=couches('c_',lumi(lire('c_lum')),((2,6,18),.55))
+cm=lire('c_cape')
+if cm is not None:
+    k=np.clip(cm[:,:,3],0,1)*(1-.62)+(1-np.clip(cm[:,:,3],0,1)); fe=c[2].astype(np.float32)/255; c[2]=(np.clip((fe**2.2)*k,0,1)**(1/2.2)*255+.5).astype(np.uint8); a=couches('a_',lumi(lire('a_lum')),((1.5,4),.5)); P=np.zeros((CH*5,CW+AW),np.uint8)
 for n in range(5): P[n*CH:(n+1)*CH,:CW]=c[n]; P[n*CH:n*CH+AH,CW:]=a[n]
 cv2.imwrite(D+'corps.webp',P,[cv2.IMWRITE_WEBP_QUALITY,93])
 T=np.zeros((TH*24,TW*14),np.uint8); dispo=[(j,i) for j in range(4) for i in range(14) if os.path.exists(f'{O}h_{j}_{i}_yeux.exr')]

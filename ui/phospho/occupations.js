@@ -117,6 +117,7 @@
     if (dragging) return { face: 'surpris', pose: 'attrape' };
     if (th.state && !splash) { lastEvent = lastActivity = now(); sitNow = false; return th.state; }
     try { const l = litEtat(); if (l) { lastEvent = now(); sitNow = l.pose === 'assis'; return l; } } catch (e) {}   // il dort, ou va au lit (lit.js)
+    try { const c = cacheEtat(); if (c) { lastEvent = lastActivity = now(); sitNow = false; return c; } } catch (e) {}   // caché derrière Skip (cachette.js)
     if (splash) return { face: 'surpris', pose: 'repos' };
     if (reaction && reaction.pose === 'essouffle' && reaction.prio === 2 && musicOn()) reaction = null;   // la musique repart : il repart
     if (reaction && now() < reaction.until) return reaction;

@@ -180,6 +180,12 @@ essai_cerveau/
 # La couleur du dashboard (couleurs.py, page de réglages)
 dashboard.json
 dashboard.json.tmp
+# La voix de Skip (skip_voix.py) : ses phrases et leurs notes ; l'essai du 17 décembre
+skip_voix/
+essai_skip/
 # La radio de Phospho (phospho_radio.py)
 phospho_radio.json
 phospho_radio_log.jsonl*
+# Les rendus de Skip (skip/source) : images calculées et cache
+skip/source/o/
+skip/source/cache/

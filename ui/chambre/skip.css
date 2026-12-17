@@ -9,4 +9,20 @@
 #chambre .ch-sk-prise:focus-visible{outline:0;background:rgba(var(--sr),.16)}
 #chambre .ch-sk-prise.ch-sel{background:rgba(var(--sr),.13)}
 #chambre .ch-sk-ombre{background:radial-gradient(ellipse 34% 26% at 50% 50%,rgba(0,0,0,.9),rgba(0,0,0,.55) 55%,transparent),radial-gradient(ellipse 50% 46% at 50% 50%,rgba(var(--sr),.16),transparent)}
+/* Le fichier qu'il inspecte, en hologramme ASCII au-dessus de sa main (skip_fichier.js) */
+#chambre .ch-sk-fiche{position:absolute;left:46px;top:136px;width:170px;height:192px;pointer-events:none}
+#chambre .ch-sk-fiche::before{content:'';position:absolute;inset:-16px -14px;background:radial-gradient(closest-side,color-mix(in srgb,var(--void) 92%,transparent) 55%,transparent);opacity:0;transition:opacity .4s}
+#chambre .ch-sk-fiche.ch-la::before{opacity:.86;transition:opacity 1s .8s}
+#chambre .ch-sk-fiche i{position:absolute;left:30px;top:170px;width:110px;height:48px;background:linear-gradient(to top,rgba(var(--sr),.6),rgba(var(--sr),.02));clip-path:polygon(40% 100%,66% 100%,100% 0,0 0);opacity:0;transition:opacity .3s}
+#chambre .ch-sk-fiche.ch-la i{opacity:.85;transition:opacity .5s 1.7s}
+/* Le fond presque invisible (1/255) compte : sans lui, Chrome coupe le plan au bord de ce qui y est peint */
+#chambre .ch-sk-plan{background:rgba(0,0,0,.004)}
+#chambre .ch-sk-plan>canvas,#chambre .ch-sk-fiche canvas{position:absolute;pointer-events:none}
+#chambre .ch-sk-fiche canvas{left:0;top:0;width:100%;height:100%}
+#chambre .ch-sk-fiche b{position:absolute;left:0;right:0;top:-22px;text-align:center;font:800 20px/22px var(--font-display,Oxanium,sans-serif);letter-spacing:.12em;color:var(--ink);text-shadow:0 0 8px var(--sig);opacity:0;transition:opacity .3s}
+#chambre .ch-sk-fiche.ch-la b{opacity:1;transition:opacity .4s 1.6s}
+#chambre .ch-sk-fiche.ch-encore.ch-la::before,#chambre .ch-sk-fiche.ch-encore.ch-la b,#chambre .ch-sk-fiche.ch-encore.ch-la i{transition-delay:0s}
+@media (prefers-reduced-motion:reduce){#chambre .ch-sk-fiche::before,#chambre .ch-sk-fiche i,#chambre .ch-sk-fiche b{transition:none}}
+/* Skip monte la garde (skip_garde.js) : les rubans de lumière de la pièce prennent la couleur d'alerte */
+#chambre.ch-alerte .ch-led{--sig:var(--amb);--sr:var(--alr,255,194,77)}
 @media (prefers-reduced-motion:reduce){#chambre .ch-sk-feu{animation:none;opacity:.5}#chambre .ch-skip{transition:none}}
