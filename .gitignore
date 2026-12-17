@@ -98,6 +98,17 @@ phospho_ouvrir_log.jsonl*
 phospho_volume_log.jsonl*
 phospho_journal.jsonl*
 phospho_vie.json
+phospho_carnet*.json*
+phospho_ordres*.json*
+phospho_leds.json*
+phospho_internet.json*
+phospho_internet_log.jsonl*
+phospho_meteo.json*
+phospho_oreilles.json
+voix/
+essai_oreilles/
+phospho_missions.json*
+missions/
 phospho_theremine.json
 phospho_dressing.json
 pc_health_log.jsonl*
@@ -111,6 +122,7 @@ pouls_log.jsonl*
 *.before-*.md
 *.before-*.cjs
 *.before-*.toml
+*.before-*.txt
 *.log.*
 *.zip
 Claude outputs/
@@ -149,6 +161,8 @@ etapes.json
 # La ville de Phospho (ville.py) : les parcelles du quartier des artistes
 ville.json
 ville.json.tmp
+habitants.json
+habitants.json.tmp
 # Le ménage : réglages de la page de réglages (touche U, reglages.py)
 menage_reglages.json
 menage_reglages.json.*
@@ -163,6 +177,9 @@ gpu_led_log.jsonl*
 voix_essais/
 # Essai des cerveaux locaux (essai_cerveau.py) : tes vraies questions y sont
 essai_cerveau/
+# La couleur du dashboard (couleurs.py, page de réglages)
+dashboard.json
+dashboard.json.tmp
 # La radio de Phospho (phospho_radio.py)
 phospho_radio.json
 phospho_radio_log.jsonl*
