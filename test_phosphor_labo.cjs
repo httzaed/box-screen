@@ -44,7 +44,7 @@ function labo({ chambre = false, generique = false, memoire = {}, ecran = null }
     const contexte = {
         window: fenetre, state: {},
         document: {
-            getElementById: id => (id === 'labo' ? root : id === 'lb-light-btn' ? bouton : id === 'lb-style-btn' ? boutonStyle : id === 'lb-world' ? monde : el()),
+            getElementById: id => (id === 'labo' ? root : id === 'lb-nom' ? { hidden: true, children: [{}, {}, {}] } : id === 'lb-light-btn' ? bouton : id === 'lb-style-btn' ? boutonStyle : id === 'lb-world' ? monde : el()),
             createElement: () => el(), querySelector: () => null,
             body: { classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } },
         },
@@ -669,4 +669,50 @@ test('naissance : rien labo fermé, ni quand les animations sont coupées dans W
     l.api.show();
     assert.ok(l.touche('n', 'KeyN').arret);
     assert.equal(l.api.naissance, false);
+});
+
+// ── Les fondateurs (ui/labo/fondateurs.js) ──
+const GENS = [...fs.readFileSync(path.join(__dirname, 'phospho_habitants.toml'), 'utf8').matchAll(/^id = "(\w+)"/gm)].map(m => ({ id: m[1], nom: m[1], ne: null }));
+
+test('fondateurs : douze, chacun avec sa silhouette, différente des autres sous tous les angles', () => {
+    assert.equal(GENS.length, 12);
+    for (const vue of ['face', 'dos', 'cote']) {
+        const vus = new Set([S.bonhomme({ vue }).join()]);
+        for (const g of GENS) { const d = S.bonhomme({ vue, hab: g.id, chat: true }); assert.ok(d.every(v => v < C.TEINTES.length)); vus.add(d.join()); }
+        assert.equal(vus.size, 13, vue);
+    }
+});
+
+test('fondateurs : la première fait la grande scène, puis les autres partent ; une scène coupée reprend avec ceux qui restent', () => {
+    const tout = S.distribution(GENS);
+    assert.equal(tout.acteurs.length, 12); assert.equal(tout.revoir, false);
+    assert.ok(tout.acteurs[0].grand && tout.acteurs[0].qui.id === 'nour' && tout.acteurs[11].qui.id === 'edmond');
+    const reste = S.distribution(GENS.map((g, i) => ({ ...g, ne: i < 5 ? 1 : null })));
+    assert.equal(reste.acteurs.length, 7); assert.equal(reste.acteurs[0].t0, 0); assert.ok(!reste.acteurs.some(a => a.grand));
+    assert.equal(S.distribution(GENS.map(g => ({ ...g, ne: 1 }))).revoir, true, 'tous nés : on revoit, sans rien noter');
+    assert.equal(S.distribution(null).acteurs.length, 1, 'sans serveur : la scène sans nom');
+});
+
+test('fondateurs : jamais deux dans le même tube, tous arrivent à la porte, et la pièce se range', () => {
+    for (const demi of [720, 960, 1280]) {
+        const { acteurs } = S.distribution(GENS), partis = new Set(), avant = new Map();
+        let t = 0, e;
+        for (; t < 120; t += .05) {
+            e = S.etatScene(t, demi, acteurs);
+            if (e.fin) break;
+            const cab = e.gens.map(g => g.acteur.cabine);
+            assert.equal(new Set(cab).size, cab.length, `deux dans le même tube à ${t.toFixed(1)} s`);
+            for (const g of e.gens) {
+                partis.add(g.acteur);
+                if (g.dans || !g.pose) continue;
+                const p = avant.get(g.acteur);
+                if (p) assert.ok(Math.hypot(g.X - p[0], g.z - p[1]) < 45, 'pas de saut de place');
+                avant.set(g.acteur, [g.X, g.z]);
+            }
+        }
+        assert.ok(e.fin && t < 90, 'moins d\'une minute trente');
+        assert.equal(partis.size, 12);
+        for (const [, z] of avant.values()) assert.ok(z < -2800, 'sorti par la porte');
+        assert.ok(e.porte < .05 && e.tableau < .05 && e.zoom < .05);
+    }
 });

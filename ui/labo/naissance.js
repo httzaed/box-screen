@@ -62,6 +62,12 @@
       }
       if (devant) { bras(0); bras(1); }
     }
+    if (o.hab && PARURES[o.hab]) {                          // ce qui le distingue (fondateurs.js)
+      const T = H + Math.round(o.tete || 0), cx = y => vue === 'cote' ? 0 : Math.round(pen * (26 - y) / 26);
+      const main = vue === 'cote' ? (o.main || [15 - Math.sin(o.pas || 0) * (o.pas == null ? 0 : o.course ? 9 : 6), o.course ? 36 : 40]) : (o.mains || [[4, 40], [26, 40]])[1];
+      PARURES[o.hab]({ vue, chat: o.chat, allure: o.allure || 0, R: (x, y, w, h, c) => rect(Math.round(vue === 'cote' ? 10 + (x - 7) * .7 : x), Math.round(y + H), vue === 'cote' ? Math.max(1, Math.round(w * .7)) : w, h, c), S: (x, y, w, h, c) => rect(x, y, w, h, c),
+        T: (x, y, w, h, c) => { for (let j = 0; j < h; j++) rect(x + cx(y + j), y + j + T, w, 1, c); }, M: (x, y, w, h, c) => rect(Math.round(main[0] + x), Math.round(main[1] + H + y), w, h, c) });
+    }
     if (o.bulle) { const b = miroir ? 14 : 15; rect(b - 2, -24, 8, 18, K); rect(b - 1, -23, 6, 10, WH); rect(b - 1, -11, 6, 4, WH); }
     return g;
   }
@@ -71,6 +77,15 @@
     const out = g.slice();
     for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { const i = y * BW + x; if (!g[i] && ((x && g[i - 1]) || (x < BW - 1 && g[i + 1]) || (y && g[i - BW]) || (y < BH - 1 && g[i + BW]))) out[i] = K; }
     return out;
+  }
+
+  // Le faire marcher le long d'un chemin : sa place après d, et la pose qui va avec (de côté s'il traverse, de dos s'il s'éloigne)
+  function marcheSur(s, pts, d, l, course) {
+    const p = surChemin(pts, d), a = d / l * Math.PI;
+    s.X = p.X; s.z = p.z;
+    if (Math.abs(p.dx) > Math.abs(p.dz)) s.pose = { vue: 'cote', sens: Math.sign(p.dx), pas: a, course, bob: Math.abs(Math.cos(a)) * 1.6 };
+    else { const b = Math.sin(a), h = course ? 8 : 5; s.pose = { vue: 'dos', pied: [Math.max(0, b) * h, Math.max(0, -b) * h], bob: Math.abs(b) * 1.6, penche: b * 1.5, mains: course ? [[1, 34 + b * 6], [29, 34 - b * 6]] : [[3, 39 + b * 3], [27, 39 - b * 3]] }; }
+    s.pose.allure = a;
   }
 
   // Le programme de la scène : les étapes et leur début, en secondes
@@ -94,7 +109,7 @@
     const L1 = longueur(CHEMIN_N(demi)), L2 = longueur(ELAN_N), L3 = longueur(SORTIE_N), V1 = 320, V2 = 640;
     const tArret = N.marche + L1 / V1 + .35, tCourse = tArret + 2.7, tSigne = tCourse + L2 / V2, tPorte = tSigne + 2.2, tSorti = tPorte + L3 / V2, tFin = tSorti + 1.5;
     if (t >= tFin) return null;
-    const pas = (d, l) => d / l * Math.PI, s = { t, sombre: 1 - .5 * doux(t / 1.2) * (1 - doux((t - tSorti) / 1.2)), porte: doux((t - tSigne - .2) / 1) * (1 - doux((t - tFin + .9) / .8)),
+    const s = { t, sombre: 1 - .5 * doux(t / 1.2) * (1 - doux((t - tSorti) / 1.2)), porte: doux((t - tSigne - .2) / 1) * (1 - doux((t - tFin + .9) / .8)),
       tableau: doux((t - N.marche) / 2.2) * (1 - doux((t - tFin + 1.6) / 1.5)), zoom: doux((t - tCourse) / 2.4) * (1 - doux((t - tFin + .9) / .8)),
       tube: { niveau: 1 - doux((t - N.vide) / 2), verre: doux((t - N.verre) / 1.1) * (1 - doux((t - N.marche - 2) / 1.4)), finir: Math.min(1, t / 1.2), alerte: t > N.vide && t < N.eveil }, pose: null, dans: false, X: 0, Y: 0, z: 0, signe: tSigne, fin: tFin };
     if (t < N.saut) {                                      // dans le tube
@@ -122,12 +137,7 @@
       else { const h = Math.abs(Math.sin((m - 1.3) * 7.8)); s.Y = h * 46; s.pose = { yeux: 'content', bouche: 'rire', mains: [[-3, 19], [33, 19]], pied: [h * 2, h * 2] }; }
       return s;
     }
-    const marcher = (pts, d, l, course) => {
-      const p = surChemin(pts, d), a = pas(d, l);
-      s.X = p.X; s.z = p.z;
-      if (Math.abs(p.dx) > Math.abs(p.dz)) s.pose = { vue: 'cote', sens: Math.sign(p.dx), pas: a, course, bob: Math.abs(Math.cos(a)) * 1.6 };
-      else { const b = Math.sin(a), h = course ? 8 : 5; s.pose = { vue: 'dos', pied: [Math.max(0, b) * h, Math.max(0, -b) * h], bob: Math.abs(b) * 1.6, penche: b * 1.5, mains: course ? [[1, 34 + b * 6], [29, 34 - b * 6]] : [[3, 39 + b * 3], [27, 39 - b * 3]] }; }
-    };
+    const marcher = (pts, d, l, course) => marcheSur(s, pts, d, l, course);
     if (t < tArret) {                                      // ses premiers pas, puis l'allée
       const d = (t - N.marche) * V1; marcher(CHEMIN_N(demi), Math.min(d, L1), 62, false);
       if (d >= L1) s.pose = { vue: 'cote', sens: -1 };
@@ -171,18 +181,86 @@
     return g;
   }
 
-  let nais = null;                                       // la scène en cours : { debut, cabine, retour }
+  // La scène en cours. acteurs : qui sort, de quelle cabine, à quel instant (t0, en secondes depuis le début). Le premier fait la
+  // grande scène (grand), les autres le départ rapide. debut : l'instant du début. retour : revenir au style normal à la fin.
+  let nais = null;
+  let fondateurs = null;                                 // la liste du serveur (null : pas encore lue, ou serveur absent)
   const demiPiece = WL => WL / 2 / (HL / 1080);
+  function lireFondateurs() {
+    if (typeof fetch !== 'function') return;
+    fetch('/api/habitants').then(r => r.ok ? r.json() : null).then(d => { if (d && Array.isArray(d.fondateurs) && d.fondateurs.length) fondateurs = d.fondateurs; }).catch(() => {});
+  }
+  // Qui va naître : ceux qui sont encore dans leur tube ; tout le monde est né (ou pas de liste) : on revoit la scène, sans rien noter
+  function distribution(liste) {
+    const reste = (liste || []).filter(f => !f.ne && PARURES[f.id]), revoir = !reste.length, gens = revoir ? (liste || []).filter(f => PARURES[f.id]) : reste;
+    if (!gens.length) return { acteurs: [{ grand: true, cabine: TUBE, t0: 0 }], revoir: true };
+    const grand = gens[0].id === liste[0].id, acteurs = [], fin = grand ? sceneNaissance(0, 960).fin + 1 : 0;
+    gens.forEach((qui, i) => {
+      if (grand && !i) acteurs.push({ qui, grand: true, cabine: TUBE, t0: 0 });
+      else { const k = grand ? i - 1 : i; acteurs.push({ qui, cabine: TUBES_DEPART[k % TUBES_DEPART.length], t0: fin + k * ENTRE }); }
+    });
+    return { acteurs, revoir };
+  }
+  // L'état de toute la scène à l'instant t : les acteurs présents, les tubes ouverts, la pièce (lumière, porte, tableau, caméra)
+  function etatScene(t, demi, acteurs) {
+    const out = { t, gens: [], tubes: new Map(), sombre: 1, porte: 0, tableau: 0, zoom: 0, fin: false };
+    const departs = acteurs.filter(a => !a.grand), duree = a => dureeDepart(demi, rangees()[a.cabine].cote, rangees()[a.cabine].z, a.qui && a.qui.id);
+    let dernier = 0;
+    for (const a of acteurs) {
+      const hab = a.qui && a.qui.id, c = rangees()[a.cabine], e = t - a.t0;
+      const s = a.grand ? sceneNaissance(e, demi) : sceneDepart(e, demi, c.cote, c.z, hab);
+      dernier = Math.max(dernier, a.t0 + (a.grand ? sceneNaissance(0, demi).fin : duree(a)));
+      if (!s) continue;
+      if (a.grand) { out.sombre = s.sombre; out.porte = s.porte; out.tableau = s.tableau; out.zoom = s.zoom; }
+      if (s.pose) { s.pose.hab = hab; s.pose.chat = !s.dans && s.Y === 0; }
+      s.acteur = a; out.gens.push(s); out.tubes.set(a.cabine, s);
+    }
+    if (departs.length) {                                  // pendant le grand départ : la porte reste ouverte, le tableau rangé
+      const t1 = departs[0].t0, t2 = Math.max(...departs.map(a => a.t0 + duree(a))), dans = (a, b, l) => doux((t - a) / l) * (1 - doux((t - b) / l));
+      out.porte = Math.max(out.porte, dans(t1 + 3, t2 + .2, .9)); out.tableau = Math.max(out.tableau, dans(t1, t2 - .5, 1.5)); out.sombre = Math.min(out.sombre, 1 - .4 * dans(t1 - .5, t2, 1));
+      const d = departs[departs.length - 1];               // la caméra suit le dernier jusqu'à la porte
+      if (departs.length > 1) out.zoom = Math.max(out.zoom, dans(d.t0 + D.marche + 1.5, t2 + .5, 1.6));
+      dernier = t2 + 2.4;
+    }
+    out.fin = t >= dernier;
+    return out;
+  }
   function naissanceA(t, WL) {
     if (!nais) return null;
-    if (nais.debut == null) { nais.debut = t; nais.p0 = avancee(t, nais.cabine.decalage); }
-    const s = sceneNaissance(t - nais.debut, demiPiece(WL));
-    if (!s) { finNaissance(t); return null; }
-    for (const [quand, visage, pose] of [[N.saut, 'surpris', 'sursaut'], [N.mains + 1.3, 'etoiles', 'fete'], [s.signe + .6, 'content', 'salut']])
-      if (s.t >= quand && nais.vu < quand) { nais.vu = quand; try { window.phospho.react(visage, pose, 2600); } catch (_) {} }       // le grand Phospho regarde naître le petit
-    s.tube.p = nais.p0 + (1 - nais.p0) * s.tube.finir;
-    if (s.dans && s.tube.p >= 1) s.tube.corps = blanc ? cerner(bonhomme(s.pose)) : bonhomme(s.pose);
+    if (nais.debut == null) nais.debut = t;
+    const s = etatScene(t - nais.debut, demiPiece(WL), nais.acteurs);
+    if (s.fin) { finNaissance(t); return null; }
+    let dit = null;
+    for (const g of s.gens) {
+      const a = g.acteur, c = cabines[a.cabine];
+      if (a.p0 == null) a.p0 = avancee(t, c.decalage);
+      g.tube.p = a.p0 + (1 - a.p0) * g.tube.finir;
+      if (g.dans && g.tube.p >= 1) g.tube.corps = blanc ? cerner(bonhomme(g.pose)) : bonhomme(g.pose);
+      const eveil = a.grand ? N.mains : D.saut, naissance = a.grand ? N.saut : D.saut;
+      if (g.t >= eveil && g.t < (a.grand ? eveil + 7 : eveil + (a === nais.acteurs[nais.acteurs.length - 1] ? 6 : ENTRE))) dit = a.qui;
+      if (g.t >= naissance && !a.ne) { a.ne = true; noterNaissance(a.qui); }
+      if (a.grand) for (const [quand, visage, pose] of [[N.saut, 'surpris', 'sursaut'], [N.mains + 1.3, 'etoiles', 'fete'], [g.signe + .6, 'content', 'salut']])
+        if (g.t >= quand && nais.vu < quand) { nais.vu = quand; reagir(visage, pose); }       // le grand Phospho regarde naître le petit
+      if (!a.grand && g.t >= D.sol && !a.salue) { a.salue = true; a.qui.id === 'edmond' ? reagir('surpris', 'menton') : reagir('content', 'salut'); }
+    }
+    for (const a of nais.acteurs) if (a.p0 != null && !a.vide && !s.tubes.has(a.cabine)) { a.vide = true; cabines[a.cabine].decalage = -t; }      // parti : un nouveau Phospho commence dans son tube
+    presenter(dit);
     return s;
+  }
+  const reagir = (visage, pose) => { try { window.phospho.react(visage, pose, 2600); } catch (_) {} };
+  // Il existe maintenant pour de bon : le serveur garde sa date (habitants.json)
+  function noterNaissance(qui) {
+    if (!qui || nais.revoir) return;
+    qui.ne = Date.now() / 1000;
+    if (typeof fetch === 'function') fetch('/api/habitants/nes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: qui.id }) }).catch(() => {});
+  }
+  // Son nom en bas de l'écran, son métier, et ce qu'il ou elle veut
+  const carton = document.getElementById('lb-nom');
+  let presente = null;
+  function presenter(qui) {
+    if (qui === presente) return;
+    presente = qui; carton.hidden = !qui;
+    if (qui) { carton.children[0].textContent = qui.nom; carton.children[1].textContent = qui.metier; carton.children[2].textContent = 'Veut ' + qui.veut; }
   }
   // Tout ce qui s'ajoute à la pièce : lui, son ombre, la vapeur, la porte. Même forme que les meubles (z, place, dessin, couleurs).
   function naissanceObjets(s, WL) {
@@ -190,9 +268,11 @@
       const e = PERS / (PERS - z), k = HL * e / CH, pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
       out.push({ z: z + (devant || 0), pl: { w: pw, h: ph, x: Math.round(WL / 2 + X * U * e - pw / 2), y: Math.round(HL / 2 + (540 - Y) * U * e) - ph }, sp: reduire(g, pw, ph, w, h, clair), pal: voiler(cabPal, pxFog, v) });
     };
-    const c = nais.cabine, xc = demiPiece(WL) - 158;
-    if (s.t > N.verre && s.t < N.verre + 3.4) poser(vapeur(s.t - N.verre, 3.4, 1, 1), VW, VH, xc, 50 * CASE, c.z, 0, 60);
-    if (s.t > N.sol && s.t < N.sol + .9) poser(vapeur(s.t - N.sol, .9, .55, 4), VW, VH, s.X, -8, s.z, 0, 1);
+    for (const g of s.gens) {                              // la vapeur de chaque tube qui s'ouvre, la poussière de chaque atterrissage
+      const c = cabines[g.acteur.cabine], xc = (c.cote === 'left' ? -1 : 1) * (demiPiece(WL) - 158), P = g.acteur.grand ? N : D, dv = g.acteur.grand ? 3.4 : 1.8, k = brume(c.z);
+      if (g.t > P.verre && g.t < P.verre + dv) poser(vapeur(g.t - P.verre, dv, 1, 1 + g.acteur.cabine), VW, VH, xc, 50 * CASE, c.z, k, 50);
+      if (g.t > P.sol && g.t < P.sol + .9) poser(vapeur(g.t - P.sol, .9, .55, 4), VW, VH, g.X, -8, g.z, k, 1);
+    }
     if (s.porte > 0) {
       const m = meubles.find(q => q.nom === 'porte'), pl = placeMeuble(WL, { ...m, x: m.x + 22 }, 276, 638), sol = { w: pl.w * 4, h: 16 };
       out.push({ z: m.z + 1, pl, sp: porteOuverte(pl.w, pl.h, s.porte), pal: voiler(cabPal, pxFog, .05) });
@@ -200,10 +280,10 @@
       for (let y = 0; y < sol.h; y++) for (let x = 0; x < sol.w; x++) { const d = Math.abs(x - sol.w / 2) / (pl.w * (.5 + y / sol.h * 1.3)); if (d < 1 && s.porte * (1 - y / sol.h) * (1.1 - d * .6) > (BAY4[(y & 3) * 4 + (x & 3)] + .5) / 16) g[y * sol.w + x] = y < 5 ? F2 : F1; }
       out.push({ z: m.z + 2, pl: { ...sol, x: Math.round(pl.x + pl.w / 2 - sol.w / 2), y: pl.y + pl.h - 1 }, sp: g, pal: voiler(cabPal, pxFog, .1) });
     }
-    if (!s.dans && s.pose) {
-      const o = new Uint8Array(30 * 6); for (let y = 0; y < 6; y++) for (let x = 0; x < 30; x++) if (((x - 14.5) / 15) ** 2 + ((y - 2.5) / 3) ** 2 < 1 && (s.Y < 20 || (x + y) % 2)) o[y * 30 + x] = K;
-      poser(o, 30, 6, s.X, -10, s.z, 0, -1);
-      poser(blanc ? cerner(bonhomme(s.pose)) : bonhomme(s.pose), BW, BH, s.X, s.Y, s.z, Math.max(0, brume(s.z) - .5), 0, 1.5);          // un peu moins voilé que les murs : on le suit des yeux jusqu'au bout
+    for (const g of s.gens) if (!g.dans && g.pose) {
+      const o = new Uint8Array(30 * 6); for (let y = 0; y < 6; y++) for (let x = 0; x < 30; x++) if (((x - 14.5) / 15) ** 2 + ((y - 2.5) / 3) ** 2 < 1 && (g.Y < 20 || (x + y) % 2)) o[y * 30 + x] = K;
+      poser(o, 30, 6, g.X, -10, g.z, 0, -1);
+      poser(blanc ? cerner(bonhomme(g.pose)) : bonhomme(g.pose), BW, BH, g.X, g.Y, g.z, Math.max(0, brume(g.z) - .5), 0, 1.5);          // un peu moins voilé que les murs : on le suit des yeux jusqu'au bout
     }
     return out;
   }
@@ -211,7 +291,7 @@
   function naitre() {
     if (!open || busy || nais || still.matches) return false;
     const retour = !pixels;
-    nais = { debut: null, cabine: cabines[TUBE], retour: false, vu: 0 };
+    nais = { debut: null, ...distribution(fondateurs), retour: false, vu: 0 };
     if (retour) { setPixels(true); if (nais) nais.retour = true; }
     naisBtn.classList.toggle('lb-sel', true); rythmeDessin(); drawCabines();
     return true;
@@ -225,7 +305,8 @@
     if (!nais) return;
     camera(null);
     const n = nais; nais = null;
-    n.cabine.decalage = -(t ?? performance.now() / 1000);  // le tube est vide : un nouveau Phospho commence
+    presenter(null);
+    for (const a of n.acteurs) if (a.p0 != null && !a.vide) cabines[a.cabine].decalage = -(t ?? performance.now() / 1000);      // tube vide : un nouveau Phospho commence
     naisBtn.classList.toggle('lb-sel', false); rythmeDessin();
     if (n.retour) setPixels(false);
   }

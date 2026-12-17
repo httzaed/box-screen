@@ -316,3 +316,53 @@ test('la circulation : les véhicules font le tour de la ville, sur la même hor
   assert.ok(html.indexOf('id="vl-escal"') < html.indexOf('id="vl-trafic"') && html.indexOf('id="vl-trafic"') < html.indexOf('vl-devant'), 'la circulation entre la rue et le premier plan');
   assert.match(js, /peindrePixels\(devants\[cases\.indexOf\(cv\)\], r\.devant, W, H\)/);
 });
+
+// ── Les habitants dans la ville (ui/ville/habitants.js) ──
+const gensJs = lire('ui/ville/habitants.js'), H = (() => {
+  const el = () => ({ addEventListener() {}, style: {}, children: [] }), w = {};
+  vm.runInNewContext(gensJs, { window: w, document: { getElementById: el, createElement: el }, matchMedia: () => ({ matches: false }), Math, Date, Map, setInterval() {}, clearInterval() {} });
+  return w.villeHabitants.calcul;
+})();
+const FONDATEURS = [...lire('phospho_habitants.toml').matchAll(/id = "(\w+)"[\s\S]*?quartier = (\d)[\s\S]*?dort = \[(\d+), (\d+)\](?:\nailleurs = \[(.*)\])?/g)].map(m => ({ id: m[1], quartier: +m[2], dort: [+m[3], +m[4]],
+  ailleurs: [...(m[5] || '').matchAll(/de = (\d+), a = (\d+), quartier = (\d)/g)].map(a => ({ de: +a[1], a: +a[2], quartier: +a[3] })) }));
+
+test('habitants : chacun a ses deux endroits, et des heures qui tiennent debout', () => {
+  assert.equal(FONDATEURS.length, 12);
+  for (const f of FONDATEURS) {
+    const [a, b] = H.ENDROITS[f.id];
+    assert.ok(a >= 40 && a <= 600 && b >= 40 && b <= 600, f.id);
+    for (const x of f.ailleurs) assert.equal(H.lieuDe(f, x.de), x.quartier, f.id + ' dort quand il devrait être ailleurs');
+    assert.equal(H.lieuDe(f, f.dort[0]), null);
+  }
+  const soir = FONDATEURS.filter(f => H.lieuDe(f, 0.5) != null);
+  assert.equal(soir.length, 12, 'à minuit et demi, tout le monde est encore dehors');
+  const bilal = FONDATEURS.find(f => f.id === 'bilal');
+  assert.equal(H.lieuDe(bilal, 12.5), 6); assert.equal(H.lieuDe(bilal, 15), 1);
+});
+
+test('habitants : ils marchent sans jamais se téléporter, et restent dans leur rue', () => {
+  for (const f of FONDATEURS) for (const q of [f.quartier, ...f.ailleurs.map(a => a.quartier)]) {
+    const avec = FONDATEURS.filter(o => o.quartier === q || o === f).map(o => o.id);
+    let x = null;
+    for (let T = 0; T < H.CYCLE * 2; T += .1) {
+      const e = H.etatHabitant(f, T, q, avec);
+      if (x != null) assert.ok(Math.abs(e.x - x) < 4, `${f.id} saute à ${T.toFixed(1)} s dans le quartier ${q} (${x} puis ${e.x})`);
+      assert.ok(e.x > 20 && e.x < 620);
+      x = e.x;
+    }
+  }
+});
+
+test('habitants : au point de rencontre, un seul parle à la fois', () => {
+  const avec = FONDATEURS.filter(f => f.quartier === 6);
+  let dit = 0;
+  for (let T = 0; T < H.CYCLE; T += .25) { const n = avec.filter(f => H.etatHabitant(f, T, 6, avec.map(a => a.id)).parle).length; assert.ok(n <= 1); dit += n; }
+  assert.ok(dit > 10, 'ils discutent');
+});
+
+test("habitants : l'écran de la ville les appelle, une seule toile, et rien de leurs secrets", () => {
+  for (const appel of ['villeHabitants.placer(pos, l)', 'villeHabitants.ouvrir()', 'villeHabitants.fermer()', 'villeHabitants.fermerFiche()']) assert.ok(js.includes(appel), appel);
+  assert.ok(html.indexOf('id="vl-gens"') > html.indexOf('vl-devant'), 'devant tout le reste');
+  assert.equal(html.split('<canvas class="vl-gens"').length, 2);
+  assert.ok(!/secret|camp\b/.test(gensJs));
+});

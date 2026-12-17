@@ -8,8 +8,8 @@
     if (!cabines.length) return;
     const valo = document.body.classList.contains('valo'), t = still.matches ? 0 : performance.now() / 1000;
     const av = c => still.matches ? .62 : avancee(t, c.decalage);
-    if (pixels) { dessinerPixels(blanc ? 'blanc' : valo ? 'rouge' : 'vert', t, av); return; }
-    const theme = valo ? 'rouge' : 'vert', cleP = theme + (blanc ? ' blanc' : '');
+    if (pixels) { dessinerPixels(blanc ? 'lumiere' : valo ? 'rouge' : (document.body.dataset || {}).couleur || 'vert', t, av); return; }
+    const theme = valo ? 'rouge' : (document.body.dataset || {}).couleur || 'vert', cleP = theme + (blanc ? ' lumiere' : '');
     // Pas de photo prête pour ce thème (labo ouvert juste après le chargement, ou thème changé à l'instant) : on la prend une fois la pièce posée, pas pendant l'entrée
     if (photoTheme !== theme) { if (still.matches || performance.now() - ouvertA > 1800) photoPhospho(theme); }
     else if (photoCle !== cleP) developper(cleP);
@@ -44,7 +44,7 @@
     cabine: { W: CW, H: CH, TEINTES, dessin: cabine, teintes, balayage, avancee, CREATION, REPOS, LONG, brume, voiler, rangees, echelleDessin, tailleFaces,
       etatLisse, cabineLisse, HL, reduire, placePixels, fondPixels, couleursPixels, peindrePixels },
     mobilier: { MEUBLES, liste: mobilier, bras, brasBas, brasHaut, plafond, sol, CABLES, meubleSVG, tramer, placeMeuble },
-    sortie: { scene: sceneNaissance, bonhomme, BW, BH, N, vapeur, porteOuverte } };
+    sortie: { scene: sceneNaissance, depart: sceneDepart, dureeDepart, distribution, etatScene, PARURES, D, TUBES_DEPART, cerner, bonhomme, BW, BH, N, vapeur, porteOuverte } };
   // ── Touches ── Ctrl+Alt+L : ouvrir ou fermer (e.code : la touche L, quelle que soit la lettre que donne AltGr). E : l'éclairage. X : le style. N : une naissance.
   window.addEventListener('keydown', e => {
     if (e.repeat) return;

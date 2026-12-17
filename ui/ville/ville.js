@@ -73,7 +73,7 @@
   function dessiner() {
     const ch = window.chambre;
     if (!ch || !ch.villePrete || !ch.villePalette || !ch.villeTaille) return false;
-    const p = ch.villePhase(), k = (document.body.classList.contains('valo') ? 'valo-' : 'vert-') + p;
+    const p = ch.villePhase(), k = (document.body.classList.contains('valo') ? 'valo' : (document.body.dataset || {}).couleur || 'vert') + '-' + p;
     if (k === cle) return true;
     ph = p; pal = ch.villePalette(getComputedStyle(root));
     peindreMarches();
@@ -493,6 +493,7 @@
     trafic.style.transform = `translate3d(${-Math.round(vueTrafic(pos) * l / LARGE)}px,0,0) scale(${l / LARGE})`;
     escal.style.transform = `translate3d(${-Math.round((pos - q0) * l)}px,0,0) scale(${l / (toiles[0].width / COPIES)})`;
     placerRame();
+    if (window.villeHabitants) window.villeHabitants.placer(pos, l);      // les habitants, au premier plan (habitants.js)
     const q = quartierDe(pos);
     if (q !== ici) {
       ici = q;
@@ -656,6 +657,7 @@
     open = true; root.hidden = false;
     document.body.classList.add('ville-ici');                // Phospho passe au-dessus de la ville tout de suite
     ici = -1;
+    if (window.villeHabitants) window.villeHabitants.ouvrir();
     dessiner(); placer();
     clearInterval(timer);
     timer = setInterval(dessiner, 1000);                     // le moment de la journée ou le thème changent : on repeint
@@ -673,6 +675,7 @@
   function finish() {
     stopAnims(); cancelAnimationFrame(raf); cancelAnimationFrame(rameRaf); clearInterval(timer); clearInterval(timerDonnees);
     busy = false; open = false; root.hidden = true;
+    if (window.villeHabitants) window.villeHabitants.fermer();
     pos = cible = Math.round(cible);
     document.body.classList.remove('ville-open'); document.body.classList.remove('ville-ici');
   }
@@ -721,7 +724,7 @@
     const k = (e.key || '').toLowerCase(), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (k === 'y') { stop(); if (!e.repeat) toggle(); return; }
     if (!open || busy) return;
-    if (k === 'escape') { stop(); if (!e.repeat) hide(); }
+    if (k === 'escape') { stop(); if (!e.repeat && !(window.villeHabitants && window.villeHabitants.fermerFiche())) hide(); }      // d'abord la fiche d'un habitant
     else if (k === 'arrowright') { stop(); voisin(1); }
     else if (k === 'arrowleft') { stop(); voisin(-1); }
     else if (/^[1-8]$/.test(k)) { stop(); allerA(Number(k) - 1); }

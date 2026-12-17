@@ -1,0 +1,141 @@
+# Les 12 fondateurs de la ville de Phospho (choix de Hedi, 15 décembre). Ils sortent des tubes du labo (touche N), dans cet
+# ordre : la première fait toute la scène, les autres partent à la suite (habitants.py, ui/labo/naissance.js).
+# Ensuite : une naissance à chaque étape d'écoute (PLAN_VILLE.md, étape 8).
+#   id : sa silhouette dans ui/labo/fondateurs.js (PARURES). quartier : 0 labo, 1 artistes, 2 gare, 3 mairie, 4 arène,
+#   5 boulevard, 6 jardins, 7 chez Phospho. veut : ce qu'il ou elle veut.
+#   habitude : une phrase pour sa fiche, dans la ville (clic). dort : les heures où on ne le voit pas (de, à). ailleurs : les heures
+#   passées dans un autre quartier (de, à, quartier). Le reste du temps : son quartier. Voir ui/ville/habitants.js.
+#   camp et secret servent à l'histoire (la tour contre les jardins) : la page ne les reçoit jamais.
+
+[[fondateur]]
+id = "nour"
+nom = "Nour"
+metier = "jardinière"
+quartier = 6
+veut = "planter sur l'ancien parking de la gare"
+habitude = "Arrose la serre avant tout le monde."
+dort = [2, 7]
+ailleurs = [{ de = 15, a = 16, quartier = 2 }]
+camp = "jardins"
+
+[[fondateur]]
+id = "josette"
+nom = "Josette"
+metier = "cuisinière de la cantine"
+quartier = 6
+veut = "que personne ne paie son repas"
+habitude = "Sert deux services, et goûte tout."
+dort = [2, 6]
+camp = "jardins"
+
+[[fondateur]]
+id = "malik"
+nom = "Malik"
+metier = "conducteur du métro"
+quartier = 2
+veut = "que le métro reste gratuit"
+habitude = "Connaît chaque station par son bruit."
+dort = [2, 5]
+camp = "temoin"
+
+[[fondateur]]
+id = "sacha"
+nom = "Sacha"
+metier = "peint sur les murs"
+quartier = 5
+veut = "la pub de la tour de verre, pour en faire une fresque"
+habitude = "Peint la nuit, dort le matin."
+dort = [5, 12]
+ailleurs = [{ de = 23, a = 2, quartier = 1 }]
+camp = "jardins"
+
+[[fondateur]]
+id = "tarek"
+nom = "Tarek"
+metier = "disquaire"
+quartier = 7
+veut = "garder sa boutique"
+habitude = "Met un disque différent chaque jour."
+dort = [3, 9]
+camp = "entre"
+secret = "Verrier est son propriétaire : il a peur de parler"
+
+[[fondateur]]
+id = "rosa"
+nom = "Rosa"
+metier = "femme de ménage dans les tours"
+quartier = 1
+veut = "la semaine de 4 jours"
+habitude = "Travaille la nuit, quand les bureaux sont vides."
+dort = [9, 17]
+ailleurs = [{ de = 17, a = 19, quartier = 6 }]
+camp = "jardins"
+
+[[fondateur]]
+id = "ines"
+nom = "Inès"
+metier = "journaliste"
+quartier = 2
+veut = "la vérité, même quand elle gêne Phospho"
+habitude = "Traîne partout, note tout."
+dort = [3, 7]
+ailleurs = [{ de = 10, a = 12, quartier = 3 }, { de = 14, a = 16, quartier = 1 }, { de = 17, a = 18, quartier = 6 }, { de = 21, a = 22, quartier = 5 }]
+camp = "temoin"
+
+[[fondateur]]
+id = "bilal"
+nom = "Bilal"
+metier = "grutier"
+quartier = 1
+veut = "finir le mois"
+habitude = "Mange tous les midis à la cantine de Josette."
+dort = [2, 6]
+ailleurs = [{ de = 12, a = 14, quartier = 6 }]
+camp = "entre"
+secret = "son salaire vient du chantier de la tour, mais il mange tous les midis chez Josette"
+
+[[fondateur]]
+id = "awa"
+nom = "Awa"
+metier = "médecin"
+quartier = 3
+veut = "un cabinet dans chaque quartier"
+habitude = "Fait ses visites à pied."
+dort = [3, 7]
+ailleurs = [{ de = 9, a = 11, quartier = 7 }, { de = 16, a = 18, quartier = 6 }]
+camp = "entre"
+secret = "Verrier lui propose un local gratuit dans sa tour"
+
+[[fondateur]]
+id = "simone"
+nom = "Simone"
+metier = "retraitée des jardins"
+quartier = 6
+veut = "vendre sa maison et partir voir la mer"
+habitude = "Parle de la mer à ses plantes."
+dort = [2, 8]
+camp = "tour"
+secret = "elle aime ses voisins, mais Verrier est le seul à lui acheter sa maison"
+
+[[fondateur]]
+id = "mimi"
+nom = "Mimi"
+metier = "projectionniste à la retraite"
+quartier = 5
+veut = "rouvrir les séances de minuit"
+habitude = "Compte les chats du quartier, le sien compris."
+dort = [3, 11]
+ailleurs = [{ de = 15, a = 17, quartier = 7 }]
+camp = "temoin"
+
+[[fondateur]]
+id = "edmond"
+nom = "Edmond Verrier"
+metier = "propriétaire de la tour de verre"
+quartier = 1
+veut = "une deuxième tour, à la place des jardins"
+habitude = "Regarde les jardins depuis sa tour."
+dort = [2, 8]
+ailleurs = [{ de = 17, a = 19, quartier = 6 }]
+camp = "tour"
+secret = "Phospho l'a fabriqué, comme les autres"
