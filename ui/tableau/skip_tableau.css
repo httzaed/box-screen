@@ -18,15 +18,35 @@
 .sk-scene{position:relative;flex:1;min-height:0;overflow:hidden;border:1px solid var(--p-l1,#123021);background:radial-gradient(190px 260px at 50% 42%,color-mix(in srgb,var(--grn) 20%,transparent),transparent 78%),var(--p-ecran,#010503)}
 .sk-sol{position:absolute;left:50%;bottom:8px;width:94%;height:44px;transform:translateX(-50%);border:1px solid var(--grn);border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--grn) 30%,transparent),transparent);box-shadow:0 0 22px color-mix(in srgb,var(--grn) 45%,transparent),inset 0 0 22px color-mix(in srgb,var(--grn) 35%,transparent);opacity:.75}
 .skip-panel.sk-alerte .sk-scene{--grn:var(--amb)}
-.sk-corps{position:absolute;z-index:3;top:-104px;bottom:64px;left:50%;width:124%;transform:translateX(-50%);pointer-events:none;opacity:0;transition:opacity .9s}
+.sk-corps{position:absolute;z-index:3;top:-104px;bottom:64px;left:50%;width:124%;transform:translateX(-50%);container-type:size;pointer-events:none;opacity:0;transition:opacity .9s}
 .sk-corps.sk-la{opacity:1}
-.sk-corps canvas{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;pointer-events:none}
-.sk-souffle{position:absolute;inset:0;transform-origin:50% 100%}
+/* Sa toile fait 422 x 779 : la boîte en garde les proportions, posée sur ses pieds. Tout le reste est en % d'elle. */
+.sk-souffle{position:absolute;left:50%;bottom:0;height:min(100cqh,184.6cqw);aspect-ratio:422/779;translate:-50% 0;transform-origin:50% 100%}
+.sk-corps canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+/* Les 4 traits de l'auréole, sur leur toile : SKIP.aur ; ils tournent autour du centre de l'anneau (SKIP_ANNEAU) */
+.sk-corps .sk-arcs{left:17.773%;width:64.455%;height:34.403%;transform-origin:47.132% 46.604%}
+/* Le sol s'allume là où la pointe de son pied retombe */
+.sk-choc{position:absolute;left:43%;bottom:-1.5%;width:32%;height:6%;border-radius:50%;background:radial-gradient(closest-side,var(--grn),color-mix(in srgb,var(--grn) 30%,transparent) 45%,transparent);opacity:0}
+/* Il danse : une toile plus large (SKD : 520 pixels, depuis -48), son corps normal laisse la place, l'auréole reste */
+.sk-danse{position:absolute;top:0;left:-11.374%;width:123.223%;height:100%}
+.sk-danse[hidden]{display:none}
+.sk-danse-on>.sk-metal,.sk-danse-on>.sk-halo,.sk-danse-on>.sk-lum,.sk-danse-on>.sk-yeux{visibility:hidden}
+/* Le geste : son bras, sur une toile à part qui déborde à gauche (SKB : 352 x 277, en -80, 239) */
+.sk-bras{position:absolute;left:-18.957%;top:30.681%;width:83.412%;height:35.558%}
+/* Le fichier qu'il inspecte, en hologramme au-dessus de sa main : mêmes places que .ch-sk-fiche (chambre/skip.css), en % */
+.sk-fiche{position:absolute;left:-20.76%;top:18.21%;width:42.02%;height:25.71%}
+.sk-fiche::before{content:'';position:absolute;inset:-14% -12%;background:radial-gradient(closest-side,color-mix(in srgb,var(--p-ecran,#010503) 94%,transparent) 62%,transparent);opacity:0;transition:opacity .4s}
+.sk-fiche.ch-la::before{opacity:.92;transition:opacity 1s .8s}
+.sk-fiche i{position:absolute;left:17.6%;top:88.5%;width:64.7%;height:25%;background:linear-gradient(to top,color-mix(in srgb,var(--grn) 60%,transparent),transparent);clip-path:polygon(40% 100%,66% 100%,100% 0,0 0);opacity:0;transition:opacity .3s}
+.sk-fiche.ch-la i{opacity:.85;transition:opacity .5s 1.7s}
+.sk-fiche b{position:absolute;left:0;right:0;top:-12%;text-align:center;font:800 16px/18px Oxanium,'JetBrains Mono',sans-serif;letter-spacing:.12em;color:var(--p-ink,#eafff2);text-shadow:0 0 8px var(--grn);opacity:0;transition:opacity .3s}
+.sk-fiche.ch-la b{opacity:1;transition:opacity .4s 1.6s}
+.sk-fiche.ch-encore.ch-la::before,.sk-fiche.ch-encore.ch-la b,.sk-fiche.ch-encore.ch-la i{transition-delay:0s}
 .sk-corps.sk-eteint .sk-metal{opacity:.14}
-.sk-corps.sk-eteint .sk-aur{opacity:.12}
+.sk-corps.sk-eteint .sk-aur,.sk-corps.sk-eteint .sk-arcs{opacity:.12}
 /* Le bouton : sa silhouette, rien au-delà du cadre (les boutons de la barre du haut restent à eux) */
 .sk-prise{position:absolute;inset:0 14px 52px;padding:0;margin:0;z-index:5;border:0;background:none;cursor:pointer}
 .sk-prise:focus-visible{outline:2px solid var(--grn);outline-offset:-4px}
 @media(min-width:1101px) and (max-height:980px){.case-duo{gap:12px}.case-duo>.pnl{padding:12px}.sk-corps{top:-88px;bottom:62px}}
 @media(max-width:1100px){.case-duo .case-stage{height:auto;min-height:360px}.sk-corps{top:8px;width:100%}}
-@media(prefers-reduced-motion:reduce){.sk-corps{transition:none}}
+@media(prefers-reduced-motion:reduce){.sk-corps,.sk-fiche::before,.sk-fiche i,.sk-fiche b{transition:none}}

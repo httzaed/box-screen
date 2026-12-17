@@ -4,6 +4,7 @@
   // Skip balaie sa main devant lui (skip_geste.js) : les caractères s'allument dans son sillage. Puis l'objet se balance au-dessus de
   // sa paume pendant qu'une ligne de lumière le lit.
   // Propre : il se défait vers le haut. Louche : il passe à la couleur d'alerte, il saute, puis il disparaît.
+  // Le dashboard a le sien (skHolo, prêté par skipCalcul) : panneau 05, ui/tableau/skip_tableau.js.
   // skipFiche(objet, fin) est appelé par skip_garde.js ; skipFicheTour(t) par skipVit (skip.js), à 15 images par seconde,
   // seulement quand il y a quelque chose à montrer. Test : node --test test_phosphor_skip_garde.cjs
   const SKF = { C: 34, L: 32, CW: 5, CH: 6, MX: 44, MY: 52, PAS: 66, PART: 1100, LOUCHE: 1700, RAMPE: ' .:-=+*#%@' };
@@ -75,40 +76,7 @@
   skFiche.className = 'ch-sk-fiche'; skFiche.setAttribute('aria-hidden', 'true');
   skFiche.innerHTML = '<i></i><canvas></canvas><b></b>';
   skPlan.appendChild(skFiche);
-  const [, skFCv, skFNom] = skFiche.children;
-  const skF = { g: null, suivant: null, phase: '', quoi: 'leve', t: 0, pasA: 0, vide: true, encre: null, cle: '' };
   const skHasard = (i, n) => { const v = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); };
-  // Les caractères, dessinés une fois par couleur : une ligne à la couleur du thème (avec sa lueur), une ligne presque blanche
-  function skEncre() {
-    const cle = skCle + skF.phase.slice(0, 6), K = 2;
-    if (skF.encre && skF.cle === cle) return skF.encre;
-    const { CW, CH, RAMPE } = SKF, cv = document.createElement('canvas'), st = getComputedStyle(root), l = (CW + 4) * K, h = (CH + 4) * K;
-    cv.width = l * RAMPE.length; cv.height = h * 2;
-    const cx = cv.getContext('2d'), sig = st.getPropertyValue(skF.phase === 'louche' ? '--amb' : '--sig').trim();
-    cx.font = `700 ${(CH + 1.5) * K}px "JetBrains Mono",monospace`; cx.textBaseline = 'middle'; cx.textAlign = 'center';
-    [sig, st.getPropertyValue('--ink').trim()].forEach((coul, r) => {
-      cx.fillStyle = coul; cx.shadowColor = sig; cx.shadowBlur = 3 * K;
-      for (let i = 1; i < RAMPE.length; i++) cx.fillText(RAMPE[i], (i + .5) * l, (r + .5) * h);
-    });
-    skF.cle = cle; skF.encre = { cv, l, h, K };
-    return skF.encre;
-  }
-  // Un nouvel objet, ou plus rien (fin : comment ça s'est fini, « louche » pour une menace)
-  function skipFiche(objet, fin) {
-    const now = performance.now();
-    if (objet) {
-      const g = skDessin(skFamille(objet)), nom = objet === 'dossier' ? 'TOUT' : objet === 'fichier' ? '???' : objet.toUpperCase();
-      const encore = skF.g && (skF.phase === 'la' || skF.phase === 'nait');       // il en tient déjà un : il rebalaie
-      if (encore) { skF.quoi = 'encore'; skF.suivant = { g, nom }; } else { skF.quoi = 'leve'; skF.suivant = null; skF.g = g; skFNom.textContent = nom; }
-      skF.phase = 'nait'; skF.t = now; skFiche.classList.toggle('ch-encore', !!encore);
-      skFiche.classList.add('ch-la'); skipGeste(skF.quoi);
-      return;
-    }
-    if (!skF.g || skF.phase === 'part' || skF.phase === 'louche') return;
-    skF.phase = fin === 'louche' ? 'louche' : 'part'; skF.t = now;
-    skFiche.classList.remove('ch-la');
-    setTimeout(() => { if (skF.phase !== 'nait' && skF.phase !== 'la') skipGeste('baisse'); }, skF.phase === 'louche' ? 650 : 260);
-  }
   // Où en est l'hologramme, e ms après le début de la phase : { tour, ligne (lue, en cases), main (où en est
   // la main, en colonnes : ce qui est à sa droite est allumé), fini }
   function skFEtat(phase, e, calme, quoi = 'leve') {
@@ -122,31 +90,74 @@
     if (phase === 'louche') return { tour: balance(e), saute: !calme, ligne: -9, fini: e >= SKF.LOUCHE };
     return { tour: balance(e + SKB.REVELE), ligne: calme ? -9 : (e / 1500 % 1) * (SKF.L + 6) - 3, fini: false };
   }
-  function skipFicheTour(t) {
-    if (!skF.g) return;
-    if (t - skF.pasA < SKF.PAS) return;
-    skF.pasA = t;
-    const { C, L, CW, CH, RAMPE } = SKF, e = Math.max(0, t - skF.t), s = skFEtat(skF.phase, e, still.matches, skF.quoi), cx = skFCv.getContext('2d');
-    if (s.fini) {
-      if (skF.phase === 'nait') { skF.phase = 'la'; skF.t = t; }
-      else { skF.g = null; skF.phase = ''; cx.clearRect(0, 0, skFCv.width, skFCv.height); return; }
+  // Un hologramme, dans « el » (<i>, <canvas>, <b>) : celui de la chambre (skF) et celui du dashboard (ui/tableau/skip_tableau.js).
+  // geste(quoi) : le bras à lancer ; couleurs(louche) : { cle, sig, encre } ; calme() : mouvements réduits.
+  function skHolo(el, geste, couleurs, calme) {
+    const [, cv, mot] = el.children, F = { g: null, suivant: null, phase: '', quoi: 'leve', t: 0, pasA: 0, encre: null, cle: '' };
+    // Les caractères, dessinés une fois par couleur : une ligne à la couleur du thème (avec sa lueur), une ligne presque blanche
+    function encre() {
+      const o = couleurs(F.phase === 'louche'), cle = o.cle + F.phase.slice(0, 6), K = 2;
+      if (F.encre && F.cle === cle) return F.encre;
+      const { CW, CH, RAMPE } = SKF, im = document.createElement('canvas'), l = (CW + 4) * K, h = (CH + 4) * K;
+      im.width = l * RAMPE.length; im.height = h * 2;
+      const cx = im.getContext('2d');
+      cx.font = `700 ${(CH + 1.5) * K}px "JetBrains Mono",monospace`; cx.textBaseline = 'middle'; cx.textAlign = 'center';
+      [o.sig, o.encre].forEach((coul, r) => {
+        cx.fillStyle = coul; cx.shadowColor = o.sig; cx.shadowBlur = 3 * K;
+        for (let i = 1; i < RAMPE.length; i++) cx.fillText(RAMPE[i], (i + .5) * l, (r + .5) * h);
+      });
+      F.cle = cle; F.encre = { cv: im, l, h, K };
+      return F.encre;
     }
-    if (skF.suivant && !s.efface) { skF.g = skF.suivant.g; skFNom.textContent = skF.suivant.nom; skF.suivant = null; }
-    const a = skEncre(), K = a.K, n = Math.floor(t / SKF.PAS);
-    if (skFCv.width !== C * CW * K) { skFCv.width = C * CW * K; skFCv.height = L * CH * K; }
-    cx.clearRect(0, 0, skFCv.width, skFCv.height);
-    const v = skTourne(skF.g, s.tour), panne = skHasard(n, 7) < .05 ? .6 : 1;
-    for (let j = 0; j < L; j++) {
-      const saut = s.saute && skHasard(j, n >> 1) < .3 ? Math.round((skHasard(j, n) - .5) * 9) : 0;
-      for (let i = 0; i < C; i++) {
-        let f = v[j * C + i], y = j, hasard = skHasard(j * C + i, 3);
-        if (!f) continue;
-        let k = Math.max(1, Math.min(9, Math.round(f * 9))), blanc = Math.abs(j - s.ligne) < 1.3;
-        if (s.main !== undefined) { const d = i - s.main - 3 * hasard; if (d < 0) continue; if (d < 3) { k = 1 + Math.floor(skHasard(i + j, n) * 9); blanc = true; } }
-        if (s.part) { if (hasard < s.part * 1.15) continue; y -= s.part * (3 + 12 * hasard); }
-        cx.globalAlpha = Math.min(1, (.3 + .75 * f) * (blanc ? 1 : panne) * (s.saute ? 1 - .7 * Math.max(0, e / SKF.LOUCHE - .6) / .4 : 1));
-        cx.drawImage(a.cv, k * a.l, blanc ? a.h : 0, a.l, a.h, ((i + saut) * CW - 2) * K, (y * CH - 2) * K, a.l, a.h);
+    // Un nouvel objet, ou plus rien (fin : comment ça s'est fini, « louche » pour une menace)
+    F.dit = (objet, fin) => {
+      const now = performance.now();
+      if (objet) {
+        const g = skDessin(skFamille(objet)), nom = objet === 'dossier' ? 'TOUT' : objet === 'fichier' ? '???' : objet.toUpperCase();
+        const encore = F.g && (F.phase === 'la' || F.phase === 'nait');           // il en tient déjà un : il rebalaie
+        if (encore) { F.quoi = 'encore'; F.suivant = { g, nom }; } else { F.quoi = 'leve'; F.suivant = null; F.g = g; mot.textContent = nom; }
+        F.phase = 'nait'; F.t = now; el.classList.toggle('ch-encore', !!encore);
+        el.classList.add('ch-la'); geste(F.quoi);
+        return;
       }
-    }
-    cx.globalAlpha = 1;
+      if (!F.g || F.phase === 'part' || F.phase === 'louche') return;
+      F.phase = fin === 'louche' ? 'louche' : 'part'; F.t = now;
+      el.classList.remove('ch-la');
+      setTimeout(() => { if (F.phase !== 'nait' && F.phase !== 'la') geste('baisse'); }, F.phase === 'louche' ? 650 : 260);
+    };
+    F.tour = t => {
+      if (!F.g) return;
+      if (t - F.pasA < SKF.PAS) return;
+      F.pasA = t;
+      const { C, L, CW, CH, RAMPE } = SKF, e = Math.max(0, t - F.t), s = skFEtat(F.phase, e, calme(), F.quoi), cx = cv.getContext('2d');
+      if (s.fini) {
+        if (F.phase === 'nait') { F.phase = 'la'; F.t = t; }
+        else { F.g = null; F.phase = ''; cx.clearRect(0, 0, cv.width, cv.height); return; }
+      }
+      if (F.suivant && !s.efface) { F.g = F.suivant.g; mot.textContent = F.suivant.nom; F.suivant = null; }
+      const a = encre(), K = a.K, n = Math.floor(t / SKF.PAS);
+      if (cv.width !== C * CW * K) { cv.width = C * CW * K; cv.height = L * CH * K; }
+      cx.clearRect(0, 0, cv.width, cv.height);
+      const v = skTourne(F.g, s.tour), panne = skHasard(n, 7) < .05 ? .6 : 1;
+      for (let j = 0; j < L; j++) {
+        const saut = s.saute && skHasard(j, n >> 1) < .3 ? Math.round((skHasard(j, n) - .5) * 9) : 0;
+        for (let i = 0; i < C; i++) {
+          let f = v[j * C + i], y = j, hasard = skHasard(j * C + i, 3);
+          if (!f) continue;
+          let k = Math.max(1, Math.min(9, Math.round(f * 9))), blanc = Math.abs(j - s.ligne) < 1.3;
+          if (s.main !== undefined) { const d = i - s.main - 3 * hasard; if (d < 0) continue; if (d < 3) { k = 1 + Math.floor(skHasard(i + j, n) * 9); blanc = true; } }
+          if (s.part) { if (hasard < s.part * 1.15) continue; y -= s.part * (3 + 12 * hasard); }
+          cx.globalAlpha = Math.min(1, (.3 + .75 * f) * (blanc ? 1 : panne) * (s.saute ? 1 - .7 * Math.max(0, e / SKF.LOUCHE - .6) / .4 : 1));
+          cx.drawImage(a.cv, k * a.l, blanc ? a.h : 0, a.l, a.h, ((i + saut) * CW - 2) * K, (y * CH - 2) * K, a.l, a.h);
+        }
+      }
+      cx.globalAlpha = 1;
+    };
+    return F;
   }
+  function skipFicheTour(t) { skF.tour(t); }
+  const skF = skHolo(skFiche, skipGeste, louche => {
+    const st = getComputedStyle(root);
+    return { cle: skCle, sig: st.getPropertyValue(louche ? '--amb' : '--sig').trim(), encre: st.getPropertyValue('--ink').trim() };
+  }, () => still.matches);
+  const skipFiche = (objet, fin) => skF.dit(objet, fin);
