@@ -461,6 +461,61 @@ def _rappel_lancer(ctx):
     return {"duree": _secondes(secondes), "rappel": rappel_dit(texte, forme)}
 
 
+# ── Surveillance (« préviens-moi quand mon rendu est fini », phospho_surveille.py) ──
+
+def _surveiller(ctx):
+    import phospho_surveille
+    ok, phrase = phospho_surveille.ajouter(ctx.text)
+    return {"phrase": phrase} if ok else {ECHEC: True, "phrase": phrase}
+
+
+def _surveiller_quoi(_ctx):
+    import phospho_surveille
+    return {"phrase": phospho_surveille.quoi()}
+
+
+def _surveiller_stop(_ctx):
+    import phospho_surveille
+    return {"phrase": phospho_surveille.arreter()}
+
+
+def _leds(ctx):
+    """« Mets les LED en blanc » (phospho_leds.py)."""
+    import phospho_leds
+    ok, phrase = phospho_leds.regler(ctx.text)
+    return {"phrase": phrase} if ok else {ECHEC: True, "phrase": phrase}
+
+
+def _regarder_ecran(ctx):
+    """« Phospho, c'est quoi ça ? » : il regarde l'écran (phospho_ecran.py). La vraie réponse arrive après."""
+    import phospho_ecran
+    pourquoi = phospho_ecran.demande(ctx.text)
+    return {ECHEC: True, "pourquoi": pourquoi} if pourquoi else {}
+
+
+def _fenetres(_ctx):
+    """« Quelles fenêtres sont ouvertes ? » (phospho_fenetres.py)."""
+    import phospho_fenetres
+    return {"phrase": phospho_fenetres.dire()}
+
+
+def _ouvrir_source(_ctx):
+    """« Ouvre la source » : la page de sa dernière recherche (phospho_internet.py)."""
+    import phospho_internet
+    ok, phrase = phospho_internet.ouvrir_source()
+    return {"phrase": phrase} if ok else {ECHEC: True, "phrase": phrase}
+
+
+def _phrase_de(module, fonction, avec_texte=True):
+    """Une action dont le module fabrique la phrase : (vrai, phrase), ou (faux, pourquoi pas)."""
+    def action(ctx):
+        import importlib
+        f = getattr(importlib.import_module(module), fonction)
+        ok, phrase = f(ctx.text) if avec_texte else f()
+        return {"phrase": phrase} if ok else {ECHEC: True, "phrase": phrase}
+    return action
+
+
 # ── Actions ─────────────────────────────────────────────────────────────────
 
 def _paroles_on(ctx):
@@ -710,6 +765,16 @@ ACTIONS = {
     "volume_appli": (_volume_appli, {"appli", "fait", "pourquoi"}),
     "menage_regarder": (_menage_regarder, {"pourquoi"}),
     "rappel_lancer": (_rappel_lancer, {"duree", "rappel", "pourquoi"}),
+    "leds": (_leds, {"phrase"}),
+    "regarder_ecran": (_regarder_ecran, {"pourquoi"}),
+    "fenetres": (_fenetres, {"phrase"}),
+    "ouvrir_source": (_ouvrir_source, {"phrase"}),
+    "meteo": (_phrase_de("phospho_meteo", "dire"), {"phrase"}),
+    "mission": (_phrase_de("phospho_missions", "lancer"), {"phrase"}),
+    "dossier": (_phrase_de("phospho_missions", "montrer", False), {"phrase"}),
+    "surveiller": (_surveiller, {"phrase"}),
+    "surveiller_quoi": (_surveiller_quoi, {"phrase"}),
+    "surveiller_stop": (_surveiller_stop, {"phrase"}),
 }
 
 ECHEC = "_echec"                 # une source ou une action renvoie {ECHEC: True} → la réponse « sinon »

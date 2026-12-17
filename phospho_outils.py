@@ -5,6 +5,8 @@ Trois outils en lecture seule et sans réseau :
   - musique : l'historique d'écoute (listening_history.jsonl, les mêmes écoutes que le Wrapped) ;
   - matchs  : l'historique Valorant (valorant_history.json) ;
   - pc      : l'état du PC maintenant (pc_health).
+Un outil qui va sur internet :
+  - internet : une recherche web (phospho_internet.py), avec une limite par jour. Pas proposé s'il est coupé (`outils()`).
 Et trois outils qui agissent :
   - jouer   : lance sur YouTube un morceau que Hedi a déjà écouté (phospho_dj.py), quand la commande
               « mets du… » n'a pas été reconnue telle quelle (« Mais du Theodora ») ;
@@ -17,6 +19,7 @@ Un outil ne lève jamais : en cas de souci il renvoie {"erreur": ...}, et Claude
 import datetime as _dt
 import difflib
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -95,7 +98,28 @@ TOOLS = [
      "description": "L'état du PC de Hedi maintenant : processeur, carte graphique, températures, mémoire, et les "
                     "programmes qui consomment le plus. À utiliser s'il demande si son PC chauffe ou rame.",
      "input_schema": {"type": "object", "properties": {}}},
+    {"name": "internet",
+     "description": "Cherche sur le web et renvoie un résumé avec ses sources. Chaque recherche coûte de l'argent à Hedi : "
+                    "appelle-le s'il te demande de chercher, ou si la bonne réponse a pu changer récemment (actualité, "
+                    "date de sortie, prix, résultat, qui occupe un poste). Jamais pour ce que tu sais déjà "
+                    "(histoire, définitions, personnes mortes) ni pour ses données à lui. Une fois par question. Pour la météo, "
+                    "gratuite ici : « météo à <ville> <jour> ».",
+     "input_schema": {"type": "object", "properties": {
+         "question": {"type": "string", "description": "La recherche, complète et sans « ça » ni « il » : reprends le sujet "
+                                                       "de la conversation. N'y mets rien de privé sur Hedi."}},
+         "required": ["question"]}},
 ]
+
+
+def outils():
+    """Les outils à proposer à Claude maintenant : sans « internet » s'il est coupé dans les réglages."""
+    try:
+        import phospho_llm
+        if phospho_llm.settings().get("internet"):
+            return TOOLS
+    except Exception:
+        pass
+    return [t for t in TOOLS if t["name"] != "internet"]
 
 
 def _fold(text):
@@ -356,6 +380,16 @@ def volume(appli=None, action=None, niveau=None):
     return {k: v for k, v in result.items() if k in ("appli", "volume", "muet", "erreur", "applis possibles")}
 
 
+def internet(question=None):
+    import phospho_internet
+    import phospho_reponses
+    if re.search(r"\b(meteo|quel temps)\b", phospho_reponses.words(question)):      # gratuit, et plus sûr que des sites
+        import phospho_meteo
+        ok, phrase = phospho_meteo.dire(question)
+        return {"trouvé" if ok else "erreur": phrase}
+    return phospho_internet.chercher(question)
+
+
 # ── Appel ────────────────────────────────────────────────────────────────────
 
 _RUN = {"musique": (musique, ("jours", "artiste", "titre")),
@@ -363,7 +397,8 @@ _RUN = {"musique": (musique, ("jours", "artiste", "titre")),
         "jouer": (jouer, ("quoi",)),
         "ouvrir": (ouvrir, ("appli",)),
         "volume": (volume, ("appli", "action", "niveau")),
-        "pc": (pc, ())}
+        "pc": (pc, ()),
+        "internet": (internet, ("question",))}
 
 
 def run(name, data):

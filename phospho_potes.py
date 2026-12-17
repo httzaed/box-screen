@@ -299,10 +299,21 @@ def _apres(now, data):
 # ── La pudeur ─────────────────────────────────────────────────────────────────
 
 def invite(now=None):
-    """Quelqu'un d'autre que Hedi est devant l'écran (vu il y a moins d'une minute) : Phospho reste discret."""
+    """Quelqu'un d'autre que Hedi est là (vu il y a moins d'une minute, ou entendu il y a moins de 3) : Phospho reste discret."""
     now = time.time() if now is None else now
     with _lock:
-        return _e["autres_vu"] is not None and now - _e["autres_vu"] <= GARDE
+        if _e["autres_vu"] is not None and now - _e["autres_vu"] <= GARDE:
+            return True
+    return _voix("invite", now) is True
+
+
+def _voix(quoi, now):
+    """Ce que dit la reconnaissance des voix (phospho_qui.py) : invite() ou nom()."""
+    try:
+        import phospho_qui
+        return getattr(phospho_qui, quoi)(now)
+    except Exception:
+        return None
 
 
 def retenir(quoi):
@@ -326,6 +337,9 @@ def pour_prompt(now=None):
     if not invite(now):
         return ""
     noms, inconnus = presents(now)
+    voix = _voix("nom", now)                            # un pote reconnu à la voix, pas vu par la caméra
+    if voix and voix not in ("Hedi", "un invité", *noms):
+        noms, inconnus = noms + [voix], max(0, inconnus - 1)
     gens = noms + (["quelqu'un que tu ne connais pas"] if inconnus == 1 else
                    [f"{inconnus} personnes que tu ne connais pas"] if inconnus else [])
     return "Avec Hedi devant l'écran en ce moment : " + (", ".join(gens) or "quelqu'un d'autre") + "."
@@ -385,6 +399,11 @@ def oublier(n):
         return None
     _ecrire(data)
     _effacer_fichier(n)
+    try:
+        import phospho_qui
+        phospho_qui.effacer(n)                          # sa voix aussi
+    except Exception:
+        pass
     with _lock:
         _e["presents"].pop(str(n), None)
     print(f"[POTES] oublié : {p['prenom']} (n° {n})", flush=True)
@@ -451,6 +470,12 @@ def entendu(texte, now=None):
                 prenom = oublier(n)
                 return phrase("oublie", prenom=prenom)
     return None
+
+
+def prenoms(ids):
+    """Les prénoms de ces numéros de potes (pour la console, phospho_vue) ; un numéro inconnu est ignoré."""
+    data = charger()
+    return [data["potes"][n]["prenom"] for n in dict.fromkeys(str(i) for i in ids) if n in data["potes"]]
 
 
 def liste():

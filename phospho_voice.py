@@ -30,7 +30,7 @@ SUITE_SECONDS = (2, 15)          # durée permise pour la fenêtre de réponse
 # Après ces commandes, pas de fenêtre de réponse : elles n'appellent pas de suite
 SUITE_SANS = {"cache_toi", "bonne_nuit", "suivant", "precedent", "pause", "lecture", "volume_plus", "volume_moins",
               "paroles_on", "paroles_off", "traduction_on", "traduction_off", "minuteur_annuler", "oui_vas_y",
-              "blind_test", "classement"}
+              "blind_test", "classement", "regarder_ecran"}
 try:
     settings = {**defaults, **json.loads(FILE.read_text(encoding="utf-8"))}
 except (OSError, ValueError):
@@ -67,6 +67,7 @@ follow = {"ticket": None}        # la demande en cours vient de la fenêtre de r
 # même si la manche s'est finie pendant qu'il écoutait (9 décembre : des « C'est parti » inventés par Whisper
 # sur la musique partaient chez Claude entre deux manches).
 quiz = {"ticket": None}
+coupe = {"ticket": None}         # la demande que Hedi vient d'arrêter d'un clic : pas de fenêtre de réponse derrière
 
 
 # Une seule lecture à la fois. L'identifiant protège la lecture courante d'un ancien arrêt.
@@ -177,6 +178,15 @@ def announce(text, *, expires_at=None, humeur=None):
         return True
 
 
+def _invite():
+    """Quelqu'un d'autre que Hedi est devant l'écran (phospho_potes)."""
+    try:
+        import phospho_potes
+        return bool(phospho_potes.invite())
+    except Exception:
+        return False
+
+
 def _warm_llm():
     """Prépare Ollama pendant que Hedi parle, au cas où la question demanderait une réponse libre."""
     try:
@@ -193,6 +203,24 @@ def reset(message=""):
         phospho_memory.finish_exchange(ticket)
     ticket, phase, note = None, "repos", message
     hide_after_reply = False
+
+
+def couper():
+    """Un clic sur Phospho pendant une conversation : il arrête tout (écoute, réflexion ou voix), sans rouvrir le
+    micro. Renvoie False s'il n'y a rien à arrêter. Pendant le blind test, le micro reste au jeu.
+    Le worker s'en rend compte seul : son prochain « check » lui dit que la demande n'existe plus."""
+    with lock:
+        if not valid() or ticket == quiz["ticket"]:
+            return False
+        stopped, hide = ticket, hide_after_reply
+        coupe["ticket"] = stopped
+        reset()
+        import phospho_memory
+        phospho_memory.couper_bulle(stopped)
+        if hide:                                        # « cache-toi » : il se cache quand même
+            configure({"hidden": True})
+        lock.notify_all()
+        return True
 
 
 def occupe():
@@ -328,6 +356,9 @@ def command(action, body, read_music):
             lock.notify_all()
             _warm_llm()
             return {"id": ticket}
+        if action == "done" and coupe["ticket"] and body.get("id") == coupe["ticket"]:
+            coupe["ticket"] = None
+            return {"coupe": True}                      # arrêtée d'un clic : le worker n'ouvre pas la fenêtre de réponse
         if not valid() or body.get("id") != ticket:
             return {}
         if action == "check":
@@ -339,7 +370,8 @@ def command(action, body, read_music):
             # La réponse peut passer par le modèle local (quelques secondes) : on libère le verrou pendant
             # ce temps pour que le dashboard puisse continuer à lire l'état.
             asked = ticket
-            text = nom_phospho(str(body.get("text", ""))[:400])
+            text = noms_entendus(nom_phospho(str(body.get("text", ""))[:400]))
+            qui = _qui_parle(body)
             import blindtest
             if asked == quiz["ticket"] or blindtest.ecoute():
                 # Blind test : la phrase est une réponse (artiste, titre). Juste : il réagit. Sinon : il se tait.
@@ -404,13 +436,14 @@ def command(action, body, read_music):
             if not blush:
                 if display and _words(text):
                     import phospho_conversation
-                    phospho_conversation.add(text, display, route["last"])
+                    phospho_conversation.add(text, display, route["last"], invite=_invite())
                 if display and _words(text) and route["last"] in ("commande", "claude", "local", "ollama") and not hide_after_reply:
                     phospho_memory.speak_exchange(display, question=text, music=music, ticket=asked,
                                                   spoken=spoken, label=label)
                 else:
                     phospho_memory.speak(display, label=label, voice_ticket=asked if spoken else None)
-            phase, deadline = "réponse", time.monotonic() + 45
+            # Une vraie question a une réponse plus longue : le temps de la dire en entier
+            phase, deadline = "réponse", time.monotonic() + max(45, 25 + len(display) / 8)
             # La fenêtre de réponse s'ouvre après une vraie réponse, pas après une commande sans suite
             window = (settings["suite"] and not blush and bool(display) and not hide_after_reply
                       and route["last"] in ("commande", "claude", "local", "ollama") and route.get("question") not in SUITE_SANS)
@@ -424,7 +457,7 @@ def command(action, body, read_music):
                 speech = avec_humeur(reply, metadata.get("humeur"))   # champ humeur de phospho_reponses.toml
             return {**settings, "text": display, "speech_text": speech, "voie": route["last"],
                     "spoken": spoken, "suite": settings["suite_s"] if window else 0,
-                    "journal": journal_on(), "length_scale": phospho_humeur.voice_speed()}
+                    "journal": journal_on(), "length_scale": phospho_humeur.voice_speed(), "qui": qui}
         if action == "done":
             if body.get("faux") is True:
                 _wake_day()
@@ -459,6 +492,27 @@ def nom_phospho(text):
     return NOM_PHOSPHO.sub("Phospho", text)
 
 
+def _qui_parle(body):
+    """Qui vient de parler, d'après la signature de sa voix (phospho_qui.py). Pour le journal : « hedi 0.62 »."""
+    try:
+        import phospho_qui
+        r = phospho_qui.phrase(body.get("empreinte"), body.get("parole"))
+        return f"{r.get('prenom') or r['qui'] or 'pas sûr'} {r['hedi']}" if r["hedi"] is not None else None
+    except Exception as exc:
+        print(f"[VOIX] {type(exc).__name__}: {exc}", flush=True)
+        return None
+
+
+def noms_entendus(text):
+    """Les autres noms que Whisper écrit mal (« Eddy », « Bolo »…, phospho_noms.py)."""
+    try:
+        import phospho_noms
+        return phospho_noms.corriger(text)
+    except Exception as exc:
+        print(f"[Voix] noms non corrigés ({type(exc).__name__}: {exc})", flush=True)
+        return text
+
+
 def _words(text):
     words = unicodedata.normalize("NFKD", text.lower())
     words = "".join(char for char in words if not unicodedata.combining(char))
@@ -476,6 +530,15 @@ def answer(text, read_music, *, metadata=None, suite=False):
         route["last"] = "suite (rien entendu)" if suite else "rien entendu"
         return None if suite else general["rien_entendu"]
     try:
+        import phospho_qui                     # « retiens ma voix, c'est Cass », « oublie ma voix »
+        voix = phospho_qui.entendu(text)
+    except Exception as exc:
+        print(f"[VOIX] {type(exc).__name__}: {exc}", flush=True)
+        voix = None
+    if voix:
+        route.update(last="commande", question="voix")
+        return voix
+    try:
         import phospho_potes                   # « je m'appelle », « oublie-moi », « tu me reconnais ? »
         potes = phospho_potes.entendu(text)
     except Exception as exc:
@@ -486,6 +549,24 @@ def answer(text, read_music, *, metadata=None, suite=False):
         if metadata is not None:
             metadata["humeur"] = "excite"
         return potes
+    try:
+        import phospho_carnet                  # « retiens que », « tu sais quoi sur moi ? », « oublie ça »
+        carnet = phospho_carnet.entendu(text)
+    except Exception as exc:
+        print(f"[CARNET] {type(exc).__name__}: {exc}", flush=True)
+        carnet = None
+    if carnet:
+        route.update(last="commande", question="carnet")
+        return carnet
+    try:
+        import phospho_ordres                  # « quand je dis mode montage, ouvre DaVinci », puis « mode montage »
+        ordre = phospho_ordres.entendu(text, read_music, en_partie=_in_game())
+    except Exception as exc:
+        print(f"[ORDRES] {type(exc).__name__}: {exc}", flush=True)
+        ordre = None
+    if ordre:
+        route.update(last="commande", question="ordre")
+        return ordre
     found = phospho_reponses.match(text)
     in_game = _in_game()
     if "genesis" in _words(text).split():

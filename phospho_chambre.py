@@ -264,7 +264,7 @@ def snapshot():
                 print(f"[PHOSPHO] Chambre non sauvegardée ({type(exc).__name__}).", flush=True)
         return {**view(data, clutches(_load(VALO)), last_liked(_load(MEMORY))), **extras(), "vie": vie(),
                 "blindtest": _carnet(), "disques_or": _disques_or(), "bazar": _bazar(),
-                "figurine": _figurine()}
+                "figurine": _figurine(), "dossiers": _dossiers()}
 
 
 def _carnet():
@@ -276,6 +276,16 @@ def _carnet():
     except Exception as exc:
         print(f"[PHOSPHO] carnet du blind test illisible ({type(exc).__name__})", flush=True)
         return None
+
+
+def _dossiers():
+    """Les dossiers de ses missions (phospho_missions.py), sur la table basse."""
+    try:
+        import phospho_missions
+        return phospho_missions.pour_la_chambre()
+    except Exception as exc:
+        print(f"[PHOSPHO] dossiers illisibles ({type(exc).__name__})", flush=True)
+        return []
 
 
 def _bazar():

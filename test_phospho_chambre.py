@@ -144,7 +144,7 @@ class SnapshotTest(unittest.TestCase):
         result, saved = self._run({"GOUTS": "{pas du json", "VALO": "[]"})
         self.assertEqual(result, {"disques": [], "trophee": None, "cadre": None,
                                   "aquarium": [], "capsule": None, "avis": None, "vie": None,
-                                  "blindtest": None, "disques_or": [], "bazar": {"niveau": 0}, "figurine": None})
+                                  "blindtest": None, "disques_or": [], "bazar": {"niveau": 0}, "figurine": None, "dossiers": []})
         self.assertIsNone(saved)
 
     def test_snapshot_carnet_du_blind_test_et_disques_d_or(self):

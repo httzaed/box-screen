@@ -163,6 +163,15 @@ def _menage_a_dire(now):
         return False
 
 
+def _projet_a_demander(now):
+    """Vrai si Phospho veut des nouvelles d'un projet que Hedi lui a raconté (phospho_carnet.py)."""
+    try:
+        import phospho_carnet
+        return phospho_carnet.a_demander(now)
+    except Exception:
+        return False
+
+
 def _retour_waiting(now):
     """Vrai si la phrase du retour de Hedi (phospho_vie) n'a pas encore été dite."""
     try:
@@ -378,12 +387,14 @@ class Companion:
         menage_vu = (not briefing and now - self.calm_checked >= 3 and now - self.last_offer >= OFFER_GAP
                      and _menage_a_dire(now))
         carte = not briefing and now - self.calm_checked >= 3 and _carte_a_dire(now)
+        projet = (not briefing and now - self.calm_checked >= 3 and now - self.last_offer >= OFFER_GAP
+                  and _projet_a_demander(now))
         if _pas_seul():
             # La pudeur (phospho_potes) : devant ses invités, ni briefing, ni ménage, ni classement, ni son oublié
             if briefing or menage_vu:
                 _retenir("menage" if menage_vu else "ecoutes")
-            briefing = pause = classement = menage_vu = False
-        if (not (briefing or pause or concert or classement or chantier or menage_vu or carte) or now < self.until
+            briefing = pause = classement = menage_vu = projet = False
+        if (not (briefing or pause or concert or classement or chantier or menage_vu or carte or projet) or now < self.until
                 or now - self.calm_checked < 3
                 or (self.voice_reply and now < self.voice_reply["until"]) or self.likeable(now)):
             return
@@ -433,6 +444,8 @@ class Companion:
             return
         if menage_vu and self.menage(now):
             return
+        if projet and self.projet(now):
+            return
         if pause and self.current in self.names:   # la pause suit un vrai morceau, pas une vidéo
             self.offer_track(now, day)
 
@@ -454,6 +467,21 @@ class Companion:
             phospho_voice.announce(texte, humeur="calme")
         except Exception:
             pass
+        return True
+
+    def projet(self, now):
+        """Il demande où en est un projet que Hedi lui a raconté (phospho_carnet). Vrai s'il a parlé."""
+        try:
+            import phospho_carnet
+            texte = phospho_carnet.demander(now)
+        except Exception as exc:
+            print(f"[PHOSPHO] carnet indisponible ({type(exc).__name__})", flush=True)
+            return False
+        if not texte:
+            return False
+        self.say(texte, now, "content", seconds=OFFER_BUBBLE)
+        _dire_haut(texte, "calme")
+        self.last_offer = now
         return True
 
     def menage(self, now):
@@ -756,9 +784,9 @@ def _get_companion():
     return _companion
 
 
-def speak(text, mood=None, *, label=None, voice_ticket=None):
+def speak(text, mood=None, *, label=None, voice_ticket=None, seconds=7):
     with _lock:
-        _get_companion().say(text, time.time(), mood, label=label, voice_ticket=voice_ticket)
+        _get_companion().say(text, time.time(), mood, label=label, voice_ticket=voice_ticket, seconds=seconds)
 
 
 def speak_exchange(text, *, question, music, ticket, spoken, label=None):
@@ -771,6 +799,14 @@ def finish_exchange(ticket):
     with _lock:
         if _companion is not None:
             _companion.finish_exchange(ticket, time.time())
+
+
+def couper_bulle(ticket):
+    """Hedi a arrêté Phospho d'un clic : la bulle de cette réponse se ferme tout de suite."""
+    with _lock:
+        if _companion is not None and _companion.voice_reply and _companion.voice_reply["ticket"] == ticket:
+            _companion.voice_reply = None
+            _companion.until = time.time()
 
 
 def like(reply_id):

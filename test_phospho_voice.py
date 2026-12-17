@@ -30,6 +30,8 @@ class Dialogue(unittest.TestCase):
         # Les échanges des tests ne vont jamais dans le vrai phospho_conversation.jsonl
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(phospho_conversation, "FILE", folder / "conversation.jsonl"))
+        self.enterContext(patch("phospho_carnet.FILE", folder / "carnet.json"))      # ni dans le vrai carnet
+        self.enterContext(patch("phospho_ordres.FILE", folder / "ordres.json"))
         voice.reset()
         self.addCleanup(voice.reset)
 
@@ -367,6 +369,20 @@ class Conversation(Dialogue):
         self.assertEqual(result["text"], "Tranquille, et toi ?")
         self.assertEqual(result["speech_text"], "[excite] Tranquille, et toi ?")
 
+    def test_un_ordre_appris_puis_lance(self):
+        with patch("phospho_ouvrir.ouvrir", return_value={"ouvert": "DaVinci Resolve"}) as ouvrir:
+            self.assertIn("Je le garde ?", voice.answer("Quand je dis mode montage, ouvre DaVinci", dict))
+            ouvrir.assert_not_called()
+            self.assertIn("retenu", voice.answer("Oui", dict, suite=True))
+            self.assertIn("c'est parti", voice.answer("Phospho, mode montage", dict))
+            ouvrir.assert_called_once()
+        self.reply.assert_not_called()
+
+    def test_le_carnet_repond_sans_cerveau(self):
+        self.assertIn("noté", voice.answer("Retiens que je déteste le jazz", dict))
+        self.assertEqual(voice.route["question"], "carnet")
+        self.reply.assert_not_called()
+
     def test_les_potes_passent_avant_les_commandes(self):
         with patch("phospho_potes.entendu", return_value="Enchanté Sam ! Bouge pas deux secondes."):
             result = self.ask("Phospho, je m'appelle Sam")
@@ -558,6 +574,43 @@ class MotDeReveil(Dialogue):
         voice.settings["suite"] = True
         self.live.update(state="INGAME", queue_id="competitive")
         self.assertEqual(self.command("suite"), {})                                  # jamais en compétition
+
+    def test_un_clic_arrete_la_conversation(self):
+        self.assertFalse(voice.couper())                                             # rien en cours : un clic normal
+        for etape in ("écoute", "réflexion", "réponse"):
+            with self.subTest(etape=etape):
+                token = self.command("wake", score=0.9)["id"]
+                if etape != "écoute":
+                    self.command("thinking", id=token)
+                if etape == "réponse":
+                    self.command("heard", id=token, text="c'est quoi ce son")
+                self.assertEqual(voice.status()["phase"], etape)
+                self.assertTrue(voice.couper())
+                self.memory.couper_bulle.assert_called_with(token)
+                self.assertEqual(voice.status()["phase"], "repos")
+                self.assertFalse(voice.occupe())                                     # la musique remonte
+                self.assertEqual(self.command("check", id=token), {})                # le worker s'arrête
+                self.assertEqual(self.command("done", id=token), {"coupe": True})    # et n'ouvre pas la fenêtre
+                self.assertEqual(self.command("done", id=token), {})
+        self.assertTrue(self.command("wake", score=0.9)["id"])                       # on peut le rappeler
+
+    def test_un_clic_pendant_la_reflexion_jette_la_reponse(self):
+        token = self.command("wake", score=0.9)["id"]
+        self.command("thinking", id=token)
+        self.reply.side_effect = lambda *a, **k: voice.couper() and "Trop tard."
+        self.assertEqual(self.command("heard", id=token, text="raconte un truc sur la lune"), {})
+        self.memory.speak_exchange.assert_not_called()
+        self.memory.speak.assert_not_called()
+
+    def test_un_clic_ferme_la_fenetre_de_reponse(self):
+        token = self.command("suite")["id"]
+        self.assertTrue(voice.couper())
+        self.assertEqual(self.command("check", id=token), {})
+
+    def test_un_clic_ne_coupe_pas_le_micro_du_blind_test(self):
+        self.assertTrue(voice.listen(blindtest=True))
+        self.assertFalse(voice.couper())
+        self.assertEqual(voice.status()["phase"], "demandé")
 
     def test_duree_de_la_fenetre_reglable(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(voice, "FILE", Path(folder) / "voice.json"):

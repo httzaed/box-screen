@@ -41,6 +41,13 @@ class Base(unittest.TestCase):
         return n, rep
 
 
+class Prenoms(Base):
+    def test_prenoms_des_numeros(self):
+        n, _ = self.retenir("Sam")
+        self.assertEqual(["Sam"], potes.prenoms([n, n, "99"]))
+        self.assertEqual([], potes.prenoms([]))
+
+
 class Presentation(Base):
     def test_il_se_presente_une_fois(self):
         potes.vus(True, 1, [], T0)

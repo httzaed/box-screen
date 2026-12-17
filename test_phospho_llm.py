@@ -21,6 +21,7 @@ class FakeOllama:
     content = ""
     refuse_think = False
     bodies = []
+    charges = []          # modèles en mémoire (/api/ps)
 
     @classmethod
     def open(cls, request, *, timeout):
@@ -29,6 +30,8 @@ class FakeOllama:
             raise URLError("Ollama indisponible")
         if url.path == "/api/tags" and request.get_method() == "GET":
             payload = {"models": [{"name": m} for m in cls.models]}
+        elif url.path == "/api/ps" and request.get_method() == "GET":
+            payload = {"models": [{"name": m} for m in cls.charges]}
         elif url.path == "/api/chat" and request.get_method() == "POST":
             body = json.loads(request.data)
             cls.bodies.append(body)
@@ -92,6 +95,7 @@ class Base(unittest.TestCase):
                                          API="http://127.0.0.1:11434", _state=dict(llm._state)))
         # Le journal de Phospho des tests ne touche jamais le vrai (phospho_journal.jsonl, phospho_vie.json)
         self.enterContext(patch.multiple(phospho_vie, JOURNAL=tmp / "journal.jsonl", STATE=tmp / "vie.json"))
+        self.enterContext(patch("phospho_carnet.FILE", tmp / "carnet.json"))
         # Ni la tenue du jour, ni le thérémine, ni les inventions : leurs vrais fichiers changeraient le prompt
         self.enterContext(patch.multiple(phospho_vie, _dressing_prompt=Mock(return_value=""),
                                          _inventions_prompt=Mock(return_value=""), _theremine=Mock(return_value="")))
@@ -834,7 +838,7 @@ class Claude(Base):
                              "142 écoutes de Theodora ce mois-ci, t'es accro.")
         run.assert_called_once_with("musique", {"jours": 30, "artiste": "Theodora"})
         first, second = (r["body"] for r in FakeClaude.requests)
-        self.assertEqual([t["name"] for t in first["tools"]], ["musique", "matchs", "jouer", "ouvrir", "volume", "pc"])
+        self.assertEqual([t["name"] for t in first["tools"]], ["musique", "matchs", "jouer", "ouvrir", "volume", "pc", "internet"])
         self.assertNotIn("tool_choice", first)
         self.assertIn("« musique »", first["system"])
         # la réponse de Claude repart telle quelle (réflexion comprise), suivie du résultat de l'outil
@@ -1338,6 +1342,81 @@ class Local(Base):
         self.assertEqual(llm.last_brain(), "claude")
         self.assertEqual(llm.status()["local"]["dernier"], "il passe la main")
 
+    def test_ce_qu_il_a_lu_a_l_ecran_ne_part_pas_chez_claude(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        phospho_conversation.add("C'est quoi ça ?", "Un mail de la banque.", "ecran")
+        self.local("Le mail de la banque, oui.")
+        llm.reply("C'est lequel déjà ?", {})
+        self.assertIn("mail de la banque", self.chats()[-1]["messages"][1]["content"])
+        FakeClaude.content = json.dumps({"reponse": "Parce que."})
+        llm.reply("Pourquoi c'est comme ça ?", {})
+        self.assertNotIn("banque", json.dumps(FakeClaude.requests[-1]["body"], ensure_ascii=False))
+
+    def test_cerveau_reste_dans_la_carte_apres_un_redemarrage(self):
+        llm._state["local_loaded"] = False                                  # le launcher vient de redémarrer
+        with patch.object(FakeOllama, "charges", [self.MODELE]):
+            self.assertTrue(llm.liberer_local())
+        self.assertEqual(FakeOllama.bodies[-1], {"model": self.MODELE, "keep_alive": 0})
+        with patch.object(FakeOllama, "charges", ["un-autre-modele"]):      # celui de Hedi : on n'y touche pas
+            self.assertFalse(llm.liberer_local())
+
+    def test_l_actualite_part_chez_claude_avec_internet(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        FakeClaude.content = json.dumps({"reponse": "Il pleut, d'après Météo-France."})
+        for q in ("Il se passe quoi avec Bolloré ?", "Cherche la date de sortie de GTA 6", "Quel temps il fait à Paris ?"):
+            llm.reply(q, {})
+        self.assertEqual(self.chats(), [])
+        self.assertIn("internet", [t["name"] for t in FakeClaude.requests[-1]["body"]["tools"]])
+        llm.configure({"internet": False})
+        llm.reply("Tu peux mettre du Theodora ?", {})
+        self.assertNotIn("internet", [t["name"] for t in FakeClaude.requests[-1]["body"]["tools"]])
+
+    def test_une_vraie_question_fait_reflechir_claude(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        longue = "Parce que la télé lui sert à faire de la politique. " * 7
+        FakeClaude.content = json.dumps({"reponse": longue.strip()})
+        self.assertEqual(llm.reply("Pourquoi Bolloré achète des médias ?", {}), longue.strip())
+        self.assertEqual(self.chats(), [])
+        body = FakeClaude.requests[-1]["body"]
+        self.assertIn(llm.FOND_RULE.strip(), body["system"])
+        self.assertEqual(body["output_config"]["effort"], "medium")
+        self.assertNotIn("thinking", body)                                 # pas de frein : il réfléchit
+        self.assertEqual(FakeClaude.requests[-1]["timeout"], llm.FOND_DELAI)
+
+    def test_questions_simples_et_vraies_questions(self):
+        for q in ("Tu penses quoi de Mélenchon ?", "Explique-moi la plus-value", "Qu'est-ce que t'en penses ?",
+                  "Pourquoi je perds en ce moment ?", "T'es d'accord avec moi ?"):
+            self.assertTrue(llm._au_fond(q), q)
+        for q in ("C'est qui Marx ?", "Quelle heure il est ?", "Ça va ?", "Mets du Theodora", "Bonne nuit"):
+            self.assertFalse(llm._au_fond(q), q)
+
+    def test_le_carnet_dans_les_deux_cerveaux(self):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        import phospho_carnet
+        phospho_carnet.entendu("Retiens que je déteste le jazz")
+        self.local("Ah non, pas de jazz pour toi !")
+        self.assertEqual(llm.reply("Je cherche un truc à écouter", {}), "Ah non, pas de jazz pour toi !")
+        self.assertIn("je déteste le jazz", self.chats()[-1]["messages"][0]["content"])
+        FakeClaude.content = json.dumps({"reponse": "Parce que tu as du goût."})
+        llm.reply("Pourquoi je suis comme ça ?", {})
+        self.assertIn(llm.CARNET_RULE.strip(), FakeClaude.requests[-1]["body"]["system"])
+        with patch.object(llm, "_pudeur", return_value="Sam est là."):
+            llm.reply("Pourquoi je suis comme ça ?", {})
+        self.assertNotIn("jazz", FakeClaude.requests[-1]["body"]["system"])        # pas devant un invité
+
+    def test_il_apprend_avec_le_local_seulement(self):
+        import phospho_carnet
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        now = time.time()
+        llm._apprendre(now - 5000)                                         # le point de départ
+        phospho_conversation.add("En ce moment je monte un film", "Cool !", "claude", now=now - 2000)
+        FakeOllama.content = json.dumps({"notes": [{"note": "Hedi monte un film.", "mots": "je monte un film",
+                                                    "genre": "projet"}]})
+        llm._apprendre(now)
+        self.assertEqual([n["texte"] for n in phospho_carnet.charger()["notes"]], ["Hedi monte un film."])
+        self.assertEqual(FakeClaude.requests, [])
+        self.assertFalse(llm._local.background)
+
     def test_une_action_part_chez_claude_sans_demander_au_local(self):
         llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
         FakeClaude.content = json.dumps({"reponse": "Je ne trouve pas ce morceau."})
@@ -1453,6 +1532,58 @@ class Local(Base):
         self.assertNotIn("Cette nuit", system)                               # pas son journal devant Sam
         self.assertNotIn("Zou Bisou", self.chats()[-1]["messages"][1]["content"])   # ni ses écoutes
         run.assert_called()
+
+    # ── 16 décembre : les erreurs vues dans le journal des conversations ──
+
+    def claude(self, texte):
+        llm._save(llm.CONFIG, {"claude_key": "sk-ant-test"})
+        FakeClaude.content = json.dumps({"reponse": texte})
+
+    def test_une_photo_part_chez_claude(self):
+        self.claude("Je ne peux pas, c'est moi qui propose.")
+        for phrase in ("prends une photo", "fine photo"):
+            self.assertEqual(llm.reply(phrase, {}), "Je ne peux pas, c'est moi qui propose.")
+        self.assertEqual(self.chats(), [])
+
+    def test_promesse_sans_outil_refusee(self):
+        for texte in ("Je m'en occupe !", "Je t'ouvre ça tout de suite !", "Je te le lance.",
+                      "Je peux t'aider à faire ça !"):
+            self.local(texte)
+            self.assertIsNone(llm.reply("fais-moi plaisir", {}), texte)
+        for texte in ("Je monte sur scène ce soir." , "Je te mets au défi !"):
+            self.assertIsNotNone(llm.ANNONCE.search(llm._fold(texte)))          # trop prudent : Claude répond
+        self.assertIsNone(llm.ANNONCE.search(llm._fold("Je suis là, on joue ?")))
+
+    def test_vieux_echanges_pas_donnes_au_local(self):
+        now = time.time()
+        phospho_conversation.add("je m'appelle Théo", "Enchanté Théo !", "commande", now=now - 2 * 3600)
+        phospho_conversation.add("ça va ?", "Tranquille.", "local", now=now - 60)
+        self.local("À plus !")
+        llm.reply("Au revoir", {})
+        envoye = self.chats()[-1]["messages"][1]["content"]
+        self.assertNotIn("Théo", envoye)
+        self.assertIn("Tranquille.", envoye)
+
+    def test_prenom_devine_part_chez_claude(self):
+        self.claude("Et toi, tu votes ?")
+        with patch("phospho_potes.liste", return_value=[{"prenom": "Casse"}]), \
+                patch.object(llm, "_pudeur", return_value="Avec Hedi devant l'écran en ce moment : Casse."):
+            self.local("Et toi Casse, tu votes ?")
+            self.assertEqual(llm.reply("Moi je vais voter", {}), "Et toi, tu votes ?")
+            self.assertIn("prénom deviné", llm.status()["local"]["dernier"])
+            self.assertIn("Hedi ou son invité vient de dire", self.chats()[-1]["messages"][1]["content"])
+            self.assertEqual(llm._prenom_devine("Salut Casse !", "dis bonjour à Casse"), "")
+            self.assertEqual(llm._prenom_devine("Ça casse tout.", "t'as vu ?"), "")
+
+    def test_suite_d_une_reponse_de_claude_reste_chez_claude(self):
+        self.claude("On en reparle en 2027 !")
+        self.local("Moi je vote.")
+        phospho_conversation.add("Tu penses quoi de lui ?", "Il pose des questions.", "claude")
+        self.assertEqual(llm.reply("Moi, je vais voter pour lui", {}, suite=True), "On en reparle en 2027 !")
+        self.assertEqual(self.chats(), [])
+        self.assertEqual(llm.reply("Coucou", {}), "Moi je vote.")               # une nouvelle demande : le local
+        phospho_conversation.add("Coucou", "Moi je vote.", "local")
+        self.assertEqual(llm.reply("Et toi ?", {}, suite=True), "Moi je vote.")  # la suite du local : le local
 
     def test_pudeur_pas_de_moment_sur_la_musique(self):
         with patch.object(llm, "_pudeur", return_value="Avec Hedi : Sam."), \

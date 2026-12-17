@@ -44,14 +44,16 @@ def _rotate():
     FILE.rename(FILE.with_name(f"{FILE.name}.{number}"))
 
 
-def add(question, answer, voie="", now=None):
-    """Ajoute un échange. Jamais bloquant : une erreur d'écriture est ignorée. Vrai si c'est écrit."""
+def add(question, answer, voie="", now=None, invite=False):
+    """Ajoute un échange. invite : quelqu'un d'autre était devant l'écran (le carnet n'en apprend rien). Jamais bloquant : une erreur d'écriture est ignorée. Vrai si c'est écrit."""
     question, answer = str(question or "").strip(), str(answer or "").strip()
     if not question or not answer:
         return False
     now = time.time() if now is None else now
     entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now)), "at": round(now, 1),
              "hedi": question, "phospho": answer, "voie": str(voie or "")}
+    if invite:
+        entry["invite"] = True
     with _lock:
         try:
             _rotate()

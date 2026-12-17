@@ -27,7 +27,13 @@
 #            ouvrir (ouvre une appli de phospho_ouvrir.toml),
 #            volume_appli (le son d'une seule appli : « baisse Discord », phospho_volume.py),
 #            menage_regarder (un relevé du ménage tout de suite, la réponse arrive après : menage.demande),
-#            rappel_lancer (« rappelle-moi dans 20 minutes de sortir le linge » : bulle, boîtier et voix à la fin)
+#            rappel_lancer (« rappelle-moi dans 20 minutes de sortir le linge » : bulle, boîtier et voix à la fin),
+#            surveiller, surveiller_quoi, surveiller_stop (« préviens-moi quand mon rendu est fini »,
+#            phospho_surveille.py : il fabrique la phrase lui-même),
+#            leds (« mets les LED en blanc », phospho_leds.py),
+#            regarder_ecran (« c'est quoi ça ? », phospho_ecran.py : la vraie réponse arrive après),
+#            fenetres (les applis ouvertes, phospho_fenetres.py), ouvrir_source (phospho_internet.py),
+#            meteo (phospho_meteo.py), mission et dossier (phospho_missions.py)
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
 #   humeur   (facultatif) le ton de sa voix : "calme", "excite" ou "agace". Sans : calme.
 #            Seulement pour les réponses, pas pour « sinon ». Certaines sources choisissent le ton
@@ -922,6 +928,101 @@ reponse = [
 ]
 sinon = "{pourquoi}"
 action = "rappel_lancer"
+
+# La météo, sans IA (phospho_meteo.py, Open-Meteo)
+[[question]]
+nom = "meteo"
+motifs = ['(^| )(quel temps (il )?(fait|va|fera|demain|a|aujourd|ce|cet|pour)( |$)|la meteo|meteo|(il fait|fait il) (froid|chaud|beau|combien)|combien (il )?fait il|quelle temperature (il )?(fait|dehors))',
+          '(^| )(il|ca) (va |vas )?(pleut|pleuvoir|pleuvra|neige|neiger)( |$)', '(^| )pleut il( |$)']
+sans = ["carte", "gpu", "processeur", "pc", "ordi", "quand il", "si il"]
+reponse = ["{phrase}", "Alors. {phrase}"]
+sinon = "{phrase}"
+action = "meteo"
+
+# « Renseigne-toi sur Basquiat pendant que je joue » (phospho_missions.py)
+[[question]]
+nom = "mission"
+motifs = ['(^| )(renseigne toi|te renseigner|enquete|pars en mission|(fais|fais moi) (des|une|quelques) recherches?|(fais|monte|prepare) moi un dossier|creuse) (un peu )?(sur|a propos|concernant|pour) ']
+reponse = ["{phrase}", "Ok Hedi. {phrase}"]
+sinon = "{phrase}"
+action = "mission"
+
+[[question]]
+nom = "dossier"
+dit = ["montre moi le dossier", "montre le dossier", "ouvre le dossier", "ouvre moi le dossier", "lis moi le dossier",
+       "montre moi ton dossier", "montre moi tes dossiers", "ouvre tes dossiers"]
+reponse = ["{phrase}", "Tiens. {phrase}"]
+sinon = "{phrase}"
+action = "dossier"
+hors_partie = true
+
+[[question]]
+nom = "fenetres"
+motifs = ['(^| )(quelles?|combien de) (sont les )?(fenetres?|applis?|applications?|programmes?|logiciels?) (sont |est |j ai |y a |il y a |que j ai )?(d )?(ouvert|ouverte|ouvertes|ouverts|lance|lancees?|en route)',
+          '(^| )(j ai|c est) quoi (d |comme )?(ouvert|fenetres|applis)( |$)', '(^| )qu est ce qui est ouvert( |$)']
+reponse = ["{phrase}", "Alors. {phrase}"]
+sinon = "Je n'arrive pas à voir tes fenêtres, Hedi."
+action = "fenetres"
+
+[[question]]
+nom = "ouvrir_source"
+dit = ["ouvre la source", "ouvre moi la source", "montre la source", "montre moi la source", "ouvre l article",
+       "ouvre le lien", "=c est quoi ta source"]
+reponse = ["{phrase}", "Tiens. {phrase}"]
+sinon = "{phrase}"
+action = "ouvrir_source"
+hors_partie = true
+
+# Il regarde ton écran, à ta demande seulement (phospho_ecran.py). Les phrases courtes doivent être dites telles quelles.
+[[question]]
+nom = "regarder_ecran"
+dit = ["=c est quoi ca", "=c est quoi ce truc", "=c est quoi ce machin", "=lis moi ca", "=lis ca", "=resume ca",
+       "=resume moi ca", "=traduis ca", "=traduis moi ca", "=explique ca", "=explique moi ca", "=regarde ca",
+       "=tu penses quoi de ca", "=pourquoi ca plante", "=pourquoi ca bug", "=aide moi avec ca",
+       "regarde mon ecran", "regarde l ecran", "regarde sur mon ecran", "tu vois mon ecran", "tu vois quoi sur mon ecran",
+       "qu est ce que tu vois sur mon ecran", "qu est ce qu il y a sur mon ecran", "sur mon ecran"]
+motifs = ['(^| )(c est quoi|explique|explique moi|regarde|lis|lis moi|resume|resume moi|traduis|traduis moi|tu penses quoi de|aide moi avec|ca veut dire quoi) (cette|ce|cet|la|le|l) (erreur|message|message d erreur|page|article|texte|image|photo|fenetre|graphique|tableau|code|logiciel|appli|site|miniature|post|tweet|mail|pdf)( |$)']
+sans = ["paroles", "chanson", "musique"]
+reponse = [
+    "Je regarde.",
+    "Attends, je regarde.",
+    "Deux secondes, je lis ça.",
+]
+sinon = "{pourquoi}"
+action = "regarder_ecran"
+hors_partie = true
+
+# Les couleurs et la lumière des LED, et la couleur du dashboard (phospho_leds.py). Les modes restent dans le panneau Éclairage.
+[[question]]
+nom = "leds"
+motifs = ['(^| )(mets|met|mettre|passe|change|allume|allumer|rallume|rallumer|eteins|eteint|eteindre|coupe|couper|remets|remet|baisse|monte|regle)( moi)? (toutes )?(les |la |le |mon |mes |des )?(leds?|dashboard|dash board|dashbord|tableau de bord)( |$)',
+          '^(les )?leds? (en|a) ', '^(remets|remet) tout comme avant$']
+reponse = ["{phrase}", "Voilà. {phrase}"]
+sinon = "{phrase}"
+action = "leds"
+
+# Phospho guette quelque chose et te le dit quand ça arrive (phospho_surveille.py). Les phrases viennent du module.
+[[question]]
+nom = "surveiller"
+motifs = ['(^| )(previens|prevenir|avertis|avertir|alerte)( moi| nous)? (quand|des que|lorsque|si|a la fin) ',
+          '(^| )(dis moi|fais moi signe|tu me dis|dites moi) (quand|des que|lorsque) .*(rendu|export|telechargement|carte|gpu|processeur|cpu|degres)',
+          '(^| )(surveille|surveiller|guette|guetter)( moi)? (mon|ma|mes|le|la|les|l) (rendu|rendus|export|exports|telechargement|telechargements|carte|gpu|processeur|cpu|ram|memoire)']
+reponse = ["{phrase}", "Ok Hedi. {phrase}"]
+sinon = "{phrase}"
+action = "surveiller"
+
+[[question]]
+nom = "surveiller_quoi"
+dit = ["tu surveilles quoi", "tu guettes quoi", "qu est ce que tu surveilles", "qu est ce que tu guettes"]
+reponse = ["{phrase}", "Alors. {phrase}"]
+action = "surveiller_quoi"
+
+[[question]]
+nom = "surveiller_stop"
+dit = ["arrete de surveiller", "arrete de guetter", "arrete la surveillance", "plus besoin de surveiller",
+       "laisse tomber la surveillance"]
+reponse = ["{phrase}", "Ok. {phrase}"]
+action = "surveiller_stop"
 
 [[question]]
 nom = "minuteur_reste"

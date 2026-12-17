@@ -1,0 +1,11 @@
+# Ce que Phospho guette pour toi (phospho_surveille.py). Relu à chaque nouvelle demande.
+
+[rendu]
+# Les dossiers où tu exportes. Ajoute le tien s'il n'y est pas (avec des / et non des \).
+dossiers = ["~/Videos", "~/Movies", "~/Desktop", "~/Documents", "~/Downloads"]
+# Les sous-dossiers à ne pas regarder (cache de DaVinci, clips NVIDIA, captures)
+sauf = ["CacheClip", ".gallery", "NVIDIA", "Captures", "Overwolf", "Screen Recordings", "Resolve Project Backups", "rushes"]
+types = [".mp4", ".mov", ".mxf", ".mkv", ".avi", ".webm"]
+
+[telechargement]
+dossiers = ["~/Downloads"]

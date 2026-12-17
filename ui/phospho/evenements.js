@@ -388,6 +388,12 @@
       if (!response.ok) return;
       const pet = await response.json();
       if (switchingPet) return;
+      // Couleur du dashboard changée ailleurs que dans la page (à la voix, par un ordre) : on la prend tout de suite
+      if (pet.couleur && readPet.couleur && pet.couleur !== readPet.couleur && (document.body.dataset.couleur || 'vert') !== pet.couleur) {
+        document.body.dataset.couleur = pet.couleur;
+        window.dispatchEvent(new CustomEvent('boxscreen:couleur', { detail: { couleur: pet.couleur } }));
+      }
+      readPet.couleur = pet.couleur;
       if (eventsBefore === voiceEvents) voiceLevels = pet.voice_levels || null;
       const previousMood = dailyMood();
       dailyLevel = Object.hasOwn(moodFaces, pet.humeur?.niveau) ? pet.humeur.niveau : 'normal';
@@ -425,6 +431,7 @@
         if (pet.show.what === 'blindtest' && window.blindtest) window.blindtest.show();   // « Phospho, blind test »
         if (pet.show.what === 'classement' && window.classement) window.classement.show(); // « Phospho, le classement », ou oui à sa proposition
         if (pet.show.what === 'labo' && window.labo && !window.labo.open) { if (litDort()) litGarder({ labo: true }); else window.labo.show(); }   // il a travaillé au labo cette nuit (il dort : à son réveil, lit.js)
+        if (pet.show.what === 'dossier' && window.chambre) window.chambre.lire('dossier');   // « Phospho, montre-moi le dossier »
         if (pet.show.what === 'theremine') thShow(false);        // sa leçon de la nuit : le spectacle du matin
       }
       document.getElementById('phospho-bets').textContent = pet.bets ? 'Paris gagnés · ' + pet.wins + '/' + pet.bets : '';

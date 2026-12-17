@@ -25,6 +25,8 @@ class Base(unittest.TestCase):
             # Les potes (phospho_potes) : remplacés ici, testés dans test_phospho_potes
             patch("phospho_potes.vus"),
             patch("phospho_potes.consigne", return_value={}),
+            patch("phospho_potes.prenoms", side_effect=lambda ids: [{"1": "Sam", "2": "Léa"}[n] for n in ids
+                                                                    if n in ("1", "2")]),
         ]
         for p in patches:
             p.start()
@@ -238,6 +240,33 @@ class Autres(Base):
         self.assertEqual(1, vue.status(1)["autres"])
         self.assertFalse([d for t, d in self.envois if t == "vue"][-1]["present"])
         self.assertNotIn("tu le vois", vue.for_prompt(1))
+
+    def test_le_prenom_d_un_pote_dans_la_console(self):
+        vue.touche(0)
+        for present, autres, potes, ligne in (
+                (True, 1, ["1"], "tu es là · Sam aussi"),
+                (True, 1, [], "tu es là · quelqu'un d'autre aussi"),
+                (True, 1, ["9"], "tu es là · quelqu'un d'autre aussi"),        # fiche effacée
+                (True, 2, ["1", "2"], "tu es là · Sam et Léa aussi"),
+                (True, 2, ["1"], "tu es là · Sam et quelqu'un d'autre aussi"),
+                (True, 4, ["1", "2"], "tu es là · Sam, Léa et 2 autres visages aussi"),
+                (False, 1, ["1"], "Sam devant la caméra, pas toi"),
+                (True, 0, [], "tu es là")):
+            vue.etat({"present": present, "x": 0, "y": 0, "autres": autres, "potes": potes}, now=1)
+            self.assertEqual("allumée · " + ligne, vue._dit["VUE"])
+
+    def test_le_prenom_quand_pas_de_photo(self):
+        t = self.demander()
+        self.la(t + 1, autres=1, potes=["1"])
+        vue.touche(t + 2)
+        self.assertEqual("pas de photo : Sam est devant la caméra", vue._dit["VUE PHOTO"])
+
+    def test_le_prenom_entre_le_oui_et_la_photo(self):
+        t = self.demander()
+        vue.touche(t + 1)
+        self.la(t + 1.5, autres=2, potes=["1"])
+        self.assertFalse(vue.consigne(t + 2)["photo"])
+        self.assertEqual("pas de photo : Sam et quelqu'un d'autre sont devant la caméra", vue._dit["VUE PHOTO"])
 
     def test_oublies_si_le_worker_se_tait(self):
         vue.touche(0)

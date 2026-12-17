@@ -240,6 +240,7 @@ class Offers(unittest.TestCase):
         self.chantier = self.enterContext(patch.object(memory, "_chantier_a_dire", return_value=None))
         self.menage = self.enterContext(patch.object(memory, "_menage_a_dire", return_value=False))
         self.carte = self.enterContext(patch.object(memory, "_carte_a_dire", return_value=None))
+        self.enterContext(patch.object(memory, "_projet_a_demander", return_value=False))   # jamais le vrai carnet
         self.haut = self.enterContext(patch.object(memory, "_dire_haut"))
         self.mood = self.enterContext(patch("phospho_humeur.record"))
         self.enterContext(patch("phospho_humeur.day_at", side_effect=lambda t: f"jour-{int(t // memory.DAY)}"))
@@ -288,6 +289,16 @@ class Offers(unittest.TestCase):
         self.assertTrue(self.pet.like(self.pet.serial, self.now + 10))
         self.assertEqual(self.pet.show["what"], "classement")
         self.launch.assert_not_called()
+
+    def test_il_demande_des_nouvelles_d_un_projet(self):
+        with patch.object(memory, "_projet_a_demander", return_value=True), \
+                patch("phospho_carnet.demander", return_value="T'en es où, Hedi ?"):
+            with patch.object(memory, "_pas_seul", return_value=True):
+                self.pet.autonomous(self.now)
+                self.assertNotEqual(self.pet.message, "T'en es où, Hedi ?")      # pas devant un invité
+            self.pet.autonomous(self.now + 10)
+        self.assertEqual(self.pet.message, "T'en es où, Hedi ?")
+        self.haut.assert_called_once_with("T'en es où, Hedi ?", "calme")
 
     def test_il_dit_ce_qu_il_a_vu_de_l_appart_puis_les_led_en_or_quand_c_est_range(self):
         self.menage.return_value = True

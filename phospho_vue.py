@@ -92,7 +92,7 @@ _cfg_cache = [None, None]       # (mtime, réglages)
 def _nouvel_etat():
     return dict(regard=False, present=False, vu=None, present_depuis=None, absent_depuis=None, maj=None,
                 demande=None, photo_ok=False, photo_en_cours=None, derniere_demande=0.0, refus=0,
-                jour=None, demandes=0, retour=False, derniere=None, autres=0)
+                jour=None, demandes=0, retour=False, derniere=None, autres=0, noms=[])
 
 
 _etat = _nouvel_etat()
@@ -212,8 +212,23 @@ def _autres(now):
     return _etat["autres"] if maj and now - maj < VU_EN_DIRECT else 0
 
 
-def _ligne_vue(present, autres):
-    """La ligne de l'encadré YEUX quand la caméra est allumée."""
+def _qui(autres, noms):
+    """Les autres visages en clair : les prénoms des potes reconnus, puis le reste. « Sam et quelqu'un d'autre »."""
+    reste = max(0, autres - len(noms))
+    gens = list(noms) + (["quelqu'un d'autre"] if reste == 1 else [f"{reste} autres visages"] if reste else [])
+    return " et ".join([", ".join(gens[:-1]), gens[-1]] if len(gens) > 1 else gens)
+
+
+def _pas_seul(autres, noms):
+    """Pourquoi pas de photo : « pas de photo : Sam est devant la caméra »."""
+    qui = _qui(autres, noms)
+    return f"pas de photo : {qui} {'est' if max(autres, len(noms)) <= 1 else 'sont'} devant la caméra"
+
+
+def _ligne_vue(present, autres, noms=()):
+    """La ligne de l'encadré YEUX quand la caméra est allumée. noms : les prénoms des potes reconnus."""
+    if noms:
+        return f"tu es là · {_qui(autres, noms)} aussi" if present else f"{_qui(autres, noms)} devant la caméra, pas toi"
     if present:
         return "tu es là" + ("" if not autres else " · quelqu'un d'autre aussi" if autres == 1
                              else f" · {autres} autres visages")
@@ -230,7 +245,7 @@ def touche(now=None):
         if _etat["demande"] is not None and now - _etat["demande"] <= DEMANDE_S and _autres(now):
             _etat.update(demande=None)                     # quelqu'un est arrivé : pas de photo de lui
             info = {"regard": _etat["regard"], "quoi": "photo_non"}
-            _afficher("VUE PHOTO", "pas de photo : quelqu'un d'autre est devant la caméra")
+            _afficher("VUE PHOTO", _pas_seul(_etat["autres"], _etat["noms"]))
         elif _etat["demande"] is not None and now - _etat["demande"] <= DEMANDE_S:
             _etat.update(demande=None, photo_ok=True, refus=0)
             info = {"regard": _etat["regard"], "quoi": "photo_oui"}
@@ -254,13 +269,13 @@ def consigne(now=None):
     now = time.time() if now is None else now
     cfg = reglages()
     partie = _en_partie()
-    annulee = False
+    annulee = None
     with _lock:
         if _etat["photo_en_cours"] and now - _etat["photo_en_cours"] > PHOTO_MAX:
             _etat["photo_en_cours"] = None
         if _etat["photo_ok"] and _autres(now):
             _etat["photo_ok"] = False                  # quelqu'un est arrivé entre le oui et la photo
-            annulee = True
+            annulee = _pas_seul(_etat["autres"], _etat["noms"])
         photo = bool(_etat["photo_ok"] and _etat["regard"] and not partie)
         if photo:
             _etat.update(photo_ok=False, photo_en_cours=now)
@@ -284,7 +299,7 @@ def consigne(now=None):
     except Exception:
         pass
     if annulee:
-        _afficher("VUE PHOTO", "pas de photo : quelqu'un d'autre est devant la caméra")
+        _afficher("VUE PHOTO", annulee)
         _journal({"at": round(now), "quoi": "photo_pas_seul"})
         _envoyer("vue_info", {"regard": True, "quoi": "photo_non"})
     return reponse
@@ -300,6 +315,17 @@ def _nombre(v, lo, hi):
     return round(max(lo, min(hi, v)), 3)
 
 
+def _prenoms(potes):
+    """Les prénoms des potes reconnus (phospho_potes), [] si aucun ou si leur fiche ne se lit pas."""
+    if not potes:
+        return []
+    try:
+        import phospho_potes
+        return phospho_potes.prenoms(potes)
+    except Exception:
+        return []
+
+
 def etat(body, now=None):
     """Ce que voit le worker. Met à jour la présence, relaie à la page, décide d'une demande de photo."""
     now = time.time() if now is None else now
@@ -310,6 +336,7 @@ def etat(body, now=None):
     autres = int(autres) if autres is not None else 0
     potes = [str(n) for n in body.get("potes") or [] if isinstance(n, (str, int)) and str(n).isdigit()][:NB_AUTRES] \
         if isinstance(body.get("potes"), list) else []
+    noms = _prenoms(potes)
     mesure = {"present": present}
     if present:
         for k, lo, hi in (("x", -1, 1), ("y", -1, 1), ("sourire", 0, 1), ("baille", 0, 1), ("yeux", 0, 1)):
@@ -322,7 +349,7 @@ def etat(body, now=None):
         if not _etat["regard"]:
             return False
         _etat["maj"] = now
-        _etat["autres"] = autres
+        _etat.update(autres=autres, noms=noms)
         if present:
             if not _etat["present"]:
                 absence = now - _etat["absent_depuis"] if _etat["absent_depuis"] else 0
@@ -336,7 +363,7 @@ def etat(body, now=None):
             _etat.update(_nouvel_etat(), **garde)
             parti = True
         if not parti:
-            _afficher("VUE", "allumée · " + _ligne_vue(_etat["present"], autres))
+            _afficher("VUE", "allumée · " + _ligne_vue(_etat["present"], autres, noms))
             envois.append(("vue", {**mesure, "decalage": cfg["decalage"]}))
             demande = _demande(now, cfg)
     if parti:

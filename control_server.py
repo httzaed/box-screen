@@ -422,8 +422,9 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             p=urllib.parse.urlparse(self.path).path
             if p in ("/","/index.html"):
+                import couleurs
                 import ui_assemble
-                self._send(200,"text/html; charset=utf-8",ui_assemble.page())
+                self._send(200,"text/html; charset=utf-8",couleurs.habiller(ui_assemble.page()))
             elif p in ("/phosphor-icon.png","/favicon.ico"):
                 # Icône de la fenêtre Phosphor (tête de Phospho)
                 name, ct = ("phosphor_icon.png","image/png") if p.endswith(".png") else ("phosphor_icon.ico","image/x-icon")
@@ -491,6 +492,10 @@ class _Handler(BaseHTTPRequestHandler):
                     result["valo"] = valorant_source.dashboard_running()
                 except Exception:
                     result["valo"] = result["in_game"]
+                import couleurs
+                result["couleur"] = couleurs.couleur()         # la page /phospho prend la couleur du dashboard
+                import phospho_page
+                result["page_v"] = phospho_page.version()      # et se recharge si elle a changé (hologramme du prompteur)
                 import phospho_gouts
                 result["gouts"] = phospho_gouts.snapshot() if result["in_game"] else phospho_gouts.update()
                 try:
@@ -522,6 +527,10 @@ class _Handler(BaseHTTPRequestHandler):
                 # La ville de Phospho (touche Y) : ce que les quartiers de l'écran de la ville lisent (ville.py, PLAN_VILLE.md)
                 import ville
                 self._send(200, "application/json", json.dumps(ville.etat(), ensure_ascii=False))
+            elif p == "/api/habitants":
+                # Les habitants de la ville : les 12 fondateurs, nés ou encore dans leur tube (habitants.py, touche N du labo)
+                import habitants
+                self._send(200, "application/json", json.dumps(habitants.view(), ensure_ascii=False))
             elif p == "/api/phospho/generique":
                 # Générique de fin : la journée en cours en rubriques (« Phospho, bonne nuit », ou touche G)
                 import phospho_journee
@@ -1042,6 +1051,8 @@ class _Handler(BaseHTTPRequestHandler):
                     body = _read_json_body(self)
                     if action == "listen":
                         result = {"ok": voice.listen()}
+                    elif action == "couper":            # un clic sur Phospho en pleine conversation
+                        result = {"ok": voice.couper()}
                     elif action == "settings":
                         try:
                             voice.configure(body)
@@ -1192,6 +1203,15 @@ class _Handler(BaseHTTPRequestHandler):
                     body = _read_json_body(self) or {}
                     ok = phospho_inventions.vu(str(body.get("cle") or "")[:40])
                     self._send(200, "application/json", json.dumps({"ok": ok}))
+                    return
+                if parts == ["api", "habitants", "nes"]:
+                    # Un fondateur vient de sortir de son tube dans le labo (habitants.py)
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import habitants
+                    body = _read_json_body(self) or {}
+                    self._send(200, "application/json", json.dumps({"ok": habitants.naitre(str(body.get("id") or "")[:40])}))
                     return
                 if len(parts) == 3 and parts[:2] == ["api", "rythme"]:
                     # Jeu de rythme (touche J) : la page envoie chaque frappe tout de suite, le serveur juge (rythme.py)
@@ -2251,6 +2271,20 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
             phospho_match.start()
         except Exception as e:
             print(f"[MATCH] indisponible : {e}")
+
+        # Les ordres qui partent tout seuls : un pote arrive, une heure, la fin d'un match (phospho_ordres.py)
+        try:
+            import phospho_ordres
+            phospho_ordres.start(_lyrics_live_state)
+        except Exception as e:
+            print(f"[ORDRES] indisponible : {e}")
+
+        # Ses missions : un rapport pas encore dit, ou une mission coupée par le redémarrage (phospho_missions.py)
+        try:
+            import phospho_missions
+            phospho_missions.start()
+        except Exception as e:
+            print(f"[MISSION] indisponible : {e}")
 
         # La musique baisse quand Phospho parle ou t'écoute (phospho_sourdine.py)
         try:

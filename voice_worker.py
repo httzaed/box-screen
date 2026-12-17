@@ -507,13 +507,22 @@ class Speech:
         self.load()
         self.load_big()
         hint = ASK_HINT if wake_end is not None else None
+        names = None                                  # la liste des noms, si Hedi l'a allumée (phospho_noms.py)
+        try:
+            import phospho_noms
+            if phospho_noms.actif():
+                names = phospho_noms.indice(wake_end is not None)
+        except Exception as exc:
+            print(f"[Voix] liste des noms illisible ({type(exc).__name__})", flush=True)
         big = getattr(self, "big", None)
         if big is not None:
             try:
                 # La langue se lit sur la demande, sans le nom devant (s'il reste au moins 1 s de son)
                 start = int((wake_end or 0) * RATE)
                 language, english = self.language(audio[start:] if len(audio) - start >= RATE else audio)
-                text = self._transcribe(audio, hint, model=big, language=language, beam=5)
+                text = self._transcribe(audio, names or hint, model=big, language=language, beam=5)
+                if names and phospho_noms.recopie(text, names):      # il a recopié la liste : on relit sans elle
+                    text = self._transcribe(audio, hint, model=big, language=language, beam=5)
                 return text, {"whisper": BIG_MODEL, "langue": language, "anglais": english}
             except Exception as exc:
                 print(f"[Voix] Whisper {BIG_MODEL} en panne ({type(exc).__name__}: {str(exc)[:120]}), "
@@ -820,6 +829,15 @@ def play_native(response):
     winsound.PlaySound(wav.getvalue(), winsound.SND_MEMORY | winsound.SND_NODEFAULT)
 
 
+def _duree(data):
+    """Secondes de son d'un WAV, 0 s'il est illisible."""
+    try:
+        with wave.open(io.BytesIO(data), "rb") as w:
+            return w.getnframes() / w.getframerate()
+    except (EOFError, wave.Error, ZeroDivisionError, TypeError):
+        return 0
+
+
 def speak_response(response, token, stop, speech=None, data=None):
     """Lit la réponse. Renvoie True si elle a été lue jusqu'au bout, False si elle a été coupée."""
     for attempt in range(3):
@@ -844,7 +862,7 @@ def speak_response(response, token, stop, speech=None, data=None):
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         child.stdin.write(data)
         child.stdin.close()
-        limit = time.monotonic() + 40
+        limit = time.monotonic() + max(40, _duree(data) + 15)   # une longue réponse se lit en entier
         failures = 0
         while child.poll() is None:
             if stop.wait(0.1):
@@ -972,7 +990,10 @@ def capture_after_wake(stream, preroll, allowed, after=()):
 
 BLOCK = RATE * 8 // 100     # 80 ms, comme les blocs du détecteur (un multiple des tranches de l'annuleur d'écho)
 SUITE_MAX = 6               # échanges à la suite au plus sans redire « Phospho »
-SUITE_WARMUP = 6            # blocs ignorés à l'ouverture (0,5 s) : fin de la voix de Phospho, annuleur d'écho qui se cale
+SUITE_WARMUP = 6            # blocs d'ouverture (0,5 s) qui mesurent le fond : fin de la voix de Phospho, annuleur d'écho qui se cale
+SUITE_JETES = 2             # ceux-là seulement sont perdus. Avant le 17 décembre, les 6 l'étaient : « Tu sais quoi sur moi ? »
+                            # arrivait « C'est quoi sur moi ? » quand Hedi enchaînait vite
+SUITE_AVANT = 12            # blocs gardés devant les premiers mots (environ 1 s)
 SUITE_START = 3             # blocs forts à la suite pour dire « Hedi parle » (240 ms)
 SUITE_FLOOR_MAX = 0.03      # le fond mesuré à l'ouverture ne compte pas au-delà (Hedi a déjà commencé à parler)
 # Phrases que Whisper écrit tout seul sur du bruit ou du silence (sous-titres de vidéos de son entraînement)
@@ -991,10 +1012,10 @@ def capture_follow(allowed, seconds):
     if mic_device(sd) is None:
         return None
     with Mic(sd, BLOCK) as stream:
-        warm = [_level(stream.read(BLOCK)[0][:, 0]) for _ in range(SUITE_WARMUP)]
-        floor = min(float(np.median(warm)), SUITE_FLOOR_MAX)
+        warm = [stream.read(BLOCK)[0][:, 0].copy() for _ in range(SUITE_WARMUP)]
+        floor = min(float(np.median([_level(b) for b in warm])), SUITE_FLOOR_MAX)
         loud = max(0.008, floor * 2.0)                # même règle que capture_after_wake : 2 × le fond
-        frames = deque(maxlen=SUITE_WARMUP)           # la demi-seconde d'avant les premiers mots reste devant
+        frames = deque(warm[SUITE_JETES:], maxlen=SUITE_AVANT)   # ce qui précède les premiers mots reste devant
         run = 0
         for i in range(int(seconds * RATE / BLOCK)):
             if i % 4 == 0 and not allowed():
@@ -1074,6 +1095,25 @@ def keep_false_wake(clip):
         return ""
 
 
+_signature = {"modele": None}
+
+
+def signature(audio):
+    """La signature de la voix qui vient de parler (voix_empreinte.py), pour phospho_qui. {} si Hedi n'a pas appris sa
+    voix à Phospho (voix/hedi.json), s'il y a trop peu de parole, ou en cas de panne : tout marche comme avant."""
+    if not (ROOT / "voix" / "hedi.json").is_file():
+        return {}
+    try:
+        import voix_empreinte
+        if _signature["modele"] is None:
+            _signature["modele"] = voix_empreinte.Signature()
+        e, duree = _signature["modele"].empreinte(audio)
+        return {} if e is None else {"empreinte": [round(float(x), 5) for x in e], "parole": round(duree, 2)}
+    except Exception as exc:
+        print(f"[Voix] signature impossible ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        return {}
+
+
 def interact(token, speech, stop, wake=None, woke_at=None, info=None, suite=None):
     """Une demande. wake = (flux du micro, son d'avant le réveil, blocs déjà lus) quand c'est le mot « Phospho »
     qui l'a lancée (réveil déjà vérifié). woke_at : l'heure du réveil, pour le relevé des temps.
@@ -1129,10 +1169,12 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None, suite=None
             note = "Aucune parole reconnue sur " + mic_name(sd, mic_device(sd))
         # La réponse peut passer par Ollama (quelques secondes, plus s'il doit recharger le modèle)
         stage = "réponse"
-        response = api("heard", timeout=95, id=token, text=text)
+        response = api("heard", timeout=95, id=token, text=text, **signature(audio))
         reply = response.get("text")
         entry.update(réponse=strip_tags(reply) if reply is not None else None, voie=response.get("voie"))
         log_on = log_on or bool(response.get("journal"))
+        if response.get("qui"):
+            entry["qui"] = response["qui"]
         if response.get("spoken"):
             stage = "voix"
             times.append(("voix", time.monotonic()))
@@ -1156,7 +1198,8 @@ def interact(token, speech, stop, wake=None, woke_at=None, info=None, suite=None
                 entry["erreur"] = note
             journal(entry)
         try:
-            api("done", id=token, note=note)
+            if api("done", id=token, note=note).get("coupe") is True:
+                follow = 0                            # Hedi a cliqué sur Phospho : la conversation s'arrête là
         except API_ERRORS as exc:
             print(f"[Voix] fin de demande non transmise ({type(exc).__name__})", flush=True)
     return follow

@@ -252,6 +252,23 @@ class ReveilComplet(unittest.TestCase):
         self.assertEqual(speech.synth.call_args.args[0], "<titre>Gorilla</titre> de <en>Little Simz</en>")
 
 
+class ClicArrete(unittest.TestCase):
+    """17 décembre : un clic sur Phospho arrête la conversation ; pas de fenêtre de réponse derrière."""
+
+    def test_pas_de_fenetre_apres_un_clic(self):
+        for coupe, attendu in ((True, 0), (False, 6)):
+            def api(action, **body):
+                return {"heard": {"text": "Oui.", "spoken": True, "suite": 6},
+                        "done": {"coupe": True} if coupe else {}}.get(action, {"ok": True})
+            speech = MagicMock()
+            speech.ask.return_value = ("ça va ?", {})
+            with self.subTest(coupe=coupe), patch.object(voice_worker, "api", api), \
+                    patch.object(voice_worker, "capture", return_value=np.zeros(RATE, np.float32)), \
+                    patch.object(voice_worker, "parler", return_value=not coupe), \
+                    patch.dict(sys.modules, sounddevice=MagicMock()):
+                self.assertEqual(voice_worker.interact("t", speech, MagicMock(is_set=lambda: False)), attendu)
+
+
 class DemandeGrosWhisper(unittest.TestCase):
     """5 décembre : les demandes passent par un Whisper plus gros (noms propres, anglais), et le nom
     « Phospho » mal écrit en tête est retiré d'après l'heure des mots."""
@@ -874,6 +891,10 @@ class FenetreDeReponse(unittest.TestCase):
         audio, mic = self._capture(levels, seconds=6)
         self.assertGreater(len(audio), 12 * voice_worker.BLOCK)
         self.assertLess(mic.read_blocks, 40)                                          # arrêt peu après la dernière syllabe
+
+    def test_hedi_enchaine_tout_de_suite_le_debut_est_garde(self):
+        audio, _ = self._capture([0.001] * 2 + [0.2] * 10 + [0.001] * 40)
+        self.assertEqual(int(np.sum(audio > 0.1)), 10 * voice_worker.BLOCK)           # rien de sa phrase n'est perdu
 
     def test_un_claquement_ou_la_fin_de_sa_propre_voix_ne_comptent_pas(self):
         audio, _ = self._capture([0.3] * 4 + [0.001] * 5 + [0.3, 0.001] * 6 + [0.001] * 60, seconds=2)

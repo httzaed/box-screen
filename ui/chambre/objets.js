@@ -71,8 +71,8 @@
     fetch('/api/phospho-dj', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid: capsule.vid }) }).catch(() => {});
   }
   // ── Vie secrète : rendu des traces, et lecture au clic ──
-  const VIE = ['carnet', 'livre', 'affiche', 'fanzine', 'mot', 'lecon'];
-  const KIND = { carnet: 'Carnet', livre: 'Livre', affiche: 'Affiche', fanzine: 'Fanzine', mot: 'Post-it', lecon: 'Thérémine', buzzer: 'Blind test' };
+  const VIE = ['carnet', 'livre', 'affiche', 'fanzine', 'mot', 'lecon', 'dossier'];
+  const KIND = { carnet: 'Carnet', livre: 'Livre', affiche: 'Affiche', fanzine: 'Fanzine', mot: 'Post-it', lecon: 'Thérémine', buzzer: 'Blind test', dossier: 'Dossier' };
   const POSTER_AT = [[50, 46, -2], [0, 12, -6], [100, 0, 5]];       // [gauche, haut, angle] : la plus récente devant, au milieu
   const reader = $('ch-read');
   let vie = null, fresh = new Set(), freshNight = null, reading = null;
@@ -120,6 +120,7 @@
     if (k === 'affiche') return v.affiches || [];
     if (k === 'fanzine') return v.fanzines || [];
     if (k === 'lecon') return (v.theremine && v.theremine.cahier) || [];
+    if (k === 'dossier') return dossiers;
     if (k === 'buzzer') return carnet ? carnet.parties.slice().reverse() : [];   // le plus ancien d'abord, comme les autres
     return v.nuit && v.nuit.mot ? [v.nuit] : [];
   }
@@ -133,6 +134,10 @@
     else if (k === 'livre') { title = it.titre; body = it.auteur; foot = it.avis ? 'Mon avis : ' + it.avis : ''; }
     else if (k === 'fanzine') { title = it.titre; body = it.texte; }
     else if (k === 'lecon') { title = it.titre; body = it.prof; foot = reading.i === list.length - 1 ? 'Clique sur le thérémine : il te la rejoue.' : ''; }
+    else if (k === 'dossier') {
+      title = it.titre;
+      body = [it.resume, ...(it.points || []).map(p => '• ' + p.texte + (p.sources && p.sources.length ? ' [' + p.sources.join(', ') + ']' : '')), it.doutes && 'À vérifier : ' + it.doutes].filter(Boolean).join('\n\n');
+    }
     else if (k === 'buzzer') {
       title = it.score + ' / ' + it.max + ' points' + (it.score === carnet.record ? ' · record' : '');
       body = plural(it.trouves, 'titre') + ' trouvé' + (it.trouves > 1 ? 's' : '') + ' sur ' + it.manches;
@@ -144,6 +149,7 @@
     $('ch-read-title').textContent = title;
     $('ch-read-body').textContent = body;
     $('ch-read-foot').textContent = foot;
+    if (k === 'dossier') liens($('ch-read-foot'), it.sources || []);
     reader.classList.toggle('ch-read-poster', k === 'affiche');
     $('ch-read-prev').disabled = reading.i <= 0;
     $('ch-read-next').disabled = reading.i >= list.length - 1;
@@ -151,9 +157,34 @@
     reader.hidden = false;
     reader.scrollTop = 0;
   }
+  // Les sources d'un dossier : des liens numérotés, ouverts dans le navigateur (pages web seulement)
+  function liens(foot, sources) {
+    sources.forEach((s, i) => {
+      if (!/^https?:\/\//.test(String(s.url))) return;
+      const a = document.createElement('a');
+      a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.textContent = (i + 1) + '. ' + s.site + (s.titre ? ' · ' + s.titre : '');
+      a.style.cssText = 'display:block;padding:3px 0;color:var(--txt);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere';
+      foot.append(a);
+    });
+  }
+  // ── Les dossiers de ses missions (phospho_missions.py), sur la table basse. Le dernier brille tant qu'on ne l'a pas ouvert. ──
+  let dossiers = [], aLire = null;
+  const dossierVu = id => { try { if (id) localStorage.setItem('ch-dossier-vu', id); return localStorage.getItem('ch-dossier-vu'); } catch (_) { return null; } };
+  function renderDossiers(data) {
+    dossiers = (data && data.dossiers) || [];
+    const last = dossiers[dossiers.length - 1];
+    setObj('dossier', !!last, last ? plural(dossiers.length, 'dossier') + ' · ' + last.titre : '', ' ');
+    if (last && dossierVu() !== last.id) fresh.add('dossier'); else fresh.delete('dossier');
+    markFresh();
+    if (aLire) { const k = aLire; aLire = null; pick(k, true); openReader(k); }
+  }
+  // « Montre-moi le dossier » : ouvre la chambre s'il le faut, puis la lecture dès que ses objets sont là
+  function lire(k) { if (open) { pick(k, true); openReader(k); } else { aLire = k; show(); } }
   function openReader(k) {
     const list = readable(k);
     if (!list.length) return;
+    if (k === 'dossier') dossierVu(list[list.length - 1].id);
     reading = { k, i: list.length - 1 };                              // le plus récent d'abord
     fresh.delete(k); markFresh();
     drawReader();
@@ -211,6 +242,7 @@
     renderLife(data);
     renderJeux(data);
     renderVie(data);
+    renderDossiers(data);
     renderBazar(data);                                                // ui/chambre/bazar.js : ce qui traîne chez lui
     renderFigurine(data);                                             // ui/chambre/figurine.js : ton agent du mois en hologramme
     pick(sel, true);

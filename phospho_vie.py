@@ -177,7 +177,8 @@ def _exchanges(start, end, limit=12):
                 except ValueError:
                     continue
                 if (isinstance(e, dict) and start <= _num(e.get("at")) < end and isinstance(e.get("hedi"), str)
-                        and isinstance(e.get("phospho"), str)):
+                        and isinstance(e.get("phospho"), str)
+                        and e.get("voie") != "ecran"):          # ce qu'il a lu sur ton écran reste entre vous
                     rows.append({"Hedi": e["hedi"][:160], "Phospho": e["phospho"][:160]})
     except OSError:
         return []

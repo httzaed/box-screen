@@ -94,10 +94,23 @@
     start.lx = e.clientX;
     pos.x = start.x + dx; pos.y = start.y + dy; place();
   });
+  // En pleine conversation (il écoute, réfléchit ou parle), un clic l'arrête. Le serveur décide : l'état lu par
+  // la page a jusqu'à 1,25 s de retard.
+  async function couperConversation() {
+    try {
+      const r = await fetch('/api/voice/couper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!r.ok || !(await r.json()).ok) return false;
+    } catch (err) { return false; }
+    voiceLevels = null; voicePhase = '';
+    if (bulleVoiceId) hideBulle();
+    document.getElementById('voice-indicator').hidden = true;
+    react('content', 'hoche', 1200, 5, true);       // un hochement de tête : « ok, j'arrête »
+    return true;
+  }
   async function release(e) {
     if (!start) return;
     const moved = start.moved, dort = start.dort; start = null;
-    if (dort) { if (e.type === 'pointerup') litClic(); return; }   // tu le réveilles (lit.js)
+    if (dort) { if (e.type === 'pointerup' && !(await couperConversation())) litClic(); return; }   // tu le réveilles (lit.js)
     dragging = false; root.classList.remove('drag');
     try { root.releasePointerCapture(e.pointerId); } catch (err) {}
     if (moved) {
@@ -108,6 +121,7 @@
       shake = 0;
     } else {
       if (e.type !== 'pointerup') return;
+      if (await couperConversation()) return;
       if (likeId && !likingReply) {
         const id = likingReply = likeId;
         try {
