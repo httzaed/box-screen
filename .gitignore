@@ -185,6 +185,8 @@ skip_voix/
 essai_skip/
 # La langue de Skip et Phospho (skip_langue.py) : les signes vus et percés
 skip_langue.json*
+# Le cache-cache (cache_cache.py) : les parties jouées
+cache_cache.json*
 # La radio de Phospho (phospho_radio.py)
 phospho_radio.json
 phospho_radio_log.jsonl*

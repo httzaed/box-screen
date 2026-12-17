@@ -99,8 +99,8 @@ function connectSSE() {
   });
 
   // Les yeux de Phospho (phospho_vue.py) : regard en direct, accord, demande de photo, remarque.
-  // etape : une étape de ton écoute (etapes.py), montrée par ui/etapes/. skip_dit, skip_tais : la voix de Skip (ui/chambre/skip_voix.js). skip_garde : Skip et Windows Defender. skip_langue : Skip et Phospho se parlent par signes (ui/chambre/langue.js).
-  ['vue', 'vue_info', 'vue_demande', 'vue_accord', 'vue_remarque', 'skip_langue', 'etape', 'skip_dit', 'skip_tais', 'skip_garde'].forEach(type => {
+  // etape : une étape de ton écoute (etapes.py), montrée par ui/etapes/. skip_dit, skip_tais : la voix de Skip (ui/chambre/skip_voix.js). skip_garde : Skip et Windows Defender. cache_cache : le cache-cache (ui/phospho/cachecache.js). skip_langue : Skip et Phospho se parlent par signes (ui/chambre/langue.js).
+  ['vue', 'vue_info', 'vue_demande', 'vue_accord', 'vue_remarque', 'cache_cache', 'skip_langue', 'etape', 'skip_dit', 'skip_tais', 'skip_garde'].forEach(type => {
     eventSource.addEventListener(type, e => {
       try { window.dispatchEvent(new CustomEvent('boxscreen:' + type, { detail: JSON.parse(e.data) })); }
       catch (err) {}

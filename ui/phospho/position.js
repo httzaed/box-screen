@@ -1,8 +1,9 @@
   // ── Position, glisser-déposer, mémorisée ──
   // Taille : molette au-dessus de lui (60 à 360 px de large), double-clic pour revenir à 120 px
   let W = 120, H = 154;
+  let largeurMin = 60, horsCadre = false;                                          // le cache-cache (cachecache.js) : plus petit, ou à moitié hors de l'écran
   function setSize(w, keepFeet) {
-    w = Math.round(Math.max(60, Math.min(360, w)));
+    w = Math.round(Math.max(largeurMin, Math.min(360, w)));
     const oldW = W, oldH = H;
     W = w; H = Math.round(w * 540 / 420);
     root.style.width = W + 'px'; root.style.height = H + 'px';
@@ -14,19 +15,21 @@
   try { pos = JSON.parse(localStorage.getItem('bonhomme-pos') || 'null'); } catch (e) {}
   if (!pos || typeof pos.x !== 'number') pos = { x: innerWidth - W - 28, y: innerHeight - H - 20 };
   function place() {
-    pos.x = Math.max(0, Math.min(innerWidth - W, pos.x));
-    pos.y = Math.max(0, Math.min(innerHeight - H, pos.y));
+    if (!horsCadre) {
+      pos.x = Math.max(0, Math.min(innerWidth - W, pos.x));
+      pos.y = Math.max(0, Math.min(innerHeight - H, pos.y));
+    }
     root.style.transform = `translate(${Math.round(pos.x)}px, ${Math.round(pos.y)}px)`;
   }
   place();
   window.addEventListener('resize', place);
   root.addEventListener('wheel', e => {
     e.preventDefault();
-    if (root.classList.contains('lyr') || litDort() || cacheOn()) return;          // au lit, ou caché derrière Skip : sa taille vient de là
+    if (root.classList.contains('lyr') || litDort() || cacheOn() || ccOn()) return;          // au lit, ou caché derrière Skip : sa taille vient de là
     setSize(W * (e.deltaY < 0 ? 1.1 : 1 / 1.1), true);
     saveSize();
   }, { passive: false });
-  root.addEventListener('dblclick', () => { if (!root.classList.contains('lyr') && !litDort() && !cacheOn()) { setSize(120, true); saveSize(); } });
+  root.addEventListener('dblclick', () => { if (!root.classList.contains('lyr') && !litDort() && !cacheOn() && !ccOn()) { setSize(120, true); saveSize(); } });
   root.addEventListener('contextmenu', e => {
     e.preventDefault();
     if (root.classList.contains('lyr')) return;
@@ -41,7 +44,7 @@
   // Chatouilles : le curseur qui gigote sur lui (6 allers-retours en une seconde, sans cliquer) le fait rire
   const tk = { x: null, dir: 0, flips: [], last: 0 };
   root.addEventListener('pointermove', e => {
-    if (start || dragging || root.classList.contains('lyr') || litDort()) return;
+    if (start || dragging || root.classList.contains('lyr') || litDort() || ccOn()) return;
     const n = now();
     if (tk.x === null) { tk.x = e.clientX; return; }
     const dx = e.clientX - tk.x;
@@ -60,7 +63,7 @@
   // Le curseur lui tourne autour : au bout de 2 tours et demi dans le même sens, il a le tournis
   const orb = { a: null, sum: 0, at: 0 };
   window.addEventListener('pointermove', e => {
-    if (pos === null || dragging || lyr.on || root.hidden) return;
+    if (pos === null || dragging || lyr.on || root.hidden || ccOn()) return;
     const cx = pos.x + W * 0.5, cy = pos.y + H * 0.34, dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy), n = now();
     if (d < W * 0.4 || d > Math.max(280, W * 2.4)) { orb.a = null; orb.sum = 0; return; }
     const a = Math.atan2(dy, dx);
@@ -78,6 +81,7 @@
   let start = null, lastPet = 0;
   root.addEventListener('pointerdown', e => {
     if (e.button !== 0 || root.classList.contains('lyr')) return;
+    if (ccOn()) { e.preventDefault(); ccTrouve(); return; }                        // caché (cachecache.js) : tu l'as trouvé
     // Il dort (lit.js) : pas de glisser, un clic le réveille
     if (litDort()) { start = { px: e.clientX, py: e.clientY, x: pos.x, y: pos.y, moved: false, lx: e.clientX, dort: true }; e.preventDefault(); return; }
     start = { px: e.clientX, py: e.clientY, x: pos.x, y: pos.y, moved: false, lx: e.clientX };

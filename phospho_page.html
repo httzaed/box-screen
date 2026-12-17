@@ -131,6 +131,8 @@ a.lien{color:var(--grn)}
    fond noir pur, Phospho seul, couleurs éclaircies (filtre #vitre-clair).
    ?vitre=2 ou ?vitre=3 : encore plus clair. Taille : 85 % de la hauteur, réglable avec &taille=70 (de 40 à 100).
    &holo=1 : mode hologramme (plus bas). Les réglages sont dans vitre() (script). Rien ne change sans ?vitre. */
+body.parti #ph,body.parti #holo-balai{visibility:hidden}
+body.parti #scene::before,body.parti #scene::after{opacity:0!important}
 body.vitre,body.vitre.valo{background:#000;cursor:none}
 body.vitre #haut,body.vitre #trucs,body.vitre #bulle,body.vitre #aide,body.vitre #voile,body.vitre #tiroir{display:none!important}
 body.vitre #scene{padding:4vh 0 3vh;background:none}
@@ -357,6 +359,7 @@ body.vitre.repos #holo-balai{display:none}
       // Rouge en même temps que le dashboard : dès que Valorant est ouvert (co.valo), pas seulement en partie
       const t = (co.valo ?? co.in_game) ? 'valo' : 'normal';
       document.body.classList.toggle('valo', t === 'valo');
+      document.body.classList.toggle('parti', co.cache === true);                                // il joue à cache-cache (cache_cache.py)
       if (co.couleur && document.body.dataset) document.body.dataset.couleur = co.couleur;       // la couleur du dashboard (couleurs.py)
       if (direct.actif) tenue = t;
       else if (t !== tenue || (!svg && !img) || (!svg && !dessins[t].texte && now() - dessins[t].at > 30000 && await dessin(t))) await poser(t);

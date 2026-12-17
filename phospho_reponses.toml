@@ -35,6 +35,7 @@
 #            prendre_photo (« prends une photo » de Hedi, phospho_vue.py : sa remarque arrive après),
 #            fenetres (les applis ouvertes, phospho_fenetres.py), ouvrir_source (phospho_internet.py),
 #            meteo (phospho_meteo.py), mission et dossier (phospho_missions.py),
+#            cache_cache, cache_ou, cache_fin (le cache-cache, cache_cache.py),
 #            signes (le carnet des signes de Skip et Phospho, skip_langue.py),
 #            verifier_telechargements (Skip et Windows Defender, skip_garde.py : le résultat arrive après)
 #   hors_partie  (facultatif) true : en partie, Phospho répond « Pas pendant une partie. » à la place
@@ -1035,6 +1036,28 @@ reponse = ["{phrase}", "Ok. {phrase}"]
 sinon = "{phrase}"
 action = "verifier_telechargements"
 hors_partie = true
+
+[[question]]
+nom = "cache_cache"
+dit = ["joue a cache cache", "on joue a cache cache", "on fait un cache cache", "on fait une partie de cache cache", "tu veux jouer a cache cache"]
+reponse = ["{phrase}", "Haha. {phrase}"]
+sinon = "{phrase}"
+action = "cache_cache"
+hors_partie = true
+humeur = "excite"
+
+[[question]]
+nom = "cache_ou"
+dit = ["=t es ou", "=tu es ou", "=ou t es", "=ou es tu", "=ou tu es", "=tu te caches ou", "=ou tu te caches", "=ou est ce que tu te caches", "=tu es cache ou", "=t es cache ou", "=t es passe ou", "=ou t es passe"]
+reponse = ["{phrase}", "Hm. {phrase}"]
+action = "cache_ou"
+
+[[question]]
+nom = "cache_fin"
+dit = ["=j abandonne", "=je donne ma langue au chat", "=sors de ta cachette", "=tu peux sortir de ta cachette", "=tu as gagne sors", "=je te trouve pas"]
+reponse = ["{phrase}", "Haha. {phrase}"]
+sinon = "{phrase}"
+action = "cache_fin"
 
 [[question]]
 nom = "signes"

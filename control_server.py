@@ -495,6 +495,11 @@ class _Handler(BaseHTTPRequestHandler):
                 import couleurs
                 result["couleur"] = couleurs.couleur()         # la page /phospho prend la couleur du dashboard
                 import phospho_page
+                try:
+                    import cache_cache
+                    result["cache"] = cache_cache.en_cours()  # il joue à cache-cache : la vitre et le téléphone sont vides
+                except Exception:
+                    result["cache"] = False
                 result["page_v"] = phospho_page.version()      # et se recharge si elle a changé (hologramme du prompteur)
                 import phospho_gouts
                 result["gouts"] = phospho_gouts.snapshot() if result["in_game"] else phospho_gouts.update()
@@ -1027,6 +1032,13 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 import skip_langue
                 self._send(200, "application/json", json.dumps(skip_langue.vue(), ensure_ascii=False))
+            elif p == "/api/cache":
+                # Le cache-cache (cache_cache.py) : la partie en cours, pour la page qui se recharge
+                if self.client_address[0] != "127.0.0.1":
+                    self._send(403, "application/json", "{}")
+                    return
+                import cache_cache
+                self._send(200, "application/json", json.dumps(cache_cache.etat(), ensure_ascii=False))
             elif p.startswith("/skip/voix/") and p.endswith(".ogg"):
                 # Une phrase de Skip (skip_voix.py), jouée par Web Audio (ui/chambre/skip_voix.js). Le PC seulement.
                 import skip_voix
@@ -1146,6 +1158,15 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     import skip_langue
                     self._send(200, "application/json", json.dumps(skip_langue.recevoir(parts[3], _read_json_body(self)), ensure_ascii=False))
+                    return
+                if parts[:2] == ["api", "cache"] and parts[2:] in (["pris"], ["fin"], ["essai"]):
+                    # Le cache-cache (cache_cache.py) : il est caché, la partie est finie, ou essai
+                    if (not self._local_panel_post() or self.headers.get_content_type() != "application/json"
+                            or not 0 < int(self.headers.get("Content-Length", 0) or 0) <= 2048):
+                        self._send(403, "application/json", "{}")
+                        return
+                    import cache_cache
+                    self._send(200, "application/json", json.dumps(cache_cache.recevoir(parts[2], _read_json_body(self)), ensure_ascii=False))
                     return
                 if parts[:3] == ["api", "skip", "garde"] and parts[3:] in (["vu"], ["essai"]):
                     # Clic sur Skip pendant une alerte, ou la scène pour de faux (python3 skip_garde.py --essai)
@@ -1954,7 +1975,8 @@ def _do_youtube_position(self):
                 title = data.get('title', '')
                 position = data.get('position', 0)
                 video_changed = lyrics_source.set_youtube_position(
-                    video_id, artist, title, position, data.get('duration')
+                    video_id, artist, title, position, data.get('duration'),
+                    music=bool(data.get('music'))
                 )
                 if video_changed:
                     print(f"[YT] {artist} — {title} @ {float(position):.1f}s")
@@ -2327,6 +2349,11 @@ def start(switch_fn=None,switch_hud_fn=None,get_state_fn=None,set_led_fn=None,au
         skip_langue.demarrer(_sse_broadcast, lambda: bool(_sse_clients))
     except Exception as e:
         print(f"[SKIP] signes indisponibles : {e}")
+    try:
+        import cache_cache                      # le cache-cache de Phospho et Skip : SSE « cache_cache »
+        cache_cache.demarrer(_sse_broadcast, lambda: bool(_sse_clients))
+    except Exception as e:
+        print(f"[SKIP] cache-cache indisponible : {e}")
     try:
         import phospho_radio                    # la radio de Phospho : compétitive, reprise, premier morceau
         phospho_radio.demarrer()

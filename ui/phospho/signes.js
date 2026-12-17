@@ -8,7 +8,7 @@
   const signeFace = faces.signe && faces.signe.querySelector('path');
   const sgn = { n: 0, on: false };
   // Il peut parler par signes : visible, réveillé, pas tenu, pas en partie, sans bulle ni voix, pas au thérémine ni caché
-  const signesLibre = () => !!signeFace && !root.hidden && !document.hidden && !visiting && !lit.dort && !lyr.on && !dragging && !splash && !th.on && !cache.on
+  const signesLibre = () => !!signeFace && !root.hidden && !document.hidden && !visiting && !lit.dort && !lyr.on && !dragging && !splash && !th.on && !cache.on && !ccOn()
     && !gameForMood() && !voicePhase.replace('repos', '') && !bulle.classList.contains('on') && voiceLevel() === null;
   function signesPlace() {
     const l = signesEl.offsetWidth, h = signesEl.offsetHeight;

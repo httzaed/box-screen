@@ -193,7 +193,7 @@
   box('300px', 13, 6, 26, -330, 0, 'var(--t6)', 'var(--t5)', 'var(--t4)');
   box('319px', 13, 6, 26, -336, 0, 'var(--t6)', 'var(--t5)', 'var(--t4)');
   // Pouf en tissu sur le tapis, devant la table basse.
-  box('calc(50% + 176px)', 96, 34, 96, -176, 0, `linear-gradient(var(--t3),var(--t3)) center/100% 2px no-repeat,linear-gradient(var(--t3),var(--t3)) center/2px 100% no-repeat,${FABRIC('var(--t5)')}`, FABRIC('var(--t4)'), FABRIC('var(--t3)'));
+  box('calc(50% + 176px)', 96, 34, 96, -176, 0, `linear-gradient(var(--t3),var(--t3)) center/100% 2px no-repeat,linear-gradient(var(--t3),var(--t3)) center/2px 100% no-repeat,${FABRIC('var(--t5)')}`, FABRIC('var(--t4)'), FABRIC('var(--t3)')).id = 'ch-pouf';
   // Bûches rangées contre le mur, entre la plante et la cheminée : on voit le bout des bûches.
   box('calc(100% - 66px)', 58, 52, 64, -606, 0, WOODH, 'radial-gradient(circle,var(--t6) 0 1.5px,var(--t4) 1.5px 4px,var(--t2) 4px 5.5px,transparent 6px) 0 0/13px 13px,var(--t1)', WOODH);
   // Guirlande lumineuse dans l'angle, au-dessus du lit : treize ampoules sur un fil qui pend.

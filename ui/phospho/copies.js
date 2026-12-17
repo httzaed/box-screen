@@ -51,7 +51,7 @@
       if (busy || performance.now() < pauseUntil) return;
       if (document.hidden) return;                                   // page cachée : il n'est plus animé, le boîtier le retire tout seul
       const t = performance.now();
-      if (root.hidden || lyr.on || tv.classList.contains('on')) {
+      if (root.hidden || lyr.on || ccOn() || tv.classList.contains('on')) {
         if (off !== true) { off = true; lastSrc = ''; post('off').catch(() => {}); }
         return;
       }
@@ -81,7 +81,7 @@
     setInterval(tick, 66);
     let liveVars = '', liveVarsAt = 0;
     setInterval(() => {
-      if (live.busy || document.hidden || root.hidden || lyr.on || tv.classList.contains('on')) return;
+      if (live.busy || document.hidden || root.hidden || lyr.on || ccOn() || tv.classList.contains('on')) return;
       const t = performance.now();
       if (t - liveVarsAt > 500) {                                        // les couleurs changent rarement
         liveVarsAt = t;

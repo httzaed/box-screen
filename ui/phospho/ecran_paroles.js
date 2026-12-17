@@ -168,7 +168,7 @@
   const bulle = document.createElement('div'); bulle.id = 'phospho-bulle'; bulle.setAttribute('role', 'status'); bulle.setAttribute('aria-live', 'polite');
   document.body.appendChild(bulle);
   let bulleTimer = null, bulleVoiceId = null, bulleLyricId = null;
-  function placeBulle() { const bw = bulle.offsetWidth || 120, bh = bulle.offsetHeight || 36; bulle.style.left = clamp(pos.x + W * 0.32, 8, innerWidth - bw - 8) + 'px'; bulle.style.top = clamp(pos.y - bh - 8, 8, innerHeight - bh - 8) + 'px'; }
+  function placeBulle() { const { x, y, w } = ccOn() ? cc.saved : { x: pos.x, y: pos.y, w: W }, bw = bulle.offsetWidth || 120, bh = bulle.offsetHeight || 36; bulle.style.left = clamp(x + w * 0.32, 8, innerWidth - bw - 8) + 'px'; bulle.style.top = clamp(y - bh - 8, 8, innerHeight - bh - 8) + 'px'; }
   function hideBulle() {
     clearTimeout(bulleTimer);
     bulleVoiceId = null;
