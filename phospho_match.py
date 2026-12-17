@@ -178,7 +178,7 @@ def _skip(recap):
         return
     try:
         import skip_voix
-        skip_voix.reagir(f"Hedi vient de {quoi} un match de Valorant. Skip réagit.")
+        skip_voix.reagir(skip_voix.MATCH[quoi])
     except Exception as exc:
         print(f"[Skip] {type(exc).__name__}: {exc}", flush=True)
 

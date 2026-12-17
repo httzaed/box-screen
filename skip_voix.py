@@ -9,14 +9,16 @@ Parfois il réagit tout seul après un match (`reagir`, appelé par phospho_matc
    dans skip_voix/<vidéo>/<ligne>.ogg. PC au repos depuis 15 min, jamais en partie ; ou tout de suite avec
    `python3 skip_voix.py --maintenant` (launcher ouvert). Un morceau calé plus tard s'ajoute tout seul.
 2. Le tri, une fois tout coupé (le cerveau local et demucs ne tiennent pas ensemble sur la carte) : le local note chaque phrase de 0 à 10 (sert-elle de réponse, sortie de son morceau ?).
-3. La réponse : le cerveau local choisit parmi des phrases bien notées (`PROPOSEES`, jamais les `RECENTES`
-   dernières) et écrit la traduction de Phospho. Local pas prêt : une phrase au hasard, traduction toute faite
+3. La réponse, en deux tours : le cerveau local garde 6 bonnes réponses parmi 240 phrases (`PROPOSEES`, jamais les
+   `RECENTES` dernières), puis choisit la meilleure et écrit la traduction de Phospho (`TOUR2_SYSTEM` : « sujet » dit
+   de qui on parle, pour que Phospho dise « je » quand c'est de lui). Local pas prêt : une phrase au hasard, traduction toute faite
    (skip_voix.toml). Jamais Claude, zéro token.
 4. La page joue le son (SSE « skip_dit », ui/chambre/skip_voix.js, Web Audio), la musique baisse
    (phospho_voice.occupe), puis Phospho traduit, bulle « Skip » et voix. Un clic sur Phospho coupe aussi Skip.
 
-Données (hors git) : skip_voix/ (sons, index.json). Ce que tu lui dis n'est pas gardé.
-Essai : python3 skip_voix.py (où en est le vocabulaire). Test : python3 -m unittest test_skip_voix
+Données (hors git) : skip_voix/ (sons, index.json). Ce que tu lui dis n'est pas gardé ici (le journal de la
+voix, phospho_voice_log.jsonl, le note tant qu'il est allumé).
+Essais : python3 skip_voix.py (où en est le vocabulaire), --essai (ses réponses, sans le son). Test : python3 -m unittest test_skip_voix
 """
 import hashlib
 import json
@@ -51,8 +53,10 @@ CACHE_S = 600.0         # s : la liste des morceaux est relue au plus toutes les
 
 LOT = 15                # phrases notées d'un coup par le cerveau local
 TRI_REPOS = 300         # s de repos avant de trier
-NOTE_MIN = 6
-PROPOSEES = 160         # phrases montrées au cerveau local pour choisir (tient dans son contexte de 8192)
+NOTE_MIN = 5            # le local donne 5 à la moitié des phrases, dont de très bonnes : elles comptent, moins souvent
+PROPOSEES = 240         # phrases montrées au cerveau local pour choisir (tient dans son contexte de 8192)
+FINALISTES = 6          # gardées au premier tour ; au second, il choisit et Phospho traduit
+FIL = 180               # s : « il en pense quoi ? » parle de ce qui vient de se dire
 RECENTES = 40           # pas deux fois la même avant 40 réponses
 TRADUCTION = 130        # lettres au plus
 REACTION = 0.5          # après un match, il réagit une fois sur deux
@@ -61,6 +65,9 @@ REACTION_ECART = 20 * 60
 # Jamais dans sa bouche : insultes racistes, homophobes, suicide, viol. Les gros mots, oui.
 INTERDIT = re.compile(r"\b(?:n[i1]gg\w*|n[eè]gr\w*|f[a4]gg?\w*|p[eé]d[eé]s?|tapette\w*|tarlouze\w*|youpin\w*|bougnoul\w*|"
                       r"suicid\w*|kill(?:ing)? my ?self|me tuer|viol\w*|rape\w*)\b", re.I)
+# Une ligne coupée en plein milieu (« ... with my dude, and ») ne répond à rien
+PAS_FINIE = re.compile(r"(?:[,:-]|\b(?:and|but|or|so|to|the|a|an|of|with|for|in|on|if|when|that|my|your|i|et|ou|mais|donc|que|qui|de|du|des|"
+                       r"le|la|les|un|une|pour|avec|dans|sur|si|quand|mon|ma|mes|y|pero|que|el|los|con|para))\s*$", re.I)
 VID = re.compile(r"[A-Za-z0-9_-]{11}")
 NUM = re.compile(r"([A-Za-z0-9_-]{11})-([0-9]{1,4})")
 
@@ -74,6 +81,7 @@ _presse = {"oui": False}                  # --maintenant : sans attendre que le 
 _carte = {"libre": False, "fil": None, "attendre": 0.0}
 _parle = {"n": 0, "jusqua": 0.0}
 _reagi = {"t": float("-inf")}
+_dernier = {"t": float("-inf"), "texte": ""}      # ce que Skip vient de répondre (en mémoire seulement)
 _toml = {"mtime": None, "data": {}}
 _relais = {"envoyer": None, "pages": lambda: True}
 _started = False
@@ -372,57 +380,140 @@ def trier_un_lot():
     return len(lot)
 
 
-def proposees(index, rng=random):
-    """Les phrases parmi lesquelles choisir : bien notées, jamais dites récemment, mélangées."""
+def proposees(index, rng=random, combien=None):
+    """Les phrases parmi lesquelles choisir : finies, bien notées, jamais dites récemment, mélangées."""
     voc, recentes = vocabulaire(index), set(index["recentes"])
+    voc = {k: p for k, p in voc.items() if not PAS_FINIE.search(re.sub(r"\([^)]*\)", "", p["texte"]))} or voc
     libres = [k for k in voc if k not in recentes] or list(voc)
     for mini in (NOTE_MIN, 4, 0):
         bons = [k for k in libres if index["notes"].get(k, NOTE_MIN) >= mini]
         if len(bons) >= 30 or mini == 0:
             break
-    rng.shuffle(bons)
-    return [(k, voc[k]) for k in bons[:PROPOSEES]]
+    # Tirées au sort, les mieux notées plus souvent : un 8 a trois fois plus de chances qu'un 5
+    poids = {k: 1 + max(0, min(3, index["notes"].get(k, NOTE_MIN) - 5)) * 2 / 3 for k in bons}
+    bons.sort(key=lambda k: rng.random() ** (1 / poids[k]), reverse=True)
+    return [(k, voc[k]) for k in bons[:combien or PROPOSEES]]
 
 
-CHOIX_SYSTEM = (
-    "Skip est un grand robot, le copain de Phospho. Il a l'air froid mais il a un grand cœur et de l'humour. Il ne "
-    "parle pas : il répond en passant une phrase prise dans une chanson que Hedi écoute. On te donne ce que Hedi vient "
-    "de dire ou de vivre, et des phrases numérotées. "
-    "1. Choisis le numéro (n) de la phrase qui fait la réponse la plus juste ou la plus drôle. Elle doit vraiment "
-    "répondre : rassurer, se moquer gentiment, dire oui ou non, se vanter. Le sens compte, pas les mots en commun. "
-    "2. Écris la traduction de Phospho, petit robot taquin et un peu jaloux, qui explique à Hedi ce que Skip a voulu "
-    "dire : une phrase courte en français parlé, vingt mots au plus, qui commence souvent par « Il dit ». Il traduit "
-    "à sa façon, un peu faux. Il ne recopie pas les paroles, ne cite ni titre ni artiste, n'invente aucun fait sur "
-    "Hedi, aucun chiffre, et ne donne aucun conseil. Réponds en JSON.")
+QUI = ("Skip est un grand robot, le copain de Phospho. Il a l'air froid mais il a un grand cœur et de l'humour. Il ne parle "
+       "pas : il répond à Hedi en passant une phrase prise dans une chanson, en français, en anglais ou en espagnol. ")
+TOUR1_SYSTEM = QUI + (
+    f"On te donne des phrases numérotées, puis ce que Hedi vient de dire ou de vivre. Donne les numéros des {FINALISTES} phrases qui "
+    "feraient les meilleures réponses, la meilleure d'abord. Imagine que Hedi entend cette phrase juste après la sienne : elle doit "
+    "répondre à ce qu'il a dit (rassurer, se moquer gentiment, dire oui ou non, se vanter, esquiver avec style). Le sens compte, "
+    "pas les mots en commun. Écarte celles qui ne répondent à rien. Réponds en JSON.")
+TOUR2_SYSTEM = QUI + (
+    "Choisis parmi les phrases numérotées la réponse la plus juste et la plus drôle (n). Puis écris ce que dit Phospho juste après. "
+    "Phospho est un petit robot taquin, un peu jaloux. Il traduit Skip à Hedi, à sa façon, un peu faux, en français parlé : une phrase "
+    "courte, vingt mots au plus, qui commence souvent par « Il dit ». "
+    "D'abord, remplis « sujet » : de qui parle la réponse de Skip ? C'est ce qui décide des mots de Phospho, car c'est Phospho qui "
+    "parle et il parle à Hedi. Si elle parle de Hedi : « tu ». Si elle parle de Phospho : « je », jamais « tu ». Si elle parle de Skip : « il ». "
+    "Exemples, à ne jamais réutiliser tels quels. Hedi demande comment est Phospho, la phrase veut dire « tu es rare » : sujet phospho, "
+    "« Il dit que je suis unique. Enfin quelqu'un qui le remarque. » Hedi dit qu'il a faim, la phrase veut dire « tu n'arrêtes jamais » : "
+    "sujet hedi, « Il dit que t'es un ventre sur pattes. » Hedi demande à Skip son âge, la phrase veut dire « je suis quelqu'un de neuf » : "
+    "sujet skip, « Il dit qu'il sort de l'usine. » "
+    "Phospho donne le sens avec ses propres mots et une image à lui. Il ne recopie pas les paroles, même en changeant « je » en « il ». Il ne cite ni titre ni artiste, n'invente aucun fait sur Hedi, n'écrit aucun "
+    "chiffre et ne donne aucun conseil. Réponds en JSON.")
+
+
+def _json(brut):
+    try:
+        data = json.loads(brut)
+        return data if isinstance(data, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+def _liste_phrases(candidats):
+    return "\n".join(f"{k}. {p['texte']}" for k, (_, p) in enumerate(candidats, 1))
 
 
 def choisir(situation, candidats, ecrire=None, rng=random):
-    """(id, traduction ou None) : la phrase choisie par le cerveau local ; au hasard s'il ne répond pas."""
-    schema = {"type": "object", "required": ["n", "traduction"], "properties": {
-        "n": {"type": "integer", "minimum": 1, "maximum": len(candidats)}, "traduction": {"type": "string"}}}
-    user = "\n".join(f"{k}. {p['texte']}" for k, (_, p) in enumerate(candidats, 1)) + f"\n\n{situation}"
-    brut = (ecrire or _ecrire)(CHOIX_SYSTEM, user, schema, temperature=0.7, max_tokens=120)
-    try:
-        data = json.loads(brut)
-        n = int(data["n"])
-        if 1 <= n <= len(candidats):
-            return candidats[n - 1][0], propre(data.get("traduction"), candidats[n - 1][1]["texte"])
-    except (ValueError, TypeError, KeyError):
-        pass
-    return rng.choice(candidats)[0], None
+    """(id, traduction ou None). Deux tours avec le cerveau local : quelques bonnes réponses parmi toutes, puis la meilleure et sa
+    traduction. S'il ne répond pas : au hasard."""
+    ecrire = ecrire or _ecrire
+    finalistes = candidats
+    if len(candidats) > FINALISTES:
+        schema = {"type": "object", "required": ["numeros"], "properties": {"numeros": {
+            "type": "array", "items": {"type": "integer"}, "minItems": FINALISTES, "maxItems": FINALISTES}}}
+        finalistes = []
+        for debut in range(0, len(candidats), PROPOSEES):    # plusieurs paquets après un match : il relit tout son vocabulaire
+            paquet = candidats[debut:debut + PROPOSEES]
+            brut = ecrire(TOUR1_SYSTEM, f"{_liste_phrases(paquet)}\n\n{situation}", schema, temperature=0.4, max_tokens=80)
+            if brut is None:
+                return rng.choice(finalistes or candidats)[0], None
+            numeros = _json(brut).get("numeros")
+            numeros = [n for n in numeros if type(n) is int and 1 <= n <= len(paquet)] if isinstance(numeros, list) else []
+            finalistes += [paquet[n - 1] for n in dict.fromkeys(numeros)]
+        finalistes = finalistes or rng.sample(candidats, FINALISTES)
+    schema = {"type": "object", "required": ["n", "sujet", "traduction"], "properties": {
+        "n": {"type": "integer"}, "sujet": {"type": "string", "enum": ["hedi", "phospho", "skip", "autre"]},
+        "traduction": {"type": "string"}}}
+    consigne = ""
+    for _ in range(2):                                       # une traduction refusée : il a droit à un second essai
+        data = _json(ecrire(TOUR2_SYSTEM, f"{_liste_phrases(finalistes)}\n\n{situation}{consigne}", schema,
+                            temperature=0.7, max_tokens=120))
+        n = data.get("n")
+        if type(n) is not int or not 1 <= n <= len(finalistes):
+            break
+        choix = finalistes[n - 1]
+        texte, raison = _relire(data.get("traduction"), choix[1]["texte"])
+        if not raison:
+            return choix[0], texte
+        print(f"[SKIP] traduction refusée ({raison}) : {str(data.get('traduction'))[:160]}", flush=True)
+        finalistes = [choix]                                  # la phrase est bonne, on ne refait que la traduction
+        consigne = f"\n\nTa traduction d'avant a été refusée : {raison}. Écris-en une autre."
+    return finalistes[0][0], None
+
+
+def _relire(texte, paroles=""):
+    """(traduction de Phospho, "") si elle est dicible, sinon (None, pourquoi)."""
+    import phospho_llm
+    if not isinstance(texte, str):
+        return None, "illisible"
+    texte = phospho_llm._clean_line(phospho_llm.EMOJI.sub("", re.sub(r"\[[^\]]*\]|[*_#]", "", texte)))
+    mots = set(_plat(texte).split())
+    if len(texte) < 3:
+        return None, "vide"
+    if len(texte) > TRADUCTION:
+        return None, "trop longue"
+    if INTERDIT.search(texte) or mots & set(phospho_llm.BLACKLIST):
+        return None, "mot interdit"
+    if re.search(r"\d", texte):
+        return None, "un chiffre"
+    if any(e in _plat(texte) for e in ECHOS):
+        return None, "c'est un exemple de la consigne"
+    if paroles and _recopie(texte, paroles):
+        return None, "elle recopie les paroles"
+    return texte, ""
+
+
+ECHOS = ("je suis unique", "ventre sur pattes", "sort de l usine")
+VIDES = set("il elle je tu on me te se ne pas le la les l un une de du des d et ou a y en que qui qu c ce est dit mais pour".split())
+
+
+def _recopie(texte, paroles):
+    """La traduction reprend-elle les mots chantés ? (« il me zappe vite, mais merci pour l'invit' »)"""
+    chante = [m for m in _plat(paroles).split() if m not in VIDES]
+    repris = sum(m in _plat(texte).split() for m in chante)
+    return _plat(paroles) in _plat(texte) or len(chante) >= 3 and repris >= .6 * len(chante)
 
 
 def propre(texte, paroles=""):
-    """La traduction de Phospho si elle est dicible, sinon None (une phrase toute faite prend sa place)."""
-    import phospho_llm
-    if not isinstance(texte, str):
-        return None
-    texte = phospho_llm._clean_line(phospho_llm.EMOJI.sub("", re.sub(r"\[[^\]]*\]|[*_#]", "", texte)))
-    mots = set(_plat(texte).split())
-    if (not 3 <= len(texte) <= TRADUCTION or INTERDIT.search(texte) or mots & set(phospho_llm.BLACKLIST)
-            or re.search(r"\d", texte) or paroles and _plat(paroles) in _plat(texte)):
-        return None
-    return texte
+    return _relire(texte, paroles)[0]
+
+
+def _avant(now=None):
+    """Ce qui s'est dit juste avant, pour « Skip, il en pense quoi ? » : la dernière vraie réponse de Phospho, ou de Skip."""
+    import phospho_conversation
+    now = time.time() if now is None else now
+    out = ""
+    for e in phospho_conversation.recent(1):
+        if 0 <= now - float(e.get("at") or 0) < FIL and e.get("voie") in ("claude", "local", "ollama", "ecran"):
+            out = f"Juste avant, Hedi a dit à Phospho : « {str(e.get('hedi'))[:200]} » et Phospho a répondu : « {str(e.get('phospho'))[:250]} ». "
+    if time.monotonic() - _dernier["t"] < FIL:
+        out += _dernier["texte"]
+    return out
 
 
 def _config():
@@ -463,7 +554,8 @@ def pour_skip(texte):
     plat = _plat(texte)
     if any(m.search(plat) for m in PAS_A_SKIP) or not any(m.search(plat) for m in A_SKIP):
         return None
-    return re.sub(rf"\b{NOM}\b", "Skip", str(texte), flags=re.I).strip()
+    texte = re.sub(rf"\b{NOM}\b", "Skip", str(texte), flags=re.I).strip()
+    return re.sub(r"\bt(?:'as|a|as)?[ -]?app?er de\b", "t'as peur de", texte, flags=re.I)      # « t'as peur de quoi » mal entendu
 
 
 def entendu(texte):
@@ -476,15 +568,17 @@ def entendu(texte):
         return _dite("ferme")
     import phospho_voice
     demande = phospho_voice.ticket
-    ok = repondre(f"Hedi dit à Skip : « {dit[:300]} »", lambda: phospho_voice.ticket == demande)
+    ok = repondre(f"{_avant()}Hedi dit à Skip : « {dit[:300]} »", lambda: phospho_voice.ticket == demande)
+    if ok:
+        _dernier["texte"] = f"Juste avant, Hedi avait dit à Skip : « {dit[:200]} »{_dernier['texte']}. "
     return "" if ok else _dite("pas_de_voix")
 
 
-def repondre(situation, encore=lambda: True):
+def repondre(situation, encore=lambda: True, combien=None):
     """Choisit une phrase et la fait dire. Faux si Skip n'a pas encore de vocabulaire.
     encore() : faux si Hedi a tout arrêté d'un clic pendant que le cerveau local choisissait."""
     with _lock:
-        candidats = proposees(lire_index())
+        candidats = proposees(lire_index(), combien=combien)
     if not candidats:
         return False
     cle, traduction = choisir(situation, candidats)
@@ -494,7 +588,9 @@ def repondre(situation, encore=lambda: True):
         index = lire_index()
         index["recentes"] = ([k for k in index["recentes"] if k != cle] + [cle])[-RECENTES:]
         ecrire_index(index)
-    return dire(cle, dict(candidats)[cle], traduction or _dite("traductions"))
+    phrase = dict(candidats)[cle]
+    _dernier.update(t=time.monotonic(), texte=f" et Skip a répondu : « {phrase['texte']} »")
+    return dire(cle, phrase, traduction or _dite("traductions"))
 
 
 def dire(cle, phrase, traduction):
@@ -569,7 +665,8 @@ def _reagir(situation, attente=45, pas=0.5):
     while time.monotonic() < fin:
         if _libre():
             if _relais["envoyer"] and _relais["pages"]():
-                repondre(situation)
+                if repondre(situation, combien=3 * PROPOSEES):       # personne n'attend : il a le temps de tout relire
+                    _dernier["texte"] = f"Juste avant : {situation}{_dernier['texte']}. "
             return
         time.sleep(pas)
 
@@ -636,12 +733,37 @@ def demarrer(envoyer, pages=None):
         threading.Thread(target=_boucle, name="skip-tri", daemon=True).start()
 
 
+MATCH = {"gagner": "Hedi vient de gagner un match de Valorant. Skip fête ça avec lui, ou se vante à sa place.",
+         "perdre": "Hedi vient de perdre un match de Valorant. Skip le console, ou se moque gentiment."}
+ESSAI_MATCH = tuple(MATCH.values())
+ESSAI = ("Skip, dis-moi un secret", "Skip, t'as peur de quoi ?", "Skip, j'ai la flemme de tout", "Skip, est-ce que j'ai bon goût en musique ?",
+         "Skip, il est comment Phospho en vrai ?", "Skip, Phospho t'a énervé aujourd'hui ?", "Skip, t'es un vrai robot ?",
+         "Skip, c'est qui le patron ici ?", "Bonne nuit Skip", "Skip, t'es qu'un tas de ferraille", *ESSAI_MATCH)
+
+
 if __name__ == "__main__":
     import sys
     from urllib.request import Request, urlopen
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    if "--maintenant" in sys.argv:
+    if "--essai" in sys.argv:
+        # Ses réponses, sans le son, launcher ouvert ou non : python3 skip_voix.py --essai, ou --essai "une phrase"
+        dits = sys.argv[sys.argv.index("--essai") + 1:] or ESSAI
+        sortie = []
+        def ecrire_ligne(t):
+            print(t, flush=True)
+            sortie.append(t)
+        for dit in dits:
+            depart = time.monotonic()
+            candidats = proposees(lire_index(), combien=3 * PROPOSEES if dit in ESSAI_MATCH else None)
+            if not candidats:
+                raise SystemExit("Skip n'a encore aucune phrase : python3 skip_voix.py --maintenant")
+            cle, traduction = choisir(f"Hedi dit à Skip : « {pour_skip(dit) or dit} »" if dit not in ESSAI_MATCH else dit, candidats)
+            p = dict(candidats)[cle]
+            ecrire_ligne(f"\nToi     : {dit}\nSkip    : {p['texte']}  ({p['artist']})\n"
+                         f"Phospho : {traduction or '(phrase toute faite)'}   [{time.monotonic() - depart:.1f} s]")
+        (DIR / "essai.txt").write_text("\n".join(sortie) + "\n", encoding="utf-8")
+    elif "--maintenant" in sys.argv:
         try:
             with urlopen(Request("http://127.0.0.1:7420/api/skip/maintenant", data=b"{}",
                                  headers={"Content-Type": "application/json"}), timeout=20) as r:
