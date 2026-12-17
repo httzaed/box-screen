@@ -1,0 +1,12 @@
+/* Skip, le copain de Phospho (skip.js) : des toiles posées l'une sur l'autre ; seules l'opacité et sa tête bougent */
+#chambre .ch-skip{opacity:0;transition:opacity .9s}
+#chambre .ch-skip.ch-sk-la{opacity:1}
+#chambre .ch-skip canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#chambre .ch-sk-feu{animation:ch-sk-feu 2.9s steps(22) infinite}
+@keyframes ch-sk-feu{0%{opacity:.42}9%{opacity:.7}16%{opacity:.5}27%{opacity:.86}34%{opacity:.58}46%{opacity:.36}55%{opacity:.74}63%{opacity:.52}71%{opacity:.92}80%{opacity:.6}90%{opacity:.34}100%{opacity:.42}}
+#chambre .ch-sk-prise{position:absolute;left:19%;top:5%;width:62%;height:93%;padding:0;margin:0;background:none;border:0;cursor:pointer;pointer-events:none;clip-path:polygon(34% 6%,50% 0,66% 6%,72% 24%,100% 33%,100% 92%,68% 100%,32% 100%,0 92%,0 33%,28% 24%)}
+#chambre .ch-sk-la .ch-sk-prise{pointer-events:auto}
+#chambre .ch-sk-prise:focus-visible{outline:0;background:rgba(var(--sr),.16)}
+#chambre .ch-sk-prise.ch-sel{background:rgba(var(--sr),.13)}
+#chambre .ch-sk-ombre{background:radial-gradient(ellipse 34% 26% at 50% 50%,rgba(0,0,0,.9),rgba(0,0,0,.55) 55%,transparent),radial-gradient(ellipse 50% 46% at 50% 50%,rgba(var(--sr),.16),transparent)}
+@media (prefers-reduced-motion:reduce){#chambre .ch-sk-feu{animation:none;opacity:.5}#chambre .ch-skip{transition:none}}

@@ -102,7 +102,7 @@ test('le générique prévient seulement quand la dernière carte est arrivée',
 test('la chambre donne la place du lit, et ses repères existent', () => {
   assert.ok(page.includes("const litTete = litRepere("), 'repère de la tête (decor.js)');
   assert.ok(page.includes("litCouette = litRepere("), 'repère de la couette (decor.js)');
-  assert.ok(page.includes('ville: villePixels, lit };'), 'window.chambre.lit');
+  assert.ok(/ville: villePixels, lit[, ]/.test(page), 'window.chambre.lit');
   assert.ok(page.includes('body.phospho-au-lit #chambre::after{opacity:1}'), 'la chambre baisse ses lumières');
   assert.ok(page.includes('#bonhomme.au-lit svg *{pointer-events:visiblePainted'), 'au lit, seul son dessin se clique');
 });
@@ -217,6 +217,20 @@ test('ce qui arrive pendant qu\'il dort attend son réveil : la bulle, le labo, 
   assert.deepEqual(ici.dits.slice(-1), ['Briefing du matin']);
   assert.equal(ici.labo.ouvertures, 1);
   assert.equal(ici.theremine, 1);
+});
+
+test('un clic le fait taire : conversation, ou ce qu\'il dit tout seul ; sinon c\'est un clic normal', async () => {
+  const src = fs.readFileSync(path.join(__dirname, 'ui', 'phospho', 'position.js'), 'utf8');
+  const debut = src.indexOf('async function couperConversation'), fin = src.indexOf('async function release');
+  for (const [ok, voix, coupe, ferme] of [[true, '', true, 0], [true, 'v1', true, 1], ['annonce', '', true, 1], [false, '', false, 0]]) {
+    const vu = { ferme: 0, react: 0 };
+    const boite = { vu, fetch: async () => ({ ok: true, json: async () => ({ ok }) }), document: { getElementById: () => ({}) },
+                    hideBulle: () => { vu.ferme++; }, react: () => { vu.react++; } };
+    vm.createContext(boite);
+    vm.runInContext(`let voiceLevels = 1, voicePhase = 'x', bulleVoiceId = '${voix}';` + src.slice(debut, fin) + ';this.f = couperConversation;', boite);
+    assert.equal(await boite.f(), coupe);
+    assert.deepEqual([vu.ferme, vu.react], [ferme, coupe ? 1 : 0]);
+  }
 });
 
 test('un match qui commence le réveille, sans attendre de clic', () => {

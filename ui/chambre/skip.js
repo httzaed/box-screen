@@ -1,0 +1,241 @@
+  // ── Skip, le copain de Phospho (17 décembre, demande de Hedi) : un grand robot gris debout entre le rideau et la cheminée ──
+  // Deux planches d'images en gris (dossier skip/, GET /skip/<nom>.webp), calculées en 3D depuis l'œil exact de la pièce :
+  // corps.webp (le corps, puis l'auréole) et tete.webp (la tête sous 14 angles x 4 hauteurs). Chaque image est en couches :
+  // métal, reflets de la pièce, feu de la cheminée, lumières, forme. Ici on leur donne la couleur du dashboard (--sig).
+  // Cinq toiles posées l'une sur l'autre ; ensuite seule l'opacité bouge, sauf la tête (quand il la tourne) et l'auréole :
+  // auréole, lui avec peu de feu, lui avec le feu fort (son opacité vacille en CSS), ses lumières (le cœur bat), ses yeux.
+  // Ce qu'il fait : il suit Phospho des yeux (même quand on le déplace), jette parfois un œil ailleurs, son cœur bat avec les
+  // basses, son auréole fait un tour par morceau. Clic : morceau suivant (POST /api/skip/suivant).
+  const SKIP = { l: 405, h: 746.8, bas: -13.5, x: 174, z: -470, yeux: 606, ech: 1.043,
+    corps: { x: 0, y: 188, l: 422, h: 591 }, tete: { x: 141, y: 61, l: 150, h: 174 }, aur: { x: 75, y: 0, l: 272, h: 268 },
+    cols: 14, rangs: 4, y0: -75, pasY: 7.5, p0: .02, pasP: .13, couches: ['metal', 'piece', 'feu', 'lum', 'forme'], max: 3 };
+  // Le cercle de lumière de l'auréole, dans sa toile : centre, puis les deux demi-axes (vus de biais).
+  const SKIP_ANNEAU = { x: 128.2, y: 124.9, ux: 88.02, uy: .11, vx: 0, vy: -78.2 };
+  const skBorne = (v, a, b) => Math.max(a, Math.min(b, v));
+  // Un point de la pièce (x depuis le milieu, y depuis le sol, z) → où tourner la tête : [colonne, rang] (nombres à virgule).
+  function skipVers(p, demi) {
+    const dx = p.x - (demi - SKIP.x), dz = p.z - SKIP.z, dy = SKIP.yeux - p.y;
+    const tour = Math.atan2(dx, dz) * 180 / Math.PI, baisse = Math.atan2(dy, Math.hypot(dx, dz));
+    const t = tour > 120 ? -75 : tour;                               // juste derrière lui : il regarde vers la pièce
+    return [skBorne((t - SKIP.y0) / SKIP.pasY, 0, SKIP.cols - 1), skBorne((baisse - SKIP.p0) / SKIP.pasP, 0, SKIP.rangs - 1)];
+  }
+  // Phospho est posé par-dessus la pièce : ses pieds disent à quelle profondeur il est sur le sol. r : son rectangle à l'écran.
+  function skipSol(r, W, H, dort) {
+    const k = dort ? .667 : skBorne((r.bottom - H / 2) / (H / 2), .667, .97), y = r.top + r.height * .35;   // .667 : le fond de la pièce, là où est le lit
+    return { x: ((r.left + r.right) / 2 - W / 2) / k, y: H / 2 - (y - H / 2) / k, z: 900 - 900 / k };
+  }
+  // Un pas vers la cible, une case à la fois (il tourne la tête, il ne saute pas). Garde sa case si la cible en est tout près.
+  const skipPas = (ici, la) => ici.map((v, n) => Math.abs(la[n] - v) < .65 ? v : v + Math.sign(la[n] - v));
+  // Battement d'un cœur au calme : deux coups rapprochés, puis du repos. phase de 0 à 1 → de 0 à 1.
+  const skipBat = f => Math.min(1, Math.exp(-(((f - .12) / .05) ** 2)) + .7 * Math.exp(-(((f - .32) / .06) ** 2)));
+  // Couleur du thème (#rrggbb) → lumière (0 à 1 par teinte), la plus forte à 1.
+  function skipTeinte(hex) {
+    const m = /^#([0-9a-f]{6})$/i.exec(String(hex).trim()) || [0, '2bff88'], c = [0, 2, 4].map(i => (parseInt(m[1].slice(i, i + 2), 16) / 255) ** 2.2), M = Math.max(...c, .001);
+    return c.map(v => v / M);
+  }
+  // Une image en couches (tableaux d'octets) → les octets à peindre. feu : force de la cheminée.
+  const skDe = new Float32Array(256), skVers = new Uint8ClampedArray(4097), SK_E = 6, SK_FEU = [.07, .34];
+  for (let i = 0; i < 256; i++) skDe[i] = ((i / 255) ** 2.2) * SKIP.max;
+  for (let i = 0; i < 4097; i++) { const e = i / 4096 * SK_E * .6; skVers[i] = Math.min(1, e * (2.51 * e + .03) / (e * (2.43 * e + .59) + .14)) ** (1 / 2.2) * 255; }
+  function skipPeindre(c, T, feu, out) {
+    const k = 4096 / SK_E;
+    for (let i = 0, j = 0; i < c.forme.length; i++, j += 4) {
+      const a = c.forme[i];
+      if (!a) { out[j + 3] = 0; continue; }
+      const p = skDe[c.piece[i]] * .7, g = skDe[c.metal[i]] * .66 + p * .4, t = p * .6 + skDe[c.feu[i]] * feu;   // du métal gris ; la couleur vient des lumières
+      out[j] = skVers[Math.min(4096, (g + t * T[0]) * k) | 0]; out[j + 1] = skVers[Math.min(4096, (g + t * T[1]) * k) | 0];
+      out[j + 2] = skVers[Math.min(4096, (g + t * T[2]) * k) | 0]; out[j + 3] = a;
+    }
+    return out;
+  }
+  // Ses lumières : la couleur du thème, blanche au plus fort, transparente dans le noir.
+  function skipLumiere(lum, T, out) {
+    for (let i = 0, j = 0; i < lum.length; i++, j += 4) {
+      const e = skDe[lum[i]], b = skBorne((e - .7) / 1.5, 0, 1) * .8;
+      for (let n = 0; n < 3; n++) out[j + n] = 255 * ((T[n] ** (1 / 2.2)) * (1 - b) + b);
+      out[j + 3] = lum[i] < 5 ? 0 : Math.min(255, (e ** .6) * 255);
+    }
+    return out;
+  }
+
+  const skEl = document.createElement('div');
+  skEl.className = 'ch-flat ch-skip';
+  Object.assign(skEl.style, { left: `calc(100% - ${SKIP.x + SKIP.l / 2}px)`, bottom: SKIP.bas + 'px', width: SKIP.l + 'px', height: SKIP.h + 'px', transform: `translateZ(${SKIP.z}px)` });
+  skEl.innerHTML = '<canvas class="ch-sk-aur"></canvas><canvas></canvas><canvas class="ch-sk-feu"></canvas><canvas class="ch-sk-lum"></canvas><canvas class="ch-sk-yeux"></canvas>'
+    + '<button class="ch-sk-prise" type="button" data-k="skip" aria-label="Skip : passer au morceau suivant" title="Skip"></button>';
+  const skOmbre = document.createElement('div');                      // son ombre et un peu de sa lumière, au sol
+  skOmbre.className = 'ch-flat ch-sk-ombre';
+  Object.assign(skOmbre.style, { left: `calc(100% - ${SKIP.x + 170}px)`, bottom: '0', width: '340px', height: '200px', transformOrigin: 'center bottom', transform: `translateZ(${SKIP.z + 110}px) rotateX(90deg)` });
+  world.append(skOmbre, skEl);
+  const [skAur, skBas, skFeu, skLum, skYeux] = skEl.querySelectorAll('canvas');
+  const skW = Math.round(SKIP.l * SKIP.ech), skH = Math.round(SKIP.h * SKIP.ech);
+  let skPl = null, skCharge = 0, skCle = '', skT = [0, 1, 0], skIci = [8, 1], skPasA = 0, skTour = -1, skLu = { pos: 0, t: 0 }, skTitre = null;
+  let skOeil = null, skFin = 0, skProchain = 0, skCligne = 0, skPres = false, skRougi = -1e9, skClicA = 0, skPhase = 0, skTemps = 0, skVu = ['', ''];
+
+  // Une planche (image grise, couches l'une sous l'autre) → { couche: octets } pour un morceau de l x h.
+  async function skipLirePlanche(nom) {
+    const r = await fetch('/skip/' + nom + '.webp');
+    if (!r.ok) throw new Error('skip ' + nom + ' : ' + r.status);
+    const im = await createImageBitmap(await r.blob()), cv = document.createElement('canvas');
+    cv.width = im.width; cv.height = im.height;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(im, 0, 0); im.close();
+    const d = cx.getImageData(0, 0, cv.width, cv.height).data, g = new Uint8Array(cv.width * cv.height);
+    for (let i = 0; i < g.length; i++) g[i] = d[i * 4 + 1];
+    return { l: cv.width, h: cv.height, g };
+  }
+  const skipBout = (pl, x, y, l, h) => { const o = new Uint8Array(l * h); for (let j = 0; j < h; j++) o.set(pl.g.subarray((y + j) * pl.l + x, (y + j) * pl.l + x + l), j * l); return o; };
+  async function skipCharger() {
+    if (skPl || skCharge) return;
+    skCharge = 1;
+    try {
+      const [c, t] = await Promise.all([skipLirePlanche('corps'), skipLirePlanche('tete')]), S = SKIP, pl = { corps: {}, aur: {}, tetes: [], yeux: [] };
+      S.couches.forEach((k, n) => {
+        pl.corps[k] = skipBout(c, 0, n * S.corps.h, S.corps.l, S.corps.h);
+        pl.aur[k] = skipBout(c, S.corps.l, n * S.corps.h, S.aur.l, S.aur.h);
+      });
+      const cases = (n, j, i) => skipBout(t, i * S.tete.l, (n * S.rangs + j) * S.tete.h, S.tete.l, S.tete.h);
+      for (let j = 0; j < S.rangs; j++) for (let i = 0; i < S.cols; i++) {
+        const o = {}; S.couches.forEach((k, n) => { o[k] = cases(n, j, i); });
+        pl.tetes.push(o); pl.yeux.push(cases(S.couches.length, j, i));
+      }
+      skPl = pl; skCle = '';
+      for (const cv of [skBas, skFeu, skLum]) { cv.width = skW; cv.height = skH; }
+      skYeux.width = S.tete.l; skYeux.height = S.tete.h; skAur.width = S.aur.l; skAur.height = S.aur.h;
+      const place = (cv, b) => Object.assign(cv.style, { left: b.x / S.ech + 'px', top: b.y / S.ech + 'px', width: b.l / S.ech + 'px', height: b.h / S.ech + 'px' });
+      place(skYeux, S.tete); place(skAur, S.aur);
+    } catch (e) { skCharge = 0; skFin = performance.now() + 30000; }   // serveur pas encore relancé : on réessaie plus tard, la place reste vide
+  }
+  const skToile = (b, f) => { const cv = document.createElement('canvas'); cv.width = b.l; cv.height = b.h; const cx = cv.getContext('2d'), im = cx.createImageData(b.l, b.h); f(im.data); cx.putImageData(im, 0, 0); return cv; };
+  let skCorps = null;                                                 // le corps aux couleurs du thème : [peu de feu, feu fort, lumières]
+  function skipTete() {
+    const S = SKIP, n = skIci[1] * S.cols + skIci[0], c = skPl.tetes[n], T = S.tete;
+    [skBas, skFeu].forEach((cv, k) => {
+      const cx = cv.getContext('2d');
+      cx.clearRect(T.x, T.y, T.l, T.h);
+      cx.save(); cx.beginPath(); cx.rect(T.x, T.y, T.l, T.h); cx.clip();
+      cx.drawImage(skCorps[k], S.corps.x, S.corps.y);
+      cx.drawImage(skToile(T, d => skipPeindre(c, skT, k ? SK_FEU[1] : SK_FEU[0], d)), T.x, T.y);
+      cx.restore();
+    });
+    const lx = skLum.getContext('2d');
+    lx.clearRect(T.x, T.y, T.l, T.h);
+    lx.save(); lx.beginPath(); lx.rect(T.x, T.y, T.l, T.h); lx.clip();
+    lx.drawImage(skCorps[2], S.corps.x, S.corps.y);
+    lx.drawImage(skToile(T, d => skipLumiere(c.lum, skT, d)), T.x, T.y);
+    lx.restore();
+    const yx = skYeux.getContext('2d');
+    yx.clearRect(0, 0, T.l, T.h);
+    yx.drawImage(skToile(T, d => skipLumiere(skPl.yeux[n], skT, d)), 0, 0);
+  }
+  // L'auréole : le métal, et la ligne de lumière allumée jusqu'où en est le morceau, avec un point blanc au bout.
+  let skAurT = null;
+  function skipAureole(part) {
+    const S = SKIP.aur, cx = skAur.getContext('2d'), C = SKIP_ANNEAU;
+    cx.clearRect(0, 0, S.l, S.h);
+    cx.drawImage(skAurT[0], 0, 0);
+    cx.globalAlpha = .13; cx.drawImage(skAurT[1], 0, 0); cx.globalAlpha = 1;
+    if (part <= 0) return;
+    const pt = a => [C.x + C.ux * Math.sin(a) + C.vx * Math.cos(a), C.y + C.uy * Math.sin(a) + C.vy * Math.cos(a)], fin = part * 2 * Math.PI;
+    cx.save(); cx.beginPath(); cx.moveTo(C.x, C.y);
+    for (let a = 0; a <= fin + .001; a += Math.min(.1, Math.max(.01, fin - a || .01))) { const [x, y] = pt(a); cx.lineTo(C.x + (x - C.x) * 1.4, C.y + (y - C.y) * 1.4); if (a >= fin) break; }
+    cx.closePath(); cx.clip(); cx.drawImage(skAurT[1], 0, 0); cx.restore();
+    const [x, y] = pt(fin), g = cx.createRadialGradient(x, y, 0, x, y, 9), sig = skT.map(v => Math.round(255 * v ** (1 / 2.2))).join(',');
+    g.addColorStop(0, '#fff'); g.addColorStop(.28, `rgba(${sig},.95)`); g.addColorStop(1, `rgba(${sig},0)`);
+    cx.fillStyle = g; cx.fillRect(x - 9, y - 9, 18, 18);
+  }
+  function skipLecture(now) {
+    let s = null, l = null;
+    try { s = state; } catch (_) {}
+    try { l = liveLyrics; } catch (_) {}
+    const titre = l && l.active !== false ? (l.title || '') : '', joue = !!titre && !!s && (s.music_on === true || (s.music_on == null && !!s.playing));
+    const pos = Number(s && s.position) || 0, duree = Number(s && s.duration) || 0;
+    if (pos !== skLu.pos || !joue) skLu = { pos, t: now };           // la position n'arrive que par moments : on la prolonge, sauf en pause
+    return { titre, joue, part: titre && duree > 0 ? skBorne((pos + (now - skLu.t) / 1000) / duree, 0, 1) : 0 };
+  }
+  // Quatre fois par seconde, avec le reste de la chambre (start, ouverture.js) : images, couleur, auréole, où il regarde.
+  function drawSkip() {
+    const now = performance.now(), B = document.body;
+    if (!skPl) { if (now > skFin) skipCharger(); return; }
+    const cle = (B.classList.contains('valo') ? 'valo' : (B.dataset || {}).couleur || 'vert');
+    if (cle !== skCle) {
+      const S = SKIP;
+      skCle = cle; skT = skipTeinte(getComputedStyle(root).getPropertyValue('--sig'));
+      skCorps = SK_FEU.map(f => skToile(S.corps, d => skipPeindre(skPl.corps, skT, f, d))).concat(skToile(S.corps, d => skipLumiere(skPl.corps.lum, skT, d)));
+      [skBas, skFeu, skLum].forEach((cv, k) => { const cx = cv.getContext('2d'); cx.clearRect(0, 0, skW, skH); cx.drawImage(skCorps[k], S.corps.x, S.corps.y); });
+      skAurT = [skToile(S.aur, d => skipPeindre(skPl.aur, skT, 1.2, d)), skToile(S.aur, d => skipLumiere(skPl.aur.lum, skT, d))];
+      skipTete(); skTour = -1;
+      skEl.classList.add('ch-sk-la');
+      skipPresente(now);
+    }
+    const m = skipLecture(now), cran = Math.round(m.part * 360);
+    if (cran !== skTour) { skTour = cran; skipAureole(m.part); }
+    if (m.titre !== skTitre) { if (skTitre !== null && m.titre && !skOeil) { skOeil = 'gare'; skFin = now + 2600; } skTitre = m.titre; }   // nouveau morceau : il lit le tableau
+    skipProche(now);
+  }
+  const skPhospho = () => { const e = $('bonhomme'); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width ? r : null; };
+  const skDort = () => document.body.classList.contains('phospho-au-lit');
+  // Où il regarde : Phospho, presque toujours. Toutes les 15 à 45 s, quelques secondes ailleurs : toi, la ville, le tableau.
+  function skipCible(now) {
+    const W = root.clientWidth || innerWidth, H = root.clientHeight || innerHeight, demi = W / 2;
+    const toi = { x: 0, y: H / 2, z: 900 };
+    if (skOeil && now > skFin) skOeil = null;
+    const r = skPhospho(), dort = skDort();
+    if (!skOeil && !dort && now > skProchain) {
+      if (skProchain) { skOeil = ['toi', 'toi', 'ville', 'gare'][Math.floor(Math.random() * 4)]; skFin = now + 2200 + Math.random() * 2600; }
+      skProchain = now + 15000 + Math.random() * 30000;
+    }
+    if (skOeil === 'toi' || (!r && !skOeil)) return skipVers(toi, demi);
+    if (skOeil === 'ville') return [1, 0];
+    if (skOeil === 'gare') return [SKIP.cols - 1, 0];
+    return skipVers(skipSol(r, W, H, dort), demi);
+  }
+  // Phospho posé tout près de lui : leurs cœurs s'emballent.
+  function skipProche(now) {
+    const r = skPhospho(), s = skEl.getBoundingClientRect();
+    const pres = !!r && !skDort() && Math.hypot((r.left + r.right - s.left - s.right) / 2, Math.max(0, s.top + s.height * .45 - r.bottom, r.top - s.bottom)) < s.width * .62 + r.width * .4;
+    if (pres && !skPres && now - skRougi > 20000 && window.phospho) { skRougi = now; window.phospho.react('gene', 'gene', 2600); }
+    skPres = pres;
+  }
+  function skipPresente(now) {
+    try { if (localStorage.getItem('skip-vu')) return; } catch (_) { return; }
+    if (skDort() || !window.phospho || !skPhospho()) return;
+    setTimeout(() => {
+      if (!open || skDort()) return;
+      try { localStorage.setItem('skip-vu', '1'); } catch (_) {}
+      window.phospho.react('content', 'salut', 2600); window.phospho.dire('Hedi, je te présente Skip. Il est grand, hein ?', 7000);
+    }, 2600);
+  }
+  // À chaque image, avec les lumières de la pièce (pulse, ouverture.js) : la tête qui tourne, le cœur, les yeux.
+  function skipVit(t, coup, repos) {
+    if (!skPl || !skCorps) return;
+    const dt = skTemps ? Math.min(.2, (t - skTemps) / 1000) : 0;
+    skTemps = t;
+    if (t - skPasA > 48) {
+      skPasA = t;
+      const la = skipCible(t), neuf = still.matches ? la.map(Math.round) : skipPas(skIci, la);
+      if (neuf[0] !== skIci[0] || neuf[1] !== skIci[1]) { skIci = neuf; skipTete(); }
+    }
+    const dort = skDort();
+    skPhase = (skPhase + dt * (dort ? 42 : skPres ? 112 : 58) / 60) % 1;
+    const calme = (skPres ? .8 : .7) + .3 * skipBat(skPhase), coeur = still.matches ? .8 : repos * calme + (1 - repos) * Math.max(skPres ? calme : 0, .5 + .5 * coup);
+    if (t > skCligne + 130) { if (skCligne) skCligne = 0; if (!still.matches && Math.random() < dt / 5) skCligne = t; }
+    const yeux = skCligne ? 0 : dort ? .4 : 1, vu = [(dort ? coeur * .6 : coeur).toFixed(2), yeux.toFixed(1)];
+    if (vu[0] !== skVu[0]) skLum.style.opacity = vu[0];
+    if (vu[1] !== skVu[1]) skYeux.style.opacity = vu[1];
+    skVu = vu;
+  }
+  // Clic sur lui : morceau suivant (son signe sur le front). Rien ne joue : il te regarde, c'est tout.
+  async function skipClic() {
+    const now = performance.now();
+    if (reading) closeReader();
+    skOeil = 'toi'; skFin = now + 2400; skCligne = now;
+    if (now - skClicA < 900 || !skipLecture(now).joue) return;
+    skClicA = now;
+    try { await fetch('/api/skip/suivant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (_) {}
+  }
+  const skPrise = skEl.querySelector('.ch-sk-prise');
+  skPrise.addEventListener('click', e => { e.stopPropagation(); skipClic(); });
+  skPrise.addEventListener('pointerenter', () => { skOeil = 'toi'; skFin = performance.now() + 60000; });
+  skPrise.addEventListener('pointerleave', () => { skFin = performance.now() + 500; });
+  const skipCalcul = { SKIP, vers: skipVers, sol: skipSol, pas: skipPas, bat: skipBat, teinte: skipTeinte, peindre: skipPeindre, lumiere: skipLumiere };

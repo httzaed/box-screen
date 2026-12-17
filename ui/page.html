@@ -307,9 +307,14 @@
      (clé « figurine » : l'agent le plus joué depuis le 1er). Télé (tele.js) : un vieux poste sur un petit meuble, entre les deux plantes de droite ;
      dessus, toi en direct en caractères (GET /api/vue/tele, regard allumé avec O), sinon de la neige.
      Test : node --test test_phosphor_tele.cjs
+     Skip (17 décembre, skip.js et skip.css) : le copain de Phospho, un grand robot gris debout entre le rideau et la cheminée.
+     Deux planches d'images (dossier skip/), coloriées ici avec la couleur du dashboard. Il suit Phospho des yeux, son cœur bat
+     avec les basses, son auréole fait un tour par morceau ; clic sur lui : morceau suivant (POST /api/skip/suivant).
+     Test : node --test test_phosphor_skip.cjs
      Touche I : inventaire. Échap : fermer. Rien sur le boîtier, aucun appel à l'IA. Voir PLAN_PHOSPHO_CHAMBRE_DESIGN.md. -->
 <style>
 /*@inclure ui/chambre/chambre.css*/
+/*@inclure ui/chambre/skip.css*/
 </style>
 <!--@inclure ui/chambre/chambre.html-->
 <script>
@@ -328,6 +333,7 @@
 /*@inclure ui/chambre/bazar.js*/
 /*@inclure ui/chambre/figurine.js*/
 /*@inclure ui/chambre/tele.js*/
+/*@inclure ui/chambre/skip.js*/
 /*@inclure ui/chambre/ouverture.js*/
 </script>
 <!-- ── Le chantier de Phospho, dans le labo : ses inventions, nuit après nuit (phospho_inventions.py) ──────

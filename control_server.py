@@ -1005,6 +1005,14 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(200,"text/plain; charset=utf-8",f.read_text(encoding="utf-8",errors="replace"))
                 else:
                     self._send(404,"text/plain","Not found")
+            elif p.startswith("/skip/") and p.endswith(".webp"):
+                # Skip, le copain de Phospho (ui/chambre/skip.js) : ses deux planches d'images, dans le dossier skip/
+                nom = p[len("/skip/"):-len(".webp")]
+                f = Path(__file__).parent / "skip" / (nom + ".webp")
+                if re.fullmatch(r"[a-z]{1,20}", nom) and f.is_file():
+                    self._send(200,"image/webp",f.read_bytes())
+                else:
+                    self._send(404,"text/plain","Not found")
             elif p=="/api/led/color":
                 # Get current LED fan color
                 try:
@@ -1051,7 +1059,7 @@ class _Handler(BaseHTTPRequestHandler):
                     body = _read_json_body(self)
                     if action == "listen":
                         result = {"ok": voice.listen()}
-                    elif action == "couper":            # un clic sur Phospho en pleine conversation
+                    elif action == "couper":            # un clic sur Phospho : il se tait
                         result = {"ok": voice.couper()}
                     elif action == "settings":
                         try:
@@ -1079,6 +1087,15 @@ class _Handler(BaseHTTPRequestHandler):
                         return
                     import etapes
                     self._send(200, "application/json", json.dumps(etapes.essai(), ensure_ascii=False))
+                    return
+                if parts == ["api", "skip", "suivant"]:
+                    # Clic sur Skip dans la chambre (ui/chambre/skip.js) : morceau suivant, comme « Phospho, suivant »
+                    if not self._local_panel_post():
+                        self._send(403, "application/json", "{}")
+                        return
+                    import phospho_reponses
+                    phospho_reponses._suivant({})
+                    self._send(200, "application/json", '{"ok": true}')
                     return
                 if parts == ["api", "gpu"]:
                     # Un réglage des LED de la carte graphique (gpu_led.py) : posé par son fil, sans attendre
