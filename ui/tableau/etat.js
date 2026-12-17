@@ -1,3 +1,14 @@
+// Réécrire le même texte ne fait plus rien (17 décembre). Les paroles, le tempo, les réglages réécrivent leur texte jusqu'à 17 fois par
+// seconde, presque toujours le même, et chaque fois le navigateur refaisait la mise en page : tout saccadait, Skip le premier.
+(() => {
+  const d = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+  Object.defineProperty(Node.prototype, 'textContent', { ...d, set(v) {
+    const e = this.firstChild, s = v == null ? '' : String(v);
+    if (this.nodeType === 1 && (e ? e.nodeType === 3 && !e.nextSibling && e.data === s && s : !s)) return;
+    d.set.call(this, v);
+  } });
+})();
+
 // ── State ─────────────────────────────────────────────────────────────────────
 let state = {
   mode: null,

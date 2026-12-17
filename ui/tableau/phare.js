@@ -9,14 +9,14 @@
   const cv = boite.querySelector('canvas'), ctx = cv.getContext('2d');
   const CW = 5, CH = 8, TONS = 10, SIGNES = " .·:-~=+*oO#%@|/\\_[]()'^";
   const calme = matchMedia('(prefers-reduced-motion: reduce)');
-  let W = 0, H = 0, dpr = 1, cw = CW, ch = CH, planche = null, encre = '', houle = .35, eclat = 0, avant = 0;
+  let W = 0, H = 0, dpr = 1, cw = CW, ch = CH, planche = null, signes = null, cases = null, vues = null, image_ = null, bruit = null, encre = '', houle = .35, eclat = 0, avant = 0;
 
   // La planche : chaque signe dans chaque ton, dessinée une fois par couleur
   function preparer(couleur) {
     encre = couleur;
     planche = document.createElement('canvas');
     planche.width = SIGNES.length * cw; planche.height = TONS * ch;
-    const p = planche.getContext('2d');
+    const p = planche.getContext('2d', { willReadFrequently: true });
     p.scale(cw / CW, ch / CH); p.font = "700 8px 'JetBrains Mono',Consolas,monospace"; p.textBaseline = 'middle'; p.textAlign = 'center';
     for (let t = 0; t < TONS; t++) {
       const k = (t + 1) / TONS;
@@ -24,6 +24,7 @@
       p.globalAlpha = .14 + .86 * Math.pow(k, 1.25);
       [...SIGNES].forEach((s, i) => p.fillText(s, i * CW + CW / 2, t * CH + CH / 2));
     }
+    signes = new Uint32Array(p.getImageData(0, 0, planche.width, planche.height).data.buffer); vues = null;
   }
   function taille() {
     const w = boite.clientWidth, h = boite.clientHeight;
@@ -35,17 +36,33 @@
     if (nw === W && nh === H && d === dpr) return;
     dpr = d; W = nw; H = nh;
     cv.width = W * cw; cv.height = H * ch;
+    cases = new Uint16Array(W * H); vues = null; image_ = ctx.createImageData(Math.max(1, cv.width), Math.max(1, cv.height));
+    bruit = Float32Array.from({ length: W * H }, (_, n) => hasard(n % W, Math.floor(n / W)));
     cv.style.width = W * cw / dpr + 'px'; cv.style.height = H * ch / dpr + 'px';
   }
   const hasard = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
   const poser = (x, y, signe, force) => {
     if (x < 0 || y < 0 || x >= W || y >= H || force <= .02) return;
     const i = SIGNES.indexOf(signe), t = Math.min(TONS - 1, Math.max(0, Math.floor(force * TONS)));
-    if (i > 0) ctx.drawImage(planche, i * cw, t * ch, cw, ch, x * cw, y * ch, cw, ch);
+    if (i > 0) cases[y * W + x] = i + t * SIGNES.length;
   };
+  // Les cases sont recopiées à la main dans une seule image, et seulement celles qui ont changé : avant, mille petits dessins à chaque
+  // fois, et toute la page (Skip compris) sautait une image (17 décembre).
+  function montrer() {
+    const px = new Uint32Array(image_.data.buffer), l = cv.width, lp = planche.width, N = SIGNES.length;
+    if (!vues) { vues = new Uint16Array(W * H); px.fill(0); }
+    for (let n = 0; n < cases.length; n++) {
+      const c = cases[n];
+      if (c === vues[n]) continue;
+      vues[n] = c;
+      const ou = Math.floor(n / W) * ch * l + n % W * cw, de = Math.floor(c / N) * ch * lp + c % N * cw;
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) px[ou + y * l + x] = c ? signes[de + y * lp + x] : 0;
+    }
+    ctx.putImageData(image_, 0, 0);
+  }
 
   function dessiner(T) {
-    ctx.clearRect(0, 0, cv.width, cv.height);
+    cases.fill(0);
     const hz = Math.max(3, Math.round(H * .56)), lx = Math.max(14, Math.round(W * .2));
     const haut = Math.max(3, Math.min(16, Math.round(hz * .8))), ly = hz - haut;      // la lampe
     const a = T * .55, ca = Math.cos(a), sa = Math.sin(a);                             // sa > 0 : elle regarde vers nous
@@ -64,7 +81,7 @@
       }
       const r = Math.hypot(dx, dy);
       f = Math.max(f, face * Math.max(0, 1 - r / (7 + 5 * eclat)), Math.max(0, .5 - r / 9) * lampe);
-      const g = hasard(x, y);
+      const g = bruit[y * W + x];
       if (f > .04) poser(x, y, f > .75 ? '#' : f > .5 ? '*' : f > .3 ? '+' : f > .16 ? ':' : '·', f * (.8 + .2 * g));
       else if (g > .987) poser(x, y, g > .995 ? '+' : '.', .3 + .3 * Math.sin(T * (1 + g * 2) + g * 900));
     }
@@ -75,7 +92,7 @@
       for (let x = 0; x < W; x++) {
         const X = (x - W / 2) * prof * 2.2, Z = prof * 26;
         const v = Math.sin(X * .9 + T * 1.1 + Z * .4) * .5 + Math.sin(Z * 1.7 - T * 1.7 + X * .35) * .55 + Math.sin(X * 2.3 - T * .8) * .25 * pres;
-        const crete = v * (.45 + houle) + (hasard(x, y) - .5) * .35;
+        const crete = v * (.45 + houle) + (bruit[y * W + x] - .5) * .35;
         const dir = Math.atan2((y - hz + .5) * 2.4, x - lx);
         const ecart = Math.abs(Math.atan2(Math.sin(dir - Math.atan2(sa, ca)), Math.cos(dir - Math.atan2(sa, ca))));
         const lumiere = Math.exp(-ecart * ecart * 9) * lampe;
@@ -86,7 +103,7 @@
     }
 
     // Le rocher, le phare, et Phospho qui regarde la mer
-    const efface = (x, y, n) => ctx.clearRect(x * cw, y * ch, n * cw, ch);
+    const efface = (x, y, n) => { if (y >= 0 && y < H) for (let i = Math.max(0, x); i < Math.min(W, x + n); i++) cases[y * W + i] = 0; };
     const ecrire = (x, y, texte, force) => { efface(x, y, texte.length); [...texte].forEach((s, i) => poser(x + i, y, s, force)); };
     for (let y = ly + 1; y < hz; y++) {
       const demi = haut > 7 && y > hz - haut * .4 ? 2 : 1;
@@ -103,6 +120,7 @@
       ecrire(lx + 6, hz - 2, eclat > .5 ? '\\##/' : '/##\\', vu * .8);
       ecrire(lx + 6, hz - 1, ' || ', vu * .8);
     }
+    montrer();
   }
 
   function visible() { return !document.hidden && boite.clientHeight >= 40 && !/(?:chambre|labo|dressing|ville)-open/.test(document.body.className); }

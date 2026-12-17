@@ -161,33 +161,84 @@ function palette(t, p) {
   css.ram = 'color:#1f2a25'; css.hi = 'color:#eef5f1;text-shadow:0 0 6px rgba(238,245,241,.4)'; css.gl = 'color:rgba(220,240,230,.13)';
   return css;
 }
-function toHTML(g, css) {
-  let out = '';
-  for (let y = 0; y < g.r; y++) {
-    let cur = null, buf = '';
-    const flush = () => { if (!buf) return; out += cur ? `<span style="${css[cur] || ''}">${buf}</span>` : buf; buf = ''; };
-    for (let x = 0; x < g.c; x++) { const s = g.st[y][x]; if (s !== cur) { flush(); cur = s; } buf += g.ch[y][x].replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
-    flush(); if (y < g.r - 1) out += '\n';
+// ── Dessin d'une face (17 décembre, Hedi : « Skip a l'air de lagger ») ──
+// Avant, chaque face était du texte HTML refait 10 fois par seconde : 8 000 éléments lumineux par seconde, et toute la page ramait
+// (15 images par seconde). Maintenant chaque face est une toile, redessinée seulement si elle a changé, trois par image au plus.
+const FONTE = "10px Consolas,'Courier New',monospace";
+const ateliers = [0, 1, 2].map(() => new OffscreenCanvas(1, 1).getContext('2d'));   // lueurs fortes, lueurs douces, texte net
+const styles = new Map(), afaire = new Map();
+let theme = '', vars = null, finesse = 1, jeu = 0, jeuVu = '', police = null;
+const resoudre = c => c.replace(/var\((--[\w-]+),([^()]+)\)/g, (_, n, d) => (vars && vars.getPropertyValue(n).trim()) || d);
+// « color:X;text-shadow:0 0 5px Y,0 0 14px Y » → { c: X, lueur: Y, fort } ; fort : les deux lueurs des LED (5 et 14 px)
+function lireStyle(s) {
+  let o = styles.get(s);
+  if (!o) {
+    const m = /^color:([^;]+)(?:;text-shadow:0 0 \d+px (.+))?$/.exec(resoudre(s)) || [0, '#8fb0a0'], fort = !!m[2] && m[2].includes(',0 0 14px ');
+    o = { c: m[1], lueur: m[2] ? (fort ? m[2].split(',0 0 14px ')[1] : m[2]) : '', fort };
+    if (styles.size > 600) styles.clear();
+    styles.set(s, o);
   }
-  return out;
+  return o;
 }
+function peindreFace(cv, g, css, w, h) {
+  const l = Math.round(w * finesse), H2 = Math.round(h * finesse), cle = jeu + '|' + finesse + '|' + g.ch.map(r => r.join('')).join('\n') + g.st.map(r => r.join()).join('\n');
+  if (cv.cle === cle) return;
+  cv.cle = cle;
+  if (cv.width !== l || cv.height !== H2) { cv.width = l; cv.height = H2; }
+  const cx = cv.getContext('2d'), bouts = [], sert = [false, false];
+  for (let y = 0; y < g.r; y++) for (let x = 0; x < g.c;) {
+    const s = g.st[y][x]; let n = x, texte = '';
+    while (n < g.c && g.st[y][n] === s) texte += g.ch[y][n++];
+    if (texte.trim()) { const o = lireStyle(css[s] || 'color:#8fb0a0'); bouts.push([texte, x, y, o]); if (o.lueur) sert[o.fort ? 0 : 1] = true; }
+    x = n;
+  }
+  // Le texte est toujours écrit hors de la page (OffscreenCanvas), jamais sur la toile elle-même : y choisir une police oblige le
+  // navigateur à recalculer tout le style de la page. Les lueurs sont à demi-taille : floues, ça ne se voit pas, et c'est 4 fois moins.
+  const ecrire = (k, e, quoi) => {
+    const c = ateliers[k], L = Math.ceil(w * e), T = Math.ceil(h * e);
+    if (c.canvas.width < L || c.canvas.height < T || c.e !== e) {
+      c.canvas.width = Math.max(L, c.canvas.width); c.canvas.height = Math.max(T, c.canvas.height); c.e = e;
+      c.setTransform(e, 0, 0, e, 0, 0); c.font = FONTE; c.textBaseline = 'alphabetic';
+      if (!police) { const m = c.measureText('M'); police = { pas: m.width, base: (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 }; }
+    }
+    c.clearRect(0, 0, w + 2, h + 2);
+    let encre = '';
+    for (const [texte, x, y, o] of bouts) { const s = quoi(o); if (s) { if (s !== encre) c.fillStyle = encre = s; c.fillText(texte, x * police.pas, (y + .5) * g.lh + police.base); } }
+    return [c.canvas, 0, 0, w * e, h * e, 0, 0, l, H2];
+  };
+  const demi = finesse / 2, lueurs = sert.map((oui, k) => oui && ecrire(k, demi, o => o.lueur && o.fort === !k ? o.lueur : '')), traits = ecrire(2, finesse, o => o.c);
+  cx.clearRect(0, 0, l, H2);
+  for (const [k, flou] of [[0, 7], [0, 2.5], [1, 2.2]]) if (sert[k]) { cx.filter = `blur(${flou * finesse}px)`; cx.drawImage(...lueurs[k]); }
+  cx.filter = 'none';
+  cx.drawImage(...traits);
+}
+// Derrière la chambre, la ville, Valorant... : rien à dessiner
+const cache = () => document.hidden || /(^|\s)(chambre-open|labo-open|ville-open|dressing-open|valo-show|ry-ici)(\s|$)/.test(document.body.className);
+// Les mesures de sa place : lues quand elle change de taille, pas à chaque image (les lire oblige le navigateur à tout recalculer)
+const place = { l: 272, h: 380, haut: 0 };
+const mesurer = () => { place.l = pc3dwrap.clientWidth; place.h = pc3dwrap.clientHeight; place.haut = pc3dwrap.offsetTop; };
+new ResizeObserver(mesurer).observe(pc3dwrap);
 
-
-const lines={front:42,back:42,rightIn:42,left:42,floor:20,top:20,backOut:42,rightOut:42,bottom:20,gpuF:3,gpuT:6,coolF:12,coolT:5,screen:4};
 const normals={back:[0,0,1],backOut:[0,0,-1],rightIn:[-1,0,0],rightOut:[1,0,0],top:[0,-1,0],floor:[0,-1,0],bottom:[0,1,0],gpuF:[0,0,1],gpuT:[0,-1,0],coolF:[0,0,1],coolT:[0,-1,0],screen:[0,0,1]};
 const nodes={};let stamp=0;
 function render(ms){
+ requestAnimationFrame(render);
+ if(cache())return;
  const q=casePreview, reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  // Lâché, il reprend tout seul sa vue 3/4 et sa rotation (17 décembre : plus aucun réglage dans le panneau)
  if(q.auto&&!q.drag){if(!reduced)q.y+=.12;q.x+=(-14-q.x)*.04;}
- const fit=Math.min(1,pc3dwrap.clientWidth/272,pc3dwrap.clientHeight/380);
+ const neuf=ms-stamp>100;
+ const fit=Math.min(1,place.l/272,place.h/380);
  pc3d.style.transform='scale('+q.zoom*fit+') rotateX('+q.x+'deg) rotateY('+q.y+'deg)';
  // Socle lumineux : suit la taille du boîtier (zoom, place dispo) et se pose sous sa base
- {const s=q.zoom*fit,ax=Math.abs(q.x*Math.PI/180),rw=Math.round(Math.hypot(W,D)*s*1.2),ry=Math.round(pc3dwrap.offsetTop+pc3dwrap.clientHeight/2+s*(H/2*Math.cos(ax)+D/2*Math.sin(ax))),k=rw+'|'+ry;
+ {const s=q.zoom*fit,ax=Math.abs(q.x*Math.PI/180),rw=Math.round(Math.hypot(W,D)*s*1.2),ry=Math.round(place.haut+place.h/2+s*(H/2*Math.cos(ax)+D/2*Math.sin(ax))),k=rw+'|'+ry;
   if(pc3dwrap.dataset.ring!==k){pc3dwrap.dataset.ring=k;const st=pc3dwrap.parentElement;st.style.setProperty('--ring-w',rw+'px');st.style.setProperty('--ring-y',ry+'px');}}
- if(ms-stamp>100){stamp=ms;const cfg=state.led||{};const t=reduced?0:ms/1000;
+ if(neuf){stamp=ms;const cfg=state.led||{};const t=reduced?0:ms/1000;
  const p={caseHex:colorHex(cfg.case_color),fanHex:colorHex(cfg.fan_color),effect:cfg.case_mode||'static'};
- const css=palette(t,p), G=buildFaces(Math.floor(t*q.speed*2.4),q.interior,state.track||'HEDJI’S DASHBOARD');
+ const th=document.body.className.includes('valo')+(document.body.dataset.couleur||'');if(th!==theme||!vars){theme=th;vars=getComputedStyle(document.body);styles.clear();jeuVu='';}
+ const css=palette(t,p), vu=Object.values(css).join('|');if(vu!==jeuVu){jeuVu=vu;jeu++;}
+ finesse=Math.min(2,Math.max(1,Math.ceil(q.zoom*fit*(window.devicePixelRatio||1)*2.4)/2));
+ const G=buildFaces(Math.floor(t*q.speed*2.4),q.interior,state.track||'HEDJI’S DASHBOARD');
  const E=q.explode?90:0,I=E*.45,hw=W/2,hd=D/2,hh=H/2;
  const white='linear-gradient(160deg,rgba(225,235,230,.16),rgba(190,205,198,.07)),#0a100d';
  const inner='radial-gradient(ellipse at 70% 45%,'+hexA(p.fanHex,.16)+',transparent 70%),#0c120f';
@@ -208,10 +259,10 @@ function render(ms){
  ['coolT',48,56,'translate3d(-21px,-143px,'+(-hd+28+I)+'px) rotateX(90deg)','#141c18',true],
  ['screen',180,44,'translate3d(-12px,'+(-hh+34)+'px,'+(hd-34+I)+'px)','#020803',true]];
  const ay=q.y*Math.PI/180,ax=q.x*Math.PI/180;
- for(const [k,w,h,tr,bg,hide] of faces){let el=nodes[k];if(!el){el=document.createElement('div');el.className='case-face';const pre=document.createElement('pre');el.append(pre);pc3d.append(el);nodes[k]=el;}Object.assign(el.style,{width:w+'px',height:h+'px',transform:'translate(-50%,-50%) '+tr,background:bg,boxShadow:shadow,backfaceVisibility:hide?'hidden':'visible'});
- let visible=!!G[k];if(normals[k]){const [nx,ny,nz]=normals[k];const z1=-nx*Math.sin(ay)+nz*Math.cos(ay);visible=visible&&(ny*Math.sin(ax)+z1*Math.cos(ax)>.02)}el.style.visibility=visible?'visible':'hidden';if(visible){el.firstChild.style.lineHeight=h/lines[k]+'px';el.firstChild.innerHTML=toHTML(G[k],css)}}
+ for(const [k,w,h,tr,bg,hide] of faces){let el=nodes[k];if(!el){el=document.createElement('div');el.className='case-face';const toile=document.createElement('canvas');toile.style.cssText='display:block;width:100%;height:100%';el.append(toile);pc3d.append(el);nodes[k]=el;}const pose=w+tr+bg+shadow;if(el.pose!==pose){el.pose=pose;Object.assign(el.style,{width:w+'px',height:h+'px',transform:'translate(-50%,-50%) '+tr,background:bg,boxShadow:shadow,backfaceVisibility:hide?'hidden':'visible'});}
+ let visible=!!G[k];if(normals[k]){const [nx,ny,nz]=normals[k];const z1=-nx*Math.sin(ay)+nz*Math.cos(ay);visible=visible&&(ny*Math.sin(ax)+z1*Math.cos(ax)>.02)}el.style.visibility=visible?'visible':'hidden';if(visible)afaire.set(k,[el.firstChild,G[k],css,w,h]);else afaire.delete(k);}
  }
- requestAnimationFrame(render);
+ let n=0;for(const [k,a] of afaire){afaire.delete(k);peindreFace(...a);if(++n===3)break;}
 }
 pc3dwrap.addEventListener('pointerdown',e=>{casePreview.drag=true;casePreview.lx=e.clientX;casePreview.ly=e.clientY;pc3dwrap.setPointerCapture(e.pointerId)});
 pc3dwrap.addEventListener('pointermove',e=>{const q=casePreview;if(!q.drag)return;q.y+=(e.clientX-q.lx)*.5;q.x=clamp(q.x-(e.clientY-q.ly)*.4,-75,25);q.lx=e.clientX;q.ly=e.clientY;});
