@@ -45,3 +45,8 @@ test('son auréole part du haut et tourne comme une montre', () => {
 test('où en est le morceau : de 0 à 1, et 0 sans durée', () => {
     assert.equal(part(30, 120), .25); assert.equal(part(500, 120), 1); assert.equal(part(30, 0), 0);
 });
+
+test('le boîtier : pas de texte « glisser », tourner à la souris et zoomer à la molette', () => {
+    assert.ok(!page.includes('Glisser pour tourner'));
+    for (const ev of ['pointerdown', 'wheel', 'dblclick']) assert.ok(page.includes(`pc3dwrap.addEventListener('${ev}'`), ev);
+});

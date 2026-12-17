@@ -5,8 +5,8 @@
 .case-duo{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 .case-duo>.pnl{display:flex;flex-direction:column;gap:10px;padding:14px;min-width:0;min-height:0}
 .case-duo .case-heading{flex:none;min-height:28px}
-.case-duo #pc3dwrap{height:calc(100% - 26px)}
-.case-duo .stage-caption{justify-content:center;padding:8px 10px;font-size:11px}
+.case-duo .case-stage{overflow:hidden}
+.case-duo #pc3dwrap{height:100%}
 /* Il passe devant l'en-tête et les panneaux d'à côté */
 .dashboard-column.avec-skip{position:relative;z-index:3}
 .skip-panel{position:relative;z-index:4;overflow:visible}

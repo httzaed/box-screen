@@ -216,6 +216,9 @@ function render(ms){
 pc3dwrap.addEventListener('pointerdown',e=>{casePreview.drag=true;casePreview.lx=e.clientX;casePreview.ly=e.clientY;pc3dwrap.setPointerCapture(e.pointerId)});
 pc3dwrap.addEventListener('pointermove',e=>{const q=casePreview;if(!q.drag)return;q.y+=(e.clientX-q.lx)*.5;q.x=clamp(q.x-(e.clientY-q.ly)*.4,-75,25);q.lx=e.clientX;q.ly=e.clientY;});
 for(const ev of ['pointerup','pointercancel'])pc3dwrap.addEventListener(ev,()=>casePreview.drag=false);
+// Molette : zoomer (il garde ce zoom). Double-clic : taille de départ.
+pc3dwrap.addEventListener('wheel',e=>{e.preventDefault();casePreview.zoom=clamp(casePreview.zoom*Math.exp(-e.deltaY*.0011),.35,2);},{passive:false});
+pc3dwrap.addEventListener('dblclick',()=>{casePreview.zoom=.64;});
 requestAnimationFrame(render);
 })();
 
